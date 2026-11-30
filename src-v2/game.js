@@ -1,10 +1,10 @@
 // 쓱싹 분류공장 — game state, economy, devices, loop
 
-import { World } from './physics.js?v=20261130a';
+import { World } from './physics.js?v=20261130b';
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, GOLD_VARIANT,
   gradeFor, fmtMoney, t
-} from './config.js?v=20261130a';
+} from './config.js?v=20261130b';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const TAU = Math.PI * 2;

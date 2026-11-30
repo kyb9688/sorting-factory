@@ -1,11 +1,11 @@
 // 쓱싹 분류공장 — bootstrap
 
-import { World } from './physics.js?v=20261130a';
-import { Renderer } from './render.js?v=20261130a';
-import { AudioEngine } from './audio.js?v=20261130a';
-import { Game } from './game.js?v=20261130a';
-import { UI } from './ui.js?v=20261130a';
-import { STAGES } from './config.js?v=20261130a';
+import { World } from './physics.js?v=20261130b';
+import { Renderer } from './render.js?v=20261130b';
+import { AudioEngine } from './audio.js?v=20261130b';
+import { Game } from './game.js?v=20261130b';
+import { UI } from './ui.js?v=20261130b';
+import { STAGES } from './config.js?v=20261130b';
 
 // collect runtime errors so verification can prove a clean console
 window.__errors = [];
@@ -48,6 +48,7 @@ function resize() {
   game.canvasRect = { left: r.left, top: r.top };
 }
 
+window.addEventListener('load', () => setTimeout(resize, 30));
 window.addEventListener('resize', () => {
   clearTimeout(window.__rsz);
   window.__rsz = setTimeout(resize, 120);
@@ -151,6 +152,7 @@ document.getElementById('btnStart').addEventListener('click', () => beginRun(tru
 document.getElementById('btnContinue').addEventListener('click', () => beginRun(false));
 
 // ------------------------------------------------------------------ loop
+setTimeout(resize, 120);
 let last = performance.now();
 let acc = 0;
 function frame(now) {

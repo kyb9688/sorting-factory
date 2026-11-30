@@ -1,7 +1,7 @@
 // 쓱싹 분류공장 — canvas renderer
 // Everything is drawn procedurally: sprites are baked once per material/rotation.
 
-import { MATERIALS, STAGES, gradeFor } from './config.js?v=20261130a';
+import { MATERIALS, STAGES, gradeFor } from './config.js?v=20261130b';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -16,11 +16,11 @@ function mulberry32(a) {
 }
 
 const BENCH = {
-  slate: { top: '#2b3136', top2: '#1b2024', edge: '#0d1114', rim: '#5d6a73', lip: '#8a979f', accent: '#c9b183', line: '#39424a', warm: '#c99a5a' },
-  wood: { top: '#4b3524', top2: '#332217', edge: '#1b110b', rim: '#8a5f3b', lip: '#b98a58', accent: '#e6bd7c', line: '#5e4128', warm: '#d59a52' },
-  steel: { top: '#3b4248', top2: '#272d33', edge: '#12171b', rim: '#78858f', lip: '#a9b7c1', accent: '#9fd4e8', line: '#4a545c', warm: '#8fb4c4' },
-  mine: { top: '#3d372f', top2: '#292420', edge: '#141110', rim: '#6e6153', lip: '#9b8a74', accent: '#e8c47a', line: '#4e463c', warm: '#c99a5a' },
-  plant: { top: '#252c31', top2: '#171d21', edge: '#0b0f11', rim: '#54707c', lip: '#7fa3b2', accent: '#7fe3d0', line: '#35444c', warm: '#5fb8b0' }
+  slate: { top: '#262c31', top2: '#171c20', edge: '#0a0e11', rim: '#414c54', lip: '#66727b', accent: '#c9b183', line: '#333c44', warm: '#c99a5a' },
+  wood: { top: '#432f20', top2: '#2c1d14', edge: '#160e09', rim: '#6d4a2d', lip: '#8f6640', accent: '#e6bd7c', line: '#523823', warm: '#d59a52' },
+  steel: { top: '#333a40', top2: '#21272c', edge: '#0e1317', rim: '#5c6a74', lip: '#8b9aa4', accent: '#9fd4e8', line: '#414b53', warm: '#8fb4c4' },
+  mine: { top: '#38322b', top2: '#241f1b', edge: '#100e0c', rim: '#584d42', lip: '#7d6f5e', accent: '#e8c47a', line: '#453e35', warm: '#c99a5a' },
+  plant: { top: '#21282d', top2: '#141a1e', edge: '#080c0e', rim: '#3f5a66', lip: '#628795', accent: '#7fe3d0', line: '#2c3a42', warm: '#5fb8b0' }
 };
 
 export class Renderer {
@@ -427,8 +427,8 @@ export class Renderer {
     g.fillRect(0, backY, w, h - backY);
     // warm bounce from the lamp
     const warm = g.createRadialGradient(w * 0.3, backY + 40, 20, w * 0.32, backY + 120, fw * 0.9);
-    warm.addColorStop(0, 'rgba(255,190,120,0.16)');
-    warm.addColorStop(0.5, 'rgba(255,170,100,0.05)');
+    warm.addColorStop(0, 'rgba(255,190,120,0.085)');
+    warm.addColorStop(0.5, 'rgba(255,170,100,0.028)');
     warm.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = warm;
     g.fillRect(0, backY, w, h - backY);
@@ -486,9 +486,9 @@ export class Renderer {
     }
 
     // light pool on the table
-    const pool = g.createRadialGradient(lampX, backY + 30, 20, lampX, backY + 30, fw * 0.74);
-    pool.addColorStop(0, 'rgba(255,214,160,0.20)');
-    pool.addColorStop(0.45, 'rgba(255,200,140,0.07)');
+    const pool = g.createRadialGradient(lampX, backY + 30, 20, lampX, backY + 30, fw * 0.56);
+    pool.addColorStop(0, 'rgba(255,214,160,0.11)');
+    pool.addColorStop(0.45, 'rgba(255,200,140,0.035)');
     pool.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = pool;
     g.fillRect(0, backY, w, h - backY);
@@ -745,9 +745,9 @@ export class Renderer {
       g.save();
       // ---- outer frame (inset into the bench)
       const frame = g.createLinearGradient(0, y0 - 6, 0, y1);
-      frame.addColorStop(0, P.lip);
-      frame.addColorStop(0.03, P.rim);
-      frame.addColorStop(0.5, P.edge);
+      frame.addColorStop(0, P.rim);
+      frame.addColorStop(0.04, P.edge);
+      frame.addColorStop(0.5, '#090807');
       frame.addColorStop(1, '#050404');
       g.fillStyle = frame;
       this.roundRect(g, x0 - 1, y0 - 6, cw + 2, y1 - y0 + 6, 4);
@@ -1606,8 +1606,8 @@ export class Renderer {
     const L = this.game.layoutData;
     // warm pool from above
     const gl = g.createRadialGradient(w * 0.5, L.tableBackY - 40, 20, w * 0.5, L.tableBackY + 120, h * 0.95);
-    gl.addColorStop(0, 'rgba(255,214,160,0.07)');
-    gl.addColorStop(0.5, 'rgba(255,200,140,0.02)');
+    gl.addColorStop(0, 'rgba(255,214,160,0.035)');
+    gl.addColorStop(0.5, 'rgba(255,200,140,0.012)');
     gl.addColorStop(1, 'rgba(0,0,0,0.28)');
     g.fillStyle = gl;
     g.fillRect(0, L.field.y0 - 40, w, h - L.field.y0 + 40);
