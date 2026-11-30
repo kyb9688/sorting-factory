@@ -113,7 +113,7 @@ const boot = async () => {
     paint();
   }
 
-  g.state.started = false; // freeze the frame for the capture
+  g.state.started = true; // keep the chopsticks drawn in the capture
   // never leave the demo's play state behind in the player's save
   try { localStorage.removeItem('sssort.tabletop.v3'); } catch (e) { /* ignore */ }
   document.title = 'demo-ready:' + SCENE;

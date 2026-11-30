@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — boot, camera sizing, pointer/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261130te';
-import { AudioEngine } from './audio.js?v=20261130te';
-import { Game } from './game.js?v=20261130te';
-import { UI } from './ui.js?v=20261130te';
+import { Renderer } from './render.js?v=20261130tf';
+import { AudioEngine } from './audio.js?v=20261130tf';
+import { Game } from './game.js?v=20261130tf';
+import { UI } from './ui.js?v=20261130tf';
 
 const ERRORS = [];
 window.__errs = ERRORS;

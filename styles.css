@@ -306,7 +306,7 @@ body {
 .overlay, .overlay-modal {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(85% 68% at 50% 46%, rgba(6,7,8,0.30), rgba(4,5,6,0.84));
+  background: radial-gradient(85% 68% at 50% 46%, rgba(6,7,8,0.22), rgba(4,5,6,0.76));
   backdrop-filter: blur(3px);
   z-index: 30;
 }
