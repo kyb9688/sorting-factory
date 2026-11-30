@@ -59,14 +59,23 @@ const boot = async () => {
     rest(6);
     paint();
   } else if (SCENE === 'device') {
-    g.state.money = 42000;
+    g.state.money = 90000;
     g.buyDevice('blower');
     g.buyDevice('vibrator');
     g.buyDevice('magnet');
     const bl = g.deviceOf('blower');
-    if (bl) { bl.nx = 0.5; bl.ny = 0.06; bl.angle = Math.PI / 2; }
+    if (bl) { bl.nx = 0.035; bl.ny = 0.5; bl.angle = 0; }
+    const vb = g.deviceOf('vibrator');
+    if (vb) { vb.nx = 0.5; vb.ny = 0.68; }
+    const mg = g.deviceOf('magnet');
+    if (mg) { mg.nx = 0.66; mg.ny = 0.32; }
     g.layoutDevices();
-    for (let i = 0; i < 420; i++) g.world.step(1 / 60, tool);
+    for (const y of [0.30, 0.40, 0.50, 0.60]) { stroke(0.66, y, 0.34, y, 40); rest(6); }
+    for (let i = 0; i < 540; i++) g.world.step(1 / 60, tool);
+    tool.x = rect.x + W * 0.46; tool.y = rect.y + H * 0.58;
+    tool.vx = 0; tool.vy = 0;
+    for (let i = 0; i < 4; i++) g.world.step(1 / 60, tool);
+    g.world.recount();
     ui.syncAll();
     paint();
   } else if (SCENE === 'cash') {
@@ -85,12 +94,12 @@ const boot = async () => {
     paint();
   } else {
     // 'sorted': fill both bays
-    for (const y of [0.30, 0.38, 0.46, 0.54, 0.62]) {
+    for (const y of [0.27, 0.35, 0.43, 0.51, 0.59, 0.66]) {
       stroke(0.64, y, 0.23, y, 44);
       rest(8);
     }
-    for (const y of [0.40, 0.50, 0.58]) {
-      stroke(0.55, y, 0.87, y, 40);
+    for (const y of [0.42, 0.50, 0.58, 0.66]) {
+      stroke(0.55, y, 0.90, y, 46);
       rest(8);
     }
     rest(70);
