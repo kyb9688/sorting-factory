@@ -1,5 +1,5 @@
 // Headless physics benchmark — node dev/bench.mjs [count] [pourPerFrame]
-import { World } from '../src/physics.js';
+import { World } from '../src-v2/physics.js';
 
 const W = 1280, H = 720, floorY = H - 150;
 const w = new World();
