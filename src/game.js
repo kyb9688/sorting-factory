@@ -3,8 +3,8 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
   GOLD_VARIANT, gradeFor, t, fmt
-} from './config.js?v=20261130td';
-import { World } from './physics.js?v=20261130td';
+} from './config.js?v=20261130te';
+import { World } from './physics.js?v=20261130te';
 
 const SAVE_KEY = 'sssort.tabletop.v3';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -489,6 +489,11 @@ export class Game {
   // ------------------------------------------------------------------- step
   update(dt) {
     const tool = this.tool;
+    if (!this.state.started) {
+      // title screen: keep painting the table, but nothing moves
+      this.renderer.frame(this.world, this.state, tool, dt);
+      return;
+    }
     tool.active = true;
     // smooth the spread
     if (tool.wide) tool.targetGap = tool.baseGap * 2.7;

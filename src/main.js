@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — boot, camera sizing, pointer/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261130td';
-import { AudioEngine } from './audio.js?v=20261130td';
-import { Game } from './game.js?v=20261130td';
-import { UI } from './ui.js?v=20261130td';
+import { Renderer } from './render.js?v=20261130te';
+import { AudioEngine } from './audio.js?v=20261130te';
+import { Game } from './game.js?v=20261130te';
+import { UI } from './ui.js?v=20261130te';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -176,13 +176,13 @@ function loop(now) {
   const raw = now - prev;
   prev = now;
   const dt = Math.min(0.05, Math.max(0.001, raw / 1000));
+  // relax the sweep velocity when the pointer rests
+  if (now - lastMove > 70) {
+    tool.vx *= Math.pow(0.02, dt);
+    tool.vy *= Math.pow(0.02, dt);
+  }
+  game.update(dt);
   if (game.state.started) {
-    // relax the sweep velocity when the pointer rests
-    if (now - lastMove > 70) {
-      tool.vx *= Math.pow(0.02, dt);
-      tool.vy *= Math.pow(0.02, dt);
-    }
-    game.update(dt);
     fpsAcc += raw; fpsN++;
     if (fpsAcc > 1000) { window.__fps = Math.round(1000 / (fpsAcc / fpsN)); fpsAcc = 0; fpsN = 0; }
   }
@@ -192,6 +192,7 @@ function loop(now) {
 // ------------------------------------------------------------------- start
 resize();
 const hadSave = game.load();
+game.state.started = false; // the table stays still until the player pours
 ui.syncAll();
 if (hadSave && (game.state.batches > 0 || game.state.total > 0)) {
   ui.$.contBtn.classList.remove('hidden');

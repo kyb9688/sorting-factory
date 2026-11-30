@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — DOM interface: HUD, drawers, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, GRADES, fmt, t, gradeFor } from './config.js?v=20261130td';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, GRADES, fmt, t, gradeFor } from './config.js?v=20261130te';
 
 const el = (id) => document.getElementById(id);
 
@@ -101,7 +101,7 @@ export class UI {
     this.syncSound();
     if (this.panelOpen) this.buildPanel();
     const st = this.game.state;
-    this.$.contBtn.classList.toggle('hidden', !(st.started && (st.total > 0 || st.batches > 0)));
+    this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
     this.$.seed.textContent = 'v3 · ' + (st.prestige ? '인장 ×' + st.prestige : 'TOP-DOWN');
   }
 
