@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — DOM interface: HUD, drawers, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, GRADES, fmt, t, gradeFor } from './config.js?v=20261130th';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, GRADES, fmt, t, gradeFor } from './config.js?v=20261130ti';
 
 const el = (id) => document.getElementById(id);
 
