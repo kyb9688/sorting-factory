@@ -1,11 +1,11 @@
 // 쓱싹 분류공장 — bootstrap
 
-import { World } from './physics.js?v=20261130f';
-import { Renderer } from './render.js?v=20261130f';
-import { AudioEngine } from './audio.js?v=20261130f';
-import { Game } from './game.js?v=20261130f';
-import { UI } from './ui.js?v=20261130f';
-import { STAGES } from './config.js?v=20261130f';
+import { World } from './physics.js?v=20261130g';
+import { Renderer } from './render.js?v=20261130g';
+import { AudioEngine } from './audio.js?v=20261130g';
+import { Game } from './game.js?v=20261130g';
+import { UI } from './ui.js?v=20261130g';
+import { STAGES } from './config.js?v=20261130g';
 
 // collect runtime errors so verification can prove a clean console
 window.__errors = [];
@@ -148,7 +148,13 @@ function beginRun(fresh) {
   }, 5200);
 }
 
-document.getElementById('btnStart').addEventListener('click', () => beginRun(true));
+document.getElementById('btnStart').addEventListener('click', () => {
+  if (game.hasSave() && (game.state.stats.cashes > 0 || game.state.money > 0)) {
+    ui.confirmNew(() => beginRun(true));
+    return;
+  }
+  beginRun(true);
+});
 document.getElementById('btnContinue').addEventListener('click', () => beginRun(false));
 
 // ------------------------------------------------------------------ loop

@@ -1,6 +1,6 @@
 // 쓱싹 분류공장 — DOM UI, panels, modals, i18n wiring
 
-import { MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADE_PREVIEW, gradeFor, fmtMoney, fmt, t } from './config.js?v=20261130f';
+import { MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADE_PREVIEW, gradeFor, fmtMoney, fmt, t } from './config.js?v=20261130g';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -486,6 +486,21 @@ export class UI {
       this.syncStatic();
       this.toast(t(L, 'resetDone'));
     });
+  }
+
+  confirmNew(onYes) {
+    const L = this.game.lang;
+    const m = this.openModal(`
+      <div class="modal-sub">NEW FACTORY</div>
+      <h2>${L === 'kr' ? '새 공장을 열까요?' : 'Open a new factory?'}</h2>
+      <p>${L === 'kr' ? '지금까지의 자금·설비·도구가 모두 사라지고 STAGE 01부터 다시 시작합니다. 이어서 하시려면 취소를 눌러 주세요.' : 'All money, devices and tools are cleared and you start again at STAGE 01.'}</p>
+      <div class="modal-actions">
+        <button class="ghost-btn" data-no>${L === 'kr' ? '취소' : 'Cancel'}</button>
+        <button class="primary-btn" data-yes><span class="action-main">${L === 'kr' ? '새로 시작' : 'Start over'}</span></button>
+      </div>
+    `);
+    m.querySelector('[data-no]').addEventListener('click', () => this.closeModal());
+    m.querySelector('[data-yes]').addEventListener('click', () => { this.closeModal(); onYes(); });
   }
 
   showTitle(hasSave) {

@@ -1,7 +1,7 @@
 // 쓱싹 분류공장 — canvas renderer
 // Everything is drawn procedurally: sprites are baked once per material/rotation.
 
-import { MATERIALS, STAGES, gradeFor } from './config.js?v=20261130f';
+import { MATERIALS, STAGES, gradeFor } from './config.js?v=20261130g';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
