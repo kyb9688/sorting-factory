@@ -4,8 +4,8 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
   GOLD_VARIANT, ACHIEVEMENTS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261130pc';
-import { World } from './physics.js?v=20261130pc';
+} from './config.js?v=20261130pc2';
+import { World } from './physics.js?v=20261130pc2';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];

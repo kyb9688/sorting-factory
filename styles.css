@@ -386,7 +386,7 @@ body.zen .panel-btn { opacity: 0; }
 .tool-chip.active { border-color: rgba(226,187,130,0.55); background: rgba(226,187,130,0.13); color: #fff3d8; }
 .tool-chip.locked { opacity: 0.42; }
 .tool-chip.locked kbd { opacity: 0.5; }
-.hint-keys { display: flex; flex-direction: column; gap: 3px; font-size: 9px; color: var(--ink-faint); }
+.hint-keys { display: flex; flex-direction: row; align-items: center; gap: 10px; font-size: 9px; color: var(--ink-faint); }
 .hint-keys span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .hint-keys kbd { font-size: 8.5px; }
 
@@ -472,7 +472,7 @@ body.zen .panel-btn { opacity: 0; }
 .tk-row { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; }
 .tk-k { display: inline-flex; gap: 3px; }
 .tk-v { font-size: 10.5px; color: rgba(244,235,219,0.62); }
-.title-version { position: absolute; bottom: 18px; font-size: 9px; letter-spacing: 0.2em; color: rgba(244,235,219,0.22); }
+.title-version { margin-top: 22px; font-size: 9px; letter-spacing: 0.2em; color: rgba(244,235,219,0.28); }
 
 kbd {
   font-family: inherit; font-size: 9px; padding: 2px 6px; border-radius: 5px;
