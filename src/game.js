@@ -3,8 +3,8 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
   GOLD_VARIANT, gradeFor, t, fmt
-} from './config.js?v=20261130t8';
-import { World } from './physics.js?v=20261130t8';
+} from './config.js?v=20261130t9';
+import { World } from './physics.js?v=20261130t9';
 
 const SAVE_KEY = 'sssort.tabletop.v3';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -479,8 +479,8 @@ export class Game {
   // ------------------------------------------------------------------ pulse
   tableTap(x, y) {
     const p = UPGRADES.find((u) => u.id === 'pulse').values[this.state.up.pulse || 0];
-    const R = this.tableRect.w * 0.20 * p;
-    const power = 620 * p;
+    const R = this.tableRect.w * 0.17 * p;
+    const power = 300 * p;
     this.world.pulse(x, y, R, power);
     this.audio.tapWave();
     this.renderer.addSparkle(x, y, 6, 'rgba(255,244,214,');

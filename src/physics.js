@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS } from './config.js?v=20261130t8';
+import { MATERIALS } from './config.js?v=20261130t9';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -358,8 +358,8 @@ export class World {
       p.sleep = 0;
       if (p.mat.fragile) {
         const hit = f * p.mat.mass;
-        if (hit > 470) { this.crackGrain(p); }
-        else if (hit > 300) { p.cracks = Math.min(2, p.cracks + 1); }
+        if (hit > 330) { this.crackGrain(p); }
+        else if (hit > 200) { p.cracks = Math.min(2, p.cracks + 1); }
       }
     }
     // pinch release on tap
