@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201f';
-import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201f';
+import { toolGeometry } from './physics.js?v=20261201g';
+import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201g';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -294,13 +294,13 @@ export class Renderer {
     g.shadowBlur = 26;
     g.shadowOffsetY = 14;
     g.fillStyle = th.rimDark;
-    roundRect(ctx, t.x - 9, t.y - 9, t.w + 18, t.h + 18, t.r + 9);
+    roundRect(g, t.x - 9, t.y - 9, t.w + 18, t.h + 18, t.r + 9);
     g.fill();
     g.restore();
 
     // bevel rim
     g.save();
-    roundRect(ctx, t.x - 9, t.y - 9, t.w + 18, t.h + 18, t.r + 9);
+    roundRect(g, t.x - 9, t.y - 9, t.w + 18, t.h + 18, t.r + 9);
     const rg = g.createLinearGradient(t.x, t.y, t.x + t.w * 0.6, t.y + t.h);
     rg.addColorStop(0, th.rim);
     rg.addColorStop(0.55, mixHex(th.base, '#000000', 0.35));
@@ -311,7 +311,7 @@ export class Renderer {
 
     // texture face
     g.save();
-    roundRect(ctx, t.x, t.y, t.w, t.h, t.r);
+    roundRect(g, t.x, t.y, t.w, t.h, t.r);
     g.clip();
     if (this.tex) g.drawImage(this.tex.canvas, t.x, t.y, t.w, t.h);
     // soft inner top light
@@ -325,7 +325,7 @@ export class Renderer {
 
     // rim highlight: a thin lit edge on the upper left of the slab
     g.save();
-    roundRect(ctx, t.x - 2.5, t.y - 2.5, t.w + 5, t.h + 5, t.r + 3);
+    roundRect(g, t.x - 2.5, t.y - 2.5, t.w + 5, t.h + 5, t.r + 3);
     const hg = g.createLinearGradient(t.x, t.y, t.x + t.w * 0.5, t.y + t.h);
     hg.addColorStop(0, 'rgba(255,246,228,0.30)');
     hg.addColorStop(0.4, 'rgba(255,246,228,0.05)');
@@ -337,7 +337,7 @@ export class Renderer {
 
     // etched inner border line
     g.save();
-    roundRect(ctx, t.x + 10.5, t.y + 10.5, t.w - 21, t.h - 21, Math.max(6, t.r - 8));
+    roundRect(g, t.x + 10.5, t.y + 10.5, t.w - 21, t.h - 21, Math.max(6, t.r - 8));
     g.strokeStyle = 'rgba(255,255,255,0.055)';
     g.lineWidth = 1.4;
     g.stroke();
