@@ -52,6 +52,15 @@ say('before band(340..560,y360..440)=' + band(340, 560, 360, 440) + ' band(x<340
 const one = w.grains.find((g) => !g.leaving && Math.abs(g.y - 405) < 25 && g.x > 600 && g.x < 700);
 const ox = one ? one.x : 0, oy = one ? one.y : 0;
 sweep(700, 180, 400, 40, 24);
+let inL = 0, inR = 0, minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+for (const g of w.grains) {
+  if (g.leaving) continue;
+  if (g.x >= zoneL.x && g.x <= zoneL.x + zoneL.w && g.y >= zoneL.y && g.y <= zoneL.y + zoneL.h) inL++;
+  if (g.x >= zoneR.x && g.x <= zoneR.x + zoneR.w && g.y >= zoneR.y && g.y <= zoneR.y + zoneR.h) inR++;
+  if (g.x < minx) minx = g.x; if (g.x > maxx) maxx = g.x;
+  if (g.y < miny) miny = g.y; if (g.y > maxy) maxy = g.y;
+}
+say('direct inL=' + inL + ' inR=' + inR + ' bbox x[' + Math.round(minx) + ',' + Math.round(maxx) + '] y[' + Math.round(miny) + ',' + Math.round(maxy) + '] zoneL=' + JSON.stringify(zoneL.x) + ',' + zoneL.y + ' ' + zoneL.w + 'x' + zoneL.h);
 say('after 1 pass: moving=' + moving() + ' band(340..560,y360..440)=' + band(340, 560, 360, 440) + ' band(x<340)=' + band(0, 340, 0, 800) + ' sample moved=' + (one ? Math.round(one.x - ox) : 'n/a') + ',' + (one ? Math.round(one.y - oy) : ''));
 t0 = performance.now();
 sweep(700, 180, 470, 40, 24);
