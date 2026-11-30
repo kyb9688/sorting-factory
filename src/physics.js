@@ -112,7 +112,7 @@ export class World {
     for (const it of spec) total += it[1];
     if (!total) return 0;
     // 적은 물량일수록 퍼진 범위를 동적으로 좁혀 꽉 찬 더미 느낌 유지
-    const fillRatio = clamp(Math.sqrt(total / 260), 0.32, 1.0);
+    const fillRatio = clamp(Math.sqrt(total / 340), 0.24, 1.0);
     const rx = (o.rx || b.w * 0.21) * fillRatio;
     const ry = (o.ry || b.h * 0.24) * fillRatio;
     const goldBase = o.goldChance == null ? 0.012 : o.goldChance;
@@ -227,6 +227,7 @@ export class World {
     const tvx = tool.vx || 0, tvy = tool.vy || 0;
     const speed = Math.hypot(tvx, tvy);
     const mode = tool.mechMode || 'brush';
+    const grains = this.grains;
 
     // 모드별 5가지 물리 메커니즘 처리
     if (mode === 'wedge' && (tool.sweeping || tool.wide)) {
@@ -283,7 +284,6 @@ export class World {
     }
 
     let hits = 0;
-    const grains = this.grains;
 
     // swept collision: sample the tool along the path it travelled since the
     // last frame so a fast stroke cannot slip between grains
