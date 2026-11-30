@@ -214,7 +214,11 @@ export class World {
 
   // ---------------------------------------------------------------- the tool
   applyTool(tool) {
-    if (!tool || !tool.active) return;
+    if (!tool || !tool.active || (!tool.sweeping && !tool.wide)) {
+      this._prevToolX = tool ? tool.x : null;
+      this._prevToolY = tool ? tool.y : null;
+      return;
+    }
     const push = tool.push || 1;
     const tvx = tool.vx || 0, tvy = tool.vy || 0;
     const speed = Math.hypot(tvx, tvy);

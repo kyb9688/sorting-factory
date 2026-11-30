@@ -97,7 +97,7 @@ export const PURITY = {
 // A defect grain left inside a bay counts this much heavier than a wrong grain.
 export const DEFECT_WEIGHT = 2.4;
 // Reward for flicking a defect grain into the disposal bin.
-export const DEFECT_BONUS = 400;
+export const DEFECT_BONUS = 120;
 // Grains carried in by pinch and set down in the right bay earn a premium.
 export const PRECISE_BONUS = 1.12;
 
@@ -122,9 +122,9 @@ export const STAGES = [
       { mat: 'lentil', side: 'left', label: { kr: '렌틸콩', en: 'LENTILS' } },
       { mat: 'rice', side: 'right', label: { kr: '백미', en: 'RICE' } }
     ],
-    batch: [['lentil', 300], ['rice', 470]],
-    defects: 0.008,
-    cap: 1.0, unlockCost: 0, hint: '왼쪽으로 렌틸콩, 오른쪽으로 백미. 젓가락을 쓱 밀어 보세요.'
+    batch: [['lentil', 28], ['rice', 42]],
+    defects: 0.015,
+    cap: 1.0, unlockCost: 0, hint: '호버: 조준(안 밀림) · 좌클릭 드래그: 쓸기 · 우클릭: 콕 집어 옮기기'
   },
   {
     id: 2, key: 's2', theme: 'walnut',
@@ -134,9 +134,9 @@ export const STAGES = [
       { mat: 'coffee', side: 'left', label: { kr: '원두', en: 'BEANS' } },
       { mat: 'millet', side: 'right', label: { kr: '좁쌀', en: 'MILLET' } }
     ],
-    batch: [['coffee', 250], ['millet', 640]],
-    defects: 0.014,
-    cap: 1.15, unlockCost: 48000, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
+    batch: [['coffee', 38], ['millet', 72]],
+    defects: 0.018,
+    cap: 1.15, unlockCost: 4500, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
   },
   {
     id: 3, key: 's3', theme: 'steel',
@@ -146,9 +146,9 @@ export const STAGES = [
       { mat: 'sand', side: 'left', label: { kr: '흑사', en: 'SAND' } },
       { mat: 'steel', side: 'right', label: { kr: '쇠구슬', en: 'STEEL' } }
     ],
-    batch: [['sand', 860], ['steel', 180]],
-    defects: 0.016,
-    cap: 1.3, unlockCost: 240000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
+    batch: [['sand', 90], ['steel', 55]],
+    defects: 0.02,
+    cap: 1.3, unlockCost: 22000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
   },
   {
     id: 4, key: 's4', theme: 'velvet',
@@ -159,9 +159,9 @@ export const STAGES = [
       { mat: 'diamond', side: 'rt', label: { kr: '원석', en: 'GEMS' } },
       { mat: 'gold', side: 'rb', label: { kr: '금', en: 'GOLD' } }
     ],
-    batch: [['gravel', 260], ['diamond', 105], ['gold', 95]],
-    defects: 0.02,
-    cap: 1.2, unlockCost: 960000, hint: '원석은 세게 치면 깨집니다. 톡은 살살.'
+    batch: [['gravel', 70], ['diamond', 55], ['gold', 15]],
+    defects: 0.022,
+    cap: 1.2, unlockCost: 95000, hint: '원석은 세게 치면 깨집니다. 톡은 살살.'
   },
   {
     id: 5, key: 's5', theme: 'craft',
@@ -173,9 +173,9 @@ export const STAGES = [
       { mat: 'beadC', side: 'bl', label: { kr: '코랄', en: 'CORAL' } },
       { mat: 'beadM', side: 'br', label: { kr: '민트', en: 'MINT' } }
     ],
-    batch: [['beadB', 250], ['beadY', 250], ['beadC', 250], ['beadM', 250]],
-    defects: 0.016,
-    cap: 1.1, unlockCost: 2800000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
+    batch: [['beadB', 55], ['beadY', 55], ['beadC', 55], ['beadM', 55]],
+    defects: 0.02,
+    cap: 1.1, unlockCost: 320000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
   }
 ];
 
@@ -190,19 +190,19 @@ export const TOOLS = [
     id: 'bamboo', name: { kr: '넓은 대나무젓가락', en: 'Wide Bamboo Chopsticks' },
     short: { kr: '대나무', en: 'BAMBOO' },
     desc: { kr: '한 번에 더 많이 민다', en: 'Heavier, wider sweep' },
-    cost: 3200, len: 196, gap: 25, thick: 4.1, push: 1.35, grab: 17, blade: 0, grabCap: 3
+    cost: 1200, len: 196, gap: 25, thick: 4.1, push: 1.35, grab: 17, blade: 0, grabCap: 3
   },
   {
     id: 'scraper', name: { kr: '실리콘 스크레이퍼', en: 'Silicone Scraper' },
     short: { kr: '스크레이퍼', en: 'SCRAPER' },
     desc: { kr: '넓은 날로 통째로 쓸어낸다', en: 'Wide flat-blade push' },
-    cost: 14000, len: 150, gap: 54, thick: 5.0, push: 1.55, grab: 20, blade: 1, grabCap: 3
+    cost: 5500, len: 150, gap: 54, thick: 5.0, push: 1.55, grab: 20, blade: 1, grabCap: 3
   },
   {
     id: 'brush', name: { kr: '정전기 브러시', en: 'Electrostatic Brush' },
     short: { kr: '브러시', en: 'BRUSH' },
     desc: { kr: '가벼운 알갱이를 끌어당긴다', en: 'Attracts light grains' },
-    cost: 52000, len: 168, gap: 34, thick: 4.6, push: 1.15, grab: 18, blade: 0, attract: 148, grabCap: 2
+    cost: 24000, len: 168, gap: 34, thick: 4.6, push: 1.15, grab: 18, blade: 0, attract: 148, grabCap: 2
   }
 ];
 
@@ -212,40 +212,40 @@ export const DEVICES = {
     name: { kr: '송풍 노즐', en: 'Air Nozzle' },
     desc: { kr: '가벼운 알갱이만 밀어낸다', en: 'A stream that moves light grains' },
     icon: 'wind',
-    costs: [20800, 57600, 144000, 336000], maxLevel: 4, w: 56, h: 30
+    costs: [2400, 7500, 22000, 65000], maxLevel: 4, w: 56, h: 30
   },
   vibrator: {
     id: 'vibrator', unlockStage: 2,
     name: { kr: '진동 분리 바', en: 'Vibrating Bar' },
     desc: { kr: '작은 알갱이만 틈으로 빠져나간다', en: 'Small grains slip through the gap' },
     icon: 'wave',
-    costs: [72000, 192000, 416000, 784000], maxLevel: 4, w: 210, h: 16
+    costs: [8500, 24000, 68000, 180000], maxLevel: 4, w: 210, h: 16
   },
   magnet: {
     id: 'magnet', unlockStage: 3,
     name: { kr: '자석 바', en: 'Magnet Bar' },
     desc: { kr: '쇠붙이만 끌어모은다', en: 'Pulls only metal in' },
     icon: 'magnet',
-    costs: [240000, 560000, 1120000, 2080000], maxLevel: 4, w: 26, h: 150
+    costs: [28000, 75000, 190000, 480000], maxLevel: 4, w: 26, h: 150
   },
   robot: {
     id: 'robot', unlockStage: 3,
     name: { kr: '보조 로봇 젓가락', en: 'Auto-Chopstick Arm' },
     desc: { kr: '헤매는 알갱이를 알아서 밀어준다', en: 'Wanders the table fixing strays' },
     icon: 'robot',
-    costs: [384000, 880000, 1840000, 3440000], maxLevel: 4, w: 64, h: 64
+    costs: [45000, 120000, 300000, 750000], maxLevel: 4, w: 64, h: 64
   }
 };
 
 export const UPGRADES = [
   {
-    id: 'batch', max: 4, costs: [20800, 72000, 208000, 560000],
+    id: 'batch', max: 6, costs: [600, 2200, 7500, 24000, 75000, 220000],
     name: { kr: '배치 물량', en: 'Batch Size' },
     desc: { kr: '한 번에 더 많이 쏟아진다', en: 'More grains per batch' },
-    values: [1, 1.25, 1.55, 1.9, 2.3]
+    values: [1, 1.4, 2.0, 2.8, 3.8, 5.2, 7.0]
   },
   {
-    id: 'pulse', max: 4, costs: [11200, 33600, 88000, 224000],
+    id: 'pulse', max: 4, costs: [900, 3200, 11000, 34000],
     name: { kr: '톡 강도', en: 'Tap Power' },
     desc: { kr: '테이블 톡이 더 넓게 퍼진다', en: 'Wider, stronger table tap' },
     values: [1, 1.2, 1.45, 1.75, 2.1]
@@ -273,14 +273,14 @@ export const UPGRADES = [
 // Payout multipliers climb steeply with purity: a sloppy bay is worth almost
 // nothing, a spotless one worth ten times its grain value.
 export const GRADES = [
-  { key: 'SSS', min: 0.995, mult: 10.0, rank: 7, color: '#ffeaa8', note: { kr: '완전 무결', en: 'Spotless' } },
-  { key: 'SS', min: 0.99, mult: 6.5, rank: 6, color: '#f5d78f', note: { kr: '흠 없음', en: 'Flawless' } },
-  { key: 'S', min: 0.96, mult: 3.8, rank: 5, color: '#eccb7f', note: { kr: '아주 깨끗', en: 'Very clean' } },
-  { key: 'A', min: 0.92, mult: 2.2, rank: 4, color: '#cbd7a4', note: { kr: '깨끗', en: 'Clean' } },
-  { key: 'B', min: 0.85, mult: 1.2, rank: 3, color: '#a08f77', note: { kr: '흠 있음', en: 'Smudged' } },
-  { key: 'C', min: 0.75, mult: 0.5, rank: 2, color: '#8d7f6d', note: { kr: '지저분', en: 'Dirty' } },
-  { key: 'D', min: 0.60, mult: 0.12, rank: 1, color: '#9d8b76', note: { kr: '거의 폐기', en: 'Barely salvage' } },
-  { key: 'X', min: 0, mult: 0, rank: 0, color: '#cf7f66', note: { kr: '오염 폐기', en: 'Contaminated' } }
+  { key: 'SSS', min: 0.995, mult: 12.0, rank: 7, color: '#ffeaa8', note: { kr: '완전 무결', en: 'Spotless' } },
+  { key: 'SS', min: 0.99, mult: 7.5, rank: 6, color: '#f5d78f', note: { kr: '흠 없음', en: 'Flawless' } },
+  { key: 'S', min: 0.96, mult: 4.5, rank: 5, color: '#eccb7f', note: { kr: '아주 깨끗', en: 'Very clean' } },
+  { key: 'A', min: 0.92, mult: 2.5, rank: 4, color: '#cbd7a4', note: { kr: '깨끗', en: 'Clean' } },
+  { key: 'B', min: 0.85, mult: 1.3, rank: 3, color: '#a08f77', note: { kr: '흠 있음', en: 'Smudged' } },
+  { key: 'C', min: 0.75, mult: 0.65, rank: 2, color: '#8d7f6d', note: { kr: '지저분', en: 'Dirty' } },
+  { key: 'D', min: 0.60, mult: 0.25, rank: 1, color: '#9d8b76', note: { kr: '저순도 소액', en: 'Low purity' } },
+  { key: 'X', min: 0, mult: 0.08, rank: 0, color: '#cf7f66', note: { kr: '혼합 폐기', en: 'Mixed scrap' } }
 ];
 
 export const PRESTIGE = {

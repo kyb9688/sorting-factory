@@ -99,24 +99,29 @@ function onPointerDown(e) {
   audio.resume();
   const l = local(e);
   if (game.paused || ui.$modalOpen) return;
-  if (e.button === 2) { tool.wide = true; e.preventDefault(); return; }
+  if (e.button === 2) {
+    tool.pinching = true;
+    audio.pinch(true);
+    e.preventDefault();
+    return;
+  }
   if (e.button !== 0 && e.pointerType === 'mouse') return;
   // grabbing a device by its grip handle takes priority over the chopsticks
   const dev = game.deviceAtGrip(l.x, l.y);
   if (dev && ui.panelOpen) {
     dragDev = dev;
     dev._dragOffset = { x: dev.x - l.x, y: dev.y - l.y };
-    tool.pinching = false;
+    tool.sweeping = false;
     return;
   }
   if (dragDev) return;
   pointerDown = true;
-  tool.pinching = true;
+  tool.sweeping = true;
+  if (e.shiftKey) tool.wide = true;
   tapStart = performance.now();
   tapX = l.x; tapY = l.y;
   const p = clampToTable(l.x, l.y);
   if (Math.hypot(p.x - tool.x, p.y - tool.y) > 26) moveTool(l.x, l.y, 16);
-  audio.pinch(true);
 }
 
 function onPointerUp(e) {
@@ -125,13 +130,16 @@ function onPointerUp(e) {
     game.save();
     return;
   }
-  if (e.button === 2) { tool.wide = false; return; }
-  pointerDown = false;
-  tool.wide = false;
-  if (tool.pinching) {
-    tool.pinching = false;
-    audio.pinch(false);
+  if (e.button === 2) {
+    if (tool.pinching) {
+      tool.pinching = false;
+      audio.pinch(false);
+    }
+    return;
   }
+  pointerDown = false;
+  tool.sweeping = false;
+  tool.wide = false;
   // a quick click on the table: gentle pulse
   if (e.button === 0) {
     const l = local(e);

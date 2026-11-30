@@ -951,14 +951,16 @@ export class Renderer {
     const g = toolGeometry(tool);
     const t = this.table;
 
+    const touching = !!(tool.sweeping || tool.pinching || tool.wide);
+    const hoverLift = touching ? 0 : 8;
     // contact shadow, clipped to the slab so it never paints on the frame
     if (this.q.shadows > 0) {
     ctx.save();
     roundRect(ctx, t.x, t.y, t.w, t.h, t.r);
     ctx.clip();
     ctx.save();
-    ctx.globalAlpha = this.q.shadows === 2 ? 0.62 : 0.34;
-    ctx.translate(this.q.shadows === 2 ? 7 : 4, this.q.shadows === 2 ? 9 : 5);
+    ctx.globalAlpha = (this.q.shadows === 2 ? 0.62 : 0.34) * (touching ? 1 : 0.62);
+    ctx.translate((this.q.shadows === 2 ? 7 : 4) + hoverLift, (this.q.shadows === 2 ? 9 : 5) + hoverLift);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     if (this.q.shadows === 2) ctx.filter = 'blur(4px)';
     if (tool.blade) {
