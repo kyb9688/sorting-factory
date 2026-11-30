@@ -7,6 +7,15 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { STAGES } from './config.js';
 
+// collect runtime errors so verification can prove a clean console
+window.__errors = [];
+window.addEventListener('error', (e) => {
+  window.__errors.push(String(e.message) + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
+});
+window.addEventListener('unhandledrejection', (e) => {
+  window.__errors.push('unhandled: ' + String(e.reason));
+});
+
 const canvas = document.getElementById('scene');
 const audio = new AudioEngine();
 const game = new Game(audio);
@@ -95,13 +104,9 @@ function demoScene() {
   game.rebuildStageGeometry(false);
   game.stage.trays.forEach((tr, i) => {});
   const cx = L.field.x0 + (L.field.x1 - L.field.x0) * 0.5;
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 220; i++) {
     const mat = i % 2 ? 'lentil' : 'rice';
-    game.spawnParticle(mat, cx + (Math.random() - 0.5) * L.fieldW * 0.32, L.field.y0 + 130 + Math.random() * 120);
-  }
-  for (let i = 0; i < 40; i++) {
-    const mat = i % 3 === 0 ? 'coffee' : (i % 3 === 1 ? 'lentil' : 'rice');
-    game.spawnParticle(mat, cx + (Math.random() - 0.5) * L.fieldW * 0.5, L.field.y0 + 90);
+    game.spawnParticle(mat, cx + (Math.random() - 0.5) * 150, L.field.y0 + 180 + Math.random() * 90);
   }
 }
 

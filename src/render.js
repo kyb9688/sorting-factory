@@ -56,12 +56,14 @@ export class Renderer {
   // ------------------------------------------------------------- sprites
   buildSprites() {
     const dpr = Math.min(2, this.dpr || 1);
+    const S = (this.game.layoutData && this.game.layoutData.scale) || 1;
+    this.spriteScale = S;
     const out = {};
     for (const id in MATERIALS) {
       const mat = MATERIALS[id];
       const rots = mat.shape === 'rice' ? 16 : mat.shape === 'coffee' ? 12 : (mat.shape === 'lentil' || mat.shape === 'millet') ? 1 : 10;
       const arr = [];
-      for (let i = 0; i < rots; i++) arr.push(this.makeSprite(mat, (i / rots) * TAU, dpr));
+      for (let i = 0; i < rots; i++) arr.push(this.makeSprite(mat, (i / rots) * TAU, dpr, S));
       out[id] = arr;
     }
     this.sprites = out;
@@ -79,8 +81,8 @@ export class Renderer {
     this.glow = g;
   }
 
-  makeSprite(mat, angle, dpr) {
-    const R = mat.r;
+  makeSprite(mat, angle, dpr, S = 1) {
+    const R = mat.r * S;
     const pad = R * 2.05 + 2;
     const size = Math.ceil(pad * 2 * dpr);
     const cv = document.createElement('canvas');
@@ -891,7 +893,7 @@ export class Renderer {
       const iconY = py + (narrow ? 9 : 10);
       g.save();
       g.translate(iconX + 3.5, iconY);
-      g.scale(0.62, 0.62);
+      g.scale(0.62 / Math.max(1, this.spriteScale || 1), 0.62 / Math.max(1, this.spriteScale || 1));
       const spr = this.sprites[b.mat][0];
       g.drawImage(spr, -spr._pad, -spr._pad, spr._pad * 2, spr._pad * 2);
       g.restore();
@@ -942,11 +944,12 @@ export class Renderer {
     const game = this.game, L = game.layoutData;
     const hp = game.hopper;
     if (!hp) return;
+    const S = L.scale || 1;
     const cx = hp.x;
     const top = L.field.y0 - 2;
     const spoutY = L.tableBackY - 26;
-    const hh = Math.max(70, spoutY - top - 26);
-    const wTop = 112, wBot = 22;
+    const hh = Math.max(60 * S, spoutY - top - 26);
+    const wTop = 112 * S, wBot = 22 * S;
     const botY = top + hh;
 
     g.save();
@@ -1141,51 +1144,87 @@ export class Renderer {
 
   drawBlower(g, d) {
     const L = this.game.layoutData;
-    const y = L.floorY - 24;
+    const S = L.scale || 1;
+    const y = L.floorY - 6 * S;
     const x = d.x;
     const dir = d.dir;
     const on = d.on && d.level > 0;
-    const w = 44, h = 30;
-    this.drawDeviceBase(g, x, y - h, w, h);
-    // fan
-    const fx = x + dir * 12, fy = y - h / 2;
+    const w = 54 * S, h = 40 * S;
+    const baseY = y;
+    // base plate
     g.save();
-    g.beginPath(); g.arc(fx, fy, 10, 0, TAU);
-    g.fillStyle = '#12161a'; g.fill();
-    g.strokeStyle = 'rgba(180,200,215,0.35)'; g.lineWidth = 1.2; g.stroke();
-    const spin = on ? this.time * 16 : 0;
+    g.fillStyle = 'rgba(0,0,0,0.5)';
+    this.roundRect(g, x - w / 2 - 4, baseY - 5, w + 8, 7, 2);
+    g.fill();
+    const bg = g.createLinearGradient(0, baseY - h, 0, baseY);
+    bg.addColorStop(0, 'rgba(78,86,94,0.98)');
+    bg.addColorStop(0.5, 'rgba(48,55,62,0.99)');
+    bg.addColorStop(1, 'rgba(24,29,33,1)');
+    g.fillStyle = bg;
+    this.roundRect(g, x - w / 2, baseY - h, w, h, 5 * S);
+    g.fill();
+    g.strokeStyle = 'rgba(200,220,235,0.18)';
+    g.lineWidth = 1;
+    g.stroke();
+    // top vent slots
+    g.strokeStyle = 'rgba(0,0,0,0.45)';
+    g.lineWidth = 2 * S;
+    for (let i = 0; i < 3; i++) {
+      const yy = baseY - h + 7 * S + i * 5 * S;
+      g.beginPath(); g.moveTo(x - w * 0.32, yy); g.lineTo(x + w * 0.32, yy); g.stroke();
+    }
+    // fan
+    const fx = x + dir * (w * 0.18), fy = baseY - h * 0.5;
+    const fr = h * 0.34;
+    g.beginPath(); g.arc(fx, fy, fr, 0, TAU);
+    g.fillStyle = '#0e1215'; g.fill();
+    g.strokeStyle = 'rgba(180,200,215,0.35)'; g.lineWidth = 1.4; g.stroke();
+    const spin = on ? this.time * 18 : 0;
+    g.save();
     g.translate(fx, fy); g.rotate(spin);
     for (let i = 0; i < 4; i++) {
       g.rotate(TAU / 4);
       g.beginPath();
-      g.moveTo(0, 0); g.quadraticCurveTo(5, -3, 8.5, -1.5); g.quadraticCurveTo(5, 2.5, 0, 0);
-      g.fillStyle = on ? 'rgba(190,215,230,0.75)' : 'rgba(120,135,145,0.5)';
+      g.moveTo(0, 0); g.quadraticCurveTo(fr * 0.6, -fr * 0.35, fr * 0.95, -fr * 0.15);
+      g.quadraticCurveTo(fr * 0.55, fr * 0.3, 0, 0);
+      g.fillStyle = on ? 'rgba(190,215,230,0.8)' : 'rgba(120,135,145,0.45)';
       g.fill();
     }
     g.restore();
+    g.beginPath(); g.arc(fx, fy, fr * 0.18, 0, TAU);
+    g.fillStyle = 'rgba(210,225,235,0.5)'; g.fill();
     // nozzle
     g.save();
-    g.translate(x + dir * (w / 2 - 2), fy);
+    g.translate(x + dir * (w / 2 - 1), fy);
     g.rotate(dir > 0 ? 0 : Math.PI);
     g.beginPath();
-    g.moveTo(0, -7); g.lineTo(12, -9); g.lineTo(12, 9); g.lineTo(0, 7); g.closePath();
+    g.moveTo(0, -h * 0.22); g.lineTo(16 * S, -h * 0.3); g.lineTo(16 * S, h * 0.3); g.lineTo(0, h * 0.22);
+    g.closePath();
     g.fillStyle = '#2b3238'; g.fill();
-    g.strokeStyle = 'rgba(190,210,225,0.3)'; g.lineWidth = 1; g.stroke();
+    g.strokeStyle = 'rgba(190,210,225,0.35)'; g.lineWidth = 1; g.stroke();
+    g.beginPath();
+    g.ellipse(16 * S, 0, 2.2 * S, h * 0.28, 0, 0, TAU);
+    g.fillStyle = on ? 'rgba(150,210,235,0.5)' : 'rgba(80,90,98,0.6)'; g.fill();
     g.restore();
-    // wind streamlines
+    // status LED
+    g.beginPath(); g.arc(x + dir * (w / 2 - 8), baseY - h + 6, 2, 0, TAU);
+    g.fillStyle = on ? '#8fe0ff' : '#3c464e'; g.fill();
+    g.restore();
+    // streamlines
     if (on) {
       g.save();
       g.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 7; i++) {
-        const ph = (this.time * 1.6 + i * 0.37) % 1;
-        const yy = fy - 11 + i * 3.4 + Math.sin(this.time * 3 + i) * 2;
-        const xx = x + dir * (18 + ph * 190);
-        const alpha = Math.sin(ph * Math.PI) * 0.22;
+      const len = 210 * S;
+      for (let i = 0; i < 8; i++) {
+        const ph = (this.time * 1.5 + i * 0.31) % 1;
+        const yy = fy - h * 0.28 + i * (h * 0.075) + Math.sin(this.time * 3 + i) * 2;
+        const xx = x + dir * (w * 0.5 + 12 + ph * len);
+        const alpha = Math.sin(ph * Math.PI) * 0.20;
         g.strokeStyle = `rgba(200,230,245,${alpha})`;
-        g.lineWidth = 1.2;
+        g.lineWidth = 1.3;
         g.beginPath();
         g.moveTo(xx, yy);
-        g.bezierCurveTo(xx + dir * 22, yy - 5, xx + dir * 46, yy + 5, xx + dir * 70, yy);
+        g.bezierCurveTo(xx + dir * 24, yy - 6, xx + dir * 52, yy + 6, xx + dir * 80, yy);
         g.stroke();
       }
       g.restore();
@@ -1193,42 +1232,75 @@ export class Renderer {
   }
 
   drawSieve(g, d) {
+    const L = this.game.layoutData;
+    const S = L.scale || 1;
     const x = d.x, y = d.y;
-    const w = d.width, h = 16;
-    const osc = d.on ? Math.sin(this.time * 34) * 2.6 : 0;
-    // frame
-    this.drawDeviceBase(g, x, y - h / 2 + osc, w, h);
+    const w = d.width, h = 20 * S;
+    const osc = d.on ? Math.sin(this.time * 34) * 2.4 : 0;
+    const topY = y + osc;
+    // suspension chains
+    g.save();
+    g.strokeStyle = 'rgba(190,175,145,0.30)';
+    g.lineWidth = 1.2;
+    const ceil = L.tableBackY - 10;
+    for (const sgn of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(x + sgn * (w * 0.36), topY - h * 0.5);
+      g.lineTo(x + sgn * (w * 0.30), ceil);
+      g.stroke();
+    }
+    g.restore();
+    // outer frame
+    const fg = g.createLinearGradient(0, topY - h / 2, 0, topY + h / 2);
+    fg.addColorStop(0, 'rgba(126,104,72,0.98)');
+    fg.addColorStop(0.35, 'rgba(84,66,44,0.99)');
+    fg.addColorStop(1, 'rgba(40,30,20,1)');
+    g.fillStyle = fg;
+    this.roundRect(g, x - w / 2, topY - h / 2, w, h, 4);
+    g.fill();
+    g.strokeStyle = 'rgba(255,225,180,0.18)';
+    g.lineWidth = 1;
+    g.stroke();
+    // mesh window
     g.save();
     g.beginPath();
-    this.roundRect(g, x - w / 2 + 3, y - h / 2 + 3 + osc, w - 6, h - 6, 3);
-    g.fillStyle = 'rgba(10,12,14,0.75)';
+    this.roundRect(g, x - w / 2 + 5, topY - h / 2 + 3.5, w - 10, h - 7, 2.5);
+    g.fillStyle = 'rgba(8,10,12,0.85)';
     g.fill();
     g.clip();
-    const step = 9;
-    const shift = d.on ? (this.time * 26) % step : 0;
-    g.strokeStyle = 'rgba(190,210,225,0.45)';
+    const step = 8 * S;
+    const shift = d.on ? (this.time * 24) % step : 0;
+    g.strokeStyle = 'rgba(196,214,228,0.5)';
     g.lineWidth = 1;
     for (let gx = -w / 2 + shift; gx < w / 2; gx += step) {
-      g.beginPath(); g.moveTo(x + gx, y - h / 2 + osc); g.lineTo(x + gx, y + h / 2 + osc); g.stroke();
+      g.beginPath(); g.moveTo(x + gx, topY - h / 2); g.lineTo(x + gx, topY + h / 2); g.stroke();
     }
-    g.strokeStyle = 'rgba(160,180,195,0.25)';
-    for (let gy = y - h / 2; gy < y + h / 2; gy += 5) {
-      g.beginPath(); g.moveTo(x - w / 2, gy + osc); g.lineTo(x + w / 2, gy + osc); g.stroke();
-    }
-    g.restore();
-    // side rollers
-    g.save();
-    for (const sx of [-1, 1]) {
-      g.beginPath();
-      g.arc(x + sx * (w / 2 + 4), y + osc, 6, 0, TAU);
-      g.fillStyle = '#2c343a'; g.fill();
-      g.strokeStyle = 'rgba(190,210,225,0.3)'; g.stroke();
-      g.beginPath();
-      g.arc(x + sx * (w / 2 + 4), y + osc, 2.4, 0, TAU);
-      g.fillStyle = d.on ? 'rgba(120,220,180,0.8)' : 'rgba(120,130,140,0.5)';
-      g.fill();
+    g.strokeStyle = 'rgba(170,190,205,0.3)';
+    for (let gy = topY - h / 2; gy < topY + h / 2; gy += 4.5) {
+      g.beginPath(); g.moveTo(x - w / 2, gy); g.lineTo(x + w / 2, gy); g.stroke();
     }
     g.restore();
+    // side posts + motor
+    g.fillStyle = 'rgba(52,42,30,1)';
+    this.roundRect(g, x - w / 2 - 9 * S, topY - h * 0.7, 9 * S, h * 1.4, 3);
+    g.fill();
+    g.fillStyle = 'rgba(58,64,70,1)';
+    this.roundRect(g, x + w / 2, topY - h * 0.72, 13 * S, h * 1.44, 3);
+    g.fill();
+    g.beginPath(); g.arc(x + w / 2 + 6.5 * S, topY, 2.2, 0, TAU);
+    g.fillStyle = d.on ? 'rgba(130,230,190,0.9)' : 'rgba(110,120,130,0.6)';
+    g.fill();
+    // vibration ticks
+    if (d.on) {
+      g.strokeStyle = 'rgba(255,225,180,0.18)';
+      g.lineWidth = 1;
+      for (let i = -2; i <= 2; i++) {
+        g.beginPath();
+        g.moveTo(x + i * 9 * S, topY + h * 0.75);
+        g.lineTo(x + i * 9 * S + 3, topY + h * 0.75 + 5);
+        g.stroke();
+      }
+    }
   }
 
   drawMagnet(g, d) {
@@ -1339,6 +1411,7 @@ export class Renderer {
   drawTool(g) {
     const t = this.game.tool;
     if (!t) return;
+    const S = (this.game.layoutData && this.game.layoutData.scale) || 1;
     const x = t.x, y = t.y;
     g.save();
     if (t.id === 'spatula') {
@@ -1387,21 +1460,21 @@ export class Renderer {
       g.restore();
     } else {
       // chopsticks: two tapered sticks, tips at the cursor
-      const gap = t.pinch ? 3.5 : t.gap;
+      const gap = (t.pinch ? 3.5 : t.gap) * S;
       const rot = t.angle;
       const spread = t.pinch ? 0.02 : 0.075;
       for (let i = 0; i < 2; i++) {
         const side = i === 0 ? -1 : 1;
         const tipX = x + side * gap * 0.5 + Math.cos(rot + Math.PI / 2) * side * gap * 0.5;
         const tipY = y + Math.sin(rot + Math.PI / 2) * side * gap * 0.5;
-        const bx = tipX + Math.cos(rot) * t.len;
-        const by = tipY + Math.sin(rot) * t.len;
+        const bx = tipX + Math.cos(rot) * t.len * S;
+        const by = tipY + Math.sin(rot) * t.len * S;
         const ang = Math.atan2(by - tipY, bx - tipX);
         g.save();
         g.translate((tipX + bx) / 2, (tipY + by) / 2);
         g.rotate(ang);
-        const L = t.len;
-        const wTip = t.thick * 0.45, wGrip = t.thick;
+        const L = t.len * S;
+        const wTip = t.thick * 0.45 * S, wGrip = t.thick * S;
         const woodId = t.id === 'bamboo';
         const wg = g.createLinearGradient(0, -wGrip, 0, wGrip);
         if (woodId) {
@@ -1427,10 +1500,10 @@ export class Renderer {
       }
       // grip band
       g.save();
-      g.translate(x + Math.cos(rot) * (t.len - 14), y + Math.sin(rot) * (t.len - 14));
+      g.translate(x + Math.cos(rot) * (t.len - 14) * S, y + Math.sin(rot) * (t.len - 14) * S);
       g.rotate(rot);
       g.fillStyle = 'rgba(30,20,10,0.55)';
-      this.roundRect(g, -9, -t.thick - 2.2, 18, t.thick * 2 + 4.4, 3);
+      this.roundRect(g, -9 * S, -(t.thick + 2.2) * S, 18 * S, (t.thick * 2 + 4.4) * S, 3);
       g.fill();
       g.restore();
     }

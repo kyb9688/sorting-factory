@@ -296,7 +296,9 @@ body { position: fixed; inset: 0; }
 .overlay-modal.hidden { display: none; }
 
 .title-screen {
-  background: radial-gradient(90% 80% at 50% 40%, rgba(10,8,6,0.16) 0%, rgba(8,6,5,0.72) 58%, rgba(6,5,4,0.94) 100%);
+  background:
+    radial-gradient(46% 34% at 50% 44%, rgba(8,6,5,0.72) 0%, rgba(8,6,5,0.4) 60%, rgba(8,6,5,0) 100%),
+    radial-gradient(96% 86% at 50% 40%, rgba(10,8,6,0.3) 0%, rgba(8,6,5,0.8) 62%, rgba(6,5,4,0.96) 100%);
   transition: opacity 0.7s ease, visibility 0.7s;
 }
 .title-screen.hidden-title { opacity: 0; visibility: hidden; pointer-events: none; }

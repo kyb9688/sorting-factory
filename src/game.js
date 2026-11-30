@@ -126,20 +126,22 @@ export class Game {
     const top = ui.top;
     const bottom = h - ui.bottom;
     const panelW = ui.panelW;
-    const margin = w > 760 ? 26 : 8;
-    const field = {
-      x0: margin,
-      x1: Math.max(margin + 200, w - margin - panelW),
-      y0: top + 4,
-      y1: bottom - 6
-    };
+    const margin = w > 760 ? Math.min(90, Math.max(26, w * 0.035)) : 8;
+    let fx0 = margin;
+    let fx1 = Math.max(margin + 240, w - margin - panelW);
+    const avail = fx1 - fx0;
+    const maxW = 1320;
+    if (avail > maxW) { const pad = (avail - maxW) / 2; fx0 += pad; fx1 = fx0 + maxW; }
+    const field = { x0: fx0, x1: fx1, y0: top + 4, y1: bottom - 6 };
     const fieldW = field.x1 - field.x0;
     const fieldH = field.y1 - field.y0;
     const binBand = clamp(fieldH * 0.245, 86, 158);
     const floorY = field.y1 - binBand;
     const tableBackY = field.y0 + Math.max(88, (floorY - field.y0) * 0.34);
+    const scale = clamp(Math.min(fieldW / 1120, fieldH / 700), 0.8, 1.3);
+    this.scale = scale;
     const L = {
-      w, h, top, bottom, panelW, field, floorY, binBand, fieldW, fieldH, tableBackY,
+      w, h, top, bottom, panelW, field, floorY, binBand, fieldW, fieldH, tableBackY, scale,
       prevField: this.layoutData ? this.layoutData.field : null,
       prevFloor: this.layoutData ? this.layoutData.floorY : null
     };
@@ -297,22 +299,23 @@ export class Game {
     const fw = f.x1 - f.x0;
     for (const d of this.devices) {
       const lvl = Math.max(0, d.level);
+      const S = this.scale || 1;
       if (d.id === 'blower') {
         d.x = f.x0 + fw * clamp(d.xf, 0.06, 0.94);
-        d.y = L.floorY - 22;
+        d.y = L.floorY - 22 * S;
       } else if (d.id === 'sieve') {
-        d.width = 210 + lvl * 26;
+        d.width = (210 + lvl * 26) * S;
         d.x = f.x0 + fw * clamp(d.xf, 0.12, 0.88);
-        d.y = L.floorY - 200 + lvl * 2;
+        d.y = L.floorY - 200 * S + lvl * 2;
       } else if (d.id === 'magnet') {
-        d.railLen = 170 + lvl * 22;
+        d.railLen = (170 + lvl * 22) * S;
         d.x = f.x0 + fw * clamp(d.xf, 0.12, 0.88);
-        d.y = L.floorY - 138;
+        d.y = L.floorY - 138 * S;
         d.x = clamp(d.x, f.x0 + 40, f.x1 - 40);
       } else if (d.id === 'ramp') {
-        d.length = 250 + lvl * 30;
+        d.length = (250 + lvl * 30) * S;
         d.x = f.x0 + fw * clamp(d.xf, 0.15, 0.85);
-        d.y = L.floorY - 120;
+        d.y = L.floorY - 120 * S;
         d.angle = -0.20;
       }
     }
@@ -397,7 +400,7 @@ export class Game {
       mat, type: mat,
       x, y,
       vx: rnd(-26, 26), vy: rnd(40, 120),
-      r: M.r, m: M.mass * (gold ? 1.15 : 1),
+      r: M.r * (this.scale || 1), m: M.mass * Math.pow(this.scale || 1, 1.6) * (gold ? 1.15 : 1),
       restitution: M.restitution, friction: M.friction, roll: M.roll,
       fragile: !!M.fragile, magnetic: !!M.magnetic,
       gold, glow: gold || M.gem ? 0.55 : 0,
@@ -442,7 +445,7 @@ export class Game {
       hp.acc -= 1;
       const mat = hp.queue[hp.queue.length - hp.remaining];
       hp.remaining--;
-      const x = hp.x + rnd(-11, 11);
+      const x = hp.x + rnd(-12, 12) * (this.scale || 1);
       this.spawnParticle(mat, x, hp.mouthY + rnd(0, 14));
     }
   }
@@ -467,12 +470,13 @@ export class Game {
     t.pinch = t.pinchAmt > 0.5;
 
     // stick geometry
-    const gap = t.pinch ? 3.2 : t.gap;
+    const S = this.scale || 1;
+    const gap = (t.pinch ? 3.2 : t.gap) * S;
     const cs = Math.cos(t.angle), sn = Math.sin(t.angle);
     const px = Math.cos(t.angle + Math.PI / 2), py = Math.sin(t.angle + Math.PI / 2);
     const tipX = t.x, tipY = t.y;
     const caps = this.world.capsules;
-    const len = t.len * 0.94;
+    const len = t.len * 0.94 * S;
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? -1 : 1;
       const ox = px * s * gap * 0.5, oy = py * s * gap * 0.5;
@@ -480,7 +484,7 @@ export class Game {
       const gripX = tipx + cs * len, gripY = tipy + sn * len;
       const c = caps[i];
       c.x1 = tipx; c.y1 = tipy; c.x2 = gripX; c.y2 = gripY;
-      c.r = t.thick;
+      c.r = t.thick * S;
       c.vx = t.vx; c.vy = t.vy;
       c.active = this.running || this.started;
       c.power = t.pinch ? (this.toolDef.push * 1.15) : this.toolDef.push * 0.85;
@@ -516,7 +520,7 @@ export class Game {
       const d = dx * dx + dy * dy;
       if (d < bd) { bd = d; best = p; }
     }
-    const maxR = (this.toolDef.grabR || 13) + 4;
+    const maxR = ((this.toolDef.grabR || 13) + 4) * (this.scale || 1);
     if (best && bd < maxR * maxR) {
       best.held = true;
       best.sleep = false;
@@ -551,7 +555,7 @@ export class Game {
   shockwave() {
     if (this.waveCd > 0) return;
     const lvl = this.state.upgrades.wave;
-    const radius = 118 * (UPGRADES[2].values[lvl] || 1) * (this.toolDef.wave || 1);
+    const radius = 118 * (this.scale || 1) * (UPGRADES[2].values[lvl] || 1) * (this.toolDef.wave || 1);
     const strength = 980 * (1 + lvl * 0.22) * (this.toolDef.wave || 1);
     this.waveCd = Math.max(0.55, 1.35 - lvl * 0.14);
     const x = this.tool.x, y = this.tool.y;
