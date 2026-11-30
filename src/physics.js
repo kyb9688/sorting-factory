@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS } from './config.js?v=20261130t6';
+import { MATERIALS } from './config.js?v=20261130t7';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -201,18 +201,31 @@ export class World {
   // ---------------------------------------------------------------- the tool
   applyTool(tool) {
     if (!tool || !tool.active) return;
-    const segs = toolSegments(tool);
     const push = tool.push || 1;
     const tvx = tool.vx || 0, tvy = tool.vy || 0;
     const speed = Math.hypot(tvx, tvy);
     let hits = 0;
     const grains = this.grains;
+
+    // swept collision: sample the tool along the path it travelled since the
+    // last frame so a fast stroke cannot slip between grains
+    if (this._prevToolX == null) { this._prevToolX = tool.x; this._prevToolY = tool.y; }
+    const mdx = tool.x - this._prevToolX, mdy = tool.y - this._prevToolY;
+    const moved = Math.hypot(mdx, mdy);
+    const samples = Math.min(6, Math.max(1, Math.ceil(moved / 7)));
+    const baseSegs = toolSegments(tool);
+    this._prevToolX = tool.x; this._prevToolY = tool.y;
+
+    for (let si = 0; si < samples; si++) {
+    const t = samples === 1 ? 1 : si / (samples - 1);
+    const ox = -mdx * (1 - t), oy = -mdy * (1 - t);
+    const segs = baseSegs;
     for (let i = 0; i < grains.length; i++) {
       const p = grains[i];
       if (p.leaving || p.held) continue;
       for (let s = 0; s < segs.length; s++) {
         const seg = segs[s];
-        const cp = closestOnSeg(p.x, p.y, seg.ax, seg.ay, seg.bx, seg.by);
+        const cp = closestOnSeg(p.x, p.y, seg.ax + ox, seg.ay + oy, seg.bx + ox, seg.by + oy);
         let dx = p.x - cp.x, dy = p.y - cp.y;
         const reach = p.r + seg.r;
         let d2 = dx * dx + dy * dy;
@@ -247,6 +260,11 @@ export class World {
           if (speed > 260 && Math.random() < 0.02) this.counter += 2;
         }
       }
+    }
+    }
+    for (let i = 0; i < grains.length; i++) {
+      const p = grains[i];
+      if (p.leaving || p.held) continue;
       // electrostatic brush: light grains drift toward the tips
       if (tool.attract) {
         const gdx = tool.x - p.x, gdy = tool.y - p.y;
@@ -696,7 +714,7 @@ export function toolSegments(tool) {
   }
   for (let i = 0; i < 2; i++) {
     const tip = g.tips[i];
-    segs.push({ ax: tip.x, ay: tip.y, bx: g.base.x, by: g.base.y, r: t * 0.55, tip: false });
+    segs.push({ ax: tip.x, ay: tip.y, bx: g.base.x, by: g.base.y, r: t * 0.85, tip: false });
     segs.push({ ax: tip.x, ay: tip.y, bx: tip.x, by: tip.y, r: t * 1.35, tip: true });
   }
   return segs;
