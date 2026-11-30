@@ -3,44 +3,44 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<title>쓱싹 분류공장 · CalmSort Factory</title>
-<meta name="description" content="젓가락으로 쓱싹. 곡물을 나누고 분리 장치를 걸어 나만의 분류 공장을 세우는 물리 ASMR 인크리멘탈 게임." />
-<meta name="theme-color" content="#0d0b09" />
+<title>쓱싹 분류대 · Calm Grain Table</title>
+<meta name="description" content="어두운 석재 테이블 위, 젓가락으로 쓱싹 곡물을 나누는 탑다운 ASMR 분류 게임." />
+<meta name="theme-color" content="#0a0b0d" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261130g" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23171410'/%3E%3Cpath d='M18 46 L44 14' stroke='%23d8a951' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M27 50 L52 22' stroke='%23e8c98a' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./styles.css?v=20261130t3" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2322262a'/%3E%3Ccircle cx='24' cy='27' r='6' fill='%23d2803a'/%3E%3Ccircle cx='40' cy='23' r='4' fill='%23f4ecdb'/%3E%3Ccircle cx='31' cy='40' r='3.4' fill='%23f4ecdb'/%3E%3Cpath d='M44 52 L58 30' stroke='%23c8a86e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app">
   <canvas id="scene" aria-label="분류 작업대"></canvas>
   <div id="vignette"></div>
-  <div id="grain"></div>
 
   <div id="hud">
     <header id="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 40 40"><path d="M9 31 L27 8" stroke="#d8a951" stroke-width="3.4" stroke-linecap="round"/><path d="M15 34 L33 12" stroke="#efd9a6" stroke-width="3.4" stroke-linecap="round"/><circle cx="21" cy="20" r="2.1" fill="#e9b765"/></svg>
+          <svg viewBox="0 0 40 40"><circle cx="14" cy="16" r="5.2" fill="#c97a2e"/><circle cx="26" cy="12" r="3.4" fill="#efe4cd"/><circle cx="21" cy="26" r="3" fill="#efe4cd"/><path d="M30 34 L37 21" stroke="#c8a86e" stroke-width="3" stroke-linecap="round"/></svg>
         </div>
         <div class="brand-text">
-          <div class="brand-title">쓱싹 분류공장</div>
-          <div class="brand-sub">CALMSORT FACTORY</div>
+          <div class="brand-title">쓱싹 분류대</div>
+          <div class="brand-sub">CALM GRAIN TABLE</div>
         </div>
       </div>
 
-      <div class="stage-chip" id="stageChip">
+      <button id="stageChip" class="stage-chip" title="테이블 바꾸기">
         <span class="stage-num" id="stageNum">01</span>
         <span class="stage-meta">
-          <span class="stage-name" id="stageName">렌틸콩 · 쌀</span>
-          <span class="stage-goal" id="stageGoal">무게로 나누기</span>
+          <b id="stageName">렌틸콩 · 백미</b>
+          <i id="stageGoal">무게로 나누기</i>
         </span>
-      </div>
+        <svg class="chip-caret" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
 
       <div class="money-block">
-        <span class="money-label" id="moneyLabel">보유 자금</span>
-        <span class="money-value" id="money">₩ 0</span>
+        <span class="money-label">보유 자금</span>
+        <b id="money" class="money-value">₩ 0</b>
       </div>
 
       <div class="top-actions">
@@ -48,100 +48,101 @@
           <svg class="ico-on" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor"/><path d="M15.4 8.6a4.6 4.6 0 0 1 0 6.8M18 6a8 8 0 0 1 0 12" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
           <svg class="ico-off" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         </button>
-        <button id="btnLang" class="icon-btn lang-btn" aria-label="언어" title="언어">EN</button>
         <button id="btnHelp" class="icon-btn" aria-label="도움말" title="도움말">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.5-1.2 1-1.2 1.9" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.05" fill="currentColor"/></svg>
         </button>
       </div>
     </header>
 
-    <aside id="panel" aria-label="설비 패널">
-      <div class="panel-head">
-        <div>
-          <div class="panel-eyebrow">WORKBENCH</div>
-          <h2 id="panelTitle">작업대</h2>
-        </div>
-        <button id="panelClose" class="icon-btn panel-close" aria-label="닫기">
-          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </button>
-      </div>
-      <div class="panel-scroll">
-        <section class="panel-section">
-          <div class="section-head"><h3 id="toolHeading">도구</h3><span class="section-note" id="toolNote">드래그로 쓱싹</span></div>
-          <div id="toolList" class="tool-list"></div>
-        </section>
-        <section class="panel-section">
-          <div class="section-head"><h3 id="deviceHeading">분리 장치</h3><span class="section-note" id="deviceNote">작업대에 배치</span></div>
-          <div id="deviceList" class="device-list"></div>
-        </section>
-        <section class="panel-section">
-          <div class="section-head"><h3 id="upgradeHeading">설비 개선</h3></div>
-          <div id="upgradeList" class="upgrade-list"></div>
-        </section>
-      </div>
-      <div class="panel-foot">
-        <button id="btnPrestige" class="ghost-btn small">공장 확장</button>
-        <button id="btnReset" class="ghost-btn small danger">초기화</button>
-      </div>
-    </aside>
-
     <footer id="bottombar">
       <div class="bo-left">
-        <div class="stat"><span id="statBestLabel">최고 등급</span><b id="statBest">—</b></div>
-        <div class="stat"><span id="statTotalLabel">누적 정산</span><b id="statTotal">₩ 0</b></div>
+        <div class="stat"><span>최고 등급</span><b id="bestGrade">—</b></div>
+        <div class="stat"><span>누적 정산</span><b id="totalEarned">₩ 0</b></div>
       </div>
 
       <div class="bo-center">
-        <label class="switch" title="배치를 다 붓고 정산하면 다음 배치를 자동으로 붓습니다">
-          <input type="checkbox" id="autoPour" checked /><i></i><span id="autoPourLabel">자동 붓기</span>
+        <label class="switch" title="분류가 거의 끝나면 자동으로 정산합니다">
+          <input type="checkbox" id="autoCash" /><i></i><span>자동 정산</span>
         </label>
-        <button id="btnAction" class="primary-btn action">
-          <span class="action-main" id="actionMain">정산</span>
-          <span class="action-sub" id="actionSub">₩ 0</span>
+        <button id="btnCash" class="cash-btn">
+          <span class="cb-tag" id="cashTag">분류한 알갱이가 없습니다</span>
+          <span class="cb-amt" id="cashAmt">—</span>
         </button>
-        <label class="switch" title="트레이가 가득 차면 자동으로 정산합니다">
-          <input type="checkbox" id="autoCash" /><i></i><span id="autoCashLabel">자동 정산</span>
-        </label>
+        <div class="batch-meter">
+          <div class="bm-bar"><i id="batchFill"></i></div>
+          <span id="batchLabel">—</span>
+        </div>
       </div>
 
       <div class="bo-right">
-        <div class="hopper-meter" title="호퍼에 남은 배치">
-          <div class="hopper-bar"><i id="hopperFill"></i></div>
-          <span id="hopperText">배치 0%</span>
-        </div>
+        <div class="stat grain-stat"><span>남은 알갱이</span><b id="leftGrains">—</b></div>
         <button id="btnPanel" class="panel-btn">
-          <span id="panelBtnLabel">설비</span>
+          <span>설비</span>
           <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </button>
       </div>
     </footer>
+
+    <aside id="panel" aria-label="설비 패널">
+      <div class="panel-head">
+        <div>
+          <div class="panel-eyebrow">TABLETOP</div>
+          <h2>작업대 도구</h2>
+        </div>
+        <button id="panelClose" class="icon-btn" aria-label="닫기">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="panel-scroll">
+        <section>
+          <div class="sec-head"><h3>도구</h3><span>하나만 사용</span></div>
+          <div id="toolList" class="list"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h3>분리 장치</h3><span>테이블 위로</span></div>
+          <div id="deviceList" class="list"></div>
+        </section>
+        <section>
+          <div class="sec-head"><h3>설비 개선</h3><span>영구</span></div>
+          <div id="upgradeList" class="list"></div>
+        </section>
+      </div>
+      <div class="panel-foot">
+        <button id="btnPrestige" class="ghost-btn small">분류 명인</button>
+        <button id="btnReset" class="ghost-btn small danger">초기화</button>
+      </div>
+    </aside>
   </div>
 
   <div id="toasts" aria-live="polite"></div>
 
-  <div id="title" class="overlay title-screen">
+  <div id="titleScreen" class="overlay title">
     <div class="title-glow"></div>
     <div class="title-inner">
-      <div class="title-eyebrow"><span></span>2D PHYSICS · ASMR SORTING<span></span></div>
-      <h1 class="title-main">쓱싹 분류공장</h1>
-      <div class="title-en">CALMSORT FACTORY</div>
-      <p class="title-desc">젓가락으로 쓱싹 밀어 곡물을 나누고,<br/>송풍기와 자석을 걸어 공장을 세우세요.</p>
+      <div class="title-eyebrow"><span></span>TOP-DOWN TABLE ASMR<span></span></div>
+      <h1 class="title-main">쓱싹 분류대</h1>
+      <div class="title-en">CALM GRAIN TABLE</div>
+      <p class="title-desc">어두운 석재 테이블 위에 쏟아진 곡물.<br/>젓가락으로 쓱싹 밀어 좌우로 나눠 보세요.</p>
       <div class="title-actions">
         <button id="btnStart" class="primary-btn big">
-          <span class="action-main">새 공장 열기</span>
-          <span class="action-sub">STAGE 01</span>
+          <span class="pb-main">새 배치 붓기</span>
+          <span class="pb-sub">STAGE 01</span>
         </button>
         <button id="btnContinue" class="ghost-btn big hidden">이어서 하기</button>
       </div>
-      <div class="title-foot">
-        <span class="hint-key">드래그</span> 밀기 · <span class="hint-key">클릭</span> 집기 · <span class="hint-key">Space</span> 파동
+      <div class="title-hints">
+        <div><kbd>마우스</kbd><span>쓸기</span></div>
+        <div><kbd>왼쪽</kbd><span>집기</span></div>
+        <div><kbd>오른쪽</kbd><span>V자</span></div>
+        <div><kbd>Space</kbd><span>톡</span></div>
       </div>
     </div>
-    <div class="title-version" id="titleVersion">v1.0</div>
+    <div class="title-version" id="seedLabel">v3</div>
   </div>
 
+  <div id="fatal" class="hidden"></div>
   <div id="modalRoot" class="overlay-modal hidden"></div>
 </div>
-<script type="module" src="./src-v2/main.js?v=20261130g"></script>
+<script type="module" src="./src/main.js?v=20261130t3"></script>
 </body>
 </html>

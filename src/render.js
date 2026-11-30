@@ -1,0 +1,1074 @@
+// 쓱싹 분류대 — top-down tabletop renderer.
+// Everything is drawn from a camera looking straight down at the table.
+
+import { toolGeometry } from './physics.js';
+
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+const THEMES = {
+  slate: {
+    base: '#22262a', base2: '#191c1f', rim: '#3a4147', rimDark: '#0d0f11',
+    zone: '255,228,186', glow: 'rgba(255,206,140,0.10)',
+    speck: '#4a5158', speck2: '#121517', label: 'rgba(246,232,208,0.62)'
+  },
+  walnut: {
+    base: '#432a1b', base2: '#2d1b10', rim: '#6a4526', rimDark: '#170d06',
+    zone: '255,232,196', glow: 'rgba(255,190,120,0.11)',
+    speck: '#633c22', speck2: '#241206', label: 'rgba(255,238,212,0.66)'
+  },
+  steel: {
+    base: '#2a3035', base2: '#1e242a', rim: '#4a565f', rimDark: '#0c1114',
+    zone: '214,236,255', glow: 'rgba(150,200,255,0.10)',
+    speck: '#3c454d', speck2: '#141a1f', label: 'rgba(226,240,255,0.68)'
+  },
+  velvet: {
+    base: '#2a1f33', base2: '#1a1220', rim: '#43304f', rimDark: '#0b0710',
+    zone: '255,226,200', glow: 'rgba(255,170,210,0.10)',
+    speck: '#3b2b47', speck2: '#120c19', label: 'rgba(255,232,222,0.66)'
+  },
+  craft: {
+    base: '#243033', base2: '#182124', rim: '#3c4d50', rimDark: '#0a0f10',
+    zone: '230,255,246', glow: 'rgba(120,255,220,0.09)',
+    speck: '#33454a', speck2: '#101718', label: 'rgba(232,252,246,0.68)'
+  }
+};
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.dpr = 1;
+    this.w = 0; this.h = 0;
+    this.table = { x: 0, y: 0, w: 100, h: 100, r: 26 };
+    this.scale = 1;
+    this.themeKey = 'slate';
+    this.theme = THEMES.slate;
+    this.tex = null;
+    this.spriteCache = new Map();
+    this.texts = [];
+    this.sparkles = [];
+    this.time = 0;
+    this.bowlPulse = {};
+  }
+
+  setSize(w, h, dpr) {
+    this.w = w; this.h = h; this.dpr = dpr;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
+    this.spriteCache.clear();
+  }
+
+  setTable(rect, scale, themeKey) {
+    this.table = rect;
+    this.scale = scale;
+    if (themeKey && themeKey !== this.themeKey) {
+      this.themeKey = themeKey;
+      this.theme = THEMES[themeKey] || THEMES.slate;
+      this.spriteCache.clear();
+    }
+    this.buildTexture();
+  }
+
+  // ------------------------------------------------------------- table top
+  buildTexture() {
+    const t = this.table;
+    const W = Math.max(8, Math.round(t.w)), H = Math.max(8, Math.round(t.h));
+    const key = this.themeKey + '|' + W + '|' + H;
+    if (this.tex && this.tex.key === key) return;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const th = this.theme;
+    g.fillStyle = th.base;
+    g.fillRect(0, 0, W, H);
+
+    // large soft mottling
+    const blobs = Math.round((W * H) / 42000) + 8;
+    for (let i = 0; i < blobs; i++) {
+      const x = Math.random() * W, y = Math.random() * H;
+      const r = 40 + Math.random() * Math.min(W, H) * 0.35;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      const dark = Math.random() < 0.55;
+      gr.addColorStop(0, dark ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.045)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+
+    if (this.themeKey === 'walnut') {
+      // wood grain
+      g.lineWidth = 1;
+      for (let i = 0; i < 130; i++) {
+        const y0 = (i / 130) * H + Math.random() * 6;
+        g.strokeStyle = i % 3 === 0 ? 'rgba(20,10,4,0.28)' : 'rgba(120,78,44,0.16)';
+        g.beginPath();
+        for (let x = 0; x <= W; x += 24) {
+          const yy = y0 + Math.sin(x * 0.006 + i * 1.7) * 7 + Math.sin(x * 0.021 + i) * 2.2;
+          if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+        }
+        g.stroke();
+      }
+    } else if (this.themeKey === 'steel') {
+      for (let i = 0; i < 520; i++) {
+        const y = Math.random() * H;
+        g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.10)';
+        g.lineWidth = 0.6 + Math.random() * 1.4;
+        g.beginPath(); g.moveTo(0, y); g.lineTo(W, y + (Math.random() - 0.5) * 2); g.stroke();
+      }
+      const sg = g.createLinearGradient(0, 0, W, H);
+      sg.addColorStop(0, 'rgba(255,255,255,0.06)');
+      sg.addColorStop(0.45, 'rgba(255,255,255,0.0)');
+      sg.addColorStop(0.62, 'rgba(190,220,255,0.05)');
+      sg.addColorStop(1, 'rgba(0,0,0,0.10)');
+      g.fillStyle = sg; g.fillRect(0, 0, W, H);
+    } else if (this.themeKey === 'velvet') {
+      for (let i = 0; i < 2200; i++) {
+        const x = Math.random() * W, y = Math.random() * H;
+        g.fillStyle = Math.random() < 0.5 ? 'rgba(255,200,230,0.03)' : 'rgba(0,0,0,0.09)';
+        g.fillRect(x, y, 1.4, 3.2);
+      }
+      const vg = g.createRadialGradient(W / 2, H * 0.42, Math.min(W, H) * 0.1, W / 2, H * 0.5, Math.max(W, H) * 0.75);
+      vg.addColorStop(0, 'rgba(255,220,240,0.06)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.45)');
+      g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    } else if (this.themeKey === 'craft') {
+      g.fillStyle = 'rgba(255,255,255,0.045)';
+      const step = 26;
+      for (let y = step; y < H; y += step) {
+        for (let x = step; x < W; x += step) {
+          g.beginPath(); g.arc(x, y, 1.15, 0, TAU); g.fill();
+        }
+      }
+    }
+
+    // fine speckle
+    const n = Math.round((W * H) / 900);
+    for (let i = 0; i < n; i++) {
+      const x = Math.random() * W, y = Math.random() * H;
+      g.fillStyle = Math.random() < 0.62 ? th.speck : th.speck2;
+      g.globalAlpha = 0.10 + Math.random() * 0.3;
+      const s = Math.random() < 0.85 ? 1.1 : 1.9;
+      g.fillRect(x, y, s, s);
+    }
+    g.globalAlpha = 1;
+
+    // top light wash (a single soft window light from upper-left)
+    const lg = g.createLinearGradient(0, 0, W * 0.4, H);
+    lg.addColorStop(0, 'rgba(255,244,226,0.10)');
+    lg.addColorStop(0.42, 'rgba(255,244,226,0.02)');
+    lg.addColorStop(1, 'rgba(0,0,0,0.22)');
+    g.fillStyle = lg; g.fillRect(0, 0, W, H);
+
+    // edge vignette inside the slab
+    const vg2 = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.72);
+    vg2.addColorStop(0, 'rgba(0,0,0,0)');
+    vg2.addColorStop(1, 'rgba(0,0,0,0.42)');
+    g.fillStyle = vg2; g.fillRect(0, 0, W, H);
+
+    this.tex = { canvas: c, key: key };
+  }
+
+  // ---------------------------------------------------------------- sprites
+  spriteFor(mat, r, rotIdx, gold, cracked) {
+    const rx = Math.max(2, Math.round(r));
+    const key = mat.id + '|' + rx + '|' + rotIdx + '|' + (gold ? 1 : 0) + '|' + (cracked ? 1 : 0);
+    let sp = this.spriteCache.get(key);
+    if (sp) return sp;
+    const pad = Math.ceil(rx * 2.3);
+    const size = pad * 2;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const g = c.getContext('2d');
+    const cx = pad, cy = pad;
+    // contact shadow (baked, light from top-left)
+    g.save();
+    g.translate(cx + rx * 0.26, cy + rx * 0.34);
+    const sh = g.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx * 1.34);
+    sh.addColorStop(0, 'rgba(0,0,0,0.42)');
+    sh.addColorStop(0.65, 'rgba(0,0,0,0.20)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sh;
+    g.beginPath(); g.arc(0, 0, rx * 1.34, 0, TAU); g.fill();
+    g.restore();
+
+    g.save();
+    g.translate(cx, cy);
+    const ang = (rotIdx / 8) * TAU;
+    drawGrainShape(g, mat, rx, ang, gold, cracked);
+    g.restore();
+    sp = c;
+    this.spriteCache.set(key, sp);
+    return sp;
+  }
+
+  // ------------------------------------------------------------------ frame
+  frame(world, state, tool, dt) {
+    this.time += dt;
+    const ctx = this.ctx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    this.drawBackdrop(ctx);
+    this.drawTable(ctx);
+    this.drawZones(ctx, world, state);
+    this.drawDevices(ctx, world);
+    this.drawGrains(ctx, world);
+    this.drawPulse(ctx, world);
+    this.drawTool(ctx, tool, world);
+    this.drawTexts(ctx, dt);
+    this.drawSparkles(ctx, dt);
+    if (state && state.pouring) this.drawPourHint(ctx, world);
+  }
+
+  drawBackdrop(ctx) {
+    const g = ctx.createRadialGradient(this.w * 0.42, this.h * 0.3, 40, this.w * 0.5, this.h * 0.55, Math.max(this.w, this.h) * 0.8);
+    g.addColorStop(0, '#14161a');
+    g.addColorStop(0.55, '#0c0d10');
+    g.addColorStop(1, '#050607');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, this.w, this.h);
+  }
+
+  drawTable(ctx) {
+    const t = this.table;
+    const th = this.theme;
+    ctx.save();
+    // drop shadow under the slab
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 14;
+    ctx.fillStyle = th.rimDark;
+    roundRect(ctx, t.x - 9, t.y - 9, t.w + 18, t.h + 18, t.r + 9);
+    ctx.fill();
+    ctx.restore();
+
+    // bevel rim
+    ctx.save();
+    roundRect(ctx, t.x - 9, t.y - 9, t.w + 18, t.h + 18, t.r + 9);
+    const rg = ctx.createLinearGradient(t.x, t.y, t.x + t.w * 0.6, t.y + t.h);
+    rg.addColorStop(0, th.rim);
+    rg.addColorStop(0.55, mixHex(th.base, '#000000', 0.35));
+    rg.addColorStop(1, th.rimDark);
+    ctx.fillStyle = rg;
+    ctx.fill();
+    ctx.restore();
+
+    // texture face
+    ctx.save();
+    roundRect(ctx, t.x, t.y, t.w, t.h, t.r);
+    ctx.clip();
+    if (this.tex) ctx.drawImage(this.tex.canvas, t.x, t.y, t.w, t.h);
+    // soft inner top light
+    const il = ctx.createLinearGradient(t.x, t.y, t.x + t.w * 0.25, t.y + t.h);
+    il.addColorStop(0, 'rgba(255,255,255,0.05)');
+    il.addColorStop(0.35, 'rgba(255,255,255,0.0)');
+    il.addColorStop(1, 'rgba(0,0,0,0.18)');
+    ctx.fillStyle = il;
+    ctx.fillRect(t.x, t.y, t.w, t.h);
+    ctx.restore();
+
+    // etched inner border line
+    ctx.save();
+    roundRect(ctx, t.x + 10.5, t.y + 10.5, t.w - 21, t.h - 21, Math.max(6, t.r - 8));
+    ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawZones(ctx, world, state) {
+    const zones = world.zones;
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i];
+      const st = world.stats.zones[i] || { ok: 0, bad: 0 };
+      const tot = st.ok + st.bad;
+      const purity = tot ? st.ok / tot : 0;
+      const warm = purity > 0.9;
+      ctx.save();
+      roundRect(ctx, z.x, z.y, z.w, z.h, 18);
+      const g = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
+      g.addColorStop(0, warm ? 'rgba(255,214,150,0.075)' : 'rgba(255,255,255,0.028)');
+      g.addColorStop(1, warm ? 'rgba(255,190,110,0.02)' : 'rgba(0,0,0,0.06)');
+      ctx.fillStyle = g;
+      ctx.fill();
+
+      // etched double outline
+      ctx.lineJoin = 'round';
+      const etchA = warm ? 0.72 : (tot ? 0.52 : 0.30);
+      ctx.strokeStyle = 'rgba(' + this.theme.zone + ',' + etchA + ')';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.beginPath();
+      roundRect(ctx, z.x + 7, z.y + 7, z.w - 14, z.h - 14, 13);
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // soft glow when it fills up
+      if (tot > 0) {
+        ctx.beginPath();
+        roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, z.h - 4, 16);
+        ctx.fillStyle = warm ? 'rgba(255,202,132,0.055)' : 'rgba(255,255,255,0.02)';
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // label + purity badge
+      const labelY = z.y + 30;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 ' + Math.round(14 * clamp(this.scale, 0.85, 1.25)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = this.theme.label;
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 4;
+      ctx.fillText(z.label, z.x + z.w * 0.5, labelY);
+      ctx.shadowBlur = 0;
+
+      // purity bar
+      const bx = z.x + 22, bw = z.w - 44;
+      const by = labelY + 17;
+      if (bw > 24) {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        roundRect(ctx, bx, by, bw, 3.2, 1.6);
+        ctx.fill();
+        if (tot) {
+          ctx.fillStyle = warm ? 'rgba(255,214,150,0.95)' : 'rgba(240,232,214,0.62)';
+          roundRect(ctx, bx, by, Math.max(1.6, bw * purity), 3.2, 1.6);
+          ctx.fill();
+        }
+      }
+      ctx.font = '500 ' + Math.round(11.5 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = tot ? 'rgba(255,240,214,0.86)' : 'rgba(255,255,255,0.26)';
+      const ptxt = tot ? Math.round(purity * 100) + '% · ' + st.ok : '—';
+      ctx.fillText(ptxt, z.x + z.w * 0.5, by + 18);
+      ctx.restore();
+
+      // the dish that receives the sorted grains
+      const by2 = z.y + z.h - Math.min(46, z.h * 0.3);
+      this.drawBowl(ctx, z.x + z.w * 0.5, by2, Math.min(z.w, z.h) * 0.22 + 6, z);
+    }
+  }
+
+  drawBowl(ctx, x, y, r, z) {
+    ctx.save();
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, 'rgba(30,32,36,0.55)');
+    g.addColorStop(0.7, 'rgba(12,13,15,0.62)');
+    g.addColorStop(1, 'rgba(0,0,0,0.28)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,236,206,0.16)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.beginPath(); ctx.arc(x, y, r * 0.82, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  drawGrains(ctx, world) {
+    const grains = world.grains;
+    for (let i = 0; i < grains.length; i++) {
+      const p = grains[i];
+      let rot = 0;
+      const shp = p.mat.shape;
+      if (shp === 'rice' || shp === 'bean' || shp === 'chunk' || shp === 'gem' || shp === 'nugget') {
+        rot = ((Math.round((p.ang / TAU) * 8) % 8) + 8) % 8;
+      }
+      const baseR = p.mat.r * world.scale;
+      const sp = this.spriteFor(p.mat, baseR, rot, p.gold, p.cracks > 0);
+      const sc = (p.r / baseR) * (p.appear < 1 ? 0.55 + 0.45 * p.appear : 1);
+      const sz = sp.width * sc;
+      ctx.drawImage(sp, p.x - (sz / 2), p.y - (sz / 2) + (1 - sc) * p.r, sz, sz);
+      if (p.gold) {
+        const tw = 0.5 + 0.5 * Math.sin(this.time * 3 + p.seed * 10);
+        ctx.save();
+        ctx.globalAlpha = 0.16 + tw * 0.22;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3.4);
+        g.addColorStop(0, 'rgba(255,232,160,0.9)');
+        g.addColorStop(1, 'rgba(255,200,90,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 3.4, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+      if (p.cracked) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.r * 0.5, p.y - p.r * 0.5);
+        ctx.lineTo(p.x + p.r * 0.15, p.y);
+        ctx.lineTo(p.x - p.r * 0.2, p.y + p.r * 0.6);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // held grains get a soft highlight ring
+    if (world.held.length) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,226,170,0.5)';
+      ctx.lineWidth = 1;
+      for (const p of world.held) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r + 3, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawPulse(ctx, world) {
+    for (const f of world.pulseFX) {
+      const k = f.t / f.life;
+      ctx.save();
+      ctx.globalAlpha = (1 - k) * 0.5;
+      ctx.strokeStyle = 'rgba(255,238,208,0.5)';
+      ctx.lineWidth = 2 * (1 - k) + 0.5;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.R * k * 0.98, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = (1 - k) * 0.12;
+      ctx.fillStyle = 'rgba(255,240,214,0.6)';
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.R * k * 0.9, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // ---------------------------------------------------------------- devices
+  drawDevices(ctx, world) {
+    for (const d of world.devices) {
+      ctx.save();
+      if (d.type === 'blower') this.drawBlower(ctx, d, world);
+      else if (d.type === 'vibrator') this.drawVibrator(ctx, d, world);
+      else if (d.type === 'magnet') this.drawMagnet(ctx, d, world);
+      else if (d.type === 'robot') this.drawRobot(ctx, d, world);
+      ctx.restore();
+      const gp = gripPos(d);
+      this.gripHandle(ctx, d, gp.x, gp.y);
+    }
+  }
+
+  shadowEllipse(ctx, x, y, rx, ry, a) {
+    ctx.save();
+    ctx.translate(x + rx * 0.25, y + ry * 0.4);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(rx, ry));
+    g.addColorStop(0, 'rgba(0,0,0,' + a + ')');
+    g.addColorStop(0.7, 'rgba(0,0,0,' + a * 0.5 + ')');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 1.25, ry * 1.25, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawBlower(ctx, d, world) {
+    const ang = d.angle == null ? Math.PI : d.angle;
+    ctx.translate(d.x, d.y);
+    ctx.rotate(ang);
+    this.shadowEllipse(ctx, 0, 0, d.w * 0.6, d.h * 0.6, 0.5);
+    // body
+    const g = ctx.createLinearGradient(0, -d.h / 2, 0, d.h / 2);
+    g.addColorStop(0, '#8e9aa4');
+    g.addColorStop(0.4, '#5d6873');
+    g.addColorStop(1, '#2b3238');
+    ctx.fillStyle = g;
+    roundRect(ctx, -d.w / 2, -d.h / 2, d.w, d.h, d.h * 0.42);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // vents
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-d.w * 0.24, i * 4.4);
+      ctx.lineTo(d.w * 0.16, i * 4.4);
+      ctx.stroke();
+    }
+    // nozzle mouth
+    ctx.fillStyle = 'rgba(20,24,28,0.9)';
+    roundRect(ctx, d.w * 0.28, -d.h * 0.32, d.w * 0.2, d.h * 0.64, 3);
+    ctx.fill();
+    // air stream
+    if (d.on && (d.level || 0) > 0) {
+      const len = Math.hypot(world.bounds.w, world.bounds.h) * 0.72;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 5; i++) {
+        const ph = (this.time * 0.55 + i * 0.19) % 1;
+        const a = (1 - ph) * 0.10;
+        ctx.strokeStyle = 'rgba(210,230,255,' + a + ')';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        const off = Math.sin(this.time * 2.4 + i * 1.7) * 10;
+        ctx.moveTo(d.w * 0.42, off * 0.25);
+        ctx.quadraticCurveTo(len * 0.4, off, len * 0.8, off * 0.5 + Math.sin(i) * 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawVibrator(ctx, d, world) {
+    const off = d._off || 0;
+    ctx.translate(d.x, d.y + off);
+    const half = d.w * 0.5, gap = d.gapW * 0.5;
+    this.shadowEllipse(ctx, 0, 0, half, d.h, 0.42);
+    for (const side of [-1, 1]) {
+      const x0 = side < 0 ? -half : gap;
+      const w = half - gap;
+      const g = ctx.createLinearGradient(0, -d.h / 2, 0, d.h / 2);
+      g.addColorStop(0, d.on ? '#c8b28a' : '#8d8478');
+      g.addColorStop(0.5, d.on ? '#917a52' : '#5f5a52');
+      g.addColorStop(1, '#3a3428');
+      ctx.fillStyle = g;
+      roundRect(ctx, x0, -d.h / 2, w, d.h, d.h * 0.45);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // brass caps
+      ctx.fillStyle = 'rgba(226,196,132,0.8)';
+      roundRect(ctx, side < 0 ? -half : half - 8, -d.h / 2, 8, d.h, 3);
+      ctx.fill();
+    }
+    if (d.on) {
+      ctx.save();
+      ctx.globalAlpha = 0.28 + 0.16 * Math.sin(this.time * 30);
+      ctx.strokeStyle = 'rgba(255,226,160,0.8)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-gap - 2, -d.h * 0.5);
+      ctx.lineTo(-gap - 2, d.h * 0.5);
+      ctx.moveTo(gap + 2, -d.h * 0.5);
+      ctx.lineTo(gap + 2, d.h * 0.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // grip handle sits above the bar (drawn by drawDevices)
+  }
+
+  drawMagnet(ctx, d, world) {
+    ctx.translate(d.x, d.y);
+    this.shadowEllipse(ctx, 0, 0, d.w * 0.7, d.h * 0.55, 0.45);
+    const g = ctx.createLinearGradient(-d.w / 2, 0, d.w / 2, 0);
+    g.addColorStop(0, '#9c6b52');
+    g.addColorStop(0.35, '#d8cdbd');
+    g.addColorStop(0.7, '#7e6a5c');
+    g.addColorStop(1, '#4a3b34');
+    ctx.fillStyle = g;
+    roundRect(ctx, -d.w / 2, -d.h / 2, d.w, d.h, d.w * 0.4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,240,214,0.85)';
+    ctx.fillRect(-d.w * 0.18, -d.h / 2 + 6, d.w * 0.36, 10);
+    ctx.fillStyle = 'rgba(90,130,220,0.9)';
+    ctx.fillRect(-d.w * 0.18, d.h / 2 - 16, d.w * 0.36, 10);
+    if (d.on) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const R = 150 + d.level * 62;
+      const gg = ctx.createRadialGradient(0, 0, 4, 0, 0, R * 0.8);
+      gg.addColorStop(0, 'rgba(150,190,255,0.16)');
+      gg.addColorStop(1, 'rgba(120,160,255,0)');
+      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(this.time * 4);
+      ctx.fillStyle = gg;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.8, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawRobot(ctx, d, world) {
+    const rs = d.rs || { x: d.x, y: d.y };
+    ctx.translate(rs.x, rs.y);
+    this.shadowEllipse(ctx, 0, 0, 30, 26, 0.5);
+    // base
+    const g = ctx.createRadialGradient(-6, -8, 3, 0, 0, 30);
+    g.addColorStop(0, '#9fb0bd');
+    g.addColorStop(0.55, '#5b6873');
+    g.addColorStop(1, '#252c33');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 24, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(160,255,220,' + (d.on ? 0.55 + 0.35 * Math.sin(this.time * 4) : 0.16) + ')';
+    ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fill();
+    // two arms reaching forward
+    const tgt = rs.target;
+    let ang = -Math.PI / 2;
+    if (tgt && !tgt.dead) ang = Math.atan2(tgt.y - rs.y, tgt.x - rs.x);
+    const reach = 34 + (d.level || 1) * 3;
+    for (const s of [-1, 1]) {
+      const a = ang + s * 0.16;
+      const ex = Math.cos(a) * reach, ey = Math.sin(a) * reach;
+      ctx.save();
+      ctx.strokeStyle = '#c8b28a';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(Math.cos(a) * reach * 0.5 - Math.sin(a) * s * 8, Math.sin(a) * reach * 0.5 + Math.cos(a) * s * 8, ex, ey);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  gripHandle(ctx, d, x, y) {
+    ctx.save();
+    ctx.globalAlpha = d.showGrip ? 0.85 : 0.32;
+    ctx.fillStyle = 'rgba(255,246,228,0.85)';
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.arc(x, y + i * 4, 1.3, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------- chopsticks
+  drawTool(ctx, tool, world) {
+    if (!tool || !tool.active) return;
+    const g = toolGeometry(tool);
+    const t = this.table;
+
+    // contact shadow, clipped to the slab so it never paints on the frame
+    ctx.save();
+    roundRect(ctx, t.x, t.y, t.w, t.h, t.r);
+    ctx.clip();
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.translate(5, 7);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.filter = 'blur(3px)';
+    if (tool.blade) {
+      const pp = g.perp;
+      ctx.beginPath();
+      const w = tool.gap;
+      ctx.moveTo(g.tips[0].x - pp.x * 7, g.tips[0].y - pp.y * 7);
+      ctx.lineTo(g.tips[1].x - pp.x * 7, g.tips[1].y - pp.y * 7);
+      ctx.lineTo(g.tips[1].x + pp.x * 14, g.tips[1].y + pp.y * 14);
+      ctx.lineTo(g.tips[0].x + pp.x * 14, g.tips[0].y + pp.y * 14);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.lineCap = 'round';
+      ctx.lineWidth = tool.thick * 1.6;
+      for (const tip of g.tips) {
+        ctx.beginPath();
+        ctx.moveTo(tip.x, tip.y);
+        ctx.lineTo(g.base.x, g.base.y);
+        ctx.stroke();
+      }
+    }
+    ctx.filter = 'none';
+    ctx.restore();
+    ctx.restore();
+
+    // shafts
+    if (tool.blade) {
+      const pp = g.perp;
+      const half = tool.gap * 0.5;
+      const hw = 13;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(g.tips[0].x - pp.x * hw, g.tips[0].y - pp.y * hw);
+      ctx.lineTo(g.tips[1].x - pp.x * hw, g.tips[1].y - pp.y * hw);
+      ctx.lineTo(g.tips[1].x + pp.x * hw, g.tips[1].y + pp.y * hw);
+      ctx.lineTo(g.tips[0].x + pp.x * hw, g.tips[0].y + pp.y * hw);
+      ctx.closePath();
+      const grd = ctx.createLinearGradient(g.base.x - pp.x * hw, g.base.y - pp.y * hw, g.base.x + pp.x * hw, g.base.y + pp.y * hw);
+      grd.addColorStop(0, '#2c2f33');
+      grd.addColorStop(0.4, '#6e747c');
+      grd.addColorStop(1, '#22262a');
+      ctx.fillStyle = grd;
+      ctx.fill();
+      // silicone edge
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#d9cfc0';
+      ctx.beginPath();
+      ctx.moveTo(g.tips[0].x, g.tips[0].y);
+      ctx.lineTo(g.tips[1].x, g.tips[1].y);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const tip = g.tips[i];
+      const halo = 1 + (tool.spreadT || 0) * 0.04;
+      ctx.save();
+      ctx.lineCap = 'round';
+      // body
+      const grad = ctx.createLinearGradient(tip.x, tip.y, g.base.x, g.base.y);
+      grad.addColorStop(0, '#f0dcae');
+      grad.addColorStop(0.18, '#c8a86e');
+      grad.addColorStop(0.62, '#9d7c48');
+      grad.addColorStop(1, '#6b5230');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = tool.thick * 1.55 * halo;
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(g.base.x, g.base.y);
+      ctx.stroke();
+      // highlight
+      ctx.strokeStyle = 'rgba(255,247,222,0.42)';
+      ctx.lineWidth = tool.thick * 0.38;
+      ctx.beginPath();
+      ctx.moveTo(tip.x + 1.2, tip.y + 0.8);
+      ctx.lineTo(g.base.x + 1.2, g.base.y + 0.8);
+      ctx.stroke();
+      // dark side
+      ctx.strokeStyle = 'rgba(28,18,6,0.4)';
+      ctx.lineWidth = tool.thick * 0.28;
+      ctx.beginPath();
+      ctx.moveTo(tip.x - 1.4, tip.y + 1.2);
+      ctx.lineTo(g.base.x - 1.4, g.base.y + 1.2);
+      ctx.stroke();
+      // tip
+      ctx.fillStyle = '#e8d2a2';
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, tool.thick * 0.82, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // pinch glow
+    if (tool.pinching) {
+      ctx.save();
+      const tw = 0.5 + 0.5 * Math.sin(this.time * 12);
+      const gg = ctx.createRadialGradient(tool.x, tool.y, 0, tool.x, tool.y, 26);
+      gg.addColorStop(0, 'rgba(255,236,190,' + (0.16 + tw * 0.14) + ')');
+      gg.addColorStop(1, 'rgba(255,220,150,0)');
+      ctx.fillStyle = gg;
+      ctx.beginPath(); ctx.arc(tool.x, tool.y, 26, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawPourHint(ctx, world) {
+    const b = world.bounds;
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.textAlign = 'center';
+    ctx.font = '500 13px "IBM Plex Sans KR", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,240,215,0.5)';
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------------ texts
+  addText(x, y, text, color, size) {
+    this.texts.push({ x: x, y: y, text: text, color: color || '#ffe9b0', size: size || 20, t: 0, life: 1.5 });
+  }
+
+  addSparkle(x, y, n, color) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU;
+      const s = 30 + Math.random() * 90;
+      this.sparkles.push({
+        x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        t: 0, life: 0.5 + Math.random() * 0.5, color: color || 'rgba(255,236,190,'
+      });
+    }
+  }
+
+  drawTexts(ctx, dt) {
+    for (let i = this.texts.length - 1; i >= 0; i--) {
+      const tx = this.texts[i];
+      tx.t += dt;
+      if (tx.t > tx.life) { this.texts.splice(i, 1); continue; }
+      const k = tx.t / tx.life;
+      const a = k < 0.15 ? k / 0.15 : 1 - Math.pow((k - 0.15) / 0.85, 1.6);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.textAlign = 'center';
+      ctx.font = '700 ' + tx.size + 'px "IBM Plex Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = tx.color;
+      ctx.shadowColor = 'rgba(0,0,0,0.7)';
+      ctx.shadowBlur = 8;
+      ctx.fillText(tx.text, tx.x, tx.y - k * 46);
+      ctx.restore();
+    }
+  }
+
+  drawSparkles(ctx, dt) {
+    for (let i = this.sparkles.length - 1; i >= 0; i--) {
+      const s = this.sparkles[i];
+      s.t += dt;
+      if (s.t > s.life) { this.sparkles.splice(i, 1); continue; }
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      s.vx *= 0.94; s.vy *= 0.94;
+      const k = 1 - s.t / s.life;
+      ctx.save();
+      ctx.globalAlpha = k * 0.8;
+      ctx.fillStyle = s.color + (k * 0.9) + ')';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 1.3 + k * 1.4, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  clearFX() {
+    this.texts.length = 0;
+    this.sparkles.length = 0;
+  }
+}
+
+// ------------------------------------------------------------------ shapes
+function drawGrainShape(g, mat, r, ang, gold, cracked) {
+  const pal = mat.pal;
+  const shape = mat.shape;
+  if (shape === 'rice') {
+    g.rotate(ang);
+    const rx = r * 1.85, ry = r * 0.72;
+    const grd = g.createLinearGradient(-rx * 0.4, -ry, rx * 0.4, ry);
+    grd.addColorStop(0, pal.hi);
+    grd.addColorStop(0.5, pal.mid);
+    grd.addColorStop(1, pal.lo);
+    g.fillStyle = grd;
+    g.beginPath();
+    g.ellipse(0, 0, rx, ry, 0, 0, TAU);
+    g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.20)';
+    g.lineWidth = 0.8;
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.beginPath();
+    g.ellipse(-rx * 0.25, -ry * 0.32, rx * 0.42, ry * 0.28, -0.1, 0, TAU);
+    g.fill();
+    return;
+  }
+  if (shape === 'bean') {
+    g.rotate(ang);
+    const rx = r * 1.12, ry = r * 0.9;
+    const grd = g.createRadialGradient(-rx * 0.3, -ry * 0.35, rx * 0.1, 0, 0, rx * 1.1);
+    grd.addColorStop(0, pal.hi);
+    grd.addColorStop(0.55, pal.mid);
+    grd.addColorStop(1, pal.lo);
+    g.fillStyle = grd;
+    g.beginPath();
+    g.ellipse(0, 0, rx, ry, 0, 0, TAU);
+    g.fill();
+    // crease
+    g.strokeStyle = 'rgba(20,8,2,0.65)';
+    g.lineWidth = r * 0.22;
+    g.beginPath();
+    g.ellipse(0, 0, rx * 0.82, ry * 0.24, 0, 0, TAU);
+    g.stroke();
+    g.strokeStyle = 'rgba(255,220,180,0.28)';
+    g.lineWidth = 0.8;
+    g.beginPath();
+    g.ellipse(0, -1, rx * 0.9, ry * 0.9, 0, Math.PI * 0.9, Math.PI * 1.7);
+    g.stroke();
+    return;
+  }
+  if (shape === 'gem') {
+    g.rotate(ang);
+    const R = r * 1.12;
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU;
+      const rr = R * (i % 2 ? 0.72 : 1);
+      pts.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.9]);
+    }
+    const grd = g.createLinearGradient(-R, -R, R, R);
+    grd.addColorStop(0, pal.hi);
+    grd.addColorStop(0.45, pal.mid);
+    grd.addColorStop(1, pal.lo);
+    g.fillStyle = grd;
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.75)';
+    g.lineWidth = 0.9;
+    g.stroke();
+    // facets
+    g.strokeStyle = 'rgba(255,255,255,0.42)';
+    g.lineWidth = 0.7;
+    for (let i = 0; i < 6; i += 2) {
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(pts[i][0], pts[i][1]);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(255,255,255,0.55)';
+    g.beginPath();
+    g.moveTo(-R * 0.3, -R * 0.45);
+    g.lineTo(R * 0.1, -R * 0.5);
+    g.lineTo(-R * 0.05, -R * 0.1);
+    g.closePath();
+    g.fill();
+    return;
+  }
+  if (shape === 'nugget') {
+    g.rotate(ang);
+    const R = r * 1.05;
+    g.beginPath();
+    const n = 7;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * TAU;
+      const rr = R * (0.72 + ((i * 37) % 11) / 30);
+      const x = Math.cos(a) * rr, y = Math.sin(a) * rr * 0.94;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+    const grd = g.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 1.2);
+    grd.addColorStop(0, pal.hi);
+    grd.addColorStop(0.5, pal.mid);
+    grd.addColorStop(1, pal.lo);
+    g.fillStyle = grd;
+    g.fill();
+    g.strokeStyle = 'rgba(120,80,10,0.65)';
+    g.lineWidth = 1;
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.6)';
+    g.beginPath();
+    g.ellipse(-R * 0.28, -R * 0.34, R * 0.28, R * 0.16, -0.4, 0, TAU);
+    g.fill();
+    return;
+  }
+  if (shape === 'chunk') {
+    g.rotate(ang);
+    const R = r * 1.06;
+    g.beginPath();
+    const n = 6;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * TAU + 0.4;
+      const rr = R * (0.78 + ((i * 53) % 13) / 26);
+      const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+    const grd = g.createLinearGradient(-R, -R, R, R);
+    grd.addColorStop(0, pal.hi);
+    grd.addColorStop(0.5, pal.mid);
+    grd.addColorStop(1, pal.lo);
+    g.fillStyle = grd;
+    g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.lineWidth = 0.8;
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.20)';
+    g.beginPath();
+    g.moveTo(-R * 0.5, -R * 0.2);
+    g.lineTo(R * 0.1, -R * 0.55);
+    g.lineTo(R * 0.35, -R * 0.1);
+    g.closePath();
+    g.fill();
+    return;
+  }
+  if (shape === 'bead') {
+    const grd = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.08, 0, 0, r * 1.12);
+    grd.addColorStop(0, pal.hi);
+    grd.addColorStop(0.5, pal.mid);
+    grd.addColorStop(1, pal.lo);
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+    // hole
+    g.fillStyle = 'rgba(8,10,14,0.75)';
+    g.beginPath(); g.arc(0, 0, r * 0.24, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.30)';
+    g.lineWidth = 0.8;
+    g.beginPath(); g.arc(0, 0, r * 0.24, 0, TAU); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.7)';
+    g.beginPath();
+    g.ellipse(-r * 0.35, -r * 0.4, r * 0.22, r * 0.13, -0.6, 0, TAU);
+    g.fill();
+    // rim dark edge
+    g.strokeStyle = pal.rim;
+    g.lineWidth = 0.9;
+    g.beginPath(); g.arc(0, 0, r - 0.4, 0, TAU); g.stroke();
+    return;
+  }
+  if (shape === 'ball') {
+    const grd = g.createRadialGradient(-r * 0.4, -r * 0.45, r * 0.05, 0, 0, r * 1.15);
+    grd.addColorStop(0, '#ffffff');
+    grd.addColorStop(0.28, pal.mid);
+    grd.addColorStop(0.82, pal.lo);
+    grd.addColorStop(1, pal.rim);
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.lineWidth = 0.7;
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.beginPath();
+    g.ellipse(-r * 0.34, -r * 0.4, r * 0.2, r * 0.12, -0.7, 0, TAU);
+    g.fill();
+    return;
+  }
+  // disc / dot (lentil, millet, black sand dot)
+  const squash = shape === 'dot' ? 1 : 0.94;
+  const grd = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.06, 0, 0, r * 1.08);
+  grd.addColorStop(0, pal.hi);
+  grd.addColorStop(0.45, pal.mid);
+  grd.addColorStop(0.88, pal.lo);
+  grd.addColorStop(1, pal.rim);
+  g.fillStyle = grd;
+  g.beginPath();
+  g.ellipse(0, 0, r, r * squash, 0, 0, TAU);
+  g.fill();
+  g.strokeStyle = 'rgba(0,0,0,0.18)';
+  g.lineWidth = 0.7;
+  g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  g.beginPath();
+  g.ellipse(-r * 0.3, -r * 0.35, r * 0.26, r * 0.15, -0.6, 0, TAU);
+  g.fill();
+  if (gold) {
+    g.strokeStyle = 'rgba(255,240,180,0.9)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.arc(0, 0, r * 0.96, 0, TAU);
+    g.stroke();
+  }
+}
+
+function gripPos(d) {
+  if (d.type === 'vibrator') return { x: d.x + d.w * 0.5 + 4, y: d.y - d.h * 0.5 - 4 };
+  if (d.type === 'magnet') return { x: d.x + d.w * 0.5 + 4, y: d.y - d.h * 0.5 - 4 };
+  if (d.type === 'blower') return { x: d.x, y: d.y - d.h * 0.5 - 7 };
+  return { x: d.x, y: d.y - 30 };
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+function mixHex(a, b, t) {
+  const pa = hexNum(a), pb = hexNum(b);
+  const r = Math.round(lerp((pa >> 16) & 255, (pb >> 16) & 255, t));
+  const g = Math.round(lerp((pa >> 8) & 255, (pb >> 8) & 255, t));
+  const bl = Math.round(lerp(pa & 255, pb & 255, t));
+  return 'rgb(' + r + ',' + g + ',' + bl + ')';
+}
+
+function hexNum(s) {
+  if (s[0] === '#') s = s.slice(1);
+  if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+  return parseInt(s, 16);
+}

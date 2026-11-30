@@ -1,0 +1,270 @@
+// 쓱싹 분류대 — dry granular ASMR audio (Web Audio API).
+// Everything is short, filtered noise bursts and soft woody taps: no synth beeps.
+
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.bus = null;
+    this.noise = null;
+    this.muted = false;
+    this.enabled = true;
+    this.lastRustle = 0;
+    this.lastScrape = 0;
+    this.lastPlink = 0;
+    this.whoosh = null;
+    this.hum = null;
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { this.enabled = false; return; }
+    try { this.ctx = new AC(); } catch (e) { this.enabled = false; return; }
+    const ctx = this.ctx;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -24;
+    comp.knee.value = 24;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.005;
+    comp.release.value = 0.2;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.7;
+    comp.connect(this.master);
+    this.master.connect(ctx.destination);
+
+    const lowcut = ctx.createBiquadFilter();
+    lowcut.type = 'highpass';
+    lowcut.frequency.value = 90;
+    const shelf = ctx.createBiquadFilter();
+    shelf.type = 'highshelf';
+    shelf.frequency.value = 7000;
+    shelf.gain.value = -4;
+    lowcut.connect(shelf);
+    shelf.connect(comp);
+    this.bus = lowcut;
+
+    const len = Math.floor(ctx.sampleRate * 2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      last = (last + 0.05 * w) / 1.05;
+      d[i] = last * 2.6;
+    }
+    this.noise = buf;
+
+    // blower / air stream
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.6;
+    this.whoosh = ctx.createGain();
+    this.whoosh.gain.value = 0;
+    src.connect(bp); bp.connect(this.whoosh); this.whoosh.connect(this.bus);
+    src.start();
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.27;
+    const lg = ctx.createGain();
+    lg.gain.value = 190;
+    lfo.connect(lg); lg.connect(bp.frequency);
+    lfo.start();
+
+    // magnet hum
+    this.hum = ctx.createGain();
+    this.hum.gain.value = 0;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 360;
+    this.hum.connect(lp); lp.connect(this.bus);
+    [[56, 0.5], [112, 0.2], [168, 0.07]].forEach((pair) => {
+      const o = ctx.createOscillator();
+      o.type = 'sine'; o.frequency.value = pair[0];
+      const q = ctx.createGain(); q.gain.value = pair[1];
+      o.connect(q); q.connect(this.hum); o.start();
+    });
+  }
+
+  resume() {
+    this.init();
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.master && this.ctx) {
+      const t = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(t);
+      this.master.gain.setTargetAtTime(m ? 0 : 0.7, t, 0.06);
+    }
+  }
+
+  burst(freq, q, dur, gain, type, rate) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = rate || 1;
+    const f = ctx.createBiquadFilter();
+    f.type = type || 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0003, gain), t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.bus);
+    src.start(t, Math.random() * 1.5, dur + 0.04);
+    src.stop(t + dur + 0.05);
+  }
+
+  note(freq, dur, gain, type, when) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + (when || 0);
+    const o = ctx.createOscillator();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.bus);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  bell(freq, gain, when) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + (when || 0);
+    const car = ctx.createOscillator();
+    car.type = 'sine'; car.frequency.value = freq;
+    const mod = ctx.createOscillator();
+    mod.type = 'sine'; mod.frequency.value = freq * 2.01;
+    const mg = ctx.createGain();
+    mg.gain.setValueAtTime(freq * 1.1, t);
+    mg.gain.exponentialRampToValueAtTime(freq * 0.04, t + 0.3);
+    mod.connect(mg); mg.connect(car.frequency);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    car.connect(g); g.connect(this.bus);
+    mod.start(t); car.start(t);
+    mod.stop(t + 1); car.stop(t + 1);
+  }
+
+  // grains rubbing: dry rustling clicks
+  rustle(intensity) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastRustle < 0.022) return;
+    this.lastRustle = now;
+    const amt = Math.min(1, intensity);
+    this.burst(1900 + Math.random() * 3200, 1.1, 0.02 + Math.random() * 0.028, 0.008 + amt * 0.045, 'bandpass', 0.75 + Math.random() * 0.7);
+    if (Math.random() < 0.3) this.burst(5200 + Math.random() * 1800, 2.2, 0.014, 0.004 + amt * 0.012, 'highpass', 1.2);
+  }
+
+  // chopstick on slate: woody scrape
+  scrape(speed) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastScrape < 0.055) return;
+    this.lastScrape = now;
+    this.burst(760 + Math.random() * 620, 3.4, 0.05, 0.006 + Math.min(0.02, speed * 0.00003), 'bandpass', 0.9);
+  }
+
+  woodTap() {
+    this.burst(420, 1.6, 0.09, 0.05, 'bandpass', 0.7);
+    this.note(168, 0.1, 0.035, 'triangle');
+  }
+
+  plink(index, gain) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastPlink < 0.03) return;
+    this.lastPlink = now;
+    const semi = PENTA[Math.abs(Math.floor(index)) % PENTA.length] + 12;
+    const f = 261.63 * Math.pow(2, semi / 12);
+    this.note(f, 0.12 + Math.random() * 0.08, gain || 0.035, 'sine');
+  }
+
+  // new batch poured onto the table
+  pour() {
+    if (!this.ctx || this.muted) return;
+    for (let i = 0; i < 10; i++) {
+      const when = i * 0.045 + Math.random() * 0.03;
+      const ctx = this.ctx;
+      const t = ctx.currentTime + when;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.playbackRate.value = 0.5 + Math.random() * 0.6;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 900 + Math.random() * 2600;
+      f.Q.value = 0.9;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.02 + Math.random() * 0.03, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      src.connect(f); f.connect(g); g.connect(this.bus);
+      src.start(t, Math.random(), 0.12);
+      src.stop(t + 0.13);
+    }
+  }
+
+  cash(gradeKey) {
+    if (!this.ctx || this.muted) return;
+    const sets = {
+      B: [0, 4, 7], A: [0, 4, 7, 12], S: [0, 4, 7, 12, 16],
+      SS: [0, 4, 7, 12, 16, 19], SSS: [0, 4, 7, 12, 16, 19, 24]
+    };
+    const set = sets[gradeKey] || sets.B;
+    set.forEach((s, i) => {
+      this.bell(392 * Math.pow(2, s / 12), 0.085, i * 0.055);
+    });
+    this.burst(2600, 0.8, 0.28, 0.035, 'bandpass', 0.6);
+  }
+
+  buy() {
+    this.note(392, 0.16, 0.04, 'triangle');
+    this.note(587.33, 0.3, 0.032, 'triangle', 0.06);
+    this.bell(783.99, 0.04, 0.1);
+  }
+
+  deny() {
+    this.note(180, 0.14, 0.04, 'sine');
+    this.note(150, 0.18, 0.032, 'sine', 0.05);
+  }
+
+  crack() {
+    this.burst(3400, 1.6, 0.1, 0.09, 'highpass', 1.6);
+    this.burst(1500, 2.4, 0.13, 0.05, 'bandpass', 1.1);
+  }
+
+  tapWave() {
+    this.burst(300, 0.6, 0.3, 0.06, 'lowpass', 0.5);
+    this.note(96, 0.26, 0.045, 'sine');
+  }
+
+  pinch(on) {
+    if (!this.ctx || this.muted) return;
+    if (on) this.burst(2400, 3.0, 0.05, 0.03, 'bandpass', 1.3);
+    else this.burst(1500, 2.4, 0.06, 0.02, 'bandpass', 0.9);
+  }
+
+  setBlower(on, level) {
+    if (!this.whoosh || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.whoosh.gain.setTargetAtTime(on && !this.muted ? 0.035 + (level || 0) * 0.016 : 0, t, 0.25);
+  }
+
+  setMagnet(on, level) {
+    if (!this.hum || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.hum.gain.setTargetAtTime(on && !this.muted ? 0.014 + (level || 0) * 0.006 : 0, t, 0.3);
+  }
+}

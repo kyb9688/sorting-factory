@@ -1,0 +1,351 @@
+// 쓱싹 분류대 — data definitions for the top-down tabletop sorting game.
+// Every tunable lives here: material feel, table themes, stage batches, tools, devices.
+
+export const MATERIALS = {
+  lentil: {
+    id: 'lentil', name: { kr: '렌틸콩', en: 'Lentils' }, short: { kr: '렌틸콩', en: 'LENTILS' },
+    r: 6.4, mass: 1.0, value: 12, friction: 0.20, restitution: 0.05, shape: 'disc',
+    pal: { hi: '#f7c078', mid: '#d2803a', lo: '#8a4a17', rim: '#5c2c0d', shine: '#ffe7bd' }
+  },
+  rice: {
+    id: 'rice', name: { kr: '백미', en: 'White Rice' }, short: { kr: '백미', en: 'RICE' },
+    r: 4.2, mass: 0.38, value: 9, friction: 0.18, restitution: 0.04, shape: 'rice',
+    pal: { hi: '#ffffff', mid: '#f4ecdb', lo: '#cfc2a8', rim: '#a3957c', shine: '#ffffff' }
+  },
+  coffee: {
+    id: 'coffee', name: { kr: '커피 원두', en: 'Coffee Beans' }, short: { kr: '원두', en: 'BEAN' },
+    r: 7.2, mass: 1.15, value: 32, friction: 0.26, restitution: 0.05, shape: 'bean',
+    pal: { hi: '#a86c42', mid: '#63381d', lo: '#34190a', rim: '#1d0e05', shine: '#c08a5c' }
+  },
+  millet: {
+    id: 'millet', name: { kr: '좁쌀', en: 'Millet' }, short: { kr: '좁쌀', en: 'MILLET' },
+    r: 3.0, mass: 0.16, value: 15, friction: 0.16, restitution: 0.06, shape: 'dot',
+    pal: { hi: '#ffe89b', mid: '#e3bb5c', lo: '#b5842f', rim: '#7d5a1e', shine: '#fff6cf' }
+  },
+  sand: {
+    id: 'sand', name: { kr: '검은 모래', en: 'Black Sand' }, short: { kr: '흑사', en: 'SAND' },
+    r: 2.6, mass: 0.10, value: 20, friction: 0.20, restitution: 0.05, shape: 'chunk',
+    pal: { hi: '#6b7079', mid: '#3a3e45', lo: '#1b1e23', rim: '#0b0c0e', shine: '#8b919a' }
+  },
+  steel: {
+    id: 'steel', name: { kr: '쇠구슬', en: 'Steel Balls' }, short: { kr: '쇠구슬', en: 'STEEL' },
+    r: 7.0, mass: 2.7, value: 58, friction: 0.10, restitution: 0.16, shape: 'ball',
+    magnetic: true, metal: true,
+    pal: { hi: '#ffffff', mid: '#bcc6d0', lo: '#6b7681', rim: '#39414a', shine: '#ffffff' }
+  },
+  gravel: {
+    id: 'gravel', name: { kr: '자갈', en: 'Gravel' }, short: { kr: '자갈', en: 'GRAVEL' },
+    r: 8.6, mass: 1.9, value: 28, friction: 0.30, restitution: 0.04, shape: 'chunk',
+    pal: { hi: '#b0aaa0', mid: '#7f7a72', lo: '#514e49', rim: '#33312e', shine: '#d3cec4' }
+  },
+  diamond: {
+    id: 'diamond', name: { kr: '원석', en: 'Raw Gems' }, short: { kr: '원석', en: 'GEM' },
+    r: 6.8, mass: 1.0, value: 250, friction: 0.22, restitution: 0.12, shape: 'gem',
+    fragile: true, gem: true,
+    pal: { hi: '#ffffff', mid: '#cdf3f6', lo: '#7fbbc7', rim: '#4d7f8d', shine: '#ffffff' }
+  },
+  gold: {
+    id: 'gold', name: { kr: '황금 알갱이', en: 'Gold Nuggets' }, short: { kr: '금', en: 'GOLD' },
+    r: 6.2, mass: 2.1, value: 160, friction: 0.24, restitution: 0.10, shape: 'nugget',
+    gem: true,
+    pal: { hi: '#fff6c4', mid: '#efc455', lo: '#b8841f', rim: '#7f570f', shine: '#fffceb' }
+  },
+  beadB: {
+    id: 'beadB', name: { kr: '파랑 비즈', en: 'Blue Beads' }, short: { kr: '파랑', en: 'BLUE' },
+    r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
+    pal: { hi: '#a9c8ff', mid: '#3f7cf0', lo: '#1c4699', rim: '#10295c', shine: '#e6f0ff' }
+  },
+  beadY: {
+    id: 'beadY', name: { kr: '노랑 비즈', en: 'Yellow Beads' }, short: { kr: '노랑', en: 'YELLOW' },
+    r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
+    pal: { hi: '#fff3b0', mid: '#f6c73f', lo: '#b78a12', rim: '#7b5a06', shine: '#fffbe0' }
+  },
+  beadC: {
+    id: 'beadC', name: { kr: '코랄 비즈', en: 'Coral Beads' }, short: { kr: '코랄', en: 'CORAL' },
+    r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
+    pal: { hi: '#ffc3b4', mid: '#f2795c', lo: '#ad3d24', rim: '#6f2211', shine: '#ffe9e2' }
+  },
+  beadM: {
+    id: 'beadM', name: { kr: '민트 비즈', en: 'Mint Beads' }, short: { kr: '민트', en: 'MINT' },
+    r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
+    pal: { hi: '#bdfff0', mid: '#4fd3b3', lo: '#1f8d75', rim: '#0f5847', shine: '#e8fffa' }
+  }
+};
+
+// Golden variant: a rare grain worth x6 that twinkles.
+export const GOLD_VARIANT = { valueMult: 6, chance: 0.012 };
+
+export const STAGES = [
+  {
+    id: 1, key: 's1', theme: 'slate',
+    name: { kr: '렌틸콩 · 백미', en: 'Lentils & Rice' },
+    goal: { kr: '젓가락으로 쓱싹, 무게로 나누기', en: 'Sweep with chopsticks, split by weight' },
+    zones: [
+      { mat: 'lentil', side: 'left', label: { kr: '렌틸콩', en: 'LENTILS' } },
+      { mat: 'rice', side: 'right', label: { kr: '백미', en: 'RICE' } }
+    ],
+    batch: [['lentil', 300], ['rice', 470]],
+    cap: 1.0, unlockCost: 0, hint: '왼쪽으로 렌틸콩, 오른쪽으로 백미. 젓가락을 쓱 밀어 보세요.'
+  },
+  {
+    id: 2, key: 's2', theme: 'walnut',
+    name: { kr: '커피 원두 · 좁쌀', en: 'Beans & Millet' },
+    goal: { kr: '크기 차이 — 진동 분리 바', en: 'Size difference — vibrating bar' },
+    zones: [
+      { mat: 'coffee', side: 'left', label: { kr: '원두', en: 'BEANS' } },
+      { mat: 'millet', side: 'right', label: { kr: '좁쌀', en: 'MILLET' } }
+    ],
+    batch: [['coffee', 250], ['millet', 640]],
+    cap: 1.15, unlockCost: 12000, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
+  },
+  {
+    id: 3, key: 's3', theme: 'steel',
+    name: { kr: '검은 모래 · 쇠구슬', en: 'Black Sand & Steel' },
+    goal: { kr: '자성 — 자석 바', en: 'Magnetism — magnet bar' },
+    zones: [
+      { mat: 'sand', side: 'left', label: { kr: '흑사', en: 'SAND' } },
+      { mat: 'steel', side: 'right', label: { kr: '쇠구슬', en: 'STEEL' } }
+    ],
+    batch: [['sand', 860], ['steel', 180]],
+    cap: 1.3, unlockCost: 60000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
+  },
+  {
+    id: 4, key: 's4', theme: 'velvet',
+    name: { kr: '자갈 · 원석 · 금', en: 'Gravel · Gems · Gold' },
+    goal: { kr: '충격에 약한 원석 조심', en: 'Fragile gems — easy on the tap' },
+    zones: [
+      { mat: 'gravel', side: 'left', label: { kr: '자갈', en: 'GRAVEL' } },
+      { mat: 'diamond', side: 'rt', label: { kr: '원석', en: 'GEMS' } },
+      { mat: 'gold', side: 'rb', label: { kr: '금', en: 'GOLD' } }
+    ],
+    batch: [['gravel', 260], ['diamond', 105], ['gold', 95]],
+    cap: 1.2, unlockCost: 240000, hint: '원석은 세게 치면 깨집니다. 톡은 살살.'
+  },
+  {
+    id: 5, key: 's5', theme: 'craft',
+    name: { kr: '4색 공예 비즈', en: 'Four-Colour Craft Beads' },
+    goal: { kr: '네 모서리 완전 분류', en: 'Sort into all four corners' },
+    zones: [
+      { mat: 'beadB', side: 'tl', label: { kr: '파랑', en: 'BLUE' } },
+      { mat: 'beadY', side: 'tr', label: { kr: '노랑', en: 'YELLOW' } },
+      { mat: 'beadC', side: 'bl', label: { kr: '코랄', en: 'CORAL' } },
+      { mat: 'beadM', side: 'br', label: { kr: '민트', en: 'MINT' } }
+    ],
+    batch: [['beadB', 250], ['beadY', 250], ['beadC', 250], ['beadM', 250]],
+    cap: 1.1, unlockCost: 700000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
+  }
+];
+
+export const TOOLS = [
+  {
+    id: 'wood', name: { kr: '가느다란 나무젓가락', en: 'Thin Wooden Chopsticks' },
+    desc: { kr: '정밀한 기본 도구', en: 'Precise, light, quiet' },
+    cost: 0, len: 168, gap: 17, thick: 2.9, push: 1.0, grab: 15, blade: 0
+  },
+  {
+    id: 'bamboo', name: { kr: '넓은 대나무젓가락', en: 'Wide Bamboo Chopsticks' },
+    desc: { kr: '한 번에 더 많이 민다', en: 'Heavier, wider sweep' },
+    cost: 3200, len: 196, gap: 25, thick: 4.1, push: 1.35, grab: 17, blade: 0
+  },
+  {
+    id: 'scraper', name: { kr: '실리콘 스크레이퍼', en: 'Silicone Scraper' },
+    desc: { kr: '넓은 날로 통째로 쓸어낸다', en: 'Wide flat-blade push' },
+    cost: 14000, len: 150, gap: 54, thick: 5.0, push: 1.55, grab: 20, blade: 1
+  },
+  {
+    id: 'brush', name: { kr: '정전기 브러시', en: 'Electrostatic Brush' },
+    desc: { kr: '가벼운 알갱이를 끌어당긴다', en: 'Attracts light grains' },
+    cost: 52000, len: 168, gap: 34, thick: 4.6, push: 1.15, grab: 18, blade: 0, attract: 148
+  }
+];
+
+export const DEVICES = {
+  blower: {
+    id: 'blower', unlockStage: 1,
+    name: { kr: '송풍 노즐', en: 'Air Nozzle' },
+    desc: { kr: '가벼운 알갱이만 밀어낸다', en: 'A stream that moves light grains' },
+    icon: 'wind',
+    costs: [2600, 7200, 18000, 42000], maxLevel: 4, w: 56, h: 30
+  },
+  vibrator: {
+    id: 'vibrator', unlockStage: 2,
+    name: { kr: '진동 분리 바', en: 'Vibrating Bar' },
+    desc: { kr: '작은 알갱이만 틈으로 빠져나간다', en: 'Small grains slip through the gap' },
+    icon: 'wave',
+    costs: [9000, 24000, 52000, 98000], maxLevel: 4, w: 210, h: 16
+  },
+  magnet: {
+    id: 'magnet', unlockStage: 3,
+    name: { kr: '자석 바', en: 'Magnet Bar' },
+    desc: { kr: '쇠붙이만 끌어모은다', en: 'Pulls only metal in' },
+    icon: 'magnet',
+    costs: [30000, 70000, 140000, 260000], maxLevel: 4, w: 26, h: 150
+  },
+  robot: {
+    id: 'robot', unlockStage: 3,
+    name: { kr: '보조 로봇 젓가락', en: 'Auto-Chopstick Arm' },
+    desc: { kr: '헤매는 알갱이를 알아서 밀어준다', en: 'Wanders the table fixing strays' },
+    icon: 'robot',
+    costs: [48000, 110000, 230000, 430000], maxLevel: 4, w: 64, h: 64
+  }
+};
+
+export const UPGRADES = [
+  {
+    id: 'batch', max: 4, costs: [2600, 9000, 26000, 70000],
+    name: { kr: '배치 물량', en: 'Batch Size' },
+    desc: { kr: '한 번에 더 많이 쏟아진다', en: 'More grains per batch' },
+    values: [1, 1.25, 1.55, 1.9, 2.3]
+  },
+  {
+    id: 'pulse', max: 4, costs: [1400, 4200, 11000, 28000],
+    name: { kr: '톡 강도', en: 'Tap Power' },
+    desc: { kr: '테이블 톡이 더 넓게 퍼진다', en: 'Wider, stronger table tap' },
+    values: [1, 1.2, 1.45, 1.75, 2.1]
+  },
+  {
+    id: 'gold', max: 3, costs: [4200, 14000, 36000],
+    name: { kr: '황금 손', en: 'Golden Touch' },
+    desc: { kr: '황금 알갱이가 더 자주 섞인다', en: 'More golden grains' },
+    values: [1, 1.9, 3.0, 4.4]
+  },
+  {
+    id: 'reach', max: 3, costs: [3200, 11000, 30000],
+    name: { kr: '긴 팔', en: 'Long Reach' },
+    desc: { kr: '젓가락이 더 멀리 닿는다', en: 'Reach further across the table' },
+    values: [1, 1.08, 1.16, 1.25]
+  },
+  {
+    id: 'seal', max: 1, costs: [420000],
+    name: { kr: '명인 인장', en: "Master's Seal" },
+    desc: { kr: 'SSS 등급 해금 (99.5%+)', en: 'Unlocks SSS grades (99.5%+)' },
+    values: [0, 1]
+  }
+];
+
+export const GRADES = [
+  { key: 'SSS', min: 0.995, mult: 4.0, color: '#ffeaa8' },
+  { key: 'SS', min: 0.99, mult: 3.1, color: '#f5d78f' },
+  { key: 'S', min: 0.96, mult: 2.25, color: '#eccb7f' },
+  { key: 'A', min: 0.90, mult: 1.55, color: '#cbd7a4' },
+  { key: 'B', min: 0, mult: 1.0, color: '#a08f77' }
+];
+
+export const PRESTIGE = {
+  baseReq: 1200000,
+  bonusPerToken: 0.15
+};
+
+// ------------------------------------------------------------------ strings
+export const STR = {
+  kr: {
+    brand: '쓱싹 분류대',
+    tagline: 'TOP-DOWN TABLE SORTING',
+    money: '보유 자금',
+    panelTitle: '작업대 도구',
+    panelEyebrow: 'TABLETOP',
+    tools: '도구', toolsNote: '하나만 사용',
+    devices: '분리 장치', devicesNote: '테이블 위로 끌어 놓기',
+    upgrades: '설비 개선',
+    cash: '정산', cashSub: '분류한 만큼',
+    next: '새 배치',
+    auto: '자동 정산',
+    best: '최고 등급', total: '누적 정산', batch: '배치', left: '남은 알갱이',
+    purity: '순도', sorted: '분류',
+    start: '새 배치 붓기', cont: '이어서 하기',
+    titleDesc: '어두운 석재 테이블 위에 쏟아진 곡물.\n젓가락으로 쓱싹 밀어 좌우로 나눠 보세요.',
+    buy: '구매', use: '사용 중', equip: '사용', max: '완료', locked: '잠금',
+    notEnough: '자금이 부족합니다',
+    bought: '{name} 구매 완료',
+    upgraded: '{name} Lv.{lv}',
+    equipMe: '{name} 장착',
+    stageLocked: 'STAGE {n} 해금',
+    unlockStage: '해금',
+    stageNow: '현재',
+    help: '조작', helpTitle: '조작 방법',
+    helpBody: '마우스를 움직이면 젓가락이 테이블을 쓸어 알갱이를 밀어냅니다.\n왼쪽 버튼을 누르면 젓가락 끝이 집혀 그 알갱이를 집어 옮깁니다.\n오른쪽 버튼(또는 Shift)은 젓가락을 V자로 벌려 큰 무리를 밀어냅니다.\n휠·Q/E로 벌림, Space로 테이블 톡.\n터치: 끌면 쓸기, 톡 누르면 톡, 집기 버튼으로 집기.',
+    close: '닫기',
+    reset: '초기화', resetConfirm: '모든 진행을 지우고 처음부터 시작할까요?',
+    resetDone: '새 테이블을 차렸습니다',
+    prestige: '분류 명인',
+    prestigeBody: '테이블을 비우고 명인 인장을 받습니다. 자금과 설비는 초기화되지만, 인장마다 모든 정산이 영구히 +15% 오릅니다.',
+    prestigeDo: '인장 받기', prestigeNeed: '누적 {n} 이상 필요',
+    wave: '톡', pinch: '집기', wide: 'V자',
+    perfect: '완벽한 분류!', gems: '원석이 깨졌습니다',
+    goldFound: '황금 알갱이!',
+    devicePlaced: '{name}을(를) 테이블에 놓았습니다',
+    deviceMoved: '드래그해 옮길 수 있습니다',
+    autoOn: '자동 정산 켜짐', autoOff: '자동 정산 꺼짐',
+    pause: '일시정지', resume: '계속',
+    cashToast: '{grade} 등급 · {n}개',
+    hintEtch: '테이블 가장자리에 존이 표시됩니다',
+    stats: '기록', statBatches: '정산 횟수', statBest: '최고 등급', statEarned: '누적 수익'
+  },
+  en: {
+    brand: 'Calm Grain Table',
+    tagline: 'TOP-DOWN TABLE SORTING',
+    money: 'BALANCE',
+    panelTitle: 'Tabletop Tools',
+    panelEyebrow: 'TABLETOP',
+    tools: 'Tools', toolsNote: 'one at a time',
+    devices: 'Separators', devicesNote: 'drag onto the table',
+    upgrades: 'Upgrades',
+    cash: 'Cash in', cashSub: 'what you sorted',
+    next: 'New batch',
+    auto: 'Auto cash',
+    best: 'Best', total: 'Total', batch: 'BATCH', left: 'Grains left',
+    purity: 'Purity', sorted: 'sorted',
+    start: 'Pour first batch', cont: 'Continue',
+    titleDesc: 'Grains poured on a dark slate table.\nSweep them left and right with chopsticks.',
+    buy: 'Buy', use: 'In use', equip: 'Use', max: 'MAX', locked: 'Locked',
+    notEnough: 'Not enough money',
+    bought: '{name} purchased',
+    upgraded: '{name} Lv.{lv}',
+    equipMe: '{name} equipped',
+    stageLocked: 'Unlock at STAGE {n}',
+    unlockStage: 'Unlock',
+    stageNow: 'Current',
+    help: 'Controls', helpTitle: 'How to play',
+    helpBody: 'Move the mouse to sweep the chopsticks across the table.\nHold left click to pinch the tips together and carry grains.\nRight click (or Shift) spreads them into a V-plow.\nWheel or Q/E changes spread. Space taps the table.\nTouch: drag to sweep, tap for a tap, use the PINCH button to grab.',
+    close: 'Close',
+    reset: 'Reset', resetConfirm: 'Erase all progress and start over?',
+    resetDone: 'A fresh table is set',
+    prestige: 'Mastery',
+    prestigeBody: 'Clear the table and take a seal. Money and gear reset, but every seal raises all payouts by +15% permanently.',
+    prestigeDo: 'Take seal', prestigeNeed: 'Needs {n} earned',
+    wave: 'Tap', pinch: 'Pinch', wide: 'V-plow',
+    perfect: 'Perfect sort!', gems: 'A gem cracked',
+    goldFound: 'Golden grain!',
+    devicePlaced: '{name} placed on the table',
+    deviceMoved: 'drag to move it',
+    autoOn: 'Auto cash on', autoOff: 'Auto cash off',
+    pause: 'Paused', resume: 'Resume',
+    cashToast: '{grade} · {n} grains',
+    hintEtch: 'Zones are etched at the table edges',
+    stats: 'Records', statBatches: 'Cash-ins', statBest: 'Best', statEarned: 'Total earned'
+  }
+};
+
+export function t(lang, key, vars) {
+  const a = STR[lang] || STR.kr;
+  let s = a[key] != null ? a[key] : (STR.kr[key] != null ? STR.kr[key] : key);
+  if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
+  return s;
+}
+
+export function gradeFor(purity, hasSeal) {
+  for (let i = 0; i < GRADES.length; i++) {
+    const g = GRADES[i];
+    if (g.key === 'SSS' && !hasSeal) continue;
+    if (purity >= g.min) return g;
+  }
+  return GRADES[GRADES.length - 1];
+}
+
+export function fmt(n) {
+  const v = Math.round(n);
+  if (v >= 1e9) return (v / 1e9).toFixed(2).split('.00').join('') + 'B';
+  return v.toLocaleString('ko-KR');
+}
+
+export function fmtMoney(n) { return '₩ ' + fmt(n); }

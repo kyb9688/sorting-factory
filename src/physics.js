@@ -1,0 +1,709 @@
+// 쓱싹 분류대 — top-down granular physics.
+// Zero gravity: grains lie flat on the table, collide in 2D, stop from friction.
+// The chopsticks are two capsules sweeping the surface; grains are pushed by the
+// shaft normal and dragged by the tool's tangential motion.
+
+import { MATERIALS } from './config.js';
+
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+let nextId = 1;
+
+export class World {
+  constructor() {
+    this.grains = [];
+    this.bounds = { x: 0, y: 0, w: 1000, h: 700 };
+    this.scale = 1;
+    this.zones = [];
+    this.devices = [];
+    this.time = 0;
+    this.cell = 44;
+    this.grid = new Map();
+    this.maxR = 10;
+    this.pinchActive = false;
+    this.held = [];
+    this.pulseFX = [];
+    this.stats = { zones: [], ok: 0, bad: 0, sorted: 0, total: 0 };
+    this.contactNoise = 0;
+    this.robotState = [];
+    this.attractPoint = null;
+    this.damaged = 0;
+    this.counter = 0;
+  }
+
+  setBounds(rect, scale) {
+    const old = this.bounds;
+    const sx = rect.w / Math.max(1, old.w);
+    const sy = rect.h / Math.max(1, old.h);
+    if (this.grains.length && (Math.abs(sx - 1) > 0.001 || Math.abs(sy - 1) > 0.001)) {
+      for (const p of this.grains) {
+        p.x = rect.x + (p.x - old.x) * sx;
+        p.y = rect.y + (p.y - old.y) * sy;
+        p.r = p.r0 * scale;
+      }
+    }
+    this.bounds = { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+    this.scale = scale;
+    this.cell = Math.max(30, this.maxRadius() * 2.1);
+  }
+
+  maxRadius() {
+    let m = 4;
+    for (const k in MATERIALS) if (MATERIALS[k].r > m) m = MATERIALS[k].r;
+    return m * this.scale * 1.25;
+  }
+
+  setZones(zones) { this.zones = zones; }
+
+  clear() {
+    this.grains.length = 0;
+    this.held.length = 0;
+    this.pulseFX.length = 0;
+    this.devices.length = 0;
+    this.robotState.length = 0;
+  }
+
+  addGrain(matId, x, y, opts) {
+    const mat = MATERIALS[matId];
+    if (!mat) return null;
+    const o = opts || {};
+    const r = mat.r * this.scale * (o.scale || 1);
+    const p = {
+      id: nextId++,
+      mat: mat, matId: matId,
+      x: x, y: y, vx: o.vx || 0, vy: o.vy || 0,
+      r: r, r0: mat.r * (o.scale || 1),
+      mass: mat.mass * (o.scale || 1) * (o.scale || 1),
+      ang: Math.random() * TAU, spin: 0,
+      gold: !!o.gold, held: false, dead: false,
+      appear: o.appear == null ? 1 : o.appear,
+      sleep: 0, zone: -1, leaving: null,
+      cracks: 0, tilt: (Math.random() * 2 - 1) * 0.22,
+      seed: Math.random()
+    };
+    this.grains.push(p);
+    return p;
+  }
+
+  // Dense mixed 2D carpet poured in the middle-top of the table.
+  pourBatch(spec, opts) {
+    const o = opts || {};
+    const b = this.bounds;
+    const cx = b.x + b.w * (o.cx == null ? 0.5 : o.cx);
+    const cy = b.y + b.h * (o.cy == null ? 0.44 : o.cy);
+    const rx = b.w * 0.27;
+    const ry = b.h * 0.24;
+    let total = 0;
+    for (const it of spec) total += it[1];
+    if (!total) return 0;
+    const goldBase = o.goldChance == null ? 0.012 : o.goldChance;
+    let made = 0;
+    for (const it of spec) {
+      const matId = it[0], n = it[1];
+      for (let i = 0; i < n; i++) {
+        // rejection sample inside an ellipse for an organic pile shape
+        let x = 0, y = 0;
+        for (let k = 0; k < 6; k++) {
+          const a = Math.random() * TAU;
+          const rr = Math.sqrt(Math.random());
+          x = cx + Math.cos(a) * rx * rr;
+          y = cy + Math.sin(a) * ry * rr * 0.82;
+          const dx = (x - cx) / rx, dy = (y - cy) / (ry * 0.82);
+          if (dx * dx + dy * dy <= 1) break;
+        }
+        const p = this.addGrain(matId, x, y, {
+          gold: Math.random() < goldBase * (o.goldMult || 1),
+          appear: 0.001,
+          vx: (Math.random() - 0.5) * 60,
+          vy: (Math.random() - 0.5) * 60
+        });
+        if (p) { p.appear = 0; made++; }
+      }
+    }
+    return made;
+  }
+
+  grainCountInZones() {
+    let n = 0;
+    for (const p of this.grains) if (p.zone >= 0 && !p.leaving) n++;
+    return n;
+  }
+
+  // ------------------------------------------------------------- collisions
+  buildGrid() {
+    const cell = this.cell;
+    const g = this.grid;
+    g.clear();
+    for (let i = 0; i < this.grains.length; i++) {
+      const p = this.grains[i];
+      if (p.leaving) continue;
+      const cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell);
+      const key = cx * 8192 + cy;
+      let arr = g.get(key);
+      if (!arr) { arr = []; g.set(key, arr); }
+      arr.push(p);
+    }
+  }
+
+  resolvePairs() {
+    const cell = this.cell;
+    const grains = this.grains;
+    for (let i = 0; i < grains.length; i++) {
+      const p = grains[i];
+      if (p.leaving || p.held) continue;
+      const cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell);
+      for (let gx = cx - 1; gx <= cx + 1; gx++) {
+        for (let gy = cy - 1; gy <= cy + 1; gy++) {
+          const arr = this.grid.get(gx * 8192 + gy);
+          if (!arr) continue;
+          for (let k = 0; k < arr.length; k++) {
+            const q = arr[k];
+            if (q.id <= p.id || q.leaving || q.held) continue;
+            let dx = q.x - p.x, dy = q.y - p.y;
+            const rr = p.r + q.r;
+            let d2 = dx * dx + dy * dy;
+            if (d2 >= rr * rr || d2 < 1e-7) continue;
+            const d = Math.sqrt(d2);
+            const nx = dx / d, ny = dy / d;
+            const pen = rr - d;
+            const im1 = 1 / p.mass, im2 = 1 / q.mass;
+            const ims = im1 + im2;
+            const corr = pen * 0.62;
+            p.x -= nx * corr * (im1 / ims);
+            p.y -= ny * corr * (im1 / ims);
+            q.x += nx * corr * (im2 / ims);
+            q.y += ny * corr * (im2 / ims);
+            const rvx = q.vx - p.vx, rvy = q.vy - p.vy;
+            const vn = rvx * nx + rvy * ny;
+            if (vn < 0) {
+              const e = (p.mat.restitution + q.mat.restitution) * 0.5;
+              const j = -(1 + e) * vn / ims;
+              p.vx -= nx * j * im1; p.vy -= ny * j * im1;
+              q.vx += nx * j * im2; q.vy += ny * j * im2;
+              // tangential drag between grains
+              const tx = -ny, ty = nx;
+              const vt = rvx * tx + rvy * ty;
+              const jt = -vt * 0.30 / ims;
+              p.vx -= tx * jt * im1; p.vy -= ty * jt * im1;
+              q.vx += tx * jt * im2; q.vy += ty * jt * im2;
+              q.spin += vt * 0.0016;
+              p.spin -= vt * 0.0016;
+              if (vn < -240 && Math.random() < 0.05) this.counter++;
+            }
+            p.sleep = 0; q.sleep = 0;
+          }
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- the tool
+  applyTool(tool) {
+    if (!tool || !tool.active) return;
+    const segs = toolSegments(tool);
+    const push = tool.push || 1;
+    const tvx = tool.vx || 0, tvy = tool.vy || 0;
+    const speed = Math.hypot(tvx, tvy);
+    let hits = 0;
+    const grains = this.grains;
+    for (let i = 0; i < grains.length; i++) {
+      const p = grains[i];
+      if (p.leaving || p.held) continue;
+      for (let s = 0; s < segs.length; s++) {
+        const seg = segs[s];
+        const cp = closestOnSeg(p.x, p.y, seg.ax, seg.ay, seg.bx, seg.by);
+        let dx = p.x - cp.x, dy = p.y - cp.y;
+        const reach = p.r + seg.r;
+        let d2 = dx * dx + dy * dy;
+        if (d2 > reach * reach) continue;
+        let d = Math.sqrt(d2);
+        if (d < 0.001) { dx = 1; dy = 0; d = 0.001; }
+        const nx = dx / d, ny = dy / d;
+        const pen = reach - d;
+        p.x += nx * pen * 0.92;
+        p.y += ny * pen * 0.92;
+        const vn = tvx * nx + tvy * ny;
+        if (vn > 4) {
+          const add = Math.min(vn * 0.82 * push, 1500);
+          p.vx += nx * add;
+          p.vy += ny * add;
+          // shaft friction drags grains along the sweep direction
+          p.vx += tvx * 0.1; p.vy += tvy * 0.1;
+          p.spin += (tvx * ny - tvy * nx) * 0.0009;
+        } else if (vn > -30) {
+          p.vx += nx * 12; p.vy += ny * 12;
+        }
+        p.sleep = 0;
+        if (seg.tip) {
+          hits++;
+          if (speed > 260 && Math.random() < 0.02) this.counter += 2;
+        }
+      }
+      // electrostatic brush: light grains drift toward the tips
+      if (tool.attract) {
+        const gdx = tool.x - p.x, gdy = tool.y - p.y;
+        const gd2 = gdx * gdx + gdy * gdy;
+        const R = tool.attract * this.scale;
+        if (gd2 < R * R && gd2 > 4) {
+          const gd = Math.sqrt(gd2);
+          const f = (1 - gd / R) * 140 / Math.max(0.2, p.mat.mass);
+          p.vx += (gdx / gd) * f * 0.06;
+          p.vy += (gdy / gd) * f * 0.06;
+          p.sleep = 0;
+        }
+      }
+    }
+    if (hits) this.contactNoise = Math.min(1, this.contactNoise + hits * 0.02);
+  }
+
+  // Pinch: hold the tips closed and carry a few grains.
+  updatePinch(tool) {
+    if (!tool || !tool.active) { this.releaseAll(); return; }
+    if (tool.pinching && !this.pinchActive) {
+      this.pinchActive = true;
+      this.grab(tool);
+    } else if (!tool.pinching && this.pinchActive) {
+      this.releaseAll();
+    }
+    if (!this.pinchActive) return;
+    const holdX = tool.x, holdY = tool.y;
+    let n = 0;
+    for (let i = 0; i < this.held.length; i++) {
+      const p = this.held[i];
+      const slot = p.slot || 0;
+      const tx = holdX + Math.cos(slot * 2.4) * p.r * 0.9;
+      const ty = holdY + Math.sin(slot * 2.4) * p.r * 0.9;
+      p.vx = (tx - p.x) * 26;
+      p.vy = (ty - p.y) * 26;
+      p.x += p.vx * 0.016;
+      p.y += p.vy * 0.016;
+      p.sleep = 0;
+      n++;
+      if (n > 12) break;
+    }
+  }
+
+  grab(tool) {
+    const R = (tool.grab || 16) * this.scale * 1.9;
+    const cand = [];
+    for (const p of this.grains) {
+      if (p.leaving || p.held) continue;
+      const d = Math.hypot(p.x - tool.x, p.y - tool.y);
+      if (d < R + p.r) cand.push({ p: p, d: d });
+    }
+    cand.sort((a, b) => a.d - b.d);
+    const max = 10;
+    let mass = 0;
+    for (let i = 0; i < cand.length && this.held.length < max; i++) {
+      const p = cand[i].p;
+      if (mass > 6) break;
+      p.held = true;
+      p.slot = this.held.length;
+      p.vx = 0; p.vy = 0;
+      this.held.push(p);
+      mass += p.mass;
+    }
+  }
+
+  releaseAll() {
+    const tvx = this.lastToolVX || 0, tvy = this.lastToolVY || 0;
+    for (const p of this.held) {
+      p.held = false;
+      p.vx = tvx * 0.55;
+      p.vy = tvy * 0.55;
+      p.sleep = 0;
+    }
+    this.held.length = 0;
+    this.pinchActive = false;
+  }
+
+  // -------------------------------------------------------------- table tap
+  pulse(x, y, radius, power) {
+    this.pulseFX.push({ x: x, y: y, r: 0, R: radius, t: 0, life: 0.55 });
+    for (const p of this.grains) {
+      if (p.leaving) continue;
+      const dx = p.x - x, dy = p.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d > radius || d < 0.5) continue;
+      const f = Math.pow(1 - d / radius, 1.4) * power;
+      p.vx += (dx / d) * f * 0.9 / Math.max(0.25, p.mat.mass);
+      p.vy += (dy / d) * f * 0.9 / Math.max(0.25, p.mat.mass);
+      p.spin += (Math.random() - 0.5) * 0.5;
+      p.sleep = 0;
+      if (p.mat.fragile) {
+        const hit = f * p.mat.mass;
+        if (hit > 470) { this.crackGrain(p); }
+        else if (hit > 300) { p.cracks = Math.min(2, p.cracks + 1); }
+      }
+    }
+    // pinch release on tap
+    this.releaseAll();
+  }
+
+  crackGrain(p) {
+    p.cracks = 3;
+    p.cracked = true;
+    this.damaged++;
+    p.vx += (Math.random() - 0.5) * 220;
+    p.vy += (Math.random() - 0.5) * 220;
+  }
+
+  // ---------------------------------------------------------------- devices
+  applyDevices(dt, t) {
+    if (!this.devices.length) return;
+    for (const d of this.devices) {
+      if (!d.on) continue;
+      if (d.type === 'blower') this.deviceBlower(d, dt, t);
+      else if (d.type === 'magnet') this.deviceMagnet(d, dt);
+      else if (d.type === 'vibrator') this.deviceVibrator(d, dt, t);
+      else if (d.type === 'robot') this.deviceRobot(d, dt);
+    }
+  }
+
+  deviceBlower(d, dt, t) {
+    const power = 520 + d.level * 480;
+    const dirx = Math.cos(d.angle == null ? Math.PI : d.angle);
+    const diry = Math.sin(d.angle == null ? Math.PI : d.angle);
+    const ox = d.x + dirx * (d.w * 0.5 + 4);
+    const oy = d.y + diry * (d.h * 0.5 + 4);
+    const len = Math.hypot(this.bounds.w, this.bounds.h) * 0.95;
+    const wob = Math.sin(t * 5.2) * 0.045;
+    for (const p of this.grains) {
+      if (p.leaving) continue;
+      const dx = p.x - ox, dy = p.y - oy;
+      const along = dx * dirx + dy * diry;
+      if (along < 0 || along > len) continue;
+      const side = Math.abs(dx * -diry + dy * dirx);
+      const spread = 26 + along * 0.42 + Math.abs(wob) * 220;
+      if (side > spread) continue;
+      const fat = Math.pow(1 - along / len, 0.6) * (1 - side / spread);
+      // force / mass — light grains fly, heavy grains barely move
+      const acc = (power * fat) / Math.max(0.22, p.mat.mass);
+      p.vx += dirx * acc * dt;
+      p.vy += diry * acc * dt + Math.sin(t * 9 + p.seed * 6) * acc * dt * 0.18;
+      p.spin += acc * dt * 0.001;
+      p.sleep = 0;
+    }
+  }
+
+  deviceMagnet(d, dt) {
+    const R = 150 + d.level * 62;
+    const str = 900 + d.level * 900;
+    const tx = d.x, ty = d.y;
+    for (const p of this.grains) {
+      if (p.leaving) continue;
+      if (!p.mat.magnetic) continue;
+      const dx = tx - p.x, dy = ty - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > R || dist < 4) continue;
+      const f = (1 - dist / R) * str / Math.max(0.3, p.mat.mass);
+      p.vx += (dx / dist) * f * dt;
+      p.vy += (dy / dist) * f * dt;
+      p.sleep = 0;
+    }
+  }
+
+  deviceVibrator(d, dt, t) {
+    const amp = 1.4 + d.level * 0.7;
+    const off = Math.sin(t * 54) * amp;
+    d._off = off;
+    const R = 62 + d.level * 16;
+    for (const p of this.grains) {
+      if (p.leaving) continue;
+      const dx = p.x - d.x, dy = p.y - d.y;
+      if (Math.abs(dx) > d.w * 0.5 + R || Math.abs(dy) > R) continue;
+      const dist = Math.hypot(dx, dy);
+      if (dist > R) continue;
+      const f = (1 - dist / R) * (120 + d.level * 70);
+      p.vx += Math.sin(t * 61 + p.seed * 9) * f * dt;
+      p.vy += Math.cos(t * 57 + p.seed * 7) * f * dt + off * 0.6;
+      p.sleep = 0;
+    }
+    // the bar itself shoves grains aside (the gap is left open in toolSegments/draw)
+    const half = d.w * 0.5, gap = d.gapW * 0.5;
+    for (const p of this.grains) {
+      if (p.leaving) continue;
+      const dx = p.x - d.x;
+      if (Math.abs(dx) < gap) continue; // slips through the gap
+      const segA = { ax: d.x - half, ay: d.y + off, bx: d.x - gap, by: d.y + off, r: d.h * 0.5 + 1 };
+      const segB = { ax: d.x + gap, ay: d.y + off, bx: d.x + half, by: d.y + off, r: d.h * 0.5 + 1 };
+      for (const seg of [segA, segB]) {
+        const cp = closestOnSeg(p.x, p.y, seg.ax, seg.ay, seg.bx, seg.by);
+        let ndx = p.x - cp.x, ndy = p.y - cp.y;
+        const reach = p.r + seg.r;
+        const dd = Math.hypot(ndx, ndy);
+        if (dd > reach || dd < 0.0001) continue;
+        const nx = ndx / dd, ny = ndy / dd;
+        p.x += nx * (reach - dd) * 0.9;
+        p.y += ny * (reach - dd) * 0.9;
+        p.vx += nx * 40; p.vy += ny * 40;
+        p.sleep = 0;
+      }
+    }
+  }
+
+  deviceRobot(d, dt) {
+    if (!d.rs) d.rs = { x: d.x, y: d.y, tx: d.x, ty: d.y, wait: 0, target: null, scan: 0 };
+    const rs = d.rs;
+    const speed = 120 + d.level * 55;
+    rs.scan -= dt;
+    if (rs.scan <= 0) {
+      rs.scan = 0.35;
+      // find the most "out of place" grain: not inside its own zone
+      let best = null, bestD = 1e9;
+      for (const p of this.grains) {
+        if (p.leaving || p.held) continue;
+        const zi = this.zoneIndexFor(p.matId);
+        if (zi < 0) continue;
+        if (p.zone === zi) continue;
+        const zone = this.zones[zi];
+        if (!zone) continue;
+        const zx = zone.x + zone.w * 0.5, zy = zone.y + zone.h * 0.5;
+        const d1 = Math.hypot(p.x - rs.x, p.y - rs.y);
+        // prefer strays near the robot, but also grains far from their zone
+        const score = d1 - Math.hypot(p.x - zx, p.y - zy) * 0.35;
+        if (score < bestD) { bestD = score; best = p; }
+      }
+      rs.target = best;
+    }
+    let tx = d.restX, ty = d.restY;
+    if (rs.target && !rs.target.dead && !rs.target.leaving) {
+      const p = rs.target;
+      const zi = this.zoneIndexFor(p.matId);
+      const zone = this.zones[zi];
+      let zx = d.restX, zy = d.restY;
+      if (zone) { zx = zone.x + zone.w * 0.5; zy = zone.y + zone.h * 0.5; }
+      // approach from the far side of the grain so it is pushed toward the zone
+      const dx = zx - p.x, dy = zy - p.y;
+      const dl = Math.max(1, Math.hypot(dx, dy));
+      const back = Math.min(30, 12 + p.r);
+      tx = p.x - (dx / dl) * back;
+      ty = p.y - (dy / dl) * back;
+    }
+    const dx = tx - rs.x, dy = ty - rs.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 2) {
+      const step = Math.min(dist, speed * dt);
+      rs.x += (dx / dist) * step;
+      rs.y += (dy / dist) * step;
+      rs.vx = (dx / dist) * speed;
+      rs.vy = (dy / dist) * speed;
+    } else {
+      rs.vx = 0; rs.vy = 0;
+    }
+    rs.x = clamp(rs.x, this.bounds.x + 20, this.bounds.x + this.bounds.w - 20);
+    rs.y = clamp(rs.y, this.bounds.y + 20, this.bounds.y + this.bounds.h - 20);
+    d.x = rs.x; d.y = rs.y;
+    // push grains near the arm tip toward the zone
+    if (rs.target && !rs.target.dead) {
+      const p = rs.target;
+      const r2 = 26 + d.level * 4;
+      const ddx = p.x - rs.x, ddy = p.y - rs.y;
+      const dd = Math.hypot(ddx, ddy);
+      if (dd < r2 + p.r && dd > 0.5) {
+        const zi = this.zoneIndexFor(p.matId);
+        const zone = this.zones[zi];
+        if (zone) {
+          const zx = zone.x + zone.w * 0.5, zy = zone.y + zone.h * 0.5;
+          const zl = Math.max(1, Math.hypot(zx - p.x, zy - p.y));
+          const f = 260 + d.level * 130;
+          p.vx += ((zx - p.x) / zl) * f;
+          p.vy += ((zy - p.y) / zl) * f;
+          p.sleep = 0;
+        }
+      }
+    }
+    // small visual nudge of grains the tip overlaps
+    for (const p of this.grains) {
+      if (p.leaving) continue;
+      const ddx = p.x - rs.x, ddy = p.y - rs.y;
+      const dd = Math.hypot(ddx, ddy);
+      if (dd < p.r + 12 && dd > 0.4) {
+        p.x += (ddx / dd) * (p.r + 12 - dd) * 0.5;
+        p.y += (ddy / dd) * (p.r + 12 - dd) * 0.5;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------- step
+  step(dt, tool) {
+    dt = Math.min(dt, 1 / 30);
+    this.time += dt;
+    if (tool) { this.lastToolVX = tool.vx; this.lastToolVY = tool.vy; }
+    this.buildGrid();
+    this.applyTool(tool);
+    this.updatePinch(tool);
+    this.applyDevices(dt, this.time);
+
+    const b = this.bounds;
+    const grains = this.grains;
+    for (let i = grains.length - 1; i >= 0; i--) {
+      const p = grains[i];
+      if (p.leaving) { this.stepLeave(p, dt); if (p.dead) grains.splice(i, 1); continue; }
+      if (p.held) continue;
+      if (p.appear < 1) {
+        p.appear = Math.min(1, p.appear + dt * 6.5);
+        const s = 0.55 + 0.45 * p.appear;
+        p.r = p.mat.r * this.scale * s;
+      }
+      const speed = Math.hypot(p.vx, p.vy);
+      if (speed < 3.2) {
+        p.sleep += dt;
+        if (p.sleep > 0.25) { p.vx = 0; p.vy = 0; p.spin *= 0.7; }
+      } else {
+        p.sleep = 0;
+        // table friction with a hard stop
+        const decel = 700 + p.mat.friction * 9000 + speed * 1.6;
+        const k = Math.max(0, 1 - (decel / Math.max(1, speed)) * dt);
+        p.vx *= k; p.vy *= k;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.ang += p.spin * dt * 6;
+      p.spin *= Math.max(0, 1 - 5 * dt);
+      // table walls
+      const r = p.r;
+      if (p.x < b.x + r) { p.x = b.x + r; p.vx = Math.abs(p.vx) * 0.25; }
+      else if (p.x > b.x + b.w - r) { p.x = b.x + b.w - r; p.vx = -Math.abs(p.vx) * 0.25; }
+      if (p.y < b.y + r) { p.y = b.y + r; p.vy = Math.abs(p.vy) * 0.25; }
+      else if (p.y > b.y + b.h - r) { p.y = b.y + b.h - r; p.vy = -Math.abs(p.vy) * 0.25; }
+      p.zone = this.zoneAt(p.x, p.y);
+    }
+    this.resolvePairs();
+    // keep a hard cap on speed after everything
+    for (const p of grains) {
+      if (p.leaving) continue;
+      const s = Math.hypot(p.vx, p.vy);
+      if (s > 1700) { p.vx = (p.vx / s) * 1700; p.vy = (p.vy / s) * 1700; }
+    }
+    // pulse visuals
+    for (let i = this.pulseFX.length - 1; i >= 0; i--) {
+      const f = this.pulseFX[i];
+      f.t += dt;
+      if (f.t > f.life) this.pulseFX.splice(i, 1);
+    }
+    this.contactNoise *= Math.max(0, 1 - dt * 5);
+  }
+
+  stepLeave(p, dt) {
+    const L = p.leaving;
+    L.t += dt;
+    const k = Math.min(1, L.t / L.dur);
+    const e = k * k * (3 - 2 * k);
+    p.x = L.fx + (L.tx - L.fx) * e;
+    p.y = L.fy + (L.ty - L.fy) * e - Math.sin(e * Math.PI) * 26;
+    p.r = p.mat.r * this.scale * (1 - e * 0.75);
+    p.ang += dt * 3;
+    if (k >= 1) p.dead = true;
+  }
+
+  zoneAt(x, y) {
+    for (let i = 0; i < this.zones.length; i++) {
+      const z = this.zones[i];
+      if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) return i;
+    }
+    return -1;
+  }
+
+  zoneIndexFor(matId) {
+    for (let i = 0; i < this.zones.length; i++) {
+      if (this.zones[i].mats.indexOf(matId) >= 0) return i;
+    }
+    return -1;
+  }
+
+  // Recount purity for the HUD. Cheap enough to run a few times per second.
+  recount() {
+    const zs = this.zones.map(() => ({ ok: 0, bad: 0 }));
+    let ok = 0, bad = 0, total = 0;
+    for (const p of this.grains) {
+      if (p.leaving) continue;
+      total++;
+      const z = p.zone;
+      if (z < 0 || !this.zones[z]) continue;
+      if (this.zones[z].mats.indexOf(p.matId) >= 0) { zs[z].ok++; ok++; }
+      else { zs[z].bad++; bad++; }
+    }
+    this.stats = { zones: zs, ok: ok, bad: bad, sorted: ok + bad, total: total };
+    return this.stats;
+  }
+
+  // Whisk everything inside the zones off the table into the bowls.
+  collectZones() {
+    const perZone = this.zones.map(() => ({ ok: 0, bad: 0, value: 0 }));
+    let taken = 0;
+    for (const p of this.grains) {
+      if (p.leaving) continue;
+      const z = p.zone;
+      if (z < 0) continue;
+      const zone = this.zones[z];
+      const good = zone.mats.indexOf(p.matId) >= 0;
+      perZone[z][good ? 'ok' : 'bad']++;
+      if (good) {
+        let v = p.mat.value * (p.gold ? 6 : 1);
+        if (p.cracks) v *= 0.5;
+        perZone[z].value += v;
+      }
+      p.leaving = {
+        t: 0, dur: 0.42 + Math.random() * 0.2,
+        fx: p.x, fy: p.y,
+        tx: zone.bx + (Math.random() - 0.5) * zone.w * 0.28,
+        ty: zone.by + (Math.random() - 0.5) * 12
+      };
+      p.held = false;
+      taken++;
+    }
+    this.held.length = 0;
+    this.pinchActive = false;
+    return { perZone: perZone, taken: taken };
+  }
+
+  // Sweep the leftover unsorted grains away without value (used by "clear" tools).
+  flushOutsideZones() {
+    for (const p of this.grains) {
+      if (p.leaving || p.zone >= 0) continue;
+      p.leaving = { t: 0, dur: 0.3 + Math.random() * 0.2, fx: p.x, fy: p.y, tx: this.bounds.x + this.bounds.w * 0.5, ty: this.bounds.y + this.bounds.h + 40 };
+    }
+  }
+}
+
+// ------------------------------------------------------------------ helpers
+export function closestOnSeg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-6) return { x: ax, y: ay };
+  let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return { x: ax + dx * t, y: ay + dy * t };
+}
+
+// Geometry of the two chopsticks / the blade, in table coordinates.
+export function toolSegments(tool) {
+  const g = toolGeometry(tool);
+  const segs = [];
+  const t = tool.thick;
+  if (tool.blade) {
+    segs.push({ ax: g.tips[0].x, ay: g.tips[0].y, bx: g.tips[1].x, by: g.tips[1].y, r: t * 0.85, tip: true });
+    return segs;
+  }
+  for (let i = 0; i < 2; i++) {
+    const tip = g.tips[i];
+    segs.push({ ax: tip.x, ay: tip.y, bx: g.base.x, by: g.base.y, r: t * 0.55, tip: false });
+    segs.push({ ax: tip.x, ay: tip.y, bx: tip.x, by: tip.y, r: t * 1.35, tip: true });
+  }
+  return segs;
+}
+
+export function toolGeometry(tool) {
+  const gap = tool.gap;
+  const d = tool.dir || { x: 0.46, y: 0.888 };
+  const px = -d.y, py = d.x;
+  const tips = [
+    { x: tool.x + px * gap * 0.5, y: tool.y + py * gap * 0.5 },
+    { x: tool.x - px * gap * 0.5, y: tool.y - py * gap * 0.5 }
+  ];
+  const len = tool.len;
+  const base = { x: tool.x + d.x * len, y: tool.y + d.y * len };
+  return { tips: tips, base: base, d: d, perp: { x: px, y: py }, len: len };
+}
