@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261130pc7';
+import { toolGeometry } from './physics.js?v=20261130pc8';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -847,11 +847,17 @@ export class Renderer {
         ctx.stroke();
       }
       const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2;
-      ctx.globalAlpha = 0.92 * a;
-      ctx.font = '600 10px "IBM Plex Sans KR", system-ui, sans-serif';
+      const txt = '벌림 ' + Math.round((tool.gap / tool.baseGap) * 100) + '%';
+      ctx.globalAlpha = 0.9 * a;
+      ctx.font = '600 11px "IBM Plex Sans KR", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255,242,218,0.94)';
-      ctx.fillText('벌림 ' + Math.round((tool.gap / tool.baseGap) * 100) + '%', mx, my - 9);
+      ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(txt).width;
+      ctx.fillStyle = 'rgba(7,8,10,0.74)';
+      roundRect(ctx, mx - tw / 2 - 7, my - 17, tw + 14, 17, 8.5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,242,218,0.96)';
+      ctx.fillText(txt, mx, my - 8.5);
       ctx.restore();
     }
   }
