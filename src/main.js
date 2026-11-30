@@ -158,13 +158,13 @@ function frame(now) {
   last = now;
   if (started) game.update(dt);
   else {
-    // idle demo physics
+    // idle demo physics — decorative only, never touches the economy
     game.time += dt;
     game.world.step(dt);
-    game.classifyBins();
     game.afterPhysics(dt);
     game.updateFX(dt);
     game.updateTool(dt);
+    for (const b of game.bins) { b.count = 0; b.correct = 0; b.wrong = 0; }
   }
   renderer.draw(dt);
   ui.tick(dt);
