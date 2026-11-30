@@ -116,6 +116,7 @@ export class World {
       const p = ps[i];
       p.age += dt;
       p.px = p.x; p.py = p.y;
+      p.pen = 0;
       if (p.sleep) { continue; }
       if (!p.held) {
         p.vy += g * dt;
@@ -175,7 +176,8 @@ export class World {
       const p = ps[i];
       if (p.held) continue;
       const sp2 = p.vx * p.vx + p.vy * p.vy;
-      if (sp2 < 64) {
+      // never fall asleep while still crushed inside a pile
+      if (sp2 < 64 && p.pen < 0.55) {
         p.sleepT += dt;
         if (p.sleepT > 0.42 && !p.sleep) { p.sleep = true; p.vx = 0; p.vy = 0; p.spin = 0; }
       } else {
@@ -235,6 +237,9 @@ export class World {
                   nx = Math.cos(ang); ny = Math.sin(ang); d = 0.0001;
                 } else { nx = dx / d; ny = dy / d; }
                 const overlap = rs - d;
+                if (overlap > a.pen) a.pen = overlap;
+                if (overlap > b.pen) b.pen = overlap;
+                if (overlap > 2.2) { if (a.sleep) this.wake(a); if (b.sleep) this.wake(b); }
                 // wake sleeping neighbours when a fast particle ploughs in
                 if (b.sleep && ((overlap > 1.1 && Math.abs(a.vx) + Math.abs(a.vy) > 90) || Math.abs(a.vx) + Math.abs(a.vy) > wakeAll)) this.wake(b);
                 if (a.sleep && ((overlap > 1.1 && Math.abs(b.vx) + Math.abs(b.vy) > 90) || Math.abs(b.vx) + Math.abs(b.vy) > wakeAll)) this.wake(a);
@@ -292,6 +297,7 @@ export class World {
     const ps = this.particles, n = ps.length;
     for (let s = 0; s < segs.length; s++) {
       const sg = segs[s];
+      if (sg.disabled) continue;
       const ax = sg.x1, ay = sg.y1, bx = sg.x2, by = sg.y2;
       const ex = bx - ax, ey = by - ay;
       const len2 = ex * ex + ey * ey || 1;

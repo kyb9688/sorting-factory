@@ -1,7 +1,7 @@
 // 쓱싹 분류공장 — canvas renderer
 // Everything is drawn procedurally: sprites are baked once per material/rotation.
 
-import { MATERIALS, STAGES, gradeFor } from './config.js?v=20261130e';
+import { MATERIALS, STAGES, gradeFor } from './config.js?v=20261130f';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -848,6 +848,23 @@ export class Renderer {
       g.fillRect(x0 + wallT + 2, y0 - 1, cw - wallT * 2 - 4, 2);
       g.globalAlpha = 1;
 
+      // ---- lid bar when the tray is full
+      if (b.full) {
+        g.save();
+        const ly = y0 - 0.5;
+        const lg = g.createLinearGradient(0, ly - 3, 0, ly + 3);
+        lg.addColorStop(0, 'rgba(230,220,200,0.55)');
+        lg.addColorStop(0.5, 'rgba(120,115,105,0.9)');
+        lg.addColorStop(1, 'rgba(40,38,34,0.95)');
+        g.fillStyle = lg;
+        this.roundRect(g, x0 + 2, ly - 3, cw - 4, 6, 3);
+        g.fill();
+        g.strokeStyle = 'rgba(255,225,170,0.45)';
+        g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x0 + 4, ly - 2.5); g.lineTo(x1 - 4, ly - 2.5); g.stroke();
+        g.restore();
+      }
+
       // ---- corner rivets on the frame
       g.fillStyle = 'rgba(210,190,150,0.18)';
       for (const rx of [x0 + 3, x1 - 3]) {
@@ -928,12 +945,10 @@ export class Renderer {
       g.fillText(label, iconX + (narrow ? 10 : 12), iconY + 0.5);
 
       if (!narrow) {
-        const txt = `${b.count}/${b.cap}`;
-        g.font = `600 ${fs - 0.5}px "IBM Plex Sans KR",sans-serif`;
-        const tw = g.measureText(txt).width;
         g.textAlign = 'right';
-        g.fillStyle = b.count >= b.cap ? 'rgba(255,196,110,0.95)' : 'rgba(226,206,170,0.6)';
-        g.fillText(txt, b.x1 - pad, iconY + 0.5);
+        g.font = `600 ${fs - 0.5}px "IBM Plex Sans KR",sans-serif`;
+        g.fillStyle = b.full ? 'rgba(255,196,110,0.95)' : 'rgba(226,206,170,0.6)';
+        g.fillText(b.full ? `${b.count} · ${game.lang === 'en' ? 'FULL' : '가득'}` : `${b.count}`, b.x1 - pad, iconY + 0.5);
       } else if (b.count > 0) {
         g.textAlign = 'right';
         g.font = `500 ${fs - 1}px "IBM Plex Sans KR",sans-serif`;

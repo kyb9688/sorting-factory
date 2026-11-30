@@ -1,10 +1,10 @@
 // 쓱싹 분류공장 — game state, economy, devices, loop
 
-import { World } from './physics.js?v=20261130e';
+import { World } from './physics.js?v=20261130f';
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, GOLD_VARIANT,
   gradeFor, fmtMoney, t
-} from './config.js?v=20261130e';
+} from './config.js?v=20261130f';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const TAU = Math.PI * 2;
@@ -172,7 +172,7 @@ export class Game {
       const matR = (MATERIALS[stage.trays[i].mat].r) * (L.scale || 1);
       const cavity = clamp(L.binBand * 0.24, 24, 34);
       const area = (bx1 - x0) * ((field.y1 - 2) - cavity - L.floorY);
-      const capBase = (area * 0.5) / (Math.PI * matR * matR);
+      const capBase = (area * 0.8) / (Math.PI * matR * matR);
       const cap = Math.round(clamp(capBase * capMult, 18, 240));
       bins.push({
         i,
@@ -207,8 +207,12 @@ export class Game {
     for (const b of bins) {
       this.world.containers.push({ x0: b.x0 + 1, y0: b.y0 + 2, x1: b.x1 - 1, y1: b.floor });
     }
-    // each tray is physically sealed: side walls + bottom
+    // each tray is physically sealed: side walls + bottom + a lid that closes when full
     for (const b of bins) {
+      this.world.addSegment(b.x0 + 2, b.y0, b.x1 - 2, b.y0, 2.5, { rest: 0.15, fric: 0.3 });
+      b.lidSeg = this.world.segments[this.world.segments.length - 1];
+      b.lidSeg.disabled = true;
+      b.lidSeg.isLid = true;
       this.world.addSegment(b.x0 + 1, b.y0 - 1, b.x0 + 1, b.floor + 2, 1.5, { rest: 0.05, fric: 0.4 });
       this.world.addSegment(b.x1 - 1, b.y0 - 1, b.x1 - 1, b.floor + 2, 1.5, { rest: 0.05, fric: 0.4 });
       this.world.addSegment(b.x0, b.floor, b.x1, b.floor, 1.5, { rest: 0.05, fric: 0.75 });
@@ -218,11 +222,12 @@ export class Game {
     for (let i = 0; i < bins.length; i++) {
       const b = bins[i];
       if (b.x0 > cursor + 1) {
-        this.world.addSegment(cursor, L.floorY, b.x0, L.floorY, 3, { rest: 0.06, fric: 0.7 });
+        // overlap into the tray mouths so grains cannot slip around an exposed segment end
+        this.world.addSegment(cursor - 12, L.floorY, b.x0 + 12, L.floorY, 4, { rest: 0.06, fric: 0.7 });
       }
       cursor = Math.max(cursor, b.x1);
     }
-    if (cursor < field.x1 - 1) this.world.addSegment(cursor, L.floorY, field.x1, L.floorY, 3, { rest: 0.06, fric: 0.7 });
+    if (cursor < field.x1 - 1) this.world.addSegment(cursor - 12, L.floorY, field.x1, L.floorY, 4, { rest: 0.06, fric: 0.7 });
     // table side walls (invisible)
     this.world.addSegment(field.x0 - 2, field.y0 - 40, field.x0 - 2, L.floorY, 0, { rest: 0.2, fric: 0.2 });
     this.world.addSegment(field.x1 + 2, field.y0 - 40, field.x1 + 2, L.floorY, 0, { rest: 0.2, fric: 0.2 });
@@ -661,7 +666,7 @@ export class Game {
 
   applyMagnet(d, dt) {
     const R = 130 + d.level * 26;
-    const strength = 1500 + d.level * 520;
+    const strength = 900 + d.level * 320;
     const y = d.y;
     const ps = this.world.particles;
     const railEnd = d.x + d.dir * d.railLen;
@@ -763,6 +768,7 @@ export class Game {
       b.purity = b.count ? b.correct / b.count : 1;
       const wasFull = b.full;
       b.full = b.count >= b.cap;
+      if (b.lidSeg) b.lidSeg.disabled = !b.full;
       if (b.count && !wasFull && b.full) this.event('full', { name: b.def.label[this.lang] });
     }
   }
@@ -793,7 +799,8 @@ export class Game {
       } else if (p.bin < 0) p._inBin = false;
     }
     for (const b of this.bins) {
-      if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 1.6);
+      if (b.lidSeg) b.lidSeg.disabled = !(b.count >= b.cap);
+    if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 1.6);
       if (b.cashPulse > 0) b.cashPulse = Math.max(0, b.cashPulse - dt * 1.8);
     }
   }
@@ -973,7 +980,7 @@ export class Game {
       for (const b of this.bins) {
         const matR = MATERIALS[b.mat].r * (this.layoutData.scale || 1);
         const area = (b.x1 - b.x0) * (b.floor - b.y0);
-        b.cap = Math.round(clamp(((area * 0.5) / (Math.PI * matR * matR)) * capMult, 18, 240));
+        b.cap = Math.round(clamp(((area * 0.8) / (Math.PI * matR * matR)) * capMult, 18, 260));
       }
     }
     this.event('upgraded', { name: up.name[this.lang], lv: lv + 1 });

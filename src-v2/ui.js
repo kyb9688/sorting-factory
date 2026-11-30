@@ -1,6 +1,6 @@
 // 쓱싹 분류공장 — DOM UI, panels, modals, i18n wiring
 
-import { MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADE_PREVIEW, gradeFor, fmtMoney, fmt, t } from './config.js?v=20261130e';
+import { MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADE_PREVIEW, gradeFor, fmtMoney, fmt, t } from './config.js?v=20261130f';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
