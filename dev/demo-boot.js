@@ -54,6 +54,28 @@ const boot = async () => {
   // fresh pile settles first
   rest(90);
 
+  const stageN = parseInt(q.get('stage') || '0', 10);
+  if (stageN > 0) {
+    g.state.stageMax = Math.max(g.state.stageMax, stageN);
+    g.state.current = stageN;
+    g.beginStage(stageN, true);
+    g.pourBatch(false);
+    rest(90);
+    const rows = stageN >= 5 ? [0.42, 0.52] : [0.36, 0.46, 0.56];
+    for (const y of rows) { stroke(0.60, y, 0.30, y, 40); rest(6); }
+    rest(50);
+    tool.x = rect.x + W * 0.5; tool.y = rect.y + H * 0.55;
+    tool.vx = 0; tool.vy = 0;
+    g.world.step(1 / 60, tool);
+    g.world.recount();
+    ui.syncAll();
+    paint();
+    g.state.started = true;
+    try { localStorage.removeItem('sssort.tabletop.v3'); } catch (e) { /* ignore */ }
+    document.title = 'demo-ready:stage' + stageN;
+    return;
+  }
+
   if (SCENE === 'play') {
     stroke(0.63, 0.44, 0.52, 0.46, 16);
     rest(6);

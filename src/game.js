@@ -3,8 +3,8 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
   GOLD_VARIANT, gradeFor, t, fmt
-} from './config.js?v=20261130tf';
-import { World } from './physics.js?v=20261130tf';
+} from './config.js?v=20261130tg';
+import { World } from './physics.js?v=20261130tg';
 
 const SAVE_KEY = 'sssort.tabletop.v3';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -314,8 +314,8 @@ export class Game {
     this.renderer.addText(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.36, label, gi.grade.color, 34);
     this.renderer.addSparkle(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(255,232,180,');
     this.audio.cash(gi.grade.key);
-    if (bonus) this.ui.toast(t(this.lang, 'perfect') + (auto ? ' · AUTO' : ''));
-    else this.ui.toast(t(this.lang, 'cashToast', { grade: gi.grade.key, n: fmt(done) }));
+    if (bonus && gi.grade.mult >= 2.25) this.ui.toast(t(this.lang, 'perfect') + (auto ? ' · AUTO' : ''));
+    else this.ui.toast(t(this.lang, 'cashToast', { grade: gi.grade.key, n: fmt(done) }) + (bonus ? ' · +' + Math.round(bonus * 100) + '%' : ''));
 
     // sweep the leftovers off the table, then pour a fresh batch
     this.world.flushOutsideZones();
