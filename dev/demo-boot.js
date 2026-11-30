@@ -20,7 +20,8 @@ function waitFor(fn, tries) {
 }
 
 const boot = async () => {
-  const g = await waitFor(() => window.__game && window.__ui && window.__game.tableRect);
+  await waitFor(() => window.__game && window.__ui && window.__game.tableRect);
+  const g = window.__game;
   const ui = window.__ui;
   if (!g.state.started) ui.startFromTitle();
   await new Promise((r) => setTimeout(r, 700));
