@@ -81,8 +81,50 @@ export const MATERIALS = {
     id: 'beadM', name: { kr: '민트 비즈', en: 'Mint Beads' }, short: { kr: '민트', en: 'MINT' },
     r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
     pal: { hi: '#bdfff0', mid: '#4fd3b3', lo: '#1f8d75', rim: '#0f5847', shine: '#e8fffa' }
+  },
+  // ─── v3.0 신규 재질 6종 (Stage 6~8) ───
+  hibiscus: {
+    id: 'hibiscus', name: { kr: '히비스커스 꽃잎', en: 'Hibiscus Petals' }, short: { kr: '꽃잎', en: 'PETAL' },
+    r: 6.8, mass: 0.24, value: 85, friction: 0.19, restitution: 0.08, shape: 'disc',
+    pal: { hi: '#ff9ebb', mid: '#d9386b', lo: '#8c173d', rim: '#520a21', shine: '#ffd1df' }
+  },
+  matcha: {
+    id: 'matcha', name: { kr: '말차 찻잎', en: 'Matcha Leaves' }, short: { kr: '찻잎', en: 'MATCHA' },
+    r: 4.6, mass: 0.35, value: 65, friction: 0.22, restitution: 0.04, shape: 'rice',
+    pal: { hi: '#b8e994', mid: '#6ab04c', lo: '#3c7a26', rim: '#204a12', shine: '#dff9cc' }
+  },
+  sapphire: {
+    id: 'sapphire', name: { kr: '사파이어', en: 'Sapphire' }, short: { kr: '사파이어', en: 'SAPPHIRE' },
+    r: 6.6, mass: 1.3, value: 380, friction: 0.18, restitution: 0.14, shape: 'gem',
+    fragile: true, gem: true,
+    pal: { hi: '#d6e9ff', mid: '#3b82f6', lo: '#1d4ed8', rim: '#1e3a8a', shine: '#ffffff' }
+  },
+  ruby: {
+    id: 'ruby', name: { kr: '루비', en: 'Ruby' }, short: { kr: '루비', en: 'RUBY' },
+    r: 6.6, mass: 1.3, value: 420, friction: 0.18, restitution: 0.14, shape: 'gem',
+    fragile: true, gem: true,
+    pal: { hi: '#ffd6e0', mid: '#ef4444', lo: '#b91c1c', rim: '#7f1d1d', shine: '#ffffff' }
+  },
+  silicon: {
+    id: 'silicon', name: { kr: '실리콘 소자', en: 'Silicon Die' }, short: { kr: '웨이퍼', en: 'SILICON' },
+    r: 5.8, mass: 0.85, value: 920, friction: 0.14, restitution: 0.12, shape: 'gem',
+    pal: { hi: '#e2e8f0', mid: '#64748b', lo: '#334155', rim: '#0f172a', shine: '#f8fafc' }
+  },
+  goldchip: {
+    id: 'goldchip', name: { kr: '금도금 나노칩', en: 'Gold Nanochip' }, short: { kr: '나노칩', en: 'NANO' },
+    r: 6.0, mass: 1.4, value: 1350, friction: 0.16, restitution: 0.15, shape: 'nugget',
+    magnetic: true, gem: true,
+    pal: { hi: '#fef08a', mid: '#eab308', lo: '#a16207', rim: '#713f12', shine: '#ffffff' }
   }
 };
+
+export const MECH_MODES = [
+  { id: 'brush', key: '1', name: { kr: '자유 브러시', en: 'Free Brush' }, desc: { kr: '마우스 이동 방향으로 각도가 자동 회전하며 부드럽게 쓸기', en: 'Auto-aligns angle to mouse direction' } },
+  { id: 'color_magnet', key: '2', name: { kr: '동색 자석집기', en: 'Color Magnet' }, desc: { kr: '같은 종류 알갱이만 최대 8알 한 번에 흡착 운반', en: 'Magnet-grabs matching grains only' } },
+  { id: 'wedge', key: '3', name: { kr: 'V자 가르기', en: 'V-Wedge Split' }, desc: { kr: '커서 중앙을 기준으로 알갱이를 양옆으로 시원하게 가름', en: 'Splits piles left and right' } },
+  { id: 'vortex', key: '4', name: { kr: '회오리 집결', en: 'Vortex Gather' }, desc: { kr: '주변 알갱이를 커서 소용돌이로 모아 한 번에 이동', en: 'Swirls nearby grains together' } },
+  { id: 'flick', key: '5', name: { kr: '톡! 스냅튕기기', en: 'Snap Flick' }, desc: { kr: '드래그 스냅 방향으로 알갱이 무리를 경쾌하게 튕겨 보냄', en: 'Flicks clusters along swipe vector' } }
+];
 
 // Golden variant: a rare grain worth x6 that twinkles.
 export const GOLD_VARIANT = { valueMult: 6, chance: 0.012 };
@@ -124,7 +166,7 @@ export const STAGES = [
     ],
     batch: [['lentil', 28], ['rice', 42]],
     defects: 0.015,
-    cap: 1.0, unlockCost: 0, hint: '호버: 조준(안 밀림) · 좌클릭 드래그: 쓸기 · 우클릭: 콕 집어 옮기기'
+    cap: 1.0, unlockCost: 0, hint: '호버: 조준 · 좌클릭 드래그: 자유각도 쓸기 · 우클릭: 동색 집기 · [Q]: 메커니즘 전환'
   },
   {
     id: 2, key: 's2', theme: 'walnut',
@@ -136,7 +178,7 @@ export const STAGES = [
     ],
     batch: [['coffee', 38], ['millet', 72]],
     defects: 0.018,
-    cap: 1.15, unlockCost: 4500, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
+    cap: 1.15, unlockCost: 4800, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
   },
   {
     id: 3, key: 's3', theme: 'steel',
@@ -148,7 +190,7 @@ export const STAGES = [
     ],
     batch: [['sand', 90], ['steel', 55]],
     defects: 0.02,
-    cap: 1.3, unlockCost: 22000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
+    cap: 1.3, unlockCost: 28000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
   },
   {
     id: 4, key: 's4', theme: 'velvet',
@@ -161,7 +203,7 @@ export const STAGES = [
     ],
     batch: [['gravel', 70], ['diamond', 55], ['gold', 15]],
     defects: 0.022,
-    cap: 1.2, unlockCost: 95000, hint: '원석은 세게 치면 깨집니다. 톡은 살살.'
+    cap: 1.2, unlockCost: 145000, hint: '원석은 세게 치면 깨집니다. 동색 자석집기를 활용해 보세요.'
   },
   {
     id: 5, key: 's5', theme: 'craft',
@@ -175,7 +217,48 @@ export const STAGES = [
     ],
     batch: [['beadB', 55], ['beadY', 55], ['beadC', 55], ['beadM', 55]],
     defects: 0.02,
-    cap: 1.1, unlockCost: 320000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
+    cap: 1.1, unlockCost: 720000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
+  },
+  {
+    id: 6, key: 's6', theme: 'bamboo_tea',
+    name: { kr: '꽃잎 · 말차 공방', en: 'Tea & Petal Atelier' },
+    goal: { kr: '가벼운 꽃잎을 바람으로 가르기', en: 'Separate airy petals with wind' },
+    zones: [
+      { mat: 'hibiscus', side: 'left', label: { kr: '꽃잎', en: 'PETAL' } },
+      { mat: 'matcha', side: 'rt', label: { kr: '찻잎', en: 'MATCHA' } },
+      { mat: 'lentil', side: 'rb', label: { kr: '렌틸', en: 'LENTIL' } }
+    ],
+    batch: [['hibiscus', 65], ['matcha', 85], ['lentil', 50]],
+    defects: 0.024,
+    cap: 1.15, unlockCost: 3600000, hint: '꽃잎은 무게가 가벼워 송풍 노즐과 회오리 모드가 특히 잘 먹힙니다.'
+  },
+  {
+    id: 7, key: 's7', theme: 'velvet_jewel',
+    name: { kr: '로열 보석 감별실', en: 'Royal Gem Vault' },
+    goal: { kr: '4종 희귀 보석 무결점 분류', en: 'Flawless sorting of 4 rare gems' },
+    zones: [
+      { mat: 'diamond', side: 'tl', label: { kr: '원석', en: 'DIAMOND' } },
+      { mat: 'sapphire', side: 'tr', label: { kr: '사파이어', en: 'SAPPHIRE' } },
+      { mat: 'ruby', side: 'bl', label: { kr: '루비', en: 'RUBY' } },
+      { mat: 'gold', side: 'br', label: { kr: '황금', en: 'GOLD' } }
+    ],
+    batch: [['diamond', 48], ['sapphire', 48], ['ruby', 48], ['gold', 36]],
+    defects: 0.025,
+    cap: 1.1, unlockCost: 18000000, hint: '원석·사파이어·루비 모두 충격에 약합니다. 정밀 집기가 핵심!'
+  },
+  {
+    id: 8, key: 's8', theme: 'cleanroom',
+    name: { kr: '나노칩 클린룸', en: 'Nanochip Cleanroom' },
+    goal: { kr: '초정밀 반도체 · 자성 소자 최종 공정', en: 'Final cleanroom semiconductor sorting' },
+    zones: [
+      { mat: 'silicon', side: 'tl', label: { kr: '웨이퍼', en: 'SILICON' } },
+      { mat: 'goldchip', side: 'tr', label: { kr: '나노칩', en: 'NANO' } },
+      { mat: 'steel', side: 'bl', label: { kr: '쇠구슬', en: 'STEEL' } },
+      { mat: 'beadB', side: 'br', label: { kr: '코어', en: 'CORE' } }
+    ],
+    batch: [['silicon', 60], ['goldchip', 45], ['steel', 55], ['beadB', 60]],
+    defects: 0.028,
+    cap: 1.2, unlockCost: 95000000, hint: '나노칩과 쇠구슬은 자석 바에 끌립니다. 2시간 여정의 대미를 장식하세요!'
   }
 ];
 
@@ -238,67 +321,212 @@ export const DEVICES = {
 };
 
 export const UPGRADES = [
+  // ─── 기본 & 물량/조작 수치 강화 (14종) ───
   {
-    id: 'batch', max: 6, costs: [600, 2200, 7500, 24000, 75000, 220000],
-    name: { kr: '배치 물량', en: 'Batch Size' },
-    desc: { kr: '한 번에 더 많이 쏟아진다', en: 'More grains per batch' },
-    values: [1, 1.4, 2.0, 2.8, 3.8, 5.2, 7.0]
+    id: 'batch', max: 8, costs: [750, 2800, 9500, 32000, 110000, 380000, 1400000, 5500000],
+    cat: 'volume',
+    name: { kr: '배치 물량 확장', en: 'Batch Size' },
+    desc: { kr: '한 번에 더 많은 알갱이가 쏟아진다', en: 'More grains per batch' },
+    values: [1, 1.35, 1.8, 2.4, 3.2, 4.2, 5.5, 7.2, 9.5]
   },
   {
-    id: 'pulse', max: 4, costs: [900, 3200, 11000, 34000],
-    name: { kr: '톡 강도', en: 'Tap Power' },
-    desc: { kr: '테이블 톡이 더 넓게 퍼진다', en: 'Wider, stronger table tap' },
-    values: [1, 1.2, 1.45, 1.75, 2.1]
+    id: 'pulse', max: 5, costs: [1100, 4200, 15000, 52000, 190000],
+    cat: 'physics',
+    name: { kr: '공명 톡 파동', en: 'Tap Power' },
+    desc: { kr: 'Space 톡 파동 반경과 밀어내는 힘 증가', en: 'Wider, stronger table tap' },
+    values: [1, 1.2, 1.45, 1.75, 2.1, 2.5]
   },
   {
-    id: 'pinchCap', max: 3, costs: [1500, 6800, 28000],
-    name: { kr: '다중 집게', en: 'Multi-Pinch' },
-    desc: { kr: '우클릭 한 번에 더 많은 알갱이를 집는다', en: 'Pinch more grains at once' },
-    values: [2, 3, 4, 6]
+    id: 'pinchCap', max: 5, costs: [1400, 6200, 24000, 95000, 380000],
+    cat: 'mech',
+    name: { kr: '다중 자석 집게', en: 'Multi-Pinch' },
+    desc: { kr: '집기 한 번에 흡착하는 알갱이 수 대폭 증가', en: 'Pinch more grains at once' },
+    values: [3, 5, 8, 12, 16, 22]
   },
   {
-    id: 'tableWax', max: 3, costs: [1800, 8200, 32000],
-    name: { kr: '테이블 왁스 코팅', en: 'Slate Wax Coat' },
-    desc: { kr: '마찰이 줄어 알갱이가 쓱쓱 미끄러진다', en: 'Smoother glide across the table' },
-    values: [1, 0.82, 0.68, 0.55]
+    id: 'sweepWidth', max: 4, costs: [1600, 7200, 28000, 120000],
+    cat: 'mech',
+    name: { kr: '와이드 브러시 폭', en: 'Wide Brush Blade' },
+    desc: { kr: '자유 브러시 쓸기 접촉 폭과 추력 강화', en: 'Wider brush sweep reach' },
+    values: [1, 1.18, 1.38, 1.62, 1.9]
   },
   {
-    id: 'zoneMagnet', max: 3, costs: [4200, 16000, 58000],
+    id: 'tableWax', max: 4, costs: [2200, 9500, 38000, 160000],
+    cat: 'physics',
+    name: { kr: '나노 왁스 코팅', en: 'Nano Wax Coat' },
+    desc: { kr: '테이블 마찰이 줄어 알갱이가 매끄럽게 미끄러짐', en: 'Smoother glide across the table' },
+    values: [1, 0.84, 0.70, 0.58, 0.46]
+  },
+  {
+    id: 'zoneMagnet', max: 4, costs: [4800, 19000, 72000, 280000],
+    cat: 'physics',
     name: { kr: '트레이 가장자리 흡입', en: 'Tray Edge Pull' },
-    desc: { kr: '존 경계에 닿은 알갱이를 안쪽으로 살짝 당긴다', en: 'Gently pulls rim grains into trays' },
-    values: [0, 12, 22, 34]
+    desc: { kr: '존 경계에 닿은 알갱이를 안쪽으로 부드럽게 당김', en: 'Gently pulls rim grains into trays' },
+    values: [0, 14, 26, 40, 58]
   },
   {
-    id: 'gold', max: 3, costs: [3200, 14000, 52000],
-    name: { kr: '황금 손', en: 'Golden Touch' },
-    desc: { kr: '황금 알갱이가 더 자주 섞인다', en: 'More golden grains' },
-    values: [1, 1.9, 3.0, 4.4]
+    id: 'gold', max: 5, costs: [3600, 16000, 64000, 260000, 1100000],
+    cat: 'economy',
+    name: { kr: '황금 손 연금', en: 'Golden Touch' },
+    desc: { kr: '황금 알갱이(x6 가치) 등장 확률 상승', en: 'More golden grains' },
+    values: [1, 1.7, 2.6, 3.8, 5.2, 7.0]
   },
   {
-    id: 'reach', max: 3, costs: [2400, 11000, 42000],
-    name: { kr: '긴 팔', en: 'Long Reach' },
-    desc: { kr: '젓가락이 더 멀리 닿는다', en: 'Reach further across the table' },
-    values: [1, 1.08, 1.16, 1.25]
+    id: 'reach', max: 4, costs: [2800, 13000, 48000, 180000],
+    cat: 'mech',
+    name: { kr: '초장거리 암', en: 'Long Reach' },
+    desc: { kr: '도구와 커서 사거리가 넓어짐', en: 'Reach further across the table' },
+    values: [1, 1.1, 1.2, 1.32, 1.45]
   },
   {
-    id: 'seal', max: 1, costs: [450000],
-    name: { kr: '명인 인장', en: "Master's Seal" },
-    desc: { kr: '모든 정산 +12% (영구)', en: '+12% to every payout, forever' },
+    id: 'airDensity', max: 3, costs: [8500, 34000, 140000],
+    cat: 'physics',
+    name: { kr: '공기역학 추진', en: 'Aero Push' },
+    desc: { kr: '가벼운 알갱이 쓸기/회오리 반응 속도 +25%씩 상승', en: 'Faster light-grain sweep' },
+    values: [1, 1.25, 1.5, 1.8]
+  },
+  {
+    id: 'feverCharge', max: 3, costs: [12000, 48000, 210000],
+    cat: 'economy',
+    name: { kr: '피버 급속 충전', en: 'Fever Accelerator' },
+    desc: { kr: '고순도 정산 시 골든 피버 게이지 충전량 대폭 증가', en: 'Faster Golden Fever charge' },
+    values: [1, 1.35, 1.75, 2.2]
+  },
+  {
+    id: 'comboKeep', max: 3, costs: [15000, 62000, 250000],
+    cat: 'economy',
+    name: { kr: '연속 정산 배율', en: 'Streak Amplifier' },
+    desc: { kr: '연속 A등급 이상 정산 시 추가 배율 +25%씩 상승', en: 'Higher streak payout bonus' },
+    values: [1, 1.25, 1.55, 1.9]
+  },
+  {
+    id: 'defectBounty', max: 3, costs: [6500, 28000, 115000],
+    cat: 'economy',
+    name: { kr: '불량 폐기 현상금', en: 'Defect Bounty' },
+    desc: { kr: '탄 알갱이·돌멩이 폐기 보너스 x2 / x4 / x8 증가', en: 'Multiplies defect disposal bonus' },
+    values: [1, 2, 4, 8]
+  },
+  {
+    id: 'trayCapacity', max: 3, costs: [22000, 92000, 420000],
+    cat: 'volume',
+    name: { kr: '깊은 수납 트레이', en: 'Deep Bay Trays' },
+    desc: { kr: '트레이 내부 정산 배율 보너스 +12%씩 증가', en: '+12% payout per tier' },
+    values: [1, 1.12, 1.25, 1.4]
+  },
+  {
+    id: 'seal', max: 3, costs: [550000, 4200000, 28000000],
+    cat: 'economy',
+    name: { kr: '명인 인장 각인', en: "Master's Seal" },
+    desc: { kr: '모든 정산 수익을 영구적으로 +18%씩 복리 증폭', en: '+18% payout per level' },
+    values: [0, 1, 2, 3]
+  },
+
+  // ─── v3.0 색다른 규칙 변형 특수 강화 (12종 -> 총 26종!) ───
+  {
+    id: 'colorMagnetMode', max: 1, costs: [3200],
+    cat: 'special',
+    name: { kr: '[특수] 동색 자석 집기', en: '[Special] Color Magnet' },
+    desc: { kr: '우클릭(또는 모드 2) 시 같은 색 알갱이만 골라서 한 번에 흡착!', en: 'Grabs only matching-color grains!' },
     values: [0, 1]
+  },
+  {
+    id: 'vortexMode', max: 1, costs: [14000],
+    cat: 'special',
+    name: { kr: '[특수] 회오리 소용돌이', en: '[Special] Vortex Swirl' },
+    desc: { kr: '모드 4 해금! 흩어진 알갱이를 커서 주변 소용돌이로 순식간에 결집', en: 'Unlocks Mode 4 vortex gather' },
+    values: [0, 1]
+  },
+  {
+    id: 'smartBin', max: 2, costs: [18000, 88000],
+    cat: 'special',
+    name: { kr: '[특수] 스마트 불량 흡입기', en: '[Special] Smart Bin Vacuum' },
+    desc: { kr: '폐기 존 근처를 지나는 탄 알갱이·돌멩이를 자동으로 빨아들임', en: 'Bin vacuums nearby defect grains' },
+    values: [0, 1, 2]
+  },
+  {
+    id: 'autoSortEdge', max: 2, costs: [45000, 240000],
+    cat: 'special',
+    name: { kr: '[특수] 자동 분류 게이트', en: '[Special] Smart Gate' },
+    desc: { kr: '틀린 트레이에 들어온 알갱이를 부드럽게 중앙으로 밀어내 오염 방지!', en: 'Nudges wrong grains out of bays' },
+    values: [0, 1, 2]
+  },
+  {
+    id: 'chainCleanse', max: 1, costs: [75000],
+    cat: 'special',
+    name: { kr: '[특수] 불량 연쇄 정화', en: '[Special] Chain Cleanse' },
+    desc: { kr: '불량 알갱이 1개 폐기 시 주변 80px 내 불량도 50% 확률로 동시 소각', en: 'Binning a defect chains nearby defects' },
+    values: [0, 1]
+  },
+  {
+    id: 'doubleDrop', max: 2, costs: [120000, 650000],
+    cat: 'special',
+    name: { kr: '[특수] 2단 폭포 붓기', en: '[Special] Double Cascade' },
+    desc: { kr: '배치 붓기 시 알갱이 15%가 황금빛 보너스 물량으로 추가 낙하', en: '+15% bonus cascade grains on pour' },
+    values: [0, 1, 2]
+  },
+  {
+    id: 'acousticWave', max: 2, costs: [185000, 920000],
+    cat: 'special',
+    name: { kr: '[특수] ASMR 공명 파동', en: '[Special] Resonance Pulse' },
+    desc: { kr: 'Space 톡 시 같은 재질끼리 자연스럽게 자기 트레이 방향으로 쏠림', en: 'Tap nudges grains toward right bays' },
+    values: [0, 1, 2]
+  },
+  {
+    id: 'goldenHour', max: 1, costs: [350000],
+    cat: 'special',
+    name: { kr: '[특수] 골든 아워 오버드라이브', en: '[Special] Golden Hour' },
+    desc: { kr: '골든 피버 중 모든 정산 수익 1.5배 & 황금 알갱이 2배 추가', en: '1.5x fever payout + extra gold' },
+    values: [0, 1]
+  },
+  {
+    id: 'qualityInspector', max: 2, costs: [850000, 4800000],
+    cat: 'special',
+    name: { kr: '[특수] 수석 감별사 눈', en: '[Special] Master Inspector' },
+    desc: { kr: 'S등급 이상 정산 시 트레이 내 알갱이당 추가 감별 수당 +25%', en: '+25% inspection bonus on S+' },
+    values: [0, 1, 2]
+  },
+  {
+    id: 'railGuide', max: 1, costs: [2200000],
+    cat: 'special',
+    name: { kr: '[특수] 자석 가이드 레일', en: '[Special] Guide Rails' },
+    desc: { kr: '트레이 입구 120px 이내의 맞는 알갱이를 자동으로 안쪽으로 안내', en: 'Guides matching grains into bays' },
+    values: [0, 1]
+  },
+  {
+    id: 'timeSlowPinch', max: 1, costs: [5800000],
+    cat: 'special',
+    name: { kr: '[특수] 초정밀 무중력 집기', en: '[Special] Zero-G Precision' },
+    desc: { kr: '원석/보석 집기 시 충격 균열이 절대 발생하지 않고 보너스 +30%', en: 'Zero shatter & +30% gem value' },
+    values: [0, 1]
+  },
+  {
+    id: 'masteryCore', max: 2, costs: [15000000, 68000000],
+    cat: 'special',
+    name: { kr: '[특수] 클린룸 마스터리 코어', en: '[Special] Mastery Core' },
+    desc: { kr: '배치 장치(송풍/진동/자석/로봇) 효율 +60%씩 극대화', en: '+60% all device efficiency' },
+    values: [0, 1, 2]
   }
 ];
 
-// Payout multipliers climb steeply with purity: a sloppy bay is worth almost
-// nothing, a spotless one worth ten times its grain value.
+// 2시간 볼륨에 맞춰 100% 한 방 폭주 방지 (기존 12.0x -> 4.8x 계단식 곡선)
 export const GRADES = [
-  { key: 'SSS', min: 0.995, mult: 12.0, rank: 7, color: '#ffeaa8', note: { kr: '완전 무결', en: 'Spotless' } },
-  { key: 'SS', min: 0.99, mult: 7.5, rank: 6, color: '#f5d78f', note: { kr: '흠 없음', en: 'Flawless' } },
-  { key: 'S', min: 0.96, mult: 4.5, rank: 5, color: '#eccb7f', note: { kr: '아주 깨끗', en: 'Very clean' } },
-  { key: 'A', min: 0.92, mult: 2.5, rank: 4, color: '#cbd7a4', note: { kr: '깨끗', en: 'Clean' } },
-  { key: 'B', min: 0.85, mult: 1.3, rank: 3, color: '#a08f77', note: { kr: '흠 있음', en: 'Smudged' } },
-  { key: 'C', min: 0.75, mult: 0.65, rank: 2, color: '#8d7f6d', note: { kr: '지저분', en: 'Dirty' } },
-  { key: 'D', min: 0.60, mult: 0.25, rank: 1, color: '#9d8b76', note: { kr: '저순도 소액', en: 'Low purity' } },
-  { key: 'X', min: 0, mult: 0.08, rank: 0, color: '#cf7f66', note: { kr: '혼합 폐기', en: 'Mixed scrap' } }
+  { key: 'SSS', min: 0.995, mult: 4.8, rank: 7, color: '#ffeaa8', note: { kr: '완전 무결', en: 'Spotless' } },
+  { key: 'SS', min: 0.99, mult: 3.6, rank: 6, color: '#f5d78f', note: { kr: '흠 없음', en: 'Flawless' } },
+  { key: 'S', min: 0.96, mult: 2.6, rank: 5, color: '#eccb7f', note: { kr: '아주 깨끗', en: 'Very clean' } },
+  { key: 'A', min: 0.92, mult: 1.7, rank: 4, color: '#cbd7a4', note: { kr: '깨끗', en: 'Clean' } },
+  { key: 'B', min: 0.85, mult: 1.0, rank: 3, color: '#a08f77', note: { kr: '흠 있음', en: 'Smudged' } },
+  { key: 'C', min: 0.75, mult: 0.55, rank: 2, color: '#8d7f6d', note: { kr: '지저분', en: 'Dirty' } },
+  { key: 'D', min: 0.60, mult: 0.22, rank: 1, color: '#9d8b76', note: { kr: '저순도 소액', en: 'Low purity' } },
+  { key: 'X', min: 0, mult: 0.06, rank: 0, color: '#cf7f66', note: { kr: '혼합 폐기', en: 'Mixed scrap' } }
+];
+
+export const TALENT_CARDS = [
+  { id: 'tc_wind', title: '강풍 노즐 특화', desc: '송풍기 바람 세기 +45%, 단 무거운 알갱이 쓸기 속도 -10%' },
+  { id: 'tc_gold', title: '황금빛 광맥', desc: '황금 알갱이 등장 확률 2.5배, 불량 알갱이 +20%' },
+  { id: 'tc_precision', title: '장인의 손길', desc: 'S등급 이상 정산 수익 +40%, B등급 이하 수익 절반' },
+  { id: 'tc_rush', title: '고속 붓기 계약', desc: '배치 물량 +35%, 정산 시 피버 충전량 +30%' },
+  { id: 'tc_magnet', title: '자석 공명 계약', desc: '동색 자석집기 최대 수량 +4알, 톡! 쿨타임 단축' },
+  { id: 'tc_clean', title: '무결점 클린룸', desc: '불량 폐기 보너스 3배, 완정리 팁 +25%' }
 ];
 
 export const PRESTIGE = {

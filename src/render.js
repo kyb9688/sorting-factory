@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r3';
-import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201r3';
+import { toolGeometry } from './physics.js?v=20261201v4';
+import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201v4';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -33,6 +33,21 @@ const THEMES = {
     base: '#243033', base2: '#182124', rim: '#3c4d50', rimDark: '#0a0f10',
     zone: '230,255,246', glow: 'rgba(120,255,220,0.09)',
     speck: '#33454a', speck2: '#101718', label: 'rgba(232,252,246,0.68)'
+  },
+  bamboo_tea: {
+    base: '#2e3828', base2: '#1e2619', rim: '#526342', rimDark: '#0d120a',
+    zone: '240,250,210', glow: 'rgba(180,230,130,0.10)',
+    speck: '#425236', speck2: '#151c10', label: 'rgba(240,248,214,0.68)'
+  },
+  velvet_jewel: {
+    base: '#1f2336', base2: '#121524', rim: '#3c4366', rimDark: '#080912',
+    zone: '255,232,192', glow: 'rgba(170,195,255,0.10)',
+    speck: '#303654', speck2: '#0c0f1b', label: 'rgba(232,238,255,0.70)'
+  },
+  cleanroom: {
+    base: '#252c36', base2: '#171c24', rim: '#48596e', rimDark: '#0a0d12',
+    zone: '198,246,255', glow: 'rgba(110,220,255,0.11)',
+    speck: '#364252', speck2: '#0f141b', label: 'rgba(210,245,255,0.72)'
   }
 };
 
@@ -950,6 +965,24 @@ export class Renderer {
     if (!tool || !tool.active) return;
     const g = toolGeometry(tool);
     const t = this.table;
+
+    // 5가지 메커니즘 모드에 따른 직관적 커서 오라/가이드 링
+    const m = tool.mechMode || 'brush';
+    if (m !== 'brush') {
+      ctx.save();
+      const col = m === 'color_magnet' ? 'rgba(122, 224, 255, 0.55)'
+        : m === 'wedge' ? 'rgba(255, 198, 120, 0.55)'
+        : m === 'vortex' ? 'rgba(182, 148, 255, 0.55)'
+        : 'rgba(150, 255, 185, 0.55)';
+      const r = m === 'vortex' ? 88 : m === 'wedge' ? 68 : 44;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash(m === 'vortex' ? [6, 5] : [4, 4]);
+      ctx.beginPath();
+      ctx.arc(tool.x, tool.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     const touching = !!(tool.sweeping || tool.pinching || tool.wide);
     const hoverLift = touching ? 0 : 8;

@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r3';
-import { AudioEngine } from './audio.js?v=20261201r3';
-import { Game } from './game.js?v=20261201r3';
-import { UI } from './ui.js?v=20261201r3';
+import { Renderer } from './render.js?v=20261201v4';
+import { AudioEngine } from './audio.js?v=20261201v4';
+import { Game } from './game.js?v=20261201v4';
+import { UI } from './ui.js?v=20261201v4';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -247,6 +247,12 @@ window.addEventListener('keydown', (e) => {
   if (k === 'f' || k === 'F') {
     e.preventDefault();
     toggleFps();
+    return;
+  }
+  if (k === 'q' || k === 'Q') {
+    e.preventDefault();
+    audio.resume();
+    game.cycleMechMode();
     return;
   }
   if (k === 'm' || k === 'M') {

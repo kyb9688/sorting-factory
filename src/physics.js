@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r3';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201v4';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -108,11 +108,13 @@ export class World {
     const b = this.bounds;
     const cx = b.x + b.w * (o.cx == null ? 0.5 : o.cx);
     const cy = b.y + b.h * (o.cy == null ? 0.44 : o.cy);
-    const rx = o.rx || b.w * 0.2;
-    const ry = o.ry || b.h * 0.24;
     let total = 0;
     for (const it of spec) total += it[1];
     if (!total) return 0;
+    // 적은 물량일수록 퍼진 범위를 동적으로 좁혀 꽉 찬 더미 느낌 유지
+    const fillRatio = clamp(Math.sqrt(total / 260), 0.32, 1.0);
+    const rx = (o.rx || b.w * 0.21) * fillRatio;
+    const ry = (o.ry || b.h * 0.24) * fillRatio;
     const goldBase = o.goldChance == null ? 0.012 : o.goldChance;
     let made = 0;
     for (const it of spec) {
@@ -221,9 +223,65 @@ export class World {
       this._prevToolY = tool ? tool.y : null;
       return;
     }
-    const push = tool.push || 1;
+    const push = (tool.push || 1) * (tool.sweepWidthMult || 1);
     const tvx = tool.vx || 0, tvy = tool.vy || 0;
     const speed = Math.hypot(tvx, tvy);
+    const mode = tool.mechMode || 'brush';
+
+    // 모드별 5가지 물리 메커니즘 처리
+    if (mode === 'wedge' && (tool.sweeping || tool.wide)) {
+      const R = (72 + (tool.gap || 20)) * this.scale * (tool.sweepWidthMult || 1);
+      for (let i = 0; i < grains.length; i++) {
+        const p = grains[i];
+        if (p.leaving || p.held) continue;
+        const dx = p.x - tool.x, dy = p.y - tool.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > R * R || d2 < 1) continue;
+        const d = Math.sqrt(d2);
+        const side = dx >= 0 ? 1 : -1;
+        const f = (1 - d / R) * 620 * push;
+        p.vx += side * f * 0.06;
+        p.vy += (dy / d) * f * 0.025;
+        p.sleep = 0;
+      }
+      return;
+    }
+
+    if (mode === 'vortex' && (tool.sweeping || tool.wide)) {
+      const R = 138 * this.scale * (tool.sweepWidthMult || 1);
+      for (let i = 0; i < grains.length; i++) {
+        const p = grains[i];
+        if (p.leaving || p.held) continue;
+        const dx = tool.x - p.x, dy = tool.y - p.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > R * R || d2 < 9) continue;
+        const d = Math.sqrt(d2);
+        const nx = dx / d, ny = dy / d;
+        const pull = (1 - d / R) * 480 * push;
+        p.vx += (nx * pull - ny * pull * 0.45) * 0.05;
+        p.vy += (ny * pull + nx * pull * 0.45) * 0.05;
+        p.sleep = 0;
+      }
+      return;
+    }
+
+    if (mode === 'flick' && tool.sweeping && speed > 45) {
+      const R = 85 * this.scale * (tool.sweepWidthMult || 1);
+      const dirX = tvx / speed, dirY = tvy / speed;
+      const boost = Math.min(speed * 1.15 * push, 980);
+      for (let i = 0; i < grains.length; i++) {
+        const p = grains[i];
+        if (p.leaving || p.held) continue;
+        const d = Math.hypot(p.x - tool.x, p.y - tool.y);
+        if (d > R) continue;
+        const falloff = 1 - d / R;
+        p.vx += dirX * boost * falloff * 0.32;
+        p.vy += dirY * boost * falloff * 0.32;
+        p.sleep = 0;
+      }
+      return;
+    }
+
     let hits = 0;
     const grains = this.grains;
 
@@ -339,8 +397,8 @@ export class World {
   }
 
   grab(tool) {
-    const R = (tool.grab || 16) * this.scale * 1.9;
-    const cap = Math.max(1, Math.min(3, tool.grabCap || 2));
+    const R = (tool.grab || 18) * this.scale * 2.1;
+    const cap = Math.max(1, Math.min(22, tool.grabCap || 3));
     const cand = [];
     for (const p of this.grains) {
       if (p.leaving || p.held) continue;
@@ -348,14 +406,16 @@ export class World {
       if (d < R + p.r) cand.push({ p: p, d: d });
     }
     cand.sort((a, b) => a.d - b.d);
+    const sameColorOnly = (tool.mechMode === 'color_magnet') || (this.mods && this.mods.perks && this.mods.perks.magnetPinch) || tool.colorMagnetUnlocked;
+    const targetMat = cand.length ? cand[0].p.matId : null;
     for (let i = 0; i < cand.length && this.held.length < cap; i++) {
       const p = cand[i].p;
+      if (sameColorOnly && targetMat && p.matId !== targetMat) continue;
       p.held = true;
       p.slot = this.held.length;
-      // magnetic snap: the tip pulls the grain in instead of it teleporting
       const d = Math.max(1, cand[i].d);
-      p.vx = (tool.x - p.x) / d * 420;
-      p.vy = (tool.y - p.y) / d * 420;
+      p.vx = (tool.x - p.x) / d * 460;
+      p.vy = (tool.y - p.y) / d * 460;
       p.lift = 1;
       if (p.gold) this.goldGrabs.push({ x: p.x, y: p.y });
       this.held.push(p);

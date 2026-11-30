@@ -4,9 +4,9 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
-  gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r3';
-import { World } from './physics.js?v=20261201r3';
+  MECH_MODES, TALENT_CARDS, gradeFor, gradeRank, t, fmt
+} from './config.js?v=20261201v4';
+import { World } from './physics.js?v=20261201v4';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -63,7 +63,15 @@ export class Game {
       money: 0, total: 0, best: '—', batches: 0, prestige: 0, seals: 0,
       stageMax: 1, current: 1,
       tool: 'wood', tools: ['wood'],
-      up: { batch: 0, pulse: 0, pinchCap: 0, tableWax: 0, zoneMagnet: 0, gold: 0, reach: 0, seal: 0 },
+      mechMode: 'brush',
+      talents: [],
+      up: {
+        batch: 0, pulse: 0, pinchCap: 0, sweepWidth: 0, tableWax: 0, zoneMagnet: 0,
+        gold: 0, reach: 0, airDensity: 0, feverCharge: 0, comboKeep: 0, defectBounty: 0,
+        trayCapacity: 0, seal: 0, colorMagnetMode: 0, vortexMode: 0, smartBin: 0,
+        autoSortEdge: 0, chainCleanse: 0, doubleDrop: 0, acousticWave: 0, goldenHour: 0,
+        qualityInspector: 0, railGuide: 0, timeSlowPinch: 0, masteryCore: 0
+      },
       perks: {},
       order: null,
       devices: [],
@@ -473,8 +481,11 @@ export class Game {
       if (prevStreak >= 2) this.ui.toast(t(this.lang, 'streakBroken'));
     }
     const streak = this.streakMult();
-    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal > 0 ? SEAL_BONUS : 0);
-    const feverMult = this.state.feverT > 0 ? 1.15 : 1;
+    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal || 0) * 0.18;
+    const trayMult = 1 + (this.state.up.trayCapacity || 0) * 0.12;
+    const inspMult = (gi.grade.rank >= 5 && (this.state.up.qualityInspector || 0) > 0) ? (1 + this.state.up.qualityInspector * 0.25) : 1;
+    const feverMult = this.state.feverT > 0 ? (1.15 * (this.state.up.goldenHour ? 1.5 : 1)) : 1;
+    const comboAmp = 1 + (this.state.up.comboKeep || 0) * 0.25;
     let orderTipMult = 1, orderFlatBonus = 0, orderHit = false;
     const ord = this.state.order;
     if (ord) {
@@ -486,7 +497,7 @@ export class Game {
       if (orderHit) { orderTipMult += ord.tipMult; orderFlatBonus = ord.bonus || 0; }
     }
     const cleanSweepMult = (this.state.perks && this.state.perks.cleanSweep && complete >= 0.95) ? 1.25 : 1;
-    const total = value * gi.grade.mult * (1 + bonus) * streak * feverMult * goldMult * orderTipMult * cleanSweepMult + orderFlatBonus;
+    const total = value * gi.grade.mult * (1 + bonus) * (streak * comboAmp) * feverMult * goldMult * trayMult * inspMult * orderTipMult * cleanSweepMult + orderFlatBonus;
     if (orderHit) this.ui.toast((this.lang === 'kr' ? '의뢰 달성! ' : 'Order complete! ') + ord.text[this.lang]);
     const cleanPay = this.batch.cleanBonus || 0;
     this.state.money += total + cleanPay;
@@ -647,6 +658,24 @@ export class Game {
     this.save();
     this.ui.syncAll();
     this.checkAchievements();
+  }
+
+  setMechMode(id) {
+    if (!MECH_MODES.find((m) => m.id === id)) return;
+    this.state.mechMode = id;
+    this.tool.mechMode = id;
+    const m = MECH_MODES.find((x) => x.id === id);
+    this.audio.plink(4, 0.04);
+    this.ui.toast((this.lang === 'kr' ? '분류 방식: ' : 'Mode: ') + m.name[this.lang]);
+    this.save();
+    this.ui.syncMechs();
+  }
+
+  cycleMechMode() {
+    const cur = this.state.mechMode || 'brush';
+    const idx = MECH_MODES.findIndex((m) => m.id === cur);
+    const next = MECH_MODES[(idx + 1) % MECH_MODES.length];
+    this.setMechMode(next.id);
   }
 
   buyTool(id) {
@@ -856,6 +885,20 @@ export class Game {
     tool.spreadT = (tool.gap / tool.baseGap) - 1;
 
     const speed = Math.hypot(tool.vx, tool.vy);
+    tool.mechMode = this.state.mechMode || 'brush';
+    tool.sweepWidthMult = 1 + (this.state.up.sweepWidth || 0) * 0.18;
+    tool.colorMagnetUnlocked = (this.state.up.colorMagnetMode || 0) > 0;
+    // 자유 각도 브러시: 마우스 이동 방향에 맞춰 도구 방향이 자연스럽게 회전
+    if (tool.mechMode === 'brush' && speed > 28 && !tool.pinching) {
+      const tx = -tool.vx / speed;
+      const ty = -tool.vy / speed;
+      const turn = Math.min(1, dt * 14);
+      const nx = tool.dir.x + (tx - tool.dir.x) * turn;
+      const ny = tool.dir.y + (ty - tool.dir.y) * turn;
+      const nl = Math.hypot(nx, ny) || 1;
+      tool.dir.x = nx / nl;
+      tool.dir.y = ny / nl;
+    }
     this.world.step(dt, tool);
 
     // play time & zen timer

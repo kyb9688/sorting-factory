@@ -770,3 +770,114 @@ body.zen .ach-toast-wrap { bottom: 18px; }
   .title-main { font-size: 44px; }
   .rec-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Steam Game HUD & Upgrade Grid (v4) */
+.mech-chips {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-right: 6px;
+}
+.mech-chip {
+  background: linear-gradient(180deg, #28303b, #1a2028);
+  border: 1px solid #3c4858;
+  color: #b8c6d8;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  letter-spacing: -0.02em;
+}
+.mech-chip:hover {
+  border-color: #6b88a8;
+  color: #eef5ff;
+}
+.mech-chip.on {
+  background: linear-gradient(180deg, #3c6998, #24466b);
+  border-color: #7cc0ff;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(100, 180, 255, 0.35);
+}
+
+.up-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.up-tab {
+  background: #1a2026;
+  border: 1px solid #2e3844;
+  color: #96a4b5;
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.up-tab.on {
+  background: #2f4a66;
+  border-color: #6ca6df;
+  color: #fff;
+  font-weight: 700;
+}
+
+.up-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.up-card {
+  background: linear-gradient(180deg, #1d232b, #15191f);
+  border: 1px solid #2c3540;
+  border-radius: 7px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.up-card.afford {
+  border-color: #537a5a;
+  box-shadow: inset 0 0 0 1px rgba(130, 220, 150, 0.15);
+}
+.up-card.maxed {
+  opacity: 0.72;
+  border-color: #4f4628;
+}
+.uc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #eef2f7;
+}
+.uc-lv {
+  font-size: 10px;
+  color: #8ea2b8;
+  font-variant-numeric: tabular-nums;
+}
+.uc-desc {
+  font-size: 10.5px;
+  color: #9ba8b8;
+  line-height: 1.32;
+  min-height: 26px;
+}
+.uc-bar {
+  height: 3px;
+  background: #0e1115;
+  border-radius: 2px;
+  overflow: hidden;
+  margin: 2px 0;
+}
+.uc-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #5da8ff, #80e8b8);
+}
+.up-card .mini.buy {
+  width: 100%;
+  margin-top: 2px;
+  padding: 4px 6px;
+  font-size: 11px;
+}

@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t } from './config.js?v=20261201r3';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201v4';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -18,6 +18,7 @@ export class UI {
     this.game = game;
     this.lang = 'kr';
     this.panelOpen = false;
+    this.upCat = 'all';
     this.$modalOpen = false;
     this.$ = {
       money: el('money'),
@@ -40,6 +41,8 @@ export class UI {
       deviceList: el('deviceList'),
       upgradeList: el('upgradeList'),
       toolChips: el('toolChips'),
+      mechChips: el('mechChips'),
+      upgradeTabs: el('upgradeTabs'),
       toasts: el('toasts'),
       achToast: el('achToast'),
       modal: el('modalRoot'),
@@ -179,6 +182,7 @@ export class UI {
     this.syncHud();
     this.syncSound();
     this.syncTools();
+    this.syncMechs();
     this.syncAchievements();
     if (this.panelOpen) this.buildPanel();
     const st = this.game.state;
@@ -303,21 +307,56 @@ export class UI {
       $.deviceList.appendChild(row);
     });
 
+    const cats = [
+      { id: 'all', label: '전체' },
+      { id: 'phys', label: '물리' },
+      { id: 'mech', label: '메커니즘' },
+      { id: 'auto', label: '자동화' },
+      { id: 'econ', label: '경제' },
+      { id: 'spec', label: '특수' }
+    ];
+    if ($.upgradeTabs) {
+      $.upgradeTabs.innerHTML = '';
+      cats.forEach((c) => {
+        const b = document.createElement('button');
+        b.className = 'up-tab' + (this.upCat === c.id ? ' on' : '');
+        b.textContent = c.label;
+        b.addEventListener('click', () => { this.upCat = c.id; this.buildPanel(); });
+        $.upgradeTabs.appendChild(b);
+      });
+    }
+
     $.upgradeList.innerHTML = '';
-    UPGRADES.forEach((u) => {
+    UPGRADES.filter((u) => this.upCat === 'all' || u.cat === this.upCat).forEach((u) => {
       const lv = st.up[u.id] || 0;
       const cost = g.upgradeCost(u.id);
       const row = document.createElement('div');
-      row.className = 'row up' + (cost == null ? ' maxed' : '');
+      row.className = 'up-card' + (cost == null ? ' maxed' : '') + (st.money >= (cost || 1e18) ? ' afford' : '');
       row.innerHTML =
-        '<span class="row-i up-i ' + u.id + '"></span>' +
-        '<span class="row-t"><b>' + u.name[L] + '</b><i>' + u.desc[L] + '</i>' +
-        '<span class="dots">' + Array.from({ length: u.max }, (_, i) => '<i class="' + (i < lv ? 'on' : '') + '"></i>').join('') + '</span></span>' +
-        '<span class="row-actions"><button class="mini buy" ' + (cost == null ? 'disabled' : '') + '>' +
-        (cost == null ? t(L, 'max') : '₩ ' + fmt(cost)) + '</button></span>';
+        '<div class="uc-top"><b>' + u.name[L] + '</b><span class="uc-lv">' + lv + '/' + u.max + '</span></div>' +
+        '<div class="uc-desc">' + u.desc[L] + '</div>' +
+        '<div class="uc-bar"><i style="width:' + Math.round((lv / u.max) * 100) + '%"></i></div>' +
+        '<button class="mini buy" ' + (cost == null ? 'disabled' : '') + '>' +
+        (cost == null ? t(L, 'max') : '₩ ' + fmt(cost)) + '</button>';
       const b = row.querySelector('.mini.buy');
       if (b) b.addEventListener('click', () => g.buyUpgrade(u.id));
       $.upgradeList.appendChild(row);
+    });
+  }
+
+  syncMechs() {
+    const box = this.$.mechChips;
+    if (!box) return;
+    const g = this.game;
+    const cur = g.state.mechMode || 'brush';
+    box.innerHTML = '';
+    MECH_MODES.forEach((m) => {
+      const b = document.createElement('button');
+      b.className = 'mech-chip' + (cur === m.id ? ' on' : '');
+      b.title = m.desc[this.lang];
+      b.textContent = m.name[this.lang];
+      b.addEventListener('click', () => g.setMechMode(m.id));
+      box.appendChild(b);
     });
   }
 
