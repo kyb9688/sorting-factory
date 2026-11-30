@@ -106,7 +106,7 @@ function demoScene() {
   const cx = L.field.x0 + (L.field.x1 - L.field.x0) * 0.5;
   for (let i = 0; i < 220; i++) {
     const mat = i % 2 ? 'lentil' : 'rice';
-    game.spawnParticle(mat, cx + (Math.random() - 0.5) * 150, L.field.y0 + 180 + Math.random() * 90);
+    game.spawnParticle(mat, cx + (Math.random() - 0.5) * 70, L.field.y0 + 200 + Math.random() * 60);
   }
 }
 
