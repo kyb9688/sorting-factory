@@ -135,10 +135,11 @@ export class Game {
     };
     const fieldW = field.x1 - field.x0;
     const fieldH = field.y1 - field.y0;
-    const binBand = clamp(fieldH * 0.2, 74, 128);
+    const binBand = clamp(fieldH * 0.245, 86, 158);
     const floorY = field.y1 - binBand;
+    const tableBackY = field.y0 + Math.max(88, (floorY - field.y0) * 0.34);
     const L = {
-      w, h, top, bottom, panelW, field, floorY, binBand, fieldW, fieldH,
+      w, h, top, bottom, panelW, field, floorY, binBand, fieldW, fieldH, tableBackY,
       prevField: this.layoutData ? this.layoutData.field : null,
       prevFloor: this.layoutData ? this.layoutData.floorY : null
     };
@@ -164,7 +165,7 @@ export class Game {
     for (let i = 0; i < n; i++) {
       const [a, b] = slots[i];
       const x0 = field.x0 + fw * a;
-      const plateH = clamp(L.binBand * 0.25, 22, 30);
+      const plateH = clamp(L.binBand * 0.24, 24, 34);
       const y1 = field.y1 - 2;
       bins.push({
         i,
@@ -243,7 +244,7 @@ export class Game {
     if (!this.hopper) this.hopper = {};
     Object.assign(this.hopper, {
       x: this.pourX,
-      mouthY: L.field.y0 + 78,
+      mouthY: L.tableBackY - 16,
       remaining: this.hopper.remaining || 0,
       total: this.hopper.total || 0
     });

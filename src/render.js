@@ -353,122 +353,259 @@ export class Renderer {
     const P = BENCH[stage.bench] || BENCH.slate;
     const rand = mulberry32(4242);
     const f = L.field;
+    const backY = L.tableBackY;
+    const fw = f.x1 - f.x0;
 
-    // ---- bench slab (top face)
-    const slabY = f.y0 - 6;
-    const slabH = L.floorY - slabY;
+    // ================= back wall =================
+    const wall = g.createLinearGradient(0, 0, 0, backY);
+    wall.addColorStop(0, '#171310');
+    wall.addColorStop(0.55, '#100d0a');
+    wall.addColorStop(1, '#0b0908');
+    g.fillStyle = wall;
+    g.fillRect(0, 0, w, backY + 2);
+
+    // vertical wall panels
+    const panels = Math.max(5, Math.round(w / 220));
+    for (let i = 0; i < panels; i++) {
+      const x = (i / panels) * w;
+      g.fillStyle = i % 2 ? 'rgba(255,240,210,0.012)' : 'rgba(0,0,0,0.12)';
+      g.fillRect(x, 0, w / panels, backY);
+      g.strokeStyle = 'rgba(255,235,200,0.028)';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, backY); g.stroke();
+    }
+
+    // far shelf with dusty jars
+    const shelfY = backY - 96;
+    if (shelfY > 60) {
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.fillRect(0, shelfY + 30, w, 7);
+      g.fillStyle = 'rgba(255,235,200,0.03)';
+      g.fillRect(0, shelfY + 29, w, 1);
+      for (let i = 0; i < 20; i++) {
+        const jx = rand() * (w - 40);
+        if (Math.abs(jx - L.field.x0 - fw * 0.5) < 120) continue;
+        const jw = 14 + rand() * 22;
+        const jh = 18 + rand() * 30;
+        g.fillStyle = `rgba(140,120,90,${0.035 + rand() * 0.05})`;
+        this.roundRect(g, jx, shelfY + 30 - jh, jw, jh, 3);
+        g.fill();
+        g.fillStyle = `rgba(255,220,170,${0.02 + rand() * 0.03})`;
+        g.fillRect(jx + 2, shelfY + 30 - jh + 2, 2, jh - 4);
+      }
+    }
+
+    // hanging lamp cone (static part)
+    const lampX = f.x0 + fw * 0.30;
+    const cone = g.createLinearGradient(0, 40, 0, backY + 60);
+    cone.addColorStop(0, 'rgba(255,206,140,0.15)');
+    cone.addColorStop(0.45, 'rgba(255,196,120,0.07)');
+    cone.addColorStop(1, 'rgba(255,190,110,0)');
     g.save();
-    this.roundRect(g, f.x0 - 14, slabY, (f.x1 - f.x0) + 28, slabH + 12, 14);
-    g.fillStyle = P.edge;
+    g.globalCompositeOperation = 'lighter';
+    g.filter = 'blur(16px)';
+    g.beginPath();
+    g.moveTo(lampX - 26, 52);
+    g.lineTo(lampX + 26, 52);
+    g.lineTo(lampX + fw * 0.46, backY + 80);
+    g.lineTo(lampX - fw * 0.46, backY + 80);
+    g.closePath();
+    g.fillStyle = cone;
     g.fill();
-    g.clip();
+    g.filter = 'none';
+    g.restore();
 
-    const grd = g.createLinearGradient(0, slabY, 0, L.floorY);
-    grd.addColorStop(0, P.top);
-    grd.addColorStop(0.55, P.top2);
-    grd.addColorStop(1, P.top2);
-    g.fillStyle = grd;
-    g.fillRect(f.x0 - 20, slabY, (f.x1 - f.x0) + 40, slabH + 20);
+    // ================= table surface =================
+    const tableGrad = g.createLinearGradient(0, backY, 0, h);
+    tableGrad.addColorStop(0, P.rim);
+    tableGrad.addColorStop(0.035, P.top);
+    tableGrad.addColorStop(0.42, P.top2);
+    tableGrad.addColorStop(1, P.edge);
+    g.fillStyle = tableGrad;
+    g.fillRect(0, backY, w, h - backY);
+    // warm bounce from the lamp
+    const warm = g.createRadialGradient(w * 0.3, backY + 40, 20, w * 0.32, backY + 120, fw * 0.9);
+    warm.addColorStop(0, 'rgba(255,190,120,0.16)');
+    warm.addColorStop(0.5, 'rgba(255,170,100,0.05)');
+    warm.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = warm;
+    g.fillRect(0, backY, w, h - backY);
+
+    g.save();
+    g.beginPath();
+    g.rect(0, backY, w, h - backY);
+    g.clip();
 
     // surface texture
     if (stage.bench === 'wood') {
-      for (let i = 0; i < 26; i++) {
-        const y = slabY + (i / 26) * slabH + rand() * 4;
-        g.strokeStyle = `rgba(20,10,4,${0.06 + rand() * 0.1})`;
-        g.lineWidth = 1 + rand() * 2.5;
+      for (let i = 0; i < 34; i++) {
+        const y = backY + rand() * (h - backY);
+        g.strokeStyle = `rgba(20,10,4,${0.05 + rand() * 0.08})`;
+        g.lineWidth = 1 + rand() * 3;
         g.beginPath();
-        g.moveTo(f.x0 - 20, y);
-        for (let x = f.x0 - 20; x < f.x1 + 20; x += 60) {
-          g.lineTo(x, y + Math.sin(x * 0.01 + i) * 3);
-        }
+        g.moveTo(0, y);
+        for (let x = 0; x < w; x += 70) g.lineTo(x, y + Math.sin(x * 0.012 + i) * 3.5);
         g.stroke();
       }
-      for (let i = 0; i < 7; i++) {
-        const y = slabY + (i / 7) * slabH;
-        g.strokeStyle = 'rgba(0,0,0,0.16)';
-        g.lineWidth = 2;
-        g.beginPath(); g.moveTo(f.x0 - 20, y); g.lineTo(f.x1 + 20, y); g.stroke();
-      }
     } else if (stage.bench === 'steel' || stage.bench === 'plant') {
-      for (let i = 0; i < 220; i++) {
-        const y = slabY + rand() * slabH;
-        g.strokeStyle = `rgba(255,255,255,${0.008 + rand() * 0.022})`;
+      for (let i = 0; i < 420; i++) {
+        const y = backY + rand() * (h - backY);
+        g.strokeStyle = `rgba(255,255,255,${0.006 + rand() * 0.016})`;
         g.lineWidth = 0.6;
-        g.beginPath(); g.moveTo(f.x0 - 20 + rand() * 40, y); g.lineTo(f.x1 + 20, y + rand() * 2 - 1); g.stroke();
+        g.beginPath(); g.moveTo(rand() * w * 0.3, y); g.lineTo(w, y + (rand() - 0.5) * 2); g.stroke();
       }
-      // rivets
-      for (let i = 0; i < 10; i++) {
-        const x = f.x0 + ((i + 0.5) / 10) * (f.x1 - f.x0);
-        for (const yy of [slabY + 12, L.floorY - 12]) {
-          g.beginPath(); g.arc(x, yy, 3, 0, TAU);
-          const rg = g.createRadialGradient(x - 1, yy - 1, 0, x, yy, 3.4);
-          rg.addColorStop(0, P.lip); rg.addColorStop(1, 'rgba(0,0,0,0.6)');
+      for (let i = 0; i < 22; i++) {
+        const x = (i / 21) * w;
+        for (const yy of [backY + 14, L.floorY - 22]) {
+          g.beginPath(); g.arc(x, yy, 2.6, 0, TAU);
+          const rg = g.createRadialGradient(x - 1, yy - 1, 0, x, yy, 3);
+          rg.addColorStop(0, P.lip); rg.addColorStop(1, 'rgba(0,0,0,0.55)');
           g.fillStyle = rg; g.fill();
         }
       }
     } else if (stage.bench === 'mine') {
-      for (let i = 0; i < 90; i++) {
-        const x = f.x0 + rand() * (f.x1 - f.x0);
-        const y = slabY + rand() * slabH;
-        const s = 4 + rand() * 22;
-        g.fillStyle = `rgba(${rand() > 0.7 ? '200,180,140' : '20,16,12'},${0.04 + rand() * 0.08})`;
-        g.beginPath();
-        g.moveTo(x, y);
-        for (let k = 0; k < 5; k++) g.lineTo(x + Math.cos(k) * s, y + Math.sin(k * 2) * s * 0.6);
+      for (let i = 0; i < 140; i++) {
+        const x = rand() * w, y = backY + rand() * (h - backY);
+        const s = 4 + rand() * 26;
+        g.fillStyle = `rgba(${rand() > 0.68 ? '200,180,140' : '24,20,15'},${0.03 + rand() * 0.07})`;
+        g.beginPath(); g.moveTo(x, y);
+        for (let k = 0; k < 5; k++) g.lineTo(x + Math.cos(k * 1.7) * s, y + Math.sin(k * 2.3) * s * 0.62);
         g.closePath(); g.fill();
       }
     } else {
-      // slate: chalky streaks + dust
-      for (let i = 0; i < 70; i++) {
-        const x = f.x0 + rand() * (f.x1 - f.x0);
-        const y = slabY + rand() * slabH;
-        g.strokeStyle = `rgba(255,255,255,${0.012 + rand() * 0.03})`;
-        g.lineWidth = 0.7;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.quadraticCurveTo(x + 30, y - 6, x + 70 + rand() * 60, y + rand() * 6);
+      for (let i = 0; i < 90; i++) {
+        const x = rand() * w, y = backY + rand() * (h - backY);
+        g.strokeStyle = `rgba(255,255,255,${0.008 + rand() * 0.022})`;
+        g.lineWidth = 0.8;
+        g.beginPath(); g.moveTo(x, y);
+        g.quadraticCurveTo(x + 40, y - 7, x + 90 + rand() * 70, y + (rand() - 0.5) * 8);
         g.stroke();
       }
     }
 
-    // light pool on the bench
-    const pool = g.createRadialGradient(w * 0.5, slabY + 40, 10, w * 0.5, slabY + 40, (f.x1 - f.x0) * 0.62);
-    pool.addColorStop(0, 'rgba(255,214,160,0.16)');
-    pool.addColorStop(0.55, 'rgba(255,200,140,0.05)');
+    // light pool on the table
+    const pool = g.createRadialGradient(lampX, backY + 30, 20, lampX, backY + 30, fw * 0.74);
+    pool.addColorStop(0, 'rgba(255,214,160,0.20)');
+    pool.addColorStop(0.45, 'rgba(255,200,140,0.07)');
     pool.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = pool;
-    g.fillRect(f.x0 - 20, slabY, (f.x1 - f.x0) + 40, slabH + 20);
-    g.restore();
+    g.fillRect(0, backY, w, h - backY);
 
-    // ---- front lip highlight
-    g.save();
-    const lip = g.createLinearGradient(0, L.floorY - 12, 0, L.floorY + 4);
-    lip.addColorStop(0, 'rgba(255,235,200,0.05)');
-    lip.addColorStop(0.7, P.lip);
-    lip.addColorStop(1, 'rgba(0,0,0,0.5)');
-    g.fillStyle = lip;
-    g.globalAlpha = 0.55;
-    g.fillRect(f.x0 - 14, L.floorY - 6, (f.x1 - f.x0) + 28, 8);
+    // engraved work grid on the table
+    g.globalAlpha = 0.028;
+    g.strokeStyle = '#ffe9c4';
+    g.lineWidth = 1;
+    const step = Math.max(46, fw / 22);
+    for (let x = (lampX % step); x < w; x += step) {
+      g.beginPath(); g.moveTo(x, backY + 12); g.lineTo(x, L.floorY - 6); g.stroke();
+    }
+    for (let y = backY + step; y < L.floorY - 6; y += step) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+    }
     g.globalAlpha = 1;
     g.restore();
 
-    // ---- bench legs / supports (visible below slab at the sides)
+    // ---- back edge rail
+    const railH = 14;
+    const rail = g.createLinearGradient(0, backY - railH, 0, backY + 2);
+    rail.addColorStop(0, 'rgba(0,0,0,0)');
+    rail.addColorStop(0.55, P.edge);
+    rail.addColorStop(0.86, P.rim);
+    rail.addColorStop(1, P.lip);
+    g.fillStyle = rail;
+    g.fillRect(0, backY - railH, w, railH + 2);
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(0, backY + 2, w, 10);
+    const railShadow = g.createLinearGradient(0, backY + 2, 0, backY + 26);
+    railShadow.addColorStop(0, 'rgba(0,0,0,0.4)');
+    railShadow.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = railShadow;
+    g.fillRect(0, backY + 2, w, 26);
+
+    // ================= front lip =================
+    const lip = g.createLinearGradient(0, L.floorY - 7, 0, L.floorY + 6);
+    lip.addColorStop(0, 'rgba(0,0,0,0.35)');
+    lip.addColorStop(0.35, P.lip);
+    lip.addColorStop(0.55, P.rim);
+    lip.addColorStop(0.8, P.edge);
+    lip.addColorStop(1, 'rgba(0,0,0,0.9)');
     g.save();
-    g.fillStyle = 'rgba(0,0,0,0.55)';
-    const legW = 28;
-    for (const lx of [f.x0 + 24, f.x1 - 24 - legW]) {
-      g.fillRect(lx, L.floorY, legW, h - L.floorY);
-      const lg = g.createLinearGradient(lx, 0, lx + legW, 0);
-      lg.addColorStop(0, 'rgba(255,255,255,0.05)');
-      lg.addColorStop(0.4, 'rgba(0,0,0,0.35)');
-      lg.addColorStop(1, 'rgba(0,0,0,0.6)');
-      g.fillStyle = lg;
-      g.fillRect(lx, L.floorY, legW, h - L.floorY);
+    g.fillStyle = lip;
+    g.fillRect(f.x0 - 16, L.floorY - 5, fw + 32, 10);
+    g.globalAlpha = 0.5;
+    g.fillStyle = 'rgba(255,245,225,0.5)';
+    g.fillRect(f.x0 - 16, L.floorY - 5, fw + 32, 1);
+    g.restore();
+    // fascia shadow under the lip (between bins the fascia is visible)
+    const fas = g.createLinearGradient(0, L.floorY + 4, 0, L.floorY + 30);
+    fas.addColorStop(0, 'rgba(0,0,0,0.55)');
+    fas.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = fas;
+    g.fillRect(0, L.floorY + 4, w, 26);
+
+    // ================= background props =================
+    this.drawProps(g, P, rand, f, backY);
+
+    this.benchCache = cv;
+    this.lampX = lampX;
+    this.tableBackY = backY;
+    this.stageSign = stage.id;
+  }
+
+  drawProps(g, P, rand, f, backY) {
+    const scale = clamp((f.x1 - f.x0) / 1200, 0.7, 1.25);
+    // brass balance scale, back left
+    g.save();
+    const bx = f.x0 + 74 * scale, by = backY + 6;
+    g.globalAlpha = 0.9;
+    g.strokeStyle = 'rgba(30,24,18,0.85)';
+    g.lineWidth = 3 * scale;
+    g.beginPath(); g.moveTo(bx, by); g.lineTo(bx, by - 62 * scale); g.stroke();
+    g.strokeStyle = 'rgba(190,150,92,0.55)';
+    g.lineWidth = 1.6 * scale;
+    g.beginPath(); g.moveTo(bx - 30 * scale, by - 60 * scale); g.lineTo(bx + 30 * scale, by - 60 * scale); g.stroke();
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(bx + s * 30 * scale, by - 60 * scale);
+      g.lineTo(bx + s * 30 * scale, by - 34 * scale);
+      g.stroke();
+      g.beginPath();
+      g.ellipse(bx + s * 30 * scale, by - 33 * scale, 15 * scale, 4.5 * scale, 0, 0, TAU);
+      g.fillStyle = 'rgba(150,120,76,0.35)';
+      g.fill();
+      g.strokeStyle = 'rgba(210,170,110,0.4)';
+      g.lineWidth = 1;
+      g.stroke();
     }
     g.restore();
 
-    this.benchCache = cv;
-    this.stageSign = stage.id;
+    // wooden crates, back right
+    g.save();
+    const cx = f.x1 - 80 * scale, cy = backY + 4;
+    const crate = (x, y, s, a) => {
+      g.fillStyle = `rgba(58,40,26,${a})`;
+      this.roundRect(g, x, y - s, s, s, 2); g.fill();
+      g.strokeStyle = `rgba(150,110,70,${a * 0.6})`;
+      g.lineWidth = 1;
+      g.stroke();
+      g.beginPath(); g.moveTo(x + 2, y - s * 0.5); g.lineTo(x + s - 2, y - s * 0.5); g.stroke();
+      g.beginPath(); g.moveTo(x + s * 0.5, y - s + 2); g.lineTo(x + s * 0.5, y - 2); g.stroke();
+    };
+    crate(cx, cy, 46 * scale, 0.9);
+    crate(cx + 20 * scale, cy, 34 * scale, 0.75);
+    crate(cx + 2 * scale, cy - 46 * scale, 30 * scale, 0.8);
+    g.restore();
+
+    // chalk notes on the table
+    g.save();
+    g.globalAlpha = 0.14;
+    g.strokeStyle = '#f0e3c6';
+    g.lineWidth = 1.4;
+    g.font = `600 ${12 * scale}px "IBM Plex Sans KR", sans-serif`;
+    const nx = f.x0 + 30, ny = backY + 54 * scale;
+    g.beginPath(); g.moveTo(nx, ny); g.lineTo(nx + 46 * scale, ny); g.stroke();
+    g.beginPath(); g.moveTo(nx, ny + 6); g.lineTo(nx + 30 * scale, ny + 6); g.stroke();
+    g.restore();
   }
 
   initDust() {
@@ -511,6 +648,7 @@ export class Renderer {
     g.translate(sx, sy);
 
     if (this.benchCache) g.drawImage(this.benchCache, 0, 0, w, h);
+    this.drawLamp(g);
 
     this.drawBins(g);
     this.drawHopper(g);
@@ -526,6 +664,54 @@ export class Renderer {
     this.drawDust(g);
   }
 
+  drawLamp(g) {
+    const L = this.game.layoutData;
+    if (!this.lampX) return;
+    const x = this.lampX;
+    const shadeY = 34;
+    const flick = 0.9 + Math.sin(this.time * 2.1) * 0.03 + Math.sin(this.time * 7.3) * 0.012;
+    g.save();
+    // cord
+    g.strokeStyle = 'rgba(0,0,0,0.6)';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, shadeY - 16); g.stroke();
+    // shade
+    const sw = 54, sh = 30;
+    const sg = g.createLinearGradient(x - sw / 2, shadeY - sh, x + sw / 2, shadeY);
+    sg.addColorStop(0, '#3a3f42');
+    sg.addColorStop(0.35, '#22262a');
+    sg.addColorStop(0.7, '#14181b');
+    sg.addColorStop(1, '#0c0f11');
+    g.beginPath();
+    g.moveTo(x - 12, shadeY - sh);
+    g.lineTo(x + 12, shadeY - sh);
+    g.lineTo(x + sw / 2, shadeY);
+    g.lineTo(x - sw / 2, shadeY);
+    g.closePath();
+    g.fillStyle = sg;
+    g.fill();
+    g.strokeStyle = 'rgba(220,200,160,0.22)';
+    g.lineWidth = 1;
+    g.stroke();
+    // inner rim
+    g.beginPath();
+    g.ellipse(x, shadeY, sw / 2, 4, 0, 0, TAU);
+    g.fillStyle = '#0a0c0d';
+    g.fill();
+    // bulb
+    g.globalCompositeOperation = 'lighter';
+    const bg = g.createRadialGradient(x, shadeY + 2, 0, x, shadeY + 2, 34);
+    bg.addColorStop(0, `rgba(255,226,170,${0.55 * flick})`);
+    bg.addColorStop(0.4, `rgba(255,190,110,${0.16 * flick})`);
+    bg.addColorStop(1, 'rgba(255,180,90,0)');
+    g.fillStyle = bg;
+    g.beginPath(); g.arc(x, shadeY + 2, 34, 0, TAU); g.fill();
+    g.beginPath(); g.arc(x, shadeY + 1, 4.6, 0, TAU);
+    g.fillStyle = `rgba(255,245,220,${0.95 * flick})`;
+    g.fill();
+    g.restore();
+  }
+
   // ------------------------------------------------------------- bins
   drawBins(g) {
     const game = this.game, L = game.layoutData;
@@ -533,126 +719,219 @@ export class Renderer {
     const P = BENCH[stage.bench] || BENCH.slate;
     for (const b of game.bins) {
       const x0 = b.x0, x1 = b.x1, y0 = L.floorY, y1 = b.y1;
-      // cavity
-      const cg = g.createLinearGradient(0, y0, 0, y1);
-      cg.addColorStop(0, 'rgba(0,0,0,0.88)');
-      cg.addColorStop(0.35, '#171310');
-      cg.addColorStop(1, '#0e0b09');
-      g.fillStyle = cg;
-      this.roundRect(g, x0, y0 - 2, x1 - x0, y1 - y0 + 4, 7);
+      const cw = x1 - x0;
+      const mat = MATERIALS[b.mat];
+      const plateY = y1 - b.plateH;
+      const wallT = clamp(cw * 0.05, 5, 11);
+
+      g.save();
+      // ---- outer frame (inset into the bench)
+      const frame = g.createLinearGradient(0, y0 - 6, 0, y1);
+      frame.addColorStop(0, P.lip);
+      frame.addColorStop(0.03, P.rim);
+      frame.addColorStop(0.5, P.edge);
+      frame.addColorStop(1, '#050404');
+      g.fillStyle = frame;
+      this.roundRect(g, x0 - 1, y0 - 6, cw + 2, y1 - y0 + 6, 4);
       g.fill();
 
-      // inner walls
-      g.save();
-      g.strokeStyle = 'rgba(0,0,0,0.9)';
-      g.lineWidth = 6;
-      g.strokeRect(x0, y0, x1 - x0, y1 - y0);
-      g.strokeStyle = P.rim;
-      g.globalAlpha = 0.35;
+      // ---- cavity back wall (deeper at the top, bounce light at the bottom)
+      const cg = g.createLinearGradient(0, y0, 0, plateY);
+      cg.addColorStop(0, '#060505');
+      cg.addColorStop(0.22, '#100d0b');
+      cg.addColorStop(0.72, '#1b1612');
+      cg.addColorStop(1, '#241c15');
+      g.fillStyle = cg;
+      g.fillRect(x0 + wallT, y0 + 2, cw - wallT * 2, plateY - y0 - 2);
+
+      // ---- inner side walls (trapezoid, catches the light)
+      for (const side of [0, 1]) {
+        const xs = side ? x1 - wallT : x0;
+        const xe = side ? x1 : x0 + wallT;
+        const wg = g.createLinearGradient(xs, 0, xe, 0);
+        if (side) {
+          wg.addColorStop(0, 'rgba(90,82,70,0.22)');
+          wg.addColorStop(0.4, 'rgba(40,35,29,0.4)');
+          wg.addColorStop(1, 'rgba(0,0,0,0.55)');
+        } else {
+          wg.addColorStop(0, 'rgba(0,0,0,0.55)');
+          wg.addColorStop(0.6, 'rgba(40,35,29,0.4)');
+          wg.addColorStop(1, 'rgba(110,100,84,0.24)');
+        }
+        g.beginPath();
+        g.moveTo(xs, y0 + 1);
+        g.lineTo(xe, y0 + 6);
+        g.lineTo(xe, plateY);
+        g.lineTo(xs, plateY);
+        g.closePath();
+        g.fillStyle = wg;
+        g.fill();
+      }
+
+      // ceiling shadow inside the mouth
+      const mg = g.createLinearGradient(0, y0, 0, y0 + 34);
+      mg.addColorStop(0, 'rgba(0,0,0,0.85)');
+      mg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = mg;
+      g.fillRect(x0 + wallT, y0 + 2, cw - wallT * 2, 34);
+
+      // glass sheen
+      const gl = g.createLinearGradient(x0, y0, x0 + cw * 0.7, plateY);
+      gl.addColorStop(0, 'rgba(255,255,255,0.05)');
+      gl.addColorStop(0.25, 'rgba(255,255,255,0.012)');
+      gl.addColorStop(0.6, 'rgba(255,255,255,0)');
+      g.fillStyle = gl;
+      g.fillRect(x0 + wallT, y0 + 2, cw - wallT * 2, plateY - y0 - 2);
+
+      // material-coloured bounce at the bottom
+      const bl = g.createRadialGradient((x0 + x1) / 2, plateY - 4, 2, (x0 + x1) / 2, plateY - 4, cw * 0.55);
+      bl.addColorStop(0, mat.pal.mid + '2e');
+      bl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = bl;
+      g.fillRect(x0 + wallT, plateY - 64, cw - wallT * 2, 64);
+
+      // ---- tray floor lip (behind the plate)
+      const fl = g.createLinearGradient(0, plateY - 8, 0, plateY);
+      fl.addColorStop(0, 'rgba(0,0,0,0)');
+      fl.addColorStop(1, 'rgba(0,0,0,0.65)');
+      g.fillStyle = fl;
+      g.fillRect(x0 + wallT, plateY - 8, cw - wallT * 2, 8);
+
+      // ---- frame edges
+      g.strokeStyle = 'rgba(0,0,0,0.7)';
       g.lineWidth = 1.4;
-      g.beginPath(); g.moveTo(x0 + 1, y0 + 2); g.lineTo(x0 + 1, y1 - 2); g.stroke();
-      g.beginPath(); g.moveTo(x1 - 1, y0 + 2); g.lineTo(x1 - 1, y1 - 2); g.stroke();
-      g.restore();
+      this.roundRect(g, x0 + wallT, y0 + 2, cw - wallT * 2, plateY - y0 - 2, 2);
+      g.stroke();
+      g.strokeStyle = 'rgba(255,235,200,0.10)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x0 + wallT + 1, y0 + 2.5);
+      g.lineTo(x0 + cw - wallT - 1, y0 + 2.5);
+      g.stroke();
 
-      // mouth lip highlight
-      g.save();
-      g.strokeStyle = P.lip;
-      g.globalAlpha = 0.5;
-      g.lineWidth = 2;
-      g.beginPath(); g.moveTo(x0 + 1, y0); g.lineTo(x1 - 1, y0); g.stroke();
-      g.globalAlpha = 0.18;
-      g.lineWidth = 6;
-      g.beginPath(); g.moveTo(x0 + 4, y0 + 3); g.lineTo(x1 - 4, y0 + 3); g.stroke();
-      g.restore();
-
-      // type accent at the mouth
-      const mat = MATERIALS[b.mat];
-      g.save();
+      // ---- mouth accent: the target material colour, glowing softly
       const acc = g.createLinearGradient(x0, 0, x1, 0);
       acc.addColorStop(0, 'rgba(0,0,0,0)');
       acc.addColorStop(0.5, mat.pal.hi);
       acc.addColorStop(1, 'rgba(0,0,0,0)');
-      g.globalAlpha = 0.32;
+      g.globalAlpha = b.flash > 0 ? 0.55 + b.flash * 0.45 : (b.full ? 0.65 : 0.34);
       g.fillStyle = acc;
-      g.fillRect(x0 + 6, y0, x1 - x0 - 12, 2);
+      g.fillRect(x0 + wallT + 2, y0 - 1, cw - wallT * 2 - 4, 2);
+      g.globalAlpha = 1;
+
+      // ---- corner rivets on the frame
+      g.fillStyle = 'rgba(210,190,150,0.18)';
+      for (const rx of [x0 + 3, x1 - 3]) {
+        for (const ry of [y0 + 1, y1 - 3]) {
+          g.beginPath(); g.arc(rx, ry, 1.3, 0, TAU); g.fill();
+        }
+      }
+
+      // ---- full / flash glow
+      if (b.full) {
+        g.globalCompositeOperation = 'lighter';
+        const fg = g.createLinearGradient(0, y0 - 6, 0, y0 + 30);
+        fg.addColorStop(0, 'rgba(255,196,110,0.22)');
+        fg.addColorStop(1, 'rgba(255,196,110,0)');
+        g.fillStyle = fg;
+        g.fillRect(x0, y0 - 6, cw, 36);
+        g.globalCompositeOperation = 'source-over';
+      }
+      if (b.flash > 0) {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = b.flash * 0.5;
+        const flg = g.createLinearGradient(0, y0, 0, plateY);
+        flg.addColorStop(0, 'rgba(255,235,190,0.9)');
+        flg.addColorStop(1, 'rgba(255,200,120,0)');
+        g.fillStyle = flg;
+        g.fillRect(x0, y0, cw, plateY - y0);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
+      }
       g.restore();
     }
   }
 
   drawBinsContents(g) {
-    const game = this.game;
+    const game = this.game, L = game.layoutData;
     for (const b of game.bins) {
       const mat = MATERIALS[b.mat];
-      const pad = 10;
-      const y = b.y1 - 2;
-      // front plate
-      const ph = 30;
-      const py = y - ph;
-      const pg = g.createLinearGradient(0, py, 0, y);
-      pg.addColorStop(0, 'rgba(28,24,19,0.55)');
-      pg.addColorStop(0.25, 'rgba(22,18,14,0.92)');
-      pg.addColorStop(1, 'rgba(12,9,7,0.97)');
+      const cw = b.x1 - b.x0;
+      const y1 = b.y1;
+      const ph = b.plateH;
+      const py = y1 - ph;
+      const narrow = cw < 130;
+      const pad = narrow ? 6 : 10;
+
+      // plate
+      const pg = g.createLinearGradient(0, py, 0, y1);
+      pg.addColorStop(0, '#4a4033');
+      pg.addColorStop(0.10, '#332b22');
+      pg.addColorStop(0.55, '#241e18');
+      pg.addColorStop(1, '#151109');
       g.fillStyle = pg;
-      this.roundRect(g, b.x0 + 2, py, b.x1 - b.x0 - 4, ph + 2, 4);
+      this.roundRect(g, b.x0 + 1, py, cw - 2, ph + 1, 3);
       g.fill();
-      g.save();
-      g.strokeStyle = 'rgba(255,225,180,0.10)';
+      // top highlight + brass inlay
+      g.strokeStyle = 'rgba(255,235,200,0.22)';
       g.lineWidth = 1;
       g.beginPath(); g.moveTo(b.x0 + 3, py + 0.5); g.lineTo(b.x1 - 3, py + 0.5); g.stroke();
-      g.restore();
+      g.strokeStyle = 'rgba(216,169,81,0.32)';
+      g.lineWidth = 1;
+      this.roundRect(g, b.x0 + 2.5, py + 2.5, cw - 5, ph - 4, 2.5);
+      g.stroke();
 
-      // label
-      const cw = b.x1 - b.x0;
-      const fs = clamp(cw * 0.085, 9, 12.5);
+      const fs = clamp(cw * 0.082, 8, 12);
+      const label = game.lang === 'en' ? (b.def.label.en || mat.name.en) : (b.def.label.kr || mat.name.kr);
+
       g.save();
       g.font = `600 ${fs}px "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif`;
       g.textBaseline = 'middle';
-      g.fillStyle = 'rgba(240,230,208,0.86)';
-      const label = game.lang === 'en' ? (b.def.label.en || mat.name.en) : (b.def.label.kr || mat.name.kr);
       const iconX = b.x0 + pad;
-      const iconY = py + 11;
-      // miniature sample of the material
+      const iconY = py + (narrow ? 9 : 10);
       g.save();
-      g.translate(iconX + 4, iconY);
-      g.scale(0.72, 0.72);
+      g.translate(iconX + 3.5, iconY);
+      g.scale(0.62, 0.62);
       const spr = this.sprites[b.mat][0];
       g.drawImage(spr, -spr._pad, -spr._pad, spr._pad * 2, spr._pad * 2);
       g.restore();
-      g.fillText(label, iconX + 13, iconY + 0.5);
-      // count
-      g.textAlign = 'right';
-      g.font = `500 ${fs - 0.5}px "IBM Plex Sans KR",sans-serif`;
-      g.fillStyle = b.count >= b.cap ? '#e8b06a' : 'rgba(200,186,160,0.66)';
-      g.fillText(`${b.count}`, b.x1 - pad, iconY + 0.5);
+      g.fillStyle = 'rgba(246,236,214,0.96)';
+      g.fillText(label, iconX + (narrow ? 10 : 12), iconY + 0.5);
+
+      if (!narrow) {
+        const txt = `${b.count}/${b.cap}`;
+        g.font = `600 ${fs - 0.5}px "IBM Plex Sans KR",sans-serif`;
+        const tw = g.measureText(txt).width;
+        g.textAlign = 'right';
+        g.fillStyle = b.count >= b.cap ? 'rgba(255,196,110,0.95)' : 'rgba(226,206,170,0.6)';
+        g.fillText(txt, b.x1 - pad, iconY + 0.5);
+      } else if (b.count > 0) {
+        g.textAlign = 'right';
+        g.font = `500 ${fs - 1}px "IBM Plex Sans KR",sans-serif`;
+        g.fillStyle = 'rgba(196,182,156,0.6)';
+        g.fillText(`${b.count}`, b.x1 - pad, iconY + 0.5);
+      }
       g.restore();
 
       // purity bar
-      const bx = b.x0 + pad, bw = cw - pad * 2, by = py + 19;
+      const bx = b.x0 + pad, bw = cw - pad * 2, by = py + (narrow ? 17 : 19);
       g.save();
-      g.fillStyle = 'rgba(255,255,255,0.07)';
-      this.roundRect(g, bx, by, bw, 4.5, 3); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.06)';
+      this.roundRect(g, bx, by, bw, 4, 2); g.fill();
       const grade = gradeFor(b.purity, game.hasSeal);
       if (b.count > 0) {
-        const grad = g.createLinearGradient(bx, 0, bx + bw, 0);
-        grad.addColorStop(0, grade.color);
-        grad.addColorStop(1, grade.color);
-        g.fillStyle = grad;
-        g.globalAlpha = 0.9;
-        this.roundRect(g, bx, by, Math.max(3, bw * b.purity), 4.5, 3); g.fill();
+        g.fillStyle = grade.color;
+        g.globalAlpha = 0.92;
+        this.roundRect(g, bx, by, Math.max(3, bw * b.purity), 4, 2); g.fill();
         g.globalAlpha = 1;
       }
-      // 90% tick
-      g.fillStyle = 'rgba(0,0,0,0.5)';
-      g.fillRect(bx + bw * 0.9, by - 1, 1, 6.5);
-      // grade letter
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      g.fillRect(bx + bw * 0.9, by - 1, 1, 6);
       if (b.count > 0 && b.purity >= 0.9) {
-        g.font = `700 9px "IBM Plex Sans KR",sans-serif`;
+        g.font = `700 ${narrow ? 8 : 9}px "IBM Plex Sans KR",sans-serif`;
         g.fillStyle = grade.color;
         g.textAlign = 'right';
-        g.fillText(grade.key, b.x1 - pad + 1, by + 2);
-        g.globalAlpha = 0;
-        g.globalAlpha = 1;
-        // shift bar to make room
+        g.fillText(grade.key, b.x1 - pad, by - (narrow ? 6 : 7));
       }
       g.restore();
     }
@@ -664,81 +943,127 @@ export class Renderer {
     const hp = game.hopper;
     if (!hp) return;
     const cx = hp.x;
-    const top = L.field.y0 - 4;
-    const wTop = 120, wBot = 34, hh = 74;
+    const top = L.field.y0 - 2;
+    const spoutY = L.tableBackY - 26;
+    const hh = Math.max(70, spoutY - top - 26);
+    const wTop = 112, wBot = 22;
     const botY = top + hh;
 
     g.save();
+    // beam
+    g.fillStyle = 'rgba(0,0,0,0.5)';
+    g.fillRect(cx - 74, top + 6, 148, 9);
+    const beam = g.createLinearGradient(0, top + 6, 0, top + 15);
+    beam.addColorStop(0, '#4a3a28');
+    beam.addColorStop(0.5, '#2e2318');
+    beam.addColorStop(1, '#1a130c');
+    g.fillStyle = beam;
+    g.fillRect(cx - 74, top + 6, 148, 9);
+    // chains
+    g.strokeStyle = 'rgba(190,170,140,0.35)';
+    g.lineWidth = 1.2;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(cx + s * 34, top + 15);
+      g.lineTo(cx + s * 40, top + hh * 0.4);
+      g.stroke();
+    }
+
     // funnel body
-    const body = g.createLinearGradient(cx - wTop, top, cx + wTop, botY);
-    body.addColorStop(0, 'rgba(92,64,38,0.96)');
-    body.addColorStop(0.4, 'rgba(64,43,25,0.98)');
-    body.addColorStop(1, 'rgba(38,25,14,0.99)');
+    const body = g.createLinearGradient(cx - wTop / 2, top, cx + wTop / 2, botY);
+    body.addColorStop(0, 'rgba(96,68,40,0.98)');
+    body.addColorStop(0.35, 'rgba(68,46,27,0.99)');
+    body.addColorStop(1, 'rgba(36,24,14,1)');
     g.beginPath();
-    g.moveTo(cx - wTop / 2, top);
-    g.lineTo(cx + wTop / 2, top);
-    g.lineTo(cx + wBot / 2, botY);
-    g.lineTo(cx - wBot / 2, botY);
+    g.moveTo(cx - wTop / 2, top + 16);
+    g.lineTo(cx + wTop / 2, top + 16);
+    g.lineTo(cx + wBot, botY);
+    g.lineTo(cx - wBot, botY);
     g.closePath();
     g.fillStyle = body;
     g.fill();
-    g.strokeStyle = 'rgba(255,220,170,0.16)';
+    g.strokeStyle = 'rgba(255,220,170,0.18)';
     g.lineWidth = 1.2;
+    g.stroke();
+    // top rim
+    g.fillStyle = '#5a412a';
+    this.roundRect(g, cx - wTop / 2 - 4, top + 10, wTop + 8, 8, 3);
+    g.fill();
+    g.strokeStyle = 'rgba(255,225,180,0.22)';
     g.stroke();
 
     // metal bands
     for (let i = 1; i <= 2; i++) {
       const t = i / 3;
-      const y = top + hh * t;
-      const ww = wTop + (wBot - wTop) * t;
-      g.strokeStyle = 'rgba(0,0,0,0.35)';
-      g.lineWidth = 5;
+      const y = top + 16 + (hh - 16) * t;
+      const ww = wTop + (wBot * 2 - wTop) * t;
+      g.strokeStyle = 'rgba(0,0,0,0.4)';
+      g.lineWidth = 6;
       g.beginPath(); g.moveTo(cx - ww / 2, y); g.lineTo(cx + ww / 2, y); g.stroke();
-      g.strokeStyle = 'rgba(216,169,81,0.28)';
-      g.lineWidth = 1.2;
+      g.strokeStyle = 'rgba(216,169,81,0.30)';
+      g.lineWidth = 1.4;
       g.beginPath(); g.moveTo(cx - ww / 2, y - 1); g.lineTo(cx + ww / 2, y - 1); g.stroke();
     }
-    // highlight
+    // left highlight
     g.beginPath();
-    g.moveTo(cx - wTop / 2 + 6, top + 4);
-    g.lineTo(cx - wTop / 2 + 12, top + 4);
-    g.lineTo(cx - wBot / 2 + 3, botY - 2);
-    g.lineTo(cx - wBot / 2 - 1, botY - 2);
+    g.moveTo(cx - wTop / 2 + 7, top + 18);
+    g.lineTo(cx - wTop / 2 + 14, top + 18);
+    g.lineTo(cx - wBot + 3, botY - 3);
+    g.lineTo(cx - wBot - 2, botY - 3);
     g.closePath();
-    g.fillStyle = 'rgba(255,225,180,0.09)';
+    g.fillStyle = 'rgba(255,225,180,0.08)';
     g.fill();
 
-    // spout
-    g.fillStyle = '#2a1c10';
-    this.roundRect(g, cx - wBot / 2 - 4, botY - 2, wBot + 8, 12, 3);
-    g.fill();
-    g.strokeStyle = 'rgba(216,169,81,0.35)';
-    g.lineWidth = 1;
-    g.stroke();
-
-    // level: grain mass inside the hopper (visible through the top)
+    // grain mass inside
     const fill = clamp(hp.remaining / Math.max(1, hp.total), 0, 1);
     if (fill > 0.02) {
-      const t = 0.15 + (1 - fill) * 0.6;
-      const y = top + hh * t;
-      const ww = wTop + (wBot - wTop) * t;
+      const t = 0.2 + (1 - fill) * 0.62;
+      const y = top + 16 + (hh - 16) * t;
+      const ww = wTop + (wBot * 2 - wTop) * t;
       g.save();
       g.beginPath();
-      g.moveTo(cx - wTop / 2, top); g.lineTo(cx + wTop / 2, top); g.lineTo(cx + wBot / 2, botY); g.lineTo(cx - wBot / 2, botY); g.closePath();
+      g.moveTo(cx - wTop / 2, top + 16); g.lineTo(cx + wTop / 2, top + 16);
+      g.lineTo(cx + wBot, botY); g.lineTo(cx - wBot, botY); g.closePath();
       g.clip();
       const mg = g.createLinearGradient(0, y, 0, botY);
-      mg.addColorStop(0, 'rgba(190,140,80,0.55)');
-      mg.addColorStop(1, 'rgba(120,80,40,0.8)');
+      mg.addColorStop(0, 'rgba(196,146,86,0.72)');
+      mg.addColorStop(1, 'rgba(112,74,36,0.9)');
       g.fillStyle = mg;
       g.beginPath();
       g.moveTo(cx - ww / 2, y);
-      for (let x = cx - ww / 2; x <= cx + ww / 2; x += 8) {
-        g.lineTo(x, y + Math.sin(x * 0.3 + this.time * 2) * 2.2);
+      for (let x = cx - ww / 2; x <= cx + ww / 2; x += 7) {
+        g.lineTo(x, y + Math.sin(x * 0.32 + this.time * 2.2) * 2 + Math.sin(x * 0.11) * 1.4);
       }
-      g.lineTo(cx + wBot / 2, botY);
-      g.lineTo(cx - wBot / 2, botY);
+      g.lineTo(cx + wBot, botY);
+      g.lineTo(cx - wBot, botY);
       g.closePath();
       g.fill();
+      // grain speckles
+      for (let i = 0; i < 26; i++) {
+        const gx = cx + (Math.random() - 0.5) * ww * 0.8;
+        const gy = y + Math.random() * (botY - y);
+        g.fillStyle = Math.random() > 0.5 ? 'rgba(240,200,140,0.35)' : 'rgba(90,58,26,0.35)';
+        g.fillRect(gx, gy, 2, 1.4);
+      }
+      g.restore();
+    }
+
+    // spout
+    g.fillStyle = '#241809';
+    this.roundRect(g, cx - wBot - 3, botY - 3, wBot * 2 + 6, 12, 2);
+    g.fill();
+    g.strokeStyle = 'rgba(216,169,81,0.4)';
+    g.lineWidth = 1;
+    g.stroke();
+    // pour glow
+    if (hp.active && hp.remaining > 0) {
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      const pgl = g.createLinearGradient(0, botY, 0, botY + 60);
+      pgl.addColorStop(0, 'rgba(255,205,140,0.20)');
+      pgl.addColorStop(1, 'rgba(255,205,140,0)');
+      g.fillStyle = pgl;
+      g.fillRect(cx - 14, botY, 28, 60);
       g.restore();
     }
     g.restore();
@@ -1191,7 +1516,7 @@ export class Renderer {
     const { w, h } = this;
     const L = this.game.layoutData;
     // warm pool from above
-    const gl = g.createRadialGradient(w * 0.5, L.field.y0 - 10, 20, w * 0.5, L.field.y0 + 120, h * 0.95);
+    const gl = g.createRadialGradient(w * 0.5, L.tableBackY - 40, 20, w * 0.5, L.tableBackY + 120, h * 0.95);
     gl.addColorStop(0, 'rgba(255,214,160,0.07)');
     gl.addColorStop(0.5, 'rgba(255,200,140,0.02)');
     gl.addColorStop(1, 'rgba(0,0,0,0.28)');
@@ -1201,7 +1526,7 @@ export class Renderer {
 
   drawDust(g) {
     const L = this.game.layoutData;
-    const top = L.field.y0, bot = L.field.y1;
+    const top = L.tableBackY, bot = L.field.y1;
     const hgt = bot - top;
     g.save();
     g.globalCompositeOperation = 'lighter';

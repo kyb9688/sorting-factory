@@ -86,7 +86,7 @@ export class UI {
   }
 
   bindEvents() {
-    const { r } = this;
+    const r = this.refs;
     const g = this.game;
     r.btnAction.addEventListener('click', () => { this.audio.click(); g.primaryAction(); this.syncStatic(true); });
     r.btnSound.addEventListener('click', () => {

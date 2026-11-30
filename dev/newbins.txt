@@ -1,0 +1,140 @@
+NEWBINS
+  drawBins(g) {
+    const game = this.game, L = game.layoutData;
+    const stage = game.stage;
+    const P = BENCH[stage.bench] || BENCH.slate;
+    for (const b of game.bins) {
+      const x0 = b.x0, x1 = b.x1, y0 = L.floorY, y1 = b.y1;
+      const cw = x1 - x0;
+      const mat = MATERIALS[b.mat];
+      const plateY = y1 - b.plateH;
+      const wallT = clamp(cw * 0.05, 5, 11);
+
+      g.save();
+      // ---- outer frame (inset into the bench)
+      const frame = g.createLinearGradient(0, y0 - 6, 0, y1);
+      frame.addColorStop(0, P.lip);
+      frame.addColorStop(0.03, P.rim);
+      frame.addColorStop(0.5, P.edge);
+      frame.addColorStop(1, '#050404');
+      g.fillStyle = frame;
+      this.roundRect(g, x0 - 1, y0 - 6, cw + 2, y1 - y0 + 6, 4);
+      g.fill();
+
+      // ---- cavity back wall (deeper at the top, bounce light at the bottom)
+      const cg = g.createLinearGradient(0, y0, 0, plateY);
+      cg.addColorStop(0, '#060505');
+      cg.addColorStop(0.22, '#100d0b');
+      cg.addColorStop(0.72, '#1b1612');
+      cg.addColorStop(1, '#241c15');
+      g.fillStyle = cg;
+      g.fillRect(x0 + wallT, y0 + 2, cw - wallT * 2, plateY - y0 - 2);
+
+      // ---- inner side walls (trapezoid, catches the light)
+      for (const side of [0, 1]) {
+        const xs = side ? x1 - wallT : x0;
+        const xe = side ? x1 : x0 + wallT;
+        const wg = g.createLinearGradient(xs, 0, xe, 0);
+        if (side) {
+          wg.addColorStop(0, 'rgba(90,82,70,0.22)');
+          wg.addColorStop(0.4, 'rgba(40,35,29,0.4)');
+          wg.addColorStop(1, 'rgba(0,0,0,0.55)');
+        } else {
+          wg.addColorStop(0, 'rgba(0,0,0,0.55)');
+          wg.addColorStop(0.6, 'rgba(40,35,29,0.4)');
+          wg.addColorStop(1, 'rgba(110,100,84,0.24)');
+        }
+        g.beginPath();
+        g.moveTo(xs, y0 + 1);
+        g.lineTo(xe, y0 + 6);
+        g.lineTo(xe, plateY);
+        g.lineTo(xs, plateY);
+        g.closePath();
+        g.fillStyle = wg;
+        g.fill();
+      }
+
+      // ceiling shadow inside the mouth
+      const mg = g.createLinearGradient(0, y0, 0, y0 + 34);
+      mg.addColorStop(0, 'rgba(0,0,0,0.85)');
+      mg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = mg;
+      g.fillRect(x0 + wallT, y0 + 2, cw - wallT * 2, 34);
+
+      // glass sheen
+      const gl = g.createLinearGradient(x0, y0, x0 + cw * 0.7, plateY);
+      gl.addColorStop(0, 'rgba(255,255,255,0.05)');
+      gl.addColorStop(0.25, 'rgba(255,255,255,0.012)');
+      gl.addColorStop(0.6, 'rgba(255,255,255,0)');
+      g.fillStyle = gl;
+      g.fillRect(x0 + wallT, y0 + 2, cw - wallT * 2, plateY - y0 - 2);
+
+      // material-coloured bounce at the bottom
+      const bl = g.createRadialGradient((x0 + x1) / 2, plateY - 4, 2, (x0 + x1) / 2, plateY - 4, cw * 0.55);
+      bl.addColorStop(0, mat.pal.mid + '2e');
+      bl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = bl;
+      g.fillRect(x0 + wallT, plateY - 64, cw - wallT * 2, 64);
+
+      // ---- tray floor lip (behind the plate)
+      const fl = g.createLinearGradient(0, plateY - 8, 0, plateY);
+      fl.addColorStop(0, 'rgba(0,0,0,0)');
+      fl.addColorStop(1, 'rgba(0,0,0,0.65)');
+      g.fillStyle = fl;
+      g.fillRect(x0 + wallT, plateY - 8, cw - wallT * 2, 8);
+
+      // ---- frame edges
+      g.strokeStyle = 'rgba(0,0,0,0.7)';
+      g.lineWidth = 1.4;
+      this.roundRect(g, x0 + wallT, y0 + 2, cw - wallT * 2, plateY - y0 - 2, 2);
+      g.stroke();
+      g.strokeStyle = 'rgba(255,235,200,0.10)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x0 + wallT + 1, y0 + 2.5);
+      g.lineTo(x0 + cw - wallT - 1, y0 + 2.5);
+      g.stroke();
+
+      // ---- mouth accent: the target material colour, glowing softly
+      const acc = g.createLinearGradient(x0, 0, x1, 0);
+      acc.addColorStop(0, 'rgba(0,0,0,0)');
+      acc.addColorStop(0.5, mat.pal.hi);
+      acc.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = b.flash > 0 ? 0.55 + b.flash * 0.45 : (b.full ? 0.65 : 0.34);
+      g.fillStyle = acc;
+      g.fillRect(x0 + wallT + 2, y0 - 1, cw - wallT * 2 - 4, 2);
+      g.globalAlpha = 1;
+
+      // ---- corner rivets on the frame
+      g.fillStyle = 'rgba(210,190,150,0.18)';
+      for (const rx of [x0 + 3, x1 - 3]) {
+        for (const ry of [y0 + 1, y1 - 3]) {
+          g.beginPath(); g.arc(rx, ry, 1.3, 0, TAU); g.fill();
+        }
+      }
+
+      // ---- full / flash glow
+      if (b.full) {
+        g.globalCompositeOperation = 'lighter';
+        const fg = g.createLinearGradient(0, y0 - 6, 0, y0 + 30);
+        fg.addColorStop(0, 'rgba(255,196,110,0.22)');
+        fg.addColorStop(1, 'rgba(255,196,110,0)');
+        g.fillStyle = fg;
+        g.fillRect(x0, y0 - 6, cw, 36);
+        g.globalCompositeOperation = 'source-over';
+      }
+      if (b.flash > 0) {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = b.flash * 0.5;
+        const flg = g.createLinearGradient(0, y0, 0, plateY);
+        flg.addColorStop(0, 'rgba(255,235,190,0.9)');
+        flg.addColorStop(1, 'rgba(255,200,120,0)');
+        g.fillStyle = flg;
+        g.fillRect(x0, y0, cw, plateY - y0);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
+      }
+      g.restore();
+    }
+  }
+NEWEND
