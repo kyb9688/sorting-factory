@@ -82,6 +82,7 @@ const boot = async () => {
     paint();
   } else if (SCENE === 'device') {
     g.state.money = 90000;
+    g.state.stageMax = 3; // let every table device be bought for the check
     g.buyDevice('blower');
     g.buyDevice('vibrator');
     g.buyDevice('magnet');
