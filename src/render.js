@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201a';
-import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201a';
+import { toolGeometry } from './physics.js?v=20261201b';
+import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201b';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -594,7 +594,7 @@ export class Renderer {
       }
       const baseR = p.mat.r * world.scale;
       const sp = this.spriteFor(p.mat, baseR, rot, p.gold, p.cracks > 0);
-      const lift = p.held ? 1.16 : 1;
+      const lift = p.held ? 1.22 : 1;
       const sc = (p.r / baseR) * lift * (p.appear < 1 ? 0.55 + 0.45 * p.appear : 1);
       const sz = sp.width * sc;
       const drawY = p.y - (p.held ? 3.5 : 0);
@@ -638,11 +638,11 @@ export class Renderer {
     // held grains get a soft highlight ring
     if (world.held.length) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,226,170,0.5)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,226,170,0.72)';
+      ctx.lineWidth = 1.4;
       for (const p of world.held) {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r + 3, 0, TAU);
+        ctx.arc(p.x, p.y - 3.5, p.r + 4, 0, TAU);
         ctx.stroke();
       }
       ctx.restore();
@@ -981,15 +981,32 @@ export class Renderer {
       ctx.restore();
     }
 
-    // pinch glow
+    // pinch glow + closed-tip bracket so "holding" never reads as "one stick"
     if (tool.pinching) {
       ctx.save();
       const tw = 0.5 + 0.5 * Math.sin(this.time * 12);
-      const gg = ctx.createRadialGradient(tool.x, tool.y, 0, tool.x, tool.y, 26);
-      gg.addColorStop(0, 'rgba(255,236,190,' + (0.16 + tw * 0.14) + ')');
+      const gg = ctx.createRadialGradient(tool.x, tool.y, 0, tool.x, tool.y, 30);
+      gg.addColorStop(0, 'rgba(255,236,190,' + (0.24 + tw * 0.16) + ')');
+      gg.addColorStop(0.6, 'rgba(255,220,150,0.10)');
       gg.addColorStop(1, 'rgba(255,220,150,0)');
       ctx.fillStyle = gg;
-      ctx.beginPath(); ctx.arc(tool.x, tool.y, 26, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(tool.x, tool.y, 30, 0, TAU); ctx.fill();
+
+      // two short brackets closing around the pinched grains
+      const pp = g.perp;
+      const rr = 6 + (world && world.held.length ? 10 + world.held.length * 2.2 : 0);
+      ctx.strokeStyle = 'rgba(255,238,196,' + (0.5 + tw * 0.35) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(tool.x, tool.y, rr, s > 0 ? -0.5 : Math.PI - 0.5, s > 0 ? 0.5 : Math.PI + 0.5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(tool.x + pp.x * 2.5 * s, tool.y + pp.y * 2.5 * s);
+        ctx.lineTo(tool.x + pp.x * (rr + 5) * s, tool.y + pp.y * (rr + 5) * s);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
