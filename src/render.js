@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201g';
-import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201g';
+import { toolGeometry } from './physics.js?v=20261201r3';
+import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201r3';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -601,7 +601,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '600 12.5px "IBM Plex Sans KR", system-ui, sans-serif';
-    const txt = '이동: 쓸어 모으기   ·   좌클릭 홀드: 콕 집어 옮기기   ·   우클릭: V자 넓게 밀기';
+    const txt = '이동: 공중 조준 (안 밀림)   ·   좌클릭: 쓸기   ·   우클릭: 콕 집기   ·   Shift: V자';
     const tw = ctx.measureText(txt).width;
     roundRect(ctx, cx - tw / 2 - 18, y - 15, tw + 36, 30, 15);
     ctx.fillStyle = 'rgba(9,10,12,0.7)';

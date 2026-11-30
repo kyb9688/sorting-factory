@@ -485,7 +485,7 @@ export const STR = {
     prestigeBody: '테이블을 비우고 명인 인장을 받습니다. 자금과 설비는 초기화되지만, 인장마다 모든 정산이 영구히 +15% 오릅니다.',
     prestigeDo: '인장 받기', prestigeNeed: '누적 {n} 이상 필요',
     wave: '톡', pinch: '집기', wide: 'V자',
-    hintStrip: '이동: 쓸어 모으기   ·   좌클릭 홀드: 콕 집어 옮기기   ·   우클릭: V자 넓게 밀기',
+    hintStrip: '이동: 공중 조준 (안 밀림)   ·   좌클릭: 쓸기   ·   우클릭: 콕 집기   ·   Shift: V자',
     binLabel: '불량 폐기', binSub: '탄 알갱이 · 돌멩이를 여기로',
     contaminated: '오염됨 · 불순물 제거',
     cashContaminated: '오염 폐기 · 순도 {p}% · ₩0',
