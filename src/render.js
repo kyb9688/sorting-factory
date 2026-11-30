@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201b';
-import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201b';
+import { toolGeometry } from './physics.js?v=20261201c';
+import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201c';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -442,6 +442,15 @@ export class Renderer {
     const b = world.bin;
     if (!b) return;
     const t = this.time;
+    // how close is the nearest defect? light the bin up when one is being carried
+    let near = 0;
+    for (let i = 0; i < world.grains.length; i++) {
+      const p = world.grains[i];
+      if (p.leaving || !p.mat.defect) continue;
+      const d = Math.hypot(p.x - b.bx, p.y - b.by);
+      const k = Math.max(0, 1 - d / 260);
+      if (k > near) near = k;
+    }
     ctx.save();
     roundRect(ctx, b.x, b.y, b.w, b.h, 16);
     const g = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
@@ -452,9 +461,12 @@ export class Renderer {
 
     ctx.setLineDash([7, 6]);
     ctx.lineDashOffset = -(t * 12) % 13;
-    ctx.strokeStyle = 'rgba(226,120,86,0.55)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(226,120,86,' + (0.5 + near * 0.45) + ')';
+    ctx.lineWidth = 1.4 + near * 1.6;
+    ctx.shadowColor = 'rgba(255,120,80,' + (near * 0.55) + ')';
+    ctx.shadowBlur = 18 * near;
     ctx.stroke();
+    ctx.shadowBlur = 0;
     ctx.setLineDash([]);
 
     // hatch marks so it reads as a waste slot, not a sorting bay
@@ -631,6 +643,17 @@ export class Renderer {
         ctx.moveTo(p.x - p.r * 0.5, p.y - p.r * 0.5);
         ctx.lineTo(p.x + p.r * 0.15, p.y);
         ctx.lineTo(p.x - p.r * 0.2, p.y + p.r * 0.6);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (p.mat.defect && p.zone >= 0) {
+        // a defect sitting in a bay is poison: mark it so it can be picked out
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 5 + p.seed * 8);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,116,84,' + (0.32 + pulse * 0.38) + ')';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r + 4 + pulse * 2.4, 0, TAU);
         ctx.stroke();
         ctx.restore();
       }

@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT } from './config.js?v=20261201b';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201c';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -34,6 +34,8 @@ export class World {
     this.counter = 0;
     this.bin = null;
     this.cleaned = [];
+    this.preciseDrops = [];
+    this.goldGrabs = [];
   }
 
   // The defect bin: a small tray in the free middle-bottom of the table.
@@ -67,6 +69,9 @@ export class World {
     this.grains.length = 0;
     this.held.length = 0;
     this.pulseFX.length = 0;
+    this.cleaned.length = 0;
+    this.preciseDrops.length = 0;
+    this.goldGrabs.length = 0;
     // devices is the game's own array by reference: detach instead of emptying
     // it, or a stage change would wipe the player's placed devices.
     this.devices = [];
@@ -337,6 +342,7 @@ export class World {
       p.vx = (tool.x - p.x) / d * 420;
       p.vy = (tool.y - p.y) / d * 420;
       p.lift = 1;
+      if (p.gold) this.goldGrabs.push({ x: p.x, y: p.y });
       this.held.push(p);
     }
     if (this.held.length) this.holdFx = 0.35;
@@ -350,9 +356,25 @@ export class World {
       p.vx = tvx * 0.55;
       p.vy = tvy * 0.55;
       p.sleep = 0;
+      // a grain set down by hand straight into its own bay counts as a
+      // deliberate placement — worth a little extra at cash-in
+      const zi = this.zoneAt(p.x, p.y);
+      p.zone = zi;
+      const z = this.zones[zi];
+      if (z && z.mats.indexOf(p.matId) >= 0 && !p.precise) {
+        p.precise = true;
+        this.preciseDrops.push({ x: p.x, y: p.y, gold: !!p.gold });
+      }
     }
     this.held.length = 0;
     this.pinchActive = false;
+  }
+
+  takePreciseDrops() {
+    if (!this.preciseDrops.length) return null;
+    const out = this.preciseDrops.slice();
+    this.preciseDrops.length = 0;
+    return out;
   }
 
   // -------------------------------------------------------------- table tap
@@ -690,6 +712,13 @@ export class World {
     return out;
   }
 
+  takeGoldGrabs() {
+    if (!this.goldGrabs.length) return null;
+    const out = this.goldGrabs.slice();
+    this.goldGrabs.length = 0;
+    return out;
+  }
+
   defectCount() {
     let n = 0;
     for (const p of this.grains) if (!p.leaving && p.mat.defect) n++;
@@ -747,8 +776,8 @@ export class World {
 
   // Whisk everything inside the zones off the table into the bowls.
   collectZones() {
-    const perZone = this.zones.map(() => ({ ok: 0, bad: 0, value: 0, gold: 0 }));
-    let taken = 0;
+    const perZone = this.zones.map(() => ({ ok: 0, bad: 0, value: 0, gold: 0, precise: 0 }));
+    let taken = 0, precise = 0;
     for (const p of this.grains) {
       if (p.leaving) continue;
       const z = p.zone;
@@ -759,6 +788,7 @@ export class World {
       if (good) {
         let v = p.mat.value * (p.gold ? 6 : 1);
         if (p.cracks) v *= 0.5;
+        if (p.precise) { v *= PRECISE_BONUS; perZone[z].precise++; precise++; }
         perZone[z].value += v;
         if (p.gold) perZone[z].gold++;
       }
@@ -773,7 +803,7 @@ export class World {
     }
     this.held.length = 0;
     this.pinchActive = false;
-    return { perZone: perZone, taken: taken };
+    return { perZone: perZone, taken: taken, precise: precise };
   }
 
   // Sweep the leftover unsorted grains away without value (used by "clear" tools).

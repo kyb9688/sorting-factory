@@ -3,10 +3,10 @@
 
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
-  GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS,
+  GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201b';
-import { World } from './physics.js?v=20261201b';
+} from './config.js?v=20261201c';
+import { World } from './physics.js?v=20261201c';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -439,18 +439,8 @@ export class Game {
     const bonus = complete >= 0.85 ? 0.25 : complete >= 0.6 ? 0.1 : 0;
     let value = 0, goldN = 0;
     for (const z of collected.perZone) { value += z.value; goldN += z.gold || 0; }
-    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal > 0 ? SEAL_BONUS : 0);
-    const streak = this.streakMult();
-    const feverMult = this.state.feverT > 0 ? 1.15 : 1;
-    const total = value * gi.grade.mult * (1 + bonus) * streak * feverMult * goldMult;
-    const cleanPay = this.batch.cleanBonus || 0;
-    this.state.money += total + cleanPay;
-    this.state.total += total + cleanPay;
-    this.state.batches += 1;
-    this.state.best = compareGrade(this.state.best, gi.grade.key);
-    this.bonus = bonus;
-
-    // streak / fever bookkeeping: only A-or-better keeps the chain alive
+    // streak / fever bookkeeping first: this cash counts toward the chain it
+    // is completing, so an A-or-better result gets the multiplier it earned
     const aPlus = gi.grade.rank >= 4;
     const prevStreak = this.state.streak || 0;
     if (aPlus) {
@@ -466,9 +456,20 @@ export class Game {
       this.state.feverCharge = Math.max(0, (this.state.feverCharge || 0) - FEVER.chargeDecay);
       if (prevStreak >= 2) this.ui.toast(t(this.lang, 'streakBroken'));
     }
-    const streakNow = this.streakMult();
+    const streak = this.streakMult();
+    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal > 0 ? SEAL_BONUS : 0);
+    const feverMult = this.state.feverT > 0 ? 1.15 : 1;
+    const total = value * gi.grade.mult * (1 + bonus) * streak * feverMult * goldMult;
+    const cleanPay = this.batch.cleanBonus || 0;
+    this.state.money += total + cleanPay;
+    this.state.total += total + cleanPay;
+    this.state.batches += 1;
+    this.state.best = compareGrade(this.state.best, gi.grade.key);
+    this.bonus = bonus;
 
-    // records & per-stage collection stats
+    // streak / fever bookkeeping (already applied above)
+    const streakNow = streak;
+
     const m = this.state.meta;
     m.sortedTotal += done;
     m.goldTotal += goldN;
@@ -500,6 +501,9 @@ export class Game {
       this.ui.toast(t(this.lang, 'perfect') + (auto ? ' · AUTO' : '') + (gi.bad ? ' · ' + t(this.lang, 'impurityLeft', { n: gi.bad }) : ''));
     } else {
       this.ui.toast(t(this.lang, 'cashToast', { grade: gi.grade.key, n: fmt(done) }) + (bonus ? ' · +' + Math.round(bonus * 100) + '%' : '') + (gi.bad ? ' · ' + t(this.lang, 'impurityLeft', { n: gi.bad }) : ''));
+    }
+    if (collected.precise) {
+      this.renderer.addText(cx, cy + 44, t(this.lang, 'preciseDrop') + ' · ' + collected.precise, '#cbe8b8', 16);
     }
     this.batch.cleanBonus = 0;
 
@@ -660,7 +664,7 @@ export class Game {
       if (p.leaving || p.zone < 0) continue;
       const z = this.world.zones[p.zone];
       if (!z || z.mats.indexOf(p.matId) < 0) continue;
-      v += p.mat.value * (p.gold ? 6 : 1) * (p.cracks ? 0.5 : 1);
+      v += p.mat.value * (p.gold ? 6 : 1) * (p.cracks ? 0.5 : 1) * (p.precise ? PRECISE_BONUS : 1);
       n++;
     }
     const gi = this.gradeInfo();
@@ -830,8 +834,7 @@ export class Game {
 
     // defect grains flicked into the bin pay a small clean-up bonus right away
     const cleaned = this.world.takeCleaned();
-    if (cleaned && cleaned.length) {
-      let sum = 0;
+    if (cleaned && cleaned.length) {      let sum = 0;
       for (const c of cleaned) {
         sum += DEFECT_BONUS;
         this.renderer.addSparkle(c.x, c.y, 5, 'rgba(255,196,150,');
@@ -844,6 +847,27 @@ export class Game {
       this.audio.cleanup();
       this.checkAchievements();
       this.ui.syncHud();
+    }
+
+    // pinch-placed grains in their own bay: a quiet "precise" tick
+    const drops = this.world.takePreciseDrops();
+    if (drops) {
+      let lx = 0, ly = 0;
+      for (const d of drops) {
+        lx = d.x; ly = d.y;
+        this.renderer.addSparkle(d.x, d.y, 2, 'rgba(190,240,180,');
+      }
+      this.renderer.addText(lx, ly - 14, t(this.lang, 'preciseDrop'), '#cbe8b8', 13);
+      this.audio.plink(5, 0.02);
+    }
+
+    // sniping a golden grain with the pinch gets its own sparkle
+    const goldGrabs = this.world.takeGoldGrabs();
+    if (goldGrabs) {
+      const g0 = goldGrabs[goldGrabs.length - 1];
+      this.renderer.addText(g0.x, g0.y - 20, t(this.lang, 'goldFound'), '#ffe9b0', 15);
+      this.renderer.addSparkle(g0.x, g0.y, 10, 'rgba(255,226,150,');
+      this.audio.plink(9, 0.045);
     }
 
     // audio feedback

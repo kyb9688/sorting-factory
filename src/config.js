@@ -97,7 +97,9 @@ export const PURITY = {
 // A defect grain left inside a bay counts this much heavier than a wrong grain.
 export const DEFECT_WEIGHT = 2.4;
 // Reward for flicking a defect grain into the disposal bin.
-export const DEFECT_BONUS = 90;
+export const DEFECT_BONUS = 400;
+// Grains carried in by pinch and set down in the right bay earn a premium.
+export const PRECISE_BONUS = 1.12;
 
 export const FEVER = {
   duration: 15,          // seconds of Golden Fever
@@ -134,7 +136,7 @@ export const STAGES = [
     ],
     batch: [['coffee', 250], ['millet', 640]],
     defects: 0.014,
-    cap: 1.15, unlockCost: 12000, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
+    cap: 1.15, unlockCost: 48000, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
   },
   {
     id: 3, key: 's3', theme: 'steel',
@@ -146,7 +148,7 @@ export const STAGES = [
     ],
     batch: [['sand', 860], ['steel', 180]],
     defects: 0.016,
-    cap: 1.3, unlockCost: 60000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
+    cap: 1.3, unlockCost: 240000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
   },
   {
     id: 4, key: 's4', theme: 'velvet',
@@ -159,7 +161,7 @@ export const STAGES = [
     ],
     batch: [['gravel', 260], ['diamond', 105], ['gold', 95]],
     defects: 0.02,
-    cap: 1.2, unlockCost: 240000, hint: '원석은 세게 치면 깨집니다. 톡은 살살.'
+    cap: 1.2, unlockCost: 960000, hint: '원석은 세게 치면 깨집니다. 톡은 살살.'
   },
   {
     id: 5, key: 's5', theme: 'craft',
@@ -173,7 +175,7 @@ export const STAGES = [
     ],
     batch: [['beadB', 250], ['beadY', 250], ['beadC', 250], ['beadM', 250]],
     defects: 0.016,
-    cap: 1.1, unlockCost: 700000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
+    cap: 1.1, unlockCost: 2800000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
   }
 ];
 
@@ -210,58 +212,58 @@ export const DEVICES = {
     name: { kr: '송풍 노즐', en: 'Air Nozzle' },
     desc: { kr: '가벼운 알갱이만 밀어낸다', en: 'A stream that moves light grains' },
     icon: 'wind',
-    costs: [2600, 7200, 18000, 42000], maxLevel: 4, w: 56, h: 30
+    costs: [20800, 57600, 144000, 336000], maxLevel: 4, w: 56, h: 30
   },
   vibrator: {
     id: 'vibrator', unlockStage: 2,
     name: { kr: '진동 분리 바', en: 'Vibrating Bar' },
     desc: { kr: '작은 알갱이만 틈으로 빠져나간다', en: 'Small grains slip through the gap' },
     icon: 'wave',
-    costs: [9000, 24000, 52000, 98000], maxLevel: 4, w: 210, h: 16
+    costs: [72000, 192000, 416000, 784000], maxLevel: 4, w: 210, h: 16
   },
   magnet: {
     id: 'magnet', unlockStage: 3,
     name: { kr: '자석 바', en: 'Magnet Bar' },
     desc: { kr: '쇠붙이만 끌어모은다', en: 'Pulls only metal in' },
     icon: 'magnet',
-    costs: [30000, 70000, 140000, 260000], maxLevel: 4, w: 26, h: 150
+    costs: [240000, 560000, 1120000, 2080000], maxLevel: 4, w: 26, h: 150
   },
   robot: {
     id: 'robot', unlockStage: 3,
     name: { kr: '보조 로봇 젓가락', en: 'Auto-Chopstick Arm' },
     desc: { kr: '헤매는 알갱이를 알아서 밀어준다', en: 'Wanders the table fixing strays' },
     icon: 'robot',
-    costs: [48000, 110000, 230000, 430000], maxLevel: 4, w: 64, h: 64
+    costs: [384000, 880000, 1840000, 3440000], maxLevel: 4, w: 64, h: 64
   }
 };
 
 export const UPGRADES = [
   {
-    id: 'batch', max: 4, costs: [2600, 9000, 26000, 70000],
+    id: 'batch', max: 4, costs: [20800, 72000, 208000, 560000],
     name: { kr: '배치 물량', en: 'Batch Size' },
     desc: { kr: '한 번에 더 많이 쏟아진다', en: 'More grains per batch' },
     values: [1, 1.25, 1.55, 1.9, 2.3]
   },
   {
-    id: 'pulse', max: 4, costs: [1400, 4200, 11000, 28000],
+    id: 'pulse', max: 4, costs: [11200, 33600, 88000, 224000],
     name: { kr: '톡 강도', en: 'Tap Power' },
     desc: { kr: '테이블 톡이 더 넓게 퍼진다', en: 'Wider, stronger table tap' },
     values: [1, 1.2, 1.45, 1.75, 2.1]
   },
   {
-    id: 'gold', max: 3, costs: [4200, 14000, 36000],
+    id: 'gold', max: 3, costs: [33600, 112000, 288000],
     name: { kr: '황금 손', en: 'Golden Touch' },
     desc: { kr: '황금 알갱이가 더 자주 섞인다', en: 'More golden grains' },
     values: [1, 1.9, 3.0, 4.4]
   },
   {
-    id: 'reach', max: 3, costs: [3200, 11000, 30000],
+    id: 'reach', max: 3, costs: [25600, 88000, 240000],
     name: { kr: '긴 팔', en: 'Long Reach' },
     desc: { kr: '젓가락이 더 멀리 닿는다', en: 'Reach further across the table' },
     values: [1, 1.08, 1.16, 1.25]
   },
   {
-    id: 'seal', max: 1, costs: [420000],
+    id: 'seal', max: 1, costs: [3360000],
     name: { kr: '명인 인장', en: "Master's Seal" },
     desc: { kr: '모든 정산 +12% (영구)', en: '+12% to every payout, forever' },
     values: [0, 1]
@@ -282,7 +284,7 @@ export const GRADES = [
 ];
 
 export const PRESTIGE = {
-  baseReq: 2400000,
+  baseReq: 12000000,
   bonusPerToken: 0.15
 };
 
@@ -435,6 +437,7 @@ export const STR = {
     streakUp: '연속 ×{m}',
     streakBroken: '연속 끊김 — 순도 92% 이상 유지',
     defectWeight: '불량 알갱이는 독 2.4배',
+    preciseDrop: '정밀 담기 +12%',
     perfect: '완벽한 분류!', gems: '원석이 깨졌습니다',
     goldFound: '황금 알갱이!',
     devicePlaced: '{name}을(를) 테이블에 놓았습니다',
@@ -515,6 +518,7 @@ export const STR = {
     streakUp: 'Streak ×{m}',
     streakBroken: 'Streak lost — keep 92%+',
     defectWeight: 'defect grains poison 2.4x',
+    preciseDrop: 'precise drop +12%',
     perfect: 'Perfect sort!', gems: 'A gem cracked',
     goldFound: 'Golden grain!',
     devicePlaced: '{name} placed on the table',
