@@ -170,6 +170,7 @@ requestAnimationFrame(frame);
 // expose for debugging in the console
 window.__game = game;
 window.__renderer = renderer;
+window.__ui = ui;
 
 // keep the canvas rect fresh while the page scrolls (mobile browsers)
 window.addEventListener('scroll', () => {

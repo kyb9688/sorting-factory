@@ -91,7 +91,7 @@ export const STAGES = [
     ],
     batch: [['lentil', 150], ['rice', 150]],
     pourRate: 54,
-    cap: 84,
+    cap: 90,
     goldChance: 0.010,
     unlockCost: 0,
     hint: { kr: '젓가락으로 쓱싹 밀어 알맞은 트레이로 보내세요.', en: 'Drag the chopsticks to sweep grains into the right tray.' }
@@ -107,7 +107,7 @@ export const STAGES = [
     ],
     batch: [['coffee', 130], ['millet', 240]],
     pourRate: 64,
-    cap: 96,
+    cap: 104,
     goldChance: 0.010,
     unlockCost: 8000,
     hint: { kr: '진동 체를 걸면 좁쌀만 아래로 떨어집니다.', en: 'Mount the sieve: only millet falls through.' }
@@ -123,7 +123,7 @@ export const STAGES = [
     ],
     batch: [['sand', 520], ['steel', 240]],
     pourRate: 110,
-    cap: 110,
+    cap: 124,
     goldChance: 0.006,
     unlockCost: 34000,
     hint: { kr: '전자석 레일이 쇠구슬만 끌어당깁니다.', en: 'The magnetic rail pulls only steel balls.' }
@@ -140,7 +140,7 @@ export const STAGES = [
     ],
     batch: [['gravel', 260], ['diamond', 54], ['gold', 96]],
     pourRate: 78,
-    cap: 96,
+    cap: 74,
     goldChance: 0.014,
     unlockCost: 110000,
     hint: { kr: '충격파를 너무 세게 쓰면 원석이 깨집니다.', en: 'A too-strong shockwave cracks raw gems.' }
@@ -158,7 +158,7 @@ export const STAGES = [
     ],
     batch: [['plastic', 250], ['can', 170], ['glass', 190], ['gold', 90]],
     pourRate: 120,
-    cap: 92,
+    cap: 72,
     goldChance: 0.012,
     unlockCost: 320000,
     hint: { kr: '네 트레이를 모두 99% 이상으로 맞추면 SSS.', en: 'Four trays at 99%+ earns SSS.' }
@@ -220,7 +220,7 @@ export const UPGRADES = [
     id: 'trayCap', max: 4, costs: [1500, 6000, 18000, 42000],
     name: { kr: '트레이 확장', en: 'Tray Extension' },
     desc: { kr: '한 번에 더 많이 담는다', en: 'Hold more per cash-in' },
-    values: [84, 110, 140, 170, 200]
+    values: [1, 1.15, 1.3, 1.45, 1.6]
   },
   {
     id: 'batch', max: 3, costs: [2200, 9000, 26000],
