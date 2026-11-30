@@ -3,8 +3,8 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
   GOLD_VARIANT, gradeFor, t, fmt
-} from './config.js?v=20261130tg';
-import { World } from './physics.js?v=20261130tg';
+} from './config.js?v=20261130th';
+import { World } from './physics.js?v=20261130th';
 
 const SAVE_KEY = 'sssort.tabletop.v3';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -383,7 +383,7 @@ export class Game {
     }
     this.layoutDevices();
     this.audio.buy();
-    this.ui.toast(t(this.lang, 'devicePlaced', { name: def.name[this.lang] }) + ' · Lv.' + d.level);
+    this.ui.toast(def.name[this.lang] + ' Lv.' + d.level + ' — ' + (this.lang === 'kr' ? '테이블에 놓았습니다' : 'placed on the table'));
     this.save();
     this.ui.syncAll();
   }
