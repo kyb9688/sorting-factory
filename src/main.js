@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — boot, camera sizing, pointer/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261130t7';
-import { AudioEngine } from './audio.js?v=20261130t7';
-import { Game } from './game.js?v=20261130t7';
-import { UI } from './ui.js?v=20261130t7';
+import { Renderer } from './render.js?v=20261130t8';
+import { AudioEngine } from './audio.js?v=20261130t8';
+import { Game } from './game.js?v=20261130t8';
+import { UI } from './ui.js?v=20261130t8';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -62,7 +62,9 @@ function clampToTable(x, y) {
 
 function moveTool(x, y, dtMs) {
   const p = clampToTable(x, y);
-  const dt = Math.max(8, dtMs || 16) / 1000;
+  // cap dt: a pointer jump after a pause (or a coalesced event) must still read
+  // as a real stroke, not as a near-zero velocity over several seconds
+  const dt = Math.min(70, Math.max(8, dtMs || 16)) / 1000;
   const vx = (p.x - tool.x) / dt;
   const vy = (p.y - tool.y) / dt;
   tool.vx = tool.vx * 0.5 + vx * 0.5;
