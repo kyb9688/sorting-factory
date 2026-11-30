@@ -2,6 +2,7 @@
    A fixed top HUD bar, a wide table, a dockable right drawer, a bottom action bar. */
 
 :root {
+  color-scheme: dark;
   --bg: #08090a;
   --ink: #f4ebdb;
   --ink-dim: rgba(244, 235, 219, 0.56);
