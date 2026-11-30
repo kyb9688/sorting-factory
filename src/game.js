@@ -3,8 +3,8 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
   GOLD_VARIANT, gradeFor, t, fmt
-} from './config.js?v=20261130tb';
-import { World } from './physics.js?v=20261130tb';
+} from './config.js?v=20261130tc';
+import { World } from './physics.js?v=20261130tc';
 
 const SAVE_KEY = 'sssort.tabletop.v3';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
