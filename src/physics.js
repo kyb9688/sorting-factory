@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS } from './config.js?v=20261130t5';
+import { MATERIALS } from './config.js?v=20261130t6';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -225,14 +225,21 @@ export class World {
         p.y += ny * pen * 0.92;
         const vn = tvx * nx + tvy * ny;
         if (vn > 4) {
-          const add = Math.min(vn * 0.82 * push, 1500);
-          p.vx += nx * add;
-          p.vy += ny * add;
+          // bring the grain up to the speed the shaft is moving at along the
+          // contact normal (rather than adding every frame, which would rocket
+          // a grain that stays in contact for several frames)
+          const target = Math.min(vn * 0.78 * push, 1250);
+          const cur = p.vx * nx + p.vy * ny;
+          if (target > cur) {
+            const add = target - cur;
+            p.vx += nx * add;
+            p.vy += ny * add;
+          }
           // shaft friction drags grains along the sweep direction
-          p.vx += tvx * 0.1; p.vy += tvy * 0.1;
+          p.vx += tvx * 0.06; p.vy += tvy * 0.06;
           p.spin += (tvx * ny - tvy * nx) * 0.0009;
         } else if (vn > -30) {
-          p.vx += nx * 12; p.vy += ny * 12;
+          p.vx += nx * 10; p.vy += ny * 10;
         }
         p.sleep = 0;
         if (seg.tip) {
@@ -554,7 +561,7 @@ export class World {
       } else {
         p.sleep = 0;
         // table friction with a hard stop
-        const decel = 700 + p.mat.friction * 9000 + speed * 1.6;
+        const decel = 320 + p.mat.friction * 2700 + speed * 1.1;
         const k = Math.max(0, 1 - (decel / Math.max(1, speed)) * dt);
         p.vx *= k; p.vy *= k;
       }

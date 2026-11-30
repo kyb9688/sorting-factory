@@ -68,8 +68,9 @@ const before = w.stats.total;
 w.pulse(600, 420, 240, 700);
 for (let i = 0; i < 30; i++) w.step(1 / 60, null);
 say('pulse ok, grains ' + before + ' -> ' + w.grains.length);
-// pinch test
-tool.pinching = true; tool.x = 620; tool.y = 430;
+// pinch test — aim at a real grain
+const target = w.grains.find((g) => !g.leaving) || w.grains[0];
+tool.pinching = true; tool.x = target.x; tool.y = target.y;
 w.step(1 / 60, tool);
 say('pinch grabbed ' + w.held.length);
 const hx = w.held.length ? w.held[0].x : 0;
