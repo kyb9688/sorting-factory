@@ -25,6 +25,36 @@ devices on the table so the next batch sorts itself.
 - **Save migration** — the old mobile-era save (`sssort.tabletop.v3`) is picked up
   automatically the first time the PC build loads.
 
+## v5 — the sorting-depth pass
+
+- **Sweep vs pinch is now unmistakable.** Move the mouse to herd grains; hold **LMB** and the
+tips snap shut on 2–3 grains, lift them (1.22× scale + deeper contact shadow + a closing
+bracket on the tips) so you can carry a stray grain out of a bay or snipe a golden one.
+A one-time hint strip on the first stage-1 table spells out the three verbs.
+- **Purity pays exponentially.** Grade × payout multiplier:
+
+  | purity | <75 % | 75 % | 85 % | 92 % | 96 % | 99 % | 99.5 %+ |
+  |---|---|---|---|---|---|---|---|
+  | grade | X (오염 폐기) | C | B | A | S | SS | SSS |
+  | payout | ×0 | ×0.5 | ×1.2 | ×2.2 | ×3.8 | ×6.5 | ×10 |
+
+  Dumping a mixed pile into one bay lands around 25–50 % purity and pays **₩0**; bay borders
+turn warm red below 75 % (“오염 · 정산 불가”) and gold/emerald from 92 % up.
+- **Devices behave physically.** The air nozzle uses a `(1 − mass/0.8)³` drag cutoff, so rice,
+millet and sand glide while lentils, beans, gravel, steel and gold receive **zero** direct
+force. The vibrating bar is a sieve: only grains with radius ≤ 4.6 pass the slot; everything
+bigger hits a solid rail and slides along it (leak rate measured at 0 %).
+- **Defect grains (탄 알갱이 · 돌멩이)** ride along in every batch. Inside a bay they poison
+purity at **2.4× weight** and pulse red; flick them into the centre-bottom **불량 폐기** bin
+for ₩400 each.
+- **Streak & Golden Fever.** Consecutive A-or-better cash-ins stack ×1.2 → ×1.5 → ×2.0 and
+charge a meter; a full meter ignites 15 s of Golden Fever (×7 golden grains, ×1.15 payout,
+golden rim glow).
+- **Precise drops.** A grain carried by pinch and set down in its own bay is worth +12 %,
+so the pinch verb has its own money lane next to sweeping.
+- **Table tap (`Space`)** applies a Brazil-nut style jolt — the biggest grains hop and roll
+furthest, so a tap loosens a clumped pile instead of exploding it.
+
 ## What is inside
 
 - **Top-down granular physics** (`src/physics.js`) — zero gravity, spatial-hash broad phase,
@@ -34,7 +64,7 @@ devices on the table so the next batch sorts itself.
   left to pinch, hold right for a V-plow, wheel to change the spread.
 - **Sorting bays** — etched bays on the table edge with live purity and count.
   Two bays for stages 1–3, three for stage 4, four corners for stage 5. Cash in for a
-  grade (B → A → S → SS → SSS), then a fresh batch spreads over the table.
+  grade (X → C → B → A → S → SS → SSS), then a fresh batch spreads over the table.
 - **Table-top devices** (`src/game.js`) — air nozzle, vibrating bar, magnet bar,
   auto-chopstick arm. Drag them by the grip dot while the drawer is open.
 - **Procedural art** (`src/render.js`) — slate, walnut, brushed-steel, velvet and craft-mat

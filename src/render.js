@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201c';
-import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201c';
+import { toolGeometry } from './physics.js?v=20261201d';
+import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201d';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -211,6 +211,26 @@ export class Renderer {
     return sp;
   }
 
+  // cached radial glow (gold halves, fever sparkle) — building a gradient per
+  // grain per frame is what actually costs frames in a full bay
+  glowSprite(rgb) {
+    const key = 'glow:' + rgb;
+    let sp = this.spriteCache.get(key);
+    if (sp) return sp;
+    const S = 128;
+    const c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    gr.addColorStop(0, 'rgba(' + rgb + ',0.95)');
+    gr.addColorStop(0.45, 'rgba(' + rgb + ',0.35)');
+    gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, S, S);
+    this.spriteCache.set(key, c);
+    return c;
+  }
+
   // ------------------------------------------------------------------ frame
   frame(world, state, tool, dt) {
     this.time += dt;
@@ -244,12 +264,22 @@ export class Renderer {
   }
 
   drawBackdrop(ctx) {
-    const g = ctx.createRadialGradient(this.w * 0.42, this.h * 0.3, 40, this.w * 0.5, this.h * 0.55, Math.max(this.w, this.h) * 0.8);
-    g.addColorStop(0, '#14161a');
-    g.addColorStop(0.55, '#0c0d10');
-    g.addColorStop(1, '#050607');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, this.w, this.h);
+    // the vignette behind the slab never changes: bake it once per size
+    const W = Math.max(2, Math.round(this.w * this.dpr));
+    const H = Math.max(2, Math.round(this.h * this.dpr));
+    if (!this.bg || this.bg.width !== W || this.bg.height !== H) {
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g2 = c.getContext('2d');
+      const sg = g2.createRadialGradient(W * 0.42, H * 0.3, 40, W * 0.5, H * 0.55, Math.max(W, H) * 0.8);
+      sg.addColorStop(0, '#14161a');
+      sg.addColorStop(0.55, '#0c0d10');
+      sg.addColorStop(1, '#050607');
+      g2.fillStyle = sg;
+      g2.fillRect(0, 0, W, H);
+      this.bg = c;
+    }
+    ctx.drawImage(this.bg, 0, 0, this.w, this.h);
   }
 
   drawTable(ctx) {
@@ -626,13 +656,11 @@ export class Renderer {
       ctx.drawImage(sp, p.x - (sz / 2), drawY - (sz / 2) + (1 - sc) * p.r, sz, sz);
       if (p.gold) {
         const tw = 0.5 + 0.5 * Math.sin(this.time * 3 + p.seed * 10);
+        const gs = this.glowSprite('255,224,150');
+        const gr = p.r * 3.4;
         ctx.save();
         ctx.globalAlpha = 0.16 + tw * 0.22;
-        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3.4);
-        g.addColorStop(0, 'rgba(255,232,160,0.9)');
-        g.addColorStop(1, 'rgba(255,200,90,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 3.4, 0, TAU); ctx.fill();
+        ctx.drawImage(gs, p.x - gr, p.y - gr, gr * 2, gr * 2);
         ctx.restore();
       }
       if (p.cracked) {
@@ -1108,14 +1136,23 @@ export class Renderer {
       if (tx.t > tx.life) { this.texts.splice(i, 1); continue; }
       const k = tx.t / tx.life;
       const a = k < 0.15 ? k / 0.15 : 1 - Math.pow((k - 0.15) / 0.85, 1.6);
+      const y = tx.y - k * 46;
       ctx.save();
       ctx.globalAlpha = Math.max(0, a);
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.font = '700 ' + tx.size + 'px "IBM Plex Sans KR", system-ui, sans-serif';
+      // big stamps get a dark plate so they stay readable over the pile
+      if (tx.size >= 22) {
+        const w = ctx.measureText(tx.text).width;
+        roundRect(ctx, tx.x - w / 2 - 16, y - tx.size * 0.78, w + 32, tx.size * 1.56, 12);
+        ctx.fillStyle = 'rgba(6,7,9,0.52)';
+        ctx.fill();
+      }
       ctx.fillStyle = tx.color;
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
       ctx.shadowBlur = 8;
-      ctx.fillText(tx.text, tx.x, tx.y - k * 46);
+      ctx.fillText(tx.text, tx.x, y);
       ctx.restore();
     }
   }
