@@ -1,11 +1,11 @@
 // 쓱싹 분류공장 — bootstrap
 
-import { World } from './physics.js?v=20261130b';
-import { Renderer } from './render.js?v=20261130b';
-import { AudioEngine } from './audio.js?v=20261130b';
-import { Game } from './game.js?v=20261130b';
-import { UI } from './ui.js?v=20261130b';
-import { STAGES } from './config.js?v=20261130b';
+import { World } from './physics.js?v=20261130c';
+import { Renderer } from './render.js?v=20261130c';
+import { AudioEngine } from './audio.js?v=20261130c';
+import { Game } from './game.js?v=20261130c';
+import { UI } from './ui.js?v=20261130c';
+import { STAGES } from './config.js?v=20261130c';
 
 // collect runtime errors so verification can prove a clean console
 window.__errors = [];

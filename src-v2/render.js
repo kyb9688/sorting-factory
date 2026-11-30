@@ -1,7 +1,7 @@
 // 쓱싹 분류공장 — canvas renderer
 // Everything is drawn procedurally: sprites are baked once per material/rotation.
 
-import { MATERIALS, STAGES, gradeFor } from './config.js?v=20261130b';
+import { MATERIALS, STAGES, gradeFor } from './config.js?v=20261130c';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -485,6 +485,10 @@ export class Renderer {
       }
     }
 
+    // deepen the surface so grains and metal read against it
+    g.fillStyle = 'rgba(4,5,7,0.42)';
+    g.fillRect(0, backY, w, h - backY);
+
     // light pool on the table
     const pool = g.createRadialGradient(lampX, backY + 30, 20, lampX, backY + 30, fw * 0.56);
     pool.addColorStop(0, 'rgba(255,214,160,0.11)');
@@ -745,13 +749,20 @@ export class Renderer {
       g.save();
       // ---- outer frame (inset into the bench)
       const frame = g.createLinearGradient(0, y0 - 6, 0, y1);
-      frame.addColorStop(0, P.rim);
-      frame.addColorStop(0.04, P.edge);
-      frame.addColorStop(0.5, '#090807');
+      frame.addColorStop(0, '#20262b');
+      frame.addColorStop(0.06, '#14181c');
+      frame.addColorStop(0.5, '#0a0908');
       frame.addColorStop(1, '#050404');
       g.fillStyle = frame;
       this.roundRect(g, x0 - 1, y0 - 6, cw + 2, y1 - y0 + 6, 4);
       g.fill();
+      // thin metal highlight along the rim
+      g.strokeStyle = 'rgba(190,205,220,0.22)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x0 + 1, y0 - 5.5);
+      g.lineTo(x1 - 1, y0 - 5.5);
+      g.stroke();
 
       // ---- cavity back wall (deeper at the top, bounce light at the bottom)
       const cg = g.createLinearGradient(0, y0, 0, plateY);
@@ -883,10 +894,10 @@ export class Renderer {
 
       // plate
       const pg = g.createLinearGradient(0, py, 0, y1);
-      pg.addColorStop(0, '#4a4033');
-      pg.addColorStop(0.10, '#332b22');
+      pg.addColorStop(0, '#5b4c39');
+      pg.addColorStop(0.12, '#3a3025');
       pg.addColorStop(0.55, '#241e18');
-      pg.addColorStop(1, '#151109');
+      pg.addColorStop(1, '#120f0a');
       g.fillStyle = pg;
       this.roundRect(g, b.x0 + 1, py, cw - 2, ph + 1, 3);
       g.fill();
