@@ -24,7 +24,9 @@ const boot = async () => {
   const g = window.__game;
   const ui = window.__ui;
   if (!g.state.started) ui.startFromTitle();
-  await new Promise((r) => setTimeout(r, 700));
+  const ttl = document.getElementById('titleScreen');
+  if (ttl) { ttl.classList.add('gone'); ttl.classList.add('hidden'); }
+  await new Promise((r) => setTimeout(r, 400));
 
   const rect = g.tableRect;
   const tool = g.tool;

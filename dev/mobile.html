@@ -18,7 +18,9 @@
     const g = w.__game, ui = w.__ui;
     if (!g) { document.title = 'mobile-error'; return; }
     if (!g.state.started) ui.startFromTitle();
-    await wait(600);
+    const ttl = w.document.getElementById('titleScreen');
+    if (ttl) { ttl.classList.add('gone'); ttl.classList.add('hidden'); }
+    await wait(400);
     const rect = g.tableRect, tool = g.tool;
     tool.active = true;
     const stroke = (fx0, fy0, fx1, fy1, n) => {
