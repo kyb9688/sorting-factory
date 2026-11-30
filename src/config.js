@@ -373,7 +373,7 @@ export const STR = {
     paused: '일시정지',
     settingsTitle: '설정', settingsSub: 'PAUSE / SETTINGS',
     secAudio: '오디오', secDisplay: '화면', secSave: '저장 데이터',
-    volMaster: '마스터 음량', volAsmr: '곰물 마철음 ASMR', volSfx: '효과음 · 정산음',
+    volMaster: '마스터 음량', volAsmr: '곡물 마찰음 ASMR', volSfx: '효과음 · 정산음',
     particles: '파티클 밀도', shadows: '그림자 품질', fpsCounter: 'FPS 표시',
     qOff: '끔', qLow: '낮게', qMid: '보통', qHigh: '높게',
     exportSave: '세이브 내보내기', importSave: '세이브 가져오기', importDone: '세이브를 불러왔습니다', importFail: '세이브 파일을 읽을 수 없습니다',
