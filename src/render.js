@@ -9,7 +9,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 const THEMES = {
   slate: {
-    base: '#22262a', base2: '#191c1f', rim: '#3a4147', rimDark: '#0d0f11',
+    base: '#282d31', base2: '#1b1f22', rim: '#454d54', rimDark: '#0d0f11',
     zone: '255,228,186', glow: 'rgba(255,206,140,0.10)',
     speck: '#4a5158', speck2: '#121517', label: 'rgba(246,232,208,0.62)'
   },
@@ -188,8 +188,8 @@ export class Renderer {
     g.save();
     g.translate(cx + rx * 0.26, cy + rx * 0.34);
     const sh = g.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx * 1.34);
-    sh.addColorStop(0, 'rgba(0,0,0,0.42)');
-    sh.addColorStop(0.65, 'rgba(0,0,0,0.20)');
+    sh.addColorStop(0, 'rgba(0,0,0,0.52)');
+    sh.addColorStop(0.62, 'rgba(0,0,0,0.24)');
     sh.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = sh;
     g.beginPath(); g.arc(0, 0, rx * 1.34, 0, TAU); g.fill();
@@ -268,6 +268,18 @@ export class Renderer {
     il.addColorStop(1, 'rgba(0,0,0,0.18)');
     ctx.fillStyle = il;
     ctx.fillRect(t.x, t.y, t.w, t.h);
+    ctx.restore();
+
+    // rim highlight: a thin lit edge on the upper left of the slab
+    ctx.save();
+    roundRect(ctx, t.x - 2.5, t.y - 2.5, t.w + 5, t.h + 5, t.r + 3);
+    const hg = ctx.createLinearGradient(t.x, t.y, t.x + t.w * 0.5, t.y + t.h);
+    hg.addColorStop(0, 'rgba(255,246,228,0.30)');
+    hg.addColorStop(0.4, 'rgba(255,246,228,0.05)');
+    hg.addColorStop(1, 'rgba(255,246,228,0.0)');
+    ctx.strokeStyle = hg;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
     ctx.restore();
 
     // etched inner border line
@@ -648,10 +660,10 @@ export class Renderer {
     roundRect(ctx, t.x, t.y, t.w, t.h, t.r);
     ctx.clip();
     ctx.save();
-    ctx.globalAlpha = 0.42;
-    ctx.translate(5, 7);
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.filter = 'blur(3px)';
+    ctx.globalAlpha = 0.62;
+    ctx.translate(7, 9);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.filter = 'blur(4px)';
     if (tool.blade) {
       const pp = g.perp;
       ctx.beginPath();
@@ -717,21 +729,21 @@ export class Renderer {
       grad.addColorStop(0.62, '#9d7c48');
       grad.addColorStop(1, '#6b5230');
       ctx.strokeStyle = grad;
-      ctx.lineWidth = tool.thick * 1.55 * halo;
+      ctx.lineWidth = tool.thick * 2.05 * halo;
       ctx.beginPath();
       ctx.moveTo(tip.x, tip.y);
       ctx.lineTo(g.base.x, g.base.y);
       ctx.stroke();
       // highlight
-      ctx.strokeStyle = 'rgba(255,247,222,0.42)';
-      ctx.lineWidth = tool.thick * 0.38;
+      ctx.strokeStyle = 'rgba(255,247,222,0.46)';
+      ctx.lineWidth = tool.thick * 0.5;
       ctx.beginPath();
       ctx.moveTo(tip.x + 1.2, tip.y + 0.8);
       ctx.lineTo(g.base.x + 1.2, g.base.y + 0.8);
       ctx.stroke();
       // dark side
-      ctx.strokeStyle = 'rgba(28,18,6,0.4)';
-      ctx.lineWidth = tool.thick * 0.28;
+      ctx.strokeStyle = 'rgba(28,18,6,0.42)';
+      ctx.lineWidth = tool.thick * 0.34;
       ctx.beginPath();
       ctx.moveTo(tip.x - 1.4, tip.y + 1.2);
       ctx.lineTo(g.base.x - 1.4, g.base.y + 1.2);
@@ -739,7 +751,7 @@ export class Renderer {
       // tip
       ctx.fillStyle = '#e8d2a2';
       ctx.beginPath();
-      ctx.arc(tip.x, tip.y, tool.thick * 0.82, 0, TAU);
+      ctx.arc(tip.x, tip.y, tool.thick * 1.05, 0, TAU);
       ctx.fill();
       ctx.restore();
     }

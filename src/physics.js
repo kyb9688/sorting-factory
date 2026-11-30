@@ -92,8 +92,8 @@ export class World {
     const b = this.bounds;
     const cx = b.x + b.w * (o.cx == null ? 0.5 : o.cx);
     const cy = b.y + b.h * (o.cy == null ? 0.44 : o.cy);
-    const rx = b.w * 0.27;
-    const ry = b.h * 0.24;
+    const rx = o.rx || b.w * 0.2;
+    const ry = o.ry || b.h * 0.24;
     let total = 0;
     for (const it of spec) total += it[1];
     if (!total) return 0;

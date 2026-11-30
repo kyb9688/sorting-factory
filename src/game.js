@@ -111,7 +111,7 @@ export class Game {
     const mx = Math.max(8, Math.min(vw * 0.022, 26));
     const my = Math.max(8, Math.min(vh * 0.022, 26));
     const rect = { x: mx, y: my, w: vw - mx * 2, h: vh - my * 2, r: Math.min(34, Math.min(vw, vh) * 0.04) };
-    const scale = clamp(Math.min(rect.w, rect.h) / 700, 0.62, 1.35);
+    const scale = clamp(Math.min(rect.w, rect.h) / 620, 0.62, 1.55);
     this.tableRect = rect;
     this.renderer.setTable(rect, scale, this.stage.theme);
     this.world.setBounds(rect, scale);
@@ -234,10 +234,28 @@ export class Game {
     return spec.map((it) => [it[0], Math.max(6, Math.round(it[1] * factor))]);
   }
 
+  // The open middle of the table, away from the sorting bays.
+  pourArea() {
+    const r = this.tableRect;
+    const cx = r.x + r.w * 0.5, cy = r.y + r.h * 0.5;
+    let left = r.x, right = r.x + r.w, top = r.y, bot = r.y + r.h;
+    for (const z of this.world.zones) {
+      if (z.x + z.w <= cx) left = Math.max(left, z.x + z.w);
+      else if (z.x >= cx) right = Math.min(right, z.x);
+      if (z.y + z.h <= cy) top = Math.max(top, z.y + z.h);
+      else if (z.y >= cy) bot = Math.min(bot, z.y);
+    }
+    const rx = clamp(Math.min(cx - left, right - cx) * 0.9, r.w * 0.12, r.w * 0.235);
+    const ry = clamp(Math.min(cy - top, bot - cy) * 0.92, r.h * 0.12, r.h * 0.255);
+    const py = clamp(cy - r.h * 0.02, top + ry, bot - ry);
+    return { cx: cx, cy: py, rx: rx, ry: ry };
+  }
+
   pourBatch(first) {
     const spec = this.batchSpec();
     const goldBase = GOLD_VARIANT.chance * UPGRADES.find((u) => u.id === 'gold').values[this.state.up.gold || 0];
-    const n = this.world.pourBatch(spec, { goldChance: goldBase, goldMult: 1 });
+    const pa = this.pourArea();
+    const n = this.world.pourBatch(spec, { goldChance: goldBase, goldMult: 1, cx: (pa.cx - this.tableRect.x) / this.tableRect.w, cy: (pa.cy - this.tableRect.y) / this.tableRect.h, rx: pa.rx, ry: pa.ry });
     this.batch = { total: n, poured: n };
     this.sinceCash = 0;
     this.autoTimer = 0;

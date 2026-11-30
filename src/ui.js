@@ -80,8 +80,8 @@ export class UI {
     const title = this.$.title;
     title.classList.add('gone');
     setTimeout(() => title.classList.add('hidden'), 620);
-    this.$startBtn.blur();
-    this.$contBtn.blur();
+    this.$.startBtn.blur();
+    this.$.contBtn.blur();
     this.syncAll();
   }
 
