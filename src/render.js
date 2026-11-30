@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261130t9';
+import { toolGeometry } from './physics.js?v=20261130ta';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -369,9 +369,13 @@ export class Renderer {
       ctx.fillText(ptxt, z.x + z.w * 0.5, by + 18);
       ctx.restore();
 
-      // the dish that receives the sorted grains
-      const by2 = z.y + z.h - Math.min(46, z.h * 0.3);
-      this.drawBowl(ctx, z.x + z.w * 0.5, by2, Math.min(z.w, z.h) * 0.22 + 6, z);
+      // faint inner shading so the bay reads as a shallow etched tray
+      ctx.save();
+      roundRect(ctx, z.x + 2.5, z.y + 2.5, z.w - 5, z.h - 5, 20);
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
