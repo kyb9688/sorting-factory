@@ -2,11 +2,11 @@
 // Game state, economy, batch loop, stage flow, settings, achievements and records.
 
 import {
-  MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
+  MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201g';
-import { World } from './physics.js?v=20261201g';
+} from './config.js?v=20261201r2';
+import { World } from './physics.js?v=20261201r2';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -60,10 +60,12 @@ export class Game {
   defaultState() {
     return {
       v: 4,
-      money: 0, total: 0, best: '—', batches: 0, prestige: 0,
+      money: 0, total: 0, best: '—', batches: 0, prestige: 0, seals: 0,
       stageMax: 1, current: 1,
       tool: 'wood', tools: ['wood'],
-      up: { batch: 0, pulse: 0, gold: 0, reach: 0, seal: 0 },
+      up: { batch: 0, pulse: 0, pinchCap: 0, tableWax: 0, zoneMagnet: 0, gold: 0, reach: 0, seal: 0 },
+      perks: {},
+      order: null,
       devices: [],
       auto: false, muted: false, lang: 'kr',
       started: false,
@@ -80,7 +82,9 @@ export class Game {
     const d = this.defaultState();
     const out = Object.assign(d, s || {});
     out.v = 4;
-    out.up = Object.assign({ batch: 0, pulse: 0, gold: 0, reach: 0, seal: 0 }, (s && s.up) || {});
+    out.up = Object.assign({ batch: 0, pulse: 0, pinchCap: 0, tableWax: 0, zoneMagnet: 0, gold: 0, reach: 0, seal: 0 }, (s && s.up) || {});
+    out.perks = Object.assign({}, (s && s.perks) || {});
+    if (typeof out.seals !== 'number') out.seals = 0;
     out.settings = Object.assign({}, SETTINGS_DEFAULT, (s && s.settings) || {});
     out.meta = Object.assign(
       { playMs: 0, sortedTotal: 0, goldTotal: 0, perfects: 0, zenMs: 0, defects: 0, stages: {} },
@@ -288,14 +292,18 @@ export class Game {
     const k = clamp(Math.min(rect.w, rect.h) / 860, 0.78, 1.5);
     tool.len = def.len * k * reach;
     tool.thick = def.thick * clamp(k, 0.82, 1.2);
+    const pinchCap = UPGRADES.find((u) => u.id === 'pinchCap').values[this.state.up.pinchCap || 0];
+    const wax = UPGRADES.find((u) => u.id === 'tableWax').values[this.state.up.tableWax || 0];
+    const edgePull = UPGRADES.find((u) => u.id === 'zoneMagnet').values[this.state.up.zoneMagnet || 0];
     tool.baseGap = def.gap * clamp(k, 0.8, 1.18);
     tool.push = def.push;
     tool.grab = def.grab;
-    tool.grabCap = def.grabCap || 2;
+    tool.grabCap = Math.max(def.grabCap || 2, pinchCap || 2);
     tool.blade = def.blade;
     tool.attract = def.attract || 0;
     tool.targetGap = tool.baseGap;
     tool.gap = tool.baseGap;
+    this.world.setMods({ wax: wax, edgePull: edgePull, perks: this.state.perks || {} });
   }
 
   setTool(id, quiet) {
@@ -385,7 +393,15 @@ export class Game {
       cy: (pa.cy - this.tableRect.y) / this.tableRect.h,
       rx: pa.rx, ry: pa.ry
     });
-    this.batch = { total: n, poured: n, cleanBonus: 0, defects: dCount };
+    if (this.state.perks && this.state.perks.alchemyGold && (this.state.batches % 2 === 1)) {
+      const m0 = spec[0] ? spec[0][0] : 'lentil';
+      for (let g = 0; g < 3; g++) {
+        this.world.addGrain(m0, pa.cx + (Math.random() - 0.5) * pa.rx * 0.7, pa.cy + (Math.random() - 0.5) * pa.ry * 0.7, { gold: true });
+      }
+    }
+    const oPick = ORDERS[Math.floor(Math.random() * ORDERS.length)];
+    this.state.order = { id: oPick.id, text: oPick.text, tipMult: oPick.tipMult, bonus: oPick.bonus };
+    this.batch = { total: n, poured: n, cleanBonus: 0, defects: dCount, preciseN: 0 };
     this.sinceCash = 0;
     this.autoTimer = 0;
     // the one-time control hint rides on the first stage-1 table
@@ -459,7 +475,19 @@ export class Game {
     const streak = this.streakMult();
     const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal > 0 ? SEAL_BONUS : 0);
     const feverMult = this.state.feverT > 0 ? 1.15 : 1;
-    const total = value * gi.grade.mult * (1 + bonus) * streak * feverMult * goldMult;
+    let orderTipMult = 1, orderFlatBonus = 0, orderHit = false;
+    const ord = this.state.order;
+    if (ord) {
+      if (ord.id === 'pureS' && gi.purity >= 0.96) orderHit = true;
+      else if (ord.id === 'full90' && complete >= 0.90) orderHit = true;
+      else if (ord.id === 'noDefect' && this.world.defectCount() === 0 && (this.batch.defects || 0) > 0) orderHit = true;
+      else if (ord.id === 'precise6' && (this.batch.preciseN || 0) >= 6) orderHit = true;
+      else if (ord.id === 'gold1' && goldN >= 1) orderHit = true;
+      if (orderHit) { orderTipMult += ord.tipMult; orderFlatBonus = ord.bonus || 0; }
+    }
+    const cleanSweepMult = (this.state.perks && this.state.perks.cleanSweep && complete >= 0.95) ? 1.25 : 1;
+    const total = value * gi.grade.mult * (1 + bonus) * streak * feverMult * goldMult * orderTipMult * cleanSweepMult + orderFlatBonus;
+    if (orderHit) this.ui.toast((this.lang === 'kr' ? '의뢰 달성! ' : 'Order complete! ') + ord.text[this.lang]);
     const cleanPay = this.batch.cleanBonus || 0;
     this.state.money += total + cleanPay;
     this.state.total += total + cleanPay;
@@ -615,7 +643,7 @@ export class Game {
     this.state.up[id] = (this.state.up[id] || 0) + 1;
     this.audio.buy();
     this.ui.toast(t(this.lang, 'upgraded', { name: u.name[this.lang], lv: this.state.up[id] }));
-    if (id === 'reach') this.applyTool();
+    if (id === 'reach' || id === 'pinchCap' || id === 'tableWax' || id === 'zoneMagnet') this.applyTool();
     this.save();
     this.ui.syncAll();
     this.checkAchievements();
@@ -641,9 +669,10 @@ export class Game {
   doPrestige() {
     if (!this.prestigeReady()) return;
     this.state.prestige += 1;
+    this.state.seals = (this.state.seals || 0) + 1;
     const keepStage = this.state.stageMax;
     this.state.money = 0;
-    this.state.up = { batch: 0, pulse: 0, gold: 0, reach: 0, seal: 0 };
+    this.state.up = { batch: 0, pulse: 0, pinchCap: 0, tableWax: 0, zoneMagnet: 0, gold: 0, reach: 0, seal: 0 };
     this.state.tools = ['wood'];
     this.state.tool = 'wood';
     this.state.devices = [];
@@ -651,10 +680,25 @@ export class Game {
     this.beginStage(this.state.current, true);
     this.pourBatch(false);
     this.ui.closeModal();
-    this.ui.toast(t(this.lang, 'prestigeDo') + ' · ×' + this.state.prestige);
+    this.ui.toast(t(this.lang, 'prestigeDo') + ' · ' + (this.lang === 'kr' ? '명인 인장 +1' : 'Seal +1'));
     this.save();
     this.ui.syncAll();
     this.checkAchievements();
+  }
+
+  buyPerk(id) {
+    const def = PRESTIGE_PERKS.find((p) => p.id === id);
+    if (!def) return;
+    if (this.state.perks && this.state.perks[id]) return;
+    if ((this.state.seals || 0) < def.cost) { this.audio.deny(); return; }
+    this.state.seals -= def.cost;
+    if (!this.state.perks) this.state.perks = {};
+    this.state.perks[id] = true;
+    this.applyTool();
+    this.audio.buy();
+    this.ui.toast(def.name[this.lang] + (this.lang === 'kr' ? ' 해금!' : ' unlocked!'));
+    this.save();
+    this.ui.syncAll();
   }
 
   // ---------------------------------------------------------------- preview
@@ -852,6 +896,7 @@ export class Game {
     // pinch-placed grains in their own bay: a quiet "precise" tick
     const drops = this.world.takePreciseDrops();
     if (drops) {
+      if (this.batch) this.batch.preciseN = (this.batch.preciseN || 0) + drops.length;
       let lx = 0, ly = 0;
       for (const d of drops) {
         lx = d.x; ly = d.y;
@@ -871,8 +916,8 @@ export class Game {
     }
 
     // audio feedback
-    if (this.world.contactNoise > 0.05) this.audio.rustle(this.world.contactNoise);
-    if (speed > 220) this.audio.scrape(speed);
+    if (this.world.contactNoise > 0.05) this.audio.rustle(this.world.contactNoise, this.stage && this.stage.theme);
+    if (speed > 220 && (this.tool.sweeping || this.tool.wide)) this.audio.scrape(speed);
     if (this.world.damaged && !this._dmgNoted) {
       this._dmgNoted = true;
       this.audio.crack();

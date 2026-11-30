@@ -65,6 +65,8 @@ export class World {
 
   setZones(zones) { this.zones = zones; }
 
+  setMods(mods) { this.mods = Object.assign({ wax: 1, edgePull: 0, perks: {} }, mods || {}); }
+
   clear() {
     this.grains.length = 0;
     this.held.length = 0;
@@ -241,6 +243,15 @@ export class World {
     for (let i = 0; i < grains.length; i++) {
       const p = grains[i];
       if (p.leaving || p.held) continue;
+      if (p.mat.defect && this.mods && this.mods.perks && this.mods.perks.autoZapDefect) {
+        const dZap = Math.hypot(p.x - tool.x, p.y - tool.y);
+        if (dZap < p.r + 22) {
+          p.leaving = { t: 0, dur: 0.22, fx: p.x, fy: p.y, tx: p.x, ty: p.y - 18 };
+          p.held = false;
+          this.cleaned.push({ matId: p.matId, x: p.x, y: p.y });
+          continue;
+        }
+      }
       for (let s = 0; s < segs.length; s++) {
         const seg = segs[s];
         const cp = closestOnSeg(p.x, p.y, seg.ax + ox, seg.ay + oy, seg.bx + ox, seg.by + oy);
@@ -399,6 +410,16 @@ export class World {
       const rad = f * 0.62 * sizeK * dens;
       p.vx += (dx / d) * rad * 0.8 + (Math.random() - 0.5) * f * 0.34 * sizeK * dens;
       p.vy += (dy / d) * rad * 0.8 - f * 0.30 * sizeK * dens + (Math.random() - 0.5) * f * 0.22 * sizeK * dens;
+      if (this.mods && this.mods.perks && this.mods.perks.shockCohesion) {
+        const zi = this.zoneIndexFor(p.matId);
+        const z = zi >= 0 ? this.zones[zi] : null;
+        if (z) {
+          const zx = z.x + z.w * 0.5, zy = z.y + z.h * 0.5;
+          const zd = Math.max(1, Math.hypot(zx - p.x, zy - p.y));
+          p.vx += ((zx - p.x) / zd) * f * 0.85;
+          p.vy += ((zy - p.y) / zd) * f * 0.85;
+        }
+      }
       p.spin += (Math.random() - 0.5) * 0.5;
       p.sleep = 0;
       if (p.mat.fragile) {

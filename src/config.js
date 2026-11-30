@@ -251,19 +251,37 @@ export const UPGRADES = [
     values: [1, 1.2, 1.45, 1.75, 2.1]
   },
   {
-    id: 'gold', max: 3, costs: [33600, 112000, 288000],
+    id: 'pinchCap', max: 3, costs: [1500, 6800, 28000],
+    name: { kr: '다중 집게', en: 'Multi-Pinch' },
+    desc: { kr: '우클릭 한 번에 더 많은 알갱이를 집는다', en: 'Pinch more grains at once' },
+    values: [2, 3, 4, 6]
+  },
+  {
+    id: 'tableWax', max: 3, costs: [1800, 8200, 32000],
+    name: { kr: '테이블 왁스 코팅', en: 'Slate Wax Coat' },
+    desc: { kr: '마찰이 줄어 알갱이가 쓱쓱 미끄러진다', en: 'Smoother glide across the table' },
+    values: [1, 0.82, 0.68, 0.55]
+  },
+  {
+    id: 'zoneMagnet', max: 3, costs: [4200, 16000, 58000],
+    name: { kr: '트레이 가장자리 흡입', en: 'Tray Edge Pull' },
+    desc: { kr: '존 경계에 닿은 알갱이를 안쪽으로 살짝 당긴다', en: 'Gently pulls rim grains into trays' },
+    values: [0, 12, 22, 34]
+  },
+  {
+    id: 'gold', max: 3, costs: [3200, 14000, 52000],
     name: { kr: '황금 손', en: 'Golden Touch' },
     desc: { kr: '황금 알갱이가 더 자주 섞인다', en: 'More golden grains' },
     values: [1, 1.9, 3.0, 4.4]
   },
   {
-    id: 'reach', max: 3, costs: [25600, 88000, 240000],
+    id: 'reach', max: 3, costs: [2400, 11000, 42000],
     name: { kr: '긴 팔', en: 'Long Reach' },
     desc: { kr: '젓가락이 더 멀리 닿는다', en: 'Reach further across the table' },
     values: [1, 1.08, 1.16, 1.25]
   },
   {
-    id: 'seal', max: 1, costs: [3360000],
+    id: 'seal', max: 1, costs: [450000],
     name: { kr: '명인 인장', en: "Master's Seal" },
     desc: { kr: '모든 정산 +12% (영구)', en: '+12% to every payout, forever' },
     values: [0, 1]
@@ -284,9 +302,51 @@ export const GRADES = [
 ];
 
 export const PRESTIGE = {
-  baseReq: 12000000,
+  baseReq: 650000,
   bonusPerToken: 0.15
 };
+
+// Prestige Perks: game-changing traits unlocked with Master Seals instead of flat % buffs.
+export const PRESTIGE_PERKS = [
+  {
+    id: 'magnetPinch', icon: '⊕', cost: 1,
+    name: { kr: '자력 집게', en: 'Same-Kind Magnet Pinch' },
+    desc: { kr: '우클릭 집기 시 주변 같은 종류만 최대 6알 한 번에 흡착', en: 'Right-click pinch grabs up to 6 matching grains' }
+  },
+  {
+    id: 'autoZapDefect', icon: '⚡', cost: 1,
+    name: { kr: '불량 즉결 소각', en: 'Instant Defect Zap' },
+    desc: { kr: '불량 알갱이를 젓가락으로 건드리면 즉시 소각 + 보너스', en: 'Touching a defect grain zaps it for instant bonus' }
+  },
+  {
+    id: 'shockCohesion', icon: '◈', cost: 1,
+    name: { kr: '응집 파동 톡', en: 'Sorting Pulse' },
+    desc: { kr: 'Space 톡 시 같은 재질은 모이고 다른 재질은 밀어냄', en: 'Table tap nudges matching grains toward their trays' }
+  },
+  {
+    id: 'alchemyGold', icon: '✦', cost: 2,
+    name: { kr: '황금 연금술', en: 'Gold Alchemy' },
+    desc: { kr: '정산 2회마다 다음 배치 황금 알갱이 +3알 확정', en: 'Guarantees +3 golden grains every 2nd batch' }
+  },
+  {
+    id: 'dualBlower', icon: '≈', cost: 2,
+    name: { kr: '오버드라이브 송풍', en: 'Overdrive Blower' },
+    desc: { kr: '송풍기 바람 폭 1.6배 확장 · 가벼운 알갱이 가속 +40%', en: '1.6x wider air stream and +40% light-grain push' }
+  },
+  {
+    id: 'cleanSweep', icon: '❖', cost: 2,
+    name: { kr: '완벽 정리 팁', en: 'Clean Table Tip' },
+    desc: { kr: '테이블 잔여물 5% 이하로 정산 시 추가 팁 +25%', en: '+25% tip when <=5% grains remain on the table' }
+  }
+];
+
+export const ORDERS = [
+  { id: 'pureS', tipMult: 0.35, bonus: 0, text: { kr: '의뢰: 순도 96%(S) 이상으로 정산', en: 'Order: Cash in at 96%+ (S)' } },
+  { id: 'full90', tipMult: 0.40, bonus: 0, text: { kr: '의뢰: 배치의 90% 이상 한 번에 분류', en: 'Order: Sort 90%+ of batch at once' } },
+  { id: 'noDefect', tipMult: 0.25, bonus: 1200, text: { kr: '의뢰: 불량 알갱이 전부 폐기 존에 버리기', en: 'Order: Bin all defect grains' } },
+  { id: 'precise6', tipMult: 0.30, bonus: 800, text: { kr: '의뢰: 우클릭 집기로 6알 이상 옮겨 담기', en: 'Order: Pinch-place 6+ grains' } },
+  { id: 'gold1', tipMult: 0.45, bonus: 0, text: { kr: '의뢰: 황금 알갱이 1개 이상 포함 정산', en: 'Order: Include 1+ golden grain' } }
+];
 
 // Master's Seal: no longer gates SSS, it simply lifts every payout.
 export const SEAL_BONUS = 0.12;

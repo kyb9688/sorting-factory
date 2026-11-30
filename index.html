@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261201g" />
+<link rel="stylesheet" href="./styles.css?v=20261201r2" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2322262a'/%3E%3Ccircle cx='24' cy='27' r='6' fill='%23d2803a'/%3E%3Ccircle cx='40' cy='23' r='4' fill='%23f4ecdb'/%3E%3Ccircle cx='31' cy='40' r='3.4' fill='%23f4ecdb'/%3E%3Cpath d='M44 52 L58 30' stroke='%23c8a86e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -38,6 +38,12 @@
     <div class="hud-stats">
       <div class="stat"><span>최고 등급</span><b id="bestGrade">—</b></div>
       <div class="stat"><span>누적 정산</span><b id="totalEarned">₩ 0</b></div>
+    </div>
+
+    <div id="orderChip" class="order-chip" title="현재 배치 의뢰 달성 시 추가 팁">
+      <span class="oc-tag">ORDER</span>
+      <b id="orderText">의뢰 확인 중</b>
+      <em id="orderTip">+30%</em>
     </div>
 
     <div class="money-block">
@@ -131,7 +137,9 @@
     <div class="bo-right">
       <div id="toolChips" class="tool-chips"></div>
       <div class="hint-keys">
-        <span><kbd>우클릭</kbd> V자</span>
+        <span><kbd>좌클릭</kbd> 쓸기</span>
+        <span><kbd>우클릭</kbd> 집기</span>
+        <span><kbd>Shift</kbd> V자</span>
         <span><kbd>휠</kbd> 벌림</span>
         <span><kbd>Space</kbd> 톡</span>
       </div>
@@ -161,9 +169,10 @@
       </div>
       <div class="title-keys">
         <div class="tk-head">조작 <span>KEYBOARD &amp; MOUSE</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>마우스</kbd></span><span class="tk-v">젓가락 쓸기</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>왼쪽 홀드</kbd></span><span class="tk-v">정밀 집기</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>오른쪽 홀드</kbd></span><span class="tk-v">V자 넓게 밀기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>마우스</kbd></span><span class="tk-v">공중 조준 (안 밀림)</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>좌클릭 드래그</kbd></span><span class="tk-v">젓가락 쓸어 밀기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>우클릭 홀드</kbd></span><span class="tk-v">콕 집어 옮기기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>Shift+좌클릭</kbd></span><span class="tk-v">V자 넓게 밀기</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>휠</kbd></span><span class="tk-v">젓가락 벌림</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span><span class="tk-v">도구 즉시 교체</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>Space</kbd></span><span class="tk-v">테이블 톡</span></div>
@@ -179,6 +188,6 @@
   <div id="fatal" class="hidden"></div>
   <div id="modalRoot" class="overlay-modal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261201g"></script>
+<script type="module" src="./src/main.js?v=20261201r2"></script>
 </body>
 </html>

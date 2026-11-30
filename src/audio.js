@@ -183,29 +183,46 @@ export class AudioEngine {
     mod.stop(t + 1); car.stop(t + 1);
   }
 
-  // grains rubbing: dry rustling clicks
-  rustle(intensity) {
+  // grains rubbing: dry rustling clicks tuned by material texture
+  rustle(intensity, theme) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    if (now - this.lastRustle < 0.022) return;
+    if (now - this.lastRustle < 0.018) return;
     this.lastRustle = now;
     const amt = Math.min(1, intensity);
-    this.burst(1900 + Math.random() * 3200, 1.1, 0.02 + Math.random() * 0.028, 0.008 + amt * 0.045, 'bandpass', 0.75 + Math.random() * 0.7);
-    if (Math.random() < 0.3) this.burst(5200 + Math.random() * 1800, 2.2, 0.014, 0.004 + amt * 0.012, 'highpass', 1.2);
+    if (theme === 'steel') {
+      // crisp metallic clink + fine sand hiss
+      this.burst(3400 + Math.random() * 2400, 1.8, 0.022, 0.01 + amt * 0.04, 'bandpass', 1.15);
+      if (Math.random() < 0.35) this.note(1480 + Math.random() * 900, 0.06, 0.015 + amt * 0.02, 'sine');
+    } else if (theme === 'velvet' || theme === 'craft') {
+      // glassy gem / bead clack
+      this.burst(2800 + Math.random() * 2800, 2.1, 0.025, 0.01 + amt * 0.045, 'bandpass', 1.05);
+      if (Math.random() < 0.4) this.note(880 + Math.random() * 620, 0.045, 0.014 + amt * 0.018, 'triangle');
+    } else if (theme === 'walnut') {
+      // deep woody bean rattle + tiny millet scatter
+      this.burst(1150 + Math.random() * 1400, 1.4, 0.032, 0.012 + amt * 0.052, 'bandpass', 0.78 + Math.random() * 0.4);
+      if (Math.random() < 0.45) this.burst(4600 + Math.random() * 1600, 2.4, 0.015, 0.005 + amt * 0.015, 'highpass', 1.25);
+    } else {
+      // slate lentils & white rice: classic dry ASMR grain rustle
+      this.burst(1750 + Math.random() * 2800, 1.15, 0.026 + Math.random() * 0.024, 0.012 + amt * 0.055, 'bandpass', 0.75 + Math.random() * 0.65);
+      this.burst(4900 + Math.random() * 2000, 2.0, 0.016, 0.006 + amt * 0.018, 'highpass', 1.25);
+    }
   }
 
   // chopstick on slate: woody scrape
   scrape(speed) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    if (now - this.lastScrape < 0.055) return;
+    if (now - this.lastScrape < 0.048) return;
     this.lastScrape = now;
-    this.burst(760 + Math.random() * 620, 3.4, 0.05, 0.006 + Math.min(0.02, speed * 0.00003), 'bandpass', 0.9);
+    this.burst(680 + Math.random() * 540, 2.8, 0.055, 0.009 + Math.min(0.026, speed * 0.00004), 'bandpass', 0.88);
+    this.burst(280 + Math.random() * 140, 1.4, 0.045, 0.005 + Math.min(0.014, speed * 0.00002), 'lowpass', 0.7);
   }
 
   woodTap() {
-    this.burst(420, 1.6, 0.09, 0.05, 'bandpass', 0.7, this.sfxGain);
-    this.note(168, 0.1, 0.035, 'triangle');
+    this.burst(390, 1.8, 0.095, 0.055, 'bandpass', 0.7, this.sfxGain);
+    this.burst(1850, 2.4, 0.03, 0.018, 'bandpass', 1.1, this.sfxGain);
+    this.note(162, 0.11, 0.04, 'triangle');
   }
 
   plink(index, gain) {
@@ -221,24 +238,25 @@ export class AudioEngine {
   // new batch poured onto the table
   pour() {
     if (!this.ctx || this.muted) return;
-    for (let i = 0; i < 10; i++) {
-      const when = i * 0.045 + Math.random() * 0.03;
+    for (let i = 0; i < 16; i++) {
+      const when = i * 0.038 + Math.random() * 0.026;
+      const env = Math.sin((i / 15) * Math.PI) * 0.7 + 0.3;
       const ctx = this.ctx;
       const t = ctx.currentTime + when;
       const src = ctx.createBufferSource();
       src.buffer = this.noise;
-      src.playbackRate.value = 0.5 + Math.random() * 0.6;
+      src.playbackRate.value = 0.55 + Math.random() * 0.75;
       const f = ctx.createBiquadFilter();
       f.type = 'bandpass';
-      f.frequency.value = 900 + Math.random() * 2600;
-      f.Q.value = 0.9;
+      f.frequency.value = 950 + Math.random() * 3200;
+      f.Q.value = 0.95;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.02 + Math.random() * 0.03, t + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      g.gain.exponentialRampToValueAtTime((0.022 + Math.random() * 0.032) * env, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
       src.connect(f); f.connect(g); g.connect(this.asmrGain || this.bus);
-      src.start(t, Math.random(), 0.12);
-      src.stop(t + 0.13);
+      src.start(t, Math.random(), 0.11);
+      src.stop(t + 0.12);
     }
   }
 

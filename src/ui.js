@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, ACHIEVEMENTS, fmt, t } from './config.js?v=20261201g';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t } from './config.js?v=20261201r2';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -26,6 +26,8 @@ export class UI {
       stageGoal: el('stageGoal'),
       best: el('bestGrade'),
       totalEarned: el('totalEarned'),
+      orderText: el('orderText'),
+      orderTip: el('orderTip'),
       left: el('leftGrains'),
       batchLabel: el('batchLabel'),
       batchFill: el('batchFill'),
@@ -214,16 +216,24 @@ export class UI {
     const pct = g.batch && g.batch.total ? Math.min(1, done / g.batch.total) : 0;
     $.batchFill.style.width = (pct * 100).toFixed(1) + '%';
 
+    // order badge
+    if ($.orderText && g.state.order) {
+      $.orderText.textContent = g.state.order.text[this.lang];
+      if ($.orderTip) {
+        const o = g.state.order;
+        $.orderTip.textContent = (o.tipMult ? '+' + Math.round(o.tipMult * 100) + '%' : '') + (o.bonus ? ' +₩' + fmt(o.bonus) : '');
+      }
+    }
+
     // cash preview
     const pv = g.previewCash();
     const can = pv.n > 0;
-    const cont = !!(can && pv.contaminated);
-    $.cash.classList.toggle('ready', can && !cont);
-    $.cash.classList.toggle('contaminated', cont);
-    $.cashAmt.textContent = can ? (cont ? '₩ 0' : '₩ ' + fmt(pv.amount)) : '—';
+    const lowPurity = !!(can && pv.grade.rank === 0);
+    $.cash.classList.toggle('ready', can && !lowPurity);
+    $.cash.classList.toggle('contaminated', lowPurity);
+    $.cashAmt.textContent = can ? '₩ ' + fmt(pv.amount) : '—';
     $.cashTag.textContent = can
-      ? (cont ? t(this.lang, 'contaminated')
-        : pv.grade.key + ' ' + Math.round(pv.purity * 100) + '% · ' + fmt(pv.n))
+      ? pv.grade.key + ' ' + Math.round(pv.purity * 100) + '% · ' + fmt(pv.n)
       : (this.lang === 'kr' ? '분류한 알갱이가 없습니다' : 'nothing sorted yet');
     $.cash.setAttribute('aria-disabled', can ? 'false' : 'true');
   }
@@ -381,15 +391,32 @@ export class UI {
     const g = this.game;
     const L = this.lang;
     const req = t(L, 'prestigeNeed', { n: '₩ ' + fmt(PRESTIGE.baseReq) });
+    const seals = g.state.seals || 0;
+    const perksHtml = PRESTIGE_PERKS.map((pk) => {
+      const owned = !!(g.state.perks && g.state.perks[pk.id]);
+      const canBuy = !owned && seals >= pk.cost;
+      return '<button class="perk-card' + (owned ? ' owned' : '') + (canBuy ? ' buyable' : '') + '" data-perk="' + pk.id + '" ' + (owned || !canBuy ? '' : '') + '>' +
+        '<span class="pk-ico">' + pk.icon + '</span>' +
+        '<span class="pk-body"><b>' + pk.name[L] + '</b><i>' + pk.desc[L] + '</i></span>' +
+        '<span class="pk-cost">' + (owned ? '해금됨' : '인장 ' + pk.cost) + '</span>' +
+        '</button>';
+    }).join('');
     const html =
-      '<h2>' + t(L, 'prestige') + '</h2><div class="modal-sub">MASTERY</div>' +
-      '<p>' + t(L, 'prestigeBody') + '</p>' +
-      '<div class="kv"><span>×' + g.state.prestige + '</span><b>' + req + '</b></div>' +
-      '<button class="primary-btn wide" id="doPrestige" ' + (g.prestigeReady() ? '' : 'disabled') + '>' + t(L, 'prestigeDo') + '</button>' +
+      '<h2>' + t(L, 'prestige') + '</h2><div class="modal-sub">MASTERY PERKS · 보유 인장 ' + seals + '개</div>' +
+      '<p>누적 ' + '₩ ' + fmt(PRESTIGE.baseReq) + ' 달성 시 환생해 명인 인장 1개를 얻고, 아래 색다른 특성을 해금할 수 있습니다.</p>' +
+      '<div class="kv"><span>누적 환생 ×' + g.state.prestige + '</span><b>' + req + '</b></div>' +
+      '<div class="perk-grid">' + perksHtml + '</div>' +
+      '<button class="primary-btn wide" id="doPrestige" ' + (g.prestigeReady() ? '' : 'disabled') + '>' + t(L, 'prestigeDo') + ' (+인장 1)</button>' +
       '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
     const m = this.openModal(html, 'prestige', 'prestige');
     const b = m.querySelector('#doPrestige');
     if (b) b.addEventListener('click', () => g.doPrestige());
+    m.querySelectorAll('.perk-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.buyPerk(btn.dataset.perk);
+        this.openPrestige();
+      });
+    });
   }
 
   openReset() {
