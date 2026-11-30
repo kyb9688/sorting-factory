@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201d';
-import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201d';
+import { toolGeometry } from './physics.js?v=20261201e';
+import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201e';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -282,7 +282,10 @@ export class Renderer {
     ctx.drawImage(this.bg, 0, 0, this.w, this.h);
   }
 
-  drawTable(ctx) {
+  // The slab (rim, shadow, texture, etched border) never animates: bake it once
+  // per size/theme and blit it. Re-painting the blurred shadow every frame was
+  // the single most expensive thing in the renderer.
+  paintTable(g) {
     const t = this.table;
     const th = this.theme;
     ctx.save();
@@ -339,6 +342,25 @@ export class Renderer {
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
+  }
+
+  drawTable(ctx) {
+    const t = this.table;
+    const PAD = 44;
+    const key = this.themeKey + '|' + Math.round(t.x) + ',' + Math.round(t.y) + ',' + Math.round(t.w) + ',' + Math.round(t.h) + '|' + this.dpr + '|' + (this.tex ? this.tex.key : '');
+    if (!this.tableCache || this.tableCache.key !== key) {
+      const cw = Math.ceil(t.w + PAD * 2), ch = Math.ceil(t.h + PAD * 2);
+      const c = document.createElement('canvas');
+      c.width = Math.round(cw * this.dpr);
+      c.height = Math.round(ch * this.dpr);
+      const g = c.getContext('2d');
+      g.scale(this.dpr, this.dpr);
+      g.translate(-(t.x - PAD), -(t.y - PAD));
+      this.paintTable(g);
+      this.tableCache = { key: key, canvas: c, w: cw, h: ch };
+    }
+    const tc = this.tableCache;
+    ctx.drawImage(tc.canvas, t.x - PAD, t.y - PAD, tc.w, tc.h);
   }
 
   drawZones(ctx, world, state) {
