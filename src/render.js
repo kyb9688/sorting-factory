@@ -51,15 +51,20 @@ export class Renderer {
     this.sparkles = [];
     this.time = 0;
     this.bowlPulse = {};
+    this.q = { particles: 1, shadows: 2 };
+  }
+
+  setQuality(q) {
+    if (!q) return;
+    const p = Math.max(0, Math.min(3, q.particles == null ? 2 : q.particles));
+    this.q.particles = p === 0 ? 0 : p === 1 ? 0.45 : p === 2 ? 1 : 1.6;
+    this.q.shadows = Math.max(0, Math.min(2, q.shadows == null ? 2 : q.shadows));
   }
 
   setSize(w, h, dpr) {
     this.w = w; this.h = h; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
-    this.canvas.style.width = w + 'px';
-    this.canvas.style.height = h + 'px';
-    this.spriteCache.clear();
   }
 
   setTable(rect, scale, themeKey) {
@@ -670,14 +675,15 @@ export class Renderer {
     const t = this.table;
 
     // contact shadow, clipped to the slab so it never paints on the frame
+    if (this.q.shadows > 0) {
     ctx.save();
     roundRect(ctx, t.x, t.y, t.w, t.h, t.r);
     ctx.clip();
     ctx.save();
-    ctx.globalAlpha = 0.62;
-    ctx.translate(7, 9);
+    ctx.globalAlpha = this.q.shadows === 2 ? 0.62 : 0.34;
+    ctx.translate(this.q.shadows === 2 ? 7 : 4, this.q.shadows === 2 ? 9 : 5);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.filter = 'blur(4px)';
+    if (this.q.shadows === 2) ctx.filter = 'blur(4px)';
     if (tool.blade) {
       const pp = g.perp;
       ctx.beginPath();
@@ -701,6 +707,7 @@ export class Renderer {
     ctx.filter = 'none';
     ctx.restore();
     ctx.restore();
+    }
 
     // shafts
     if (tool.blade) {
@@ -781,6 +788,39 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(tool.x, tool.y, 26, 0, TAU); ctx.fill();
       ctx.restore();
     }
+
+    // on-cursor spread indicator: a subtle ruler between the tips while adjusting
+    if (tool.spreadHint > 0 && !tool.blade) {
+      const a = Math.min(1, tool.spreadHint);
+      const p0 = g.tips[0], p1 = g.tips[1];
+      ctx.save();
+      ctx.globalAlpha = 0.6 * a;
+      ctx.strokeStyle = 'rgba(255,232,180,0.9)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(255,238,200,0.95)';
+      const dx = p1.x - p0.x, dy = p1.y - p0.y;
+      const L = Math.hypot(dx, dy) || 1;
+      const nx = (-dy / L) * 5, ny = (dx / L) * 5;
+      const ends = [p0, p1];
+      for (let i = 0; i < ends.length; i++) {
+        ctx.beginPath();
+        ctx.moveTo(ends[i].x + nx, ends[i].y + ny);
+        ctx.lineTo(ends[i].x - nx, ends[i].y - ny);
+        ctx.stroke();
+      }
+      const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2;
+      ctx.globalAlpha = 0.92 * a;
+      ctx.font = '600 10px "IBM Plex Sans KR", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,242,218,0.94)';
+      ctx.fillText('벌림 ' + Math.round((tool.gap / tool.baseGap) * 100) + '%', mx, my - 9);
+      ctx.restore();
+    }
   }
 
   drawPourHint(ctx, world) {
@@ -799,7 +839,9 @@ export class Renderer {
   }
 
   addSparkle(x, y, n, color) {
-    for (let i = 0; i < n; i++) {
+    if (!this.q.particles) return;
+    const count = Math.max(1, Math.round(n * this.q.particles));
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * TAU;
       const s = 30 + Math.random() * 90;
       this.sparkles.push({

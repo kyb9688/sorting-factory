@@ -139,21 +139,25 @@ export const STAGES = [
 export const TOOLS = [
   {
     id: 'wood', name: { kr: '가느다란 나무젓가락', en: 'Thin Wooden Chopsticks' },
+    short: { kr: '나무', en: 'WOOD' },
     desc: { kr: '정밀한 기본 도구', en: 'Precise, light, quiet' },
     cost: 0, len: 168, gap: 17, thick: 2.9, push: 1.0, grab: 15, blade: 0
   },
   {
     id: 'bamboo', name: { kr: '넓은 대나무젓가락', en: 'Wide Bamboo Chopsticks' },
+    short: { kr: '대나무', en: 'BAMBOO' },
     desc: { kr: '한 번에 더 많이 민다', en: 'Heavier, wider sweep' },
     cost: 3200, len: 196, gap: 25, thick: 4.1, push: 1.35, grab: 17, blade: 0
   },
   {
     id: 'scraper', name: { kr: '실리콘 스크레이퍼', en: 'Silicone Scraper' },
+    short: { kr: '스크레이퍼', en: 'SCRAPER' },
     desc: { kr: '넓은 날로 통째로 쓸어낸다', en: 'Wide flat-blade push' },
     cost: 14000, len: 150, gap: 54, thick: 5.0, push: 1.55, grab: 20, blade: 1
   },
   {
     id: 'brush', name: { kr: '정전기 브러시', en: 'Electrostatic Brush' },
+    short: { kr: '브러시', en: 'BRUSH' },
     desc: { kr: '가벼운 알갱이를 끌어당긴다', en: 'Attracts light grains' },
     cost: 52000, len: 168, gap: 34, thick: 4.6, push: 1.15, grab: 18, blade: 0, attract: 148
   }
@@ -236,6 +240,87 @@ export const PRESTIGE = {
   bonusPerToken: 0.15
 };
 
+// Steam-style achievements: 12 goals, tested against a lightweight snapshot.
+export const ACHIEVEMENTS = [
+  {
+    id: 'first-cash', icon: '✦',
+    name: { kr: '첫 정산', en: 'First Cash-In' },
+    desc: { kr: '첫 배치를 정산했습니다', en: 'Cash in your first batch' },
+    test: (s) => s.cashes >= 1
+  },
+  {
+    id: 'grade-s', icon: 'S',
+    name: { kr: 'S 등급', en: 'Grade S' },
+    desc: { kr: '순도 96% 이상으로 정산했습니다', en: 'Cash in at 96% purity or better' },
+    test: (s) => s.gradeRank >= 2
+  },
+  {
+    id: 'grade-ss', icon: 'SS',
+    name: { kr: '순도 SS 달성', en: 'Purity SS' },
+    desc: { kr: '순도 99% 이상으로 정산했습니다', en: 'Cash in at 99% purity or better' },
+    test: (s) => s.gradeRank >= 3
+  },
+  {
+    id: 'grade-sss', icon: 'SSS',
+    name: { kr: '순도 SSS 마스터', en: 'Purity SSS Master' },
+    desc: { kr: '명인 인장으로 SSS 등급을 받았습니다', en: "Reach SSS with the Master's Seal" },
+    test: (s) => s.gradeRank >= 4
+  },
+  {
+    id: 'golden-20', icon: '◈',
+    name: { kr: '황금 알갱이 20개', en: 'Twenty Golden Grains' },
+    desc: { kr: '황금 알갱이를 20개 정산했습니다', en: 'Cash in 20 golden grains' },
+    test: (s) => s.gold >= 20
+  },
+  {
+    id: 'grains-10k', icon: '❋',
+    name: { kr: '누적 10,000알 분류', en: '10,000 Grains Sorted' },
+    desc: { kr: '누적 10,000알을 분류했습니다', en: 'Sort 10,000 grains in total' },
+    test: (s) => s.sorted >= 10000
+  },
+  {
+    id: 'blower', icon: '≈',
+    name: { kr: '송풍기 바람꾼', en: 'Wind Wrangler' },
+    desc: { kr: '송풍 노즐을 테이블에 놓았습니다', en: 'Place the air nozzle on the table' },
+    test: (s) => s.blower >= 1
+  },
+  {
+    id: 'stage-5', icon: '⑤',
+    name: { kr: '5단계 해금', en: 'Stage 05 Unlocked' },
+    desc: { kr: '네 모서리 공예 비즈 테이블을 열었습니다', en: 'Unlock the four-corner craft table' },
+    test: (s) => s.stageMax >= 5
+  },
+  {
+    id: 'zen-1m', icon: '☾',
+    name: { kr: '젠 모드 1분', en: 'One Minute of Zen' },
+    desc: { kr: 'HUD를 모두 끄고 1분을 보냈습니다', en: 'Spend one minute in Zen Mode' },
+    test: (s) => s.zenMin >= 1
+  },
+  {
+    id: 'cashes-10', icon: '✧',
+    name: { kr: '열 번의 정산', en: 'Ten Cash-Ins' },
+    desc: { kr: '10번 정산했습니다', en: 'Cash in ten times' },
+    test: (s) => s.cashes >= 10
+  },
+  {
+    id: 'perfect', icon: '❖',
+    name: { kr: '완벽한 분류', en: 'Flawless Batch' },
+    desc: { kr: '배치의 85% 이상을 한 번에 정산했습니다', en: 'Clear 85% of a batch in one cash-in' },
+    test: (s) => s.perfect >= 1
+  },
+  {
+    id: 'master', icon: '♛',
+    name: { kr: '분류 명인', en: 'Sorting Master' },
+    desc: { kr: '명인 인장을 받았습니다', en: "Take a Master's Seal" },
+    test: (s) => s.prestige >= 1
+  }
+];
+
+export function gradeRank(key) {
+  const i = GRADES.map((g) => g.key).indexOf(key);
+  return i < 0 ? -1 : GRADES.length - 1 - i;
+}
+
 // ------------------------------------------------------------------ strings
 export const STR = {
   kr: {
@@ -279,7 +364,32 @@ export const STR = {
     pause: '일시정지', resume: '계속',
     cashToast: '{grade} 등급 · {n}개',
     hintEtch: '테이블 가장자리에 존이 표시됩니다',
-    stats: '기록', statBatches: '정산 횟수', statBest: '최고 등급', statEarned: '누적 수익'
+    stats: '기록', statBatches: '정산 횟수', statBest: '최고 등급', statEarned: '누적 수익',
+    // --- PC / Steam edition
+    appEyebrow: 'PC EDITION',
+    drawerTitle: '업그레이드 & 장치', drawerSub: 'TAB',
+    settings: '설정', achievements: '도전과제', records: '도감 & 기록',
+    zen: '젠 모드', fullscreen: '전체화면', resume: '계속하기',
+    paused: '일시정지',
+    settingsTitle: '설정', settingsSub: 'PAUSE / SETTINGS',
+    secAudio: '오디오', secDisplay: '화면', secSave: '저장 데이터',
+    volMaster: '마스터 음량', volAsmr: '곰물 마철음 ASMR', volSfx: '효과음 · 정산음',
+    particles: '파티클 밀도', shadows: '그림자 품질', fpsCounter: 'FPS 표시',
+    qOff: '끔', qLow: '낮게', qMid: '보통', qHigh: '높게',
+    exportSave: '세이브 내보내기', importSave: '세이브 가져오기', importDone: '세이브를 불러왔습니다', importFail: '세이브 파일을 읽을 수 없습니다',
+    saveHint: 'Steam Cloud · 백업용 JSON',
+    achTitle: '도전과제', achSub: 'ACHIEVEMENTS', achUnlocked: '{DONE} / {TOTAL} 달성',
+    achToast: '도전과제 달성',
+    recTitle: '기록', recPlayTime: '플레이 시간', recSorted: '분류한 알갱이',
+    recGold: '황금 알갱이', recMoney: '누적 정산', recBest: '최고 등급',
+    recStages: '스테이지 기록', recNoData: '아직 기록이 없습니다',
+    colStage: '스테이지', colBest: '최고 등급', colPurity: '최고 순도', colCashes: '정산',
+    zenHint: '젠 모드 · H 로 돌아오기', zenOn: '젠 모드 — 테이블만 남겼습니다',
+    toolLocked: '{name} — 아직 보유하지 않았습니다 ([Tab] 설비에서 구매)',
+    toolSwitched: '{name}(으)로 바꿈',
+    fpsToggle: 'FPS 표시', saveSpeed: '세이브', keyHelp: '키 안내',
+    tipsTitle: 'PC 조작', tipsSweep: '쓸기', tipsPinch: '집기', tipsPlow: 'V자', tipsSpread: '벌림',
+    tipsCash: '정산', tipsDrawer: '설비', tipsZen: '젠', tipsPause: '설정', tipsTool: '도구'
   },
   en: {
     brand: 'Calm Grain Table',
@@ -322,7 +432,32 @@ export const STR = {
     pause: 'Paused', resume: 'Resume',
     cashToast: '{grade} · {n} grains',
     hintEtch: 'Zones are etched at the table edges',
-    stats: 'Records', statBatches: 'Cash-ins', statBest: 'Best', statEarned: 'Total earned'
+    stats: 'Records', statBatches: 'Cash-ins', statBest: 'Best', statEarned: 'Total earned',
+    // --- PC / Steam edition
+    appEyebrow: 'PC EDITION',
+    drawerTitle: 'Upgrades & Devices', drawerSub: 'TAB',
+    settings: 'Settings', achievements: 'Achievements', records: 'Collection & Records',
+    zen: 'Zen Mode', fullscreen: 'Fullscreen', resume: 'Resume',
+    paused: 'Paused',
+    settingsTitle: 'Settings', settingsSub: 'PAUSE / SETTINGS',
+    secAudio: 'Audio', secDisplay: 'Display', secSave: 'Save data',
+    volMaster: 'Master volume', volAsmr: 'Grain friction ASMR', volSfx: 'Effects & cash-in',
+    particles: 'Particle density', shadows: 'Shadow quality', fpsCounter: 'FPS counter',
+    qOff: 'Off', qLow: 'Low', qMid: 'Mid', qHigh: 'High',
+    exportSave: 'Export save', importSave: 'Import save', importDone: 'Save loaded', importFail: 'Could not read that save file',
+    saveHint: 'JSON for Steam Cloud / backup',
+    achTitle: 'Achievements', achSub: 'ACHIEVEMENTS', achUnlocked: '{DONE} / {TOTAL} unlocked',
+    achToast: 'Achievement unlocked',
+    recTitle: 'Records', recPlayTime: 'Play time', recSorted: 'Grains sorted',
+    recGold: 'Golden grains', recMoney: 'Total earned', recBest: 'Best grade',
+    recStages: 'Stage records', recNoData: 'No records yet',
+    colStage: 'Stage', colBest: 'Best', colPurity: 'Best purity', colCashes: 'Cash-ins',
+    zenHint: 'Zen Mode · H to return', zenOn: 'Zen Mode — table only',
+    toolLocked: '{name} — not owned yet (buy in [Tab] drawer)',
+    toolSwitched: 'Switched to {name}',
+    fpsToggle: 'FPS counter', saveSpeed: 'Save', keyHelp: 'Keys',
+    tipsTitle: 'PC controls', tipsSweep: 'sweep', tipsPinch: 'pinch', tipsPlow: 'V-plow', tipsSpread: 'spread',
+    tipsCash: 'cash in', tipsDrawer: 'drawer', tipsZen: 'zen', tipsPause: 'settings', tipsTool: 'tools'
   }
 };
 

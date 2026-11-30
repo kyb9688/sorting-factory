@@ -8,6 +8,9 @@ export class AudioEngine {
     this.ctx = null;
     this.master = null;
     this.bus = null;
+    this.asmrGain = null;
+    this.sfxGain = null;
+    this.vol = { master: 0.8, asmr: 0.85, sfx: 0.8 };
     this.noise = null;
     this.muted = false;
     this.enabled = true;
@@ -31,7 +34,7 @@ export class AudioEngine {
     comp.attack.value = 0.005;
     comp.release.value = 0.2;
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.7;
+    this.master.gain.value = this.muted ? 0 : this.vol.master * 0.9;
     comp.connect(this.master);
     this.master.connect(ctx.destination);
 
@@ -45,6 +48,14 @@ export class AudioEngine {
     lowcut.connect(shelf);
     shelf.connect(comp);
     this.bus = lowcut;
+
+    // separate faders: dry grain friction ASMR vs. UI / cash-in effects
+    this.asmrGain = ctx.createGain();
+    this.asmrGain.gain.value = this.vol.asmr;
+    this.asmrGain.connect(lowcut);
+    this.sfxGain = ctx.createGain();
+    this.sfxGain.gain.value = this.vol.sfx;
+    this.sfxGain.connect(lowcut);
 
     const len = Math.floor(ctx.sampleRate * 2);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -64,7 +75,7 @@ export class AudioEngine {
     bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.6;
     this.whoosh = ctx.createGain();
     this.whoosh.gain.value = 0;
-    src.connect(bp); bp.connect(this.whoosh); this.whoosh.connect(this.bus);
+    src.connect(bp); bp.connect(this.whoosh); this.whoosh.connect(this.asmrGain);
     src.start();
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 0.27;
@@ -78,7 +89,7 @@ export class AudioEngine {
     this.hum.gain.value = 0;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 360;
-    this.hum.connect(lp); lp.connect(this.bus);
+    this.hum.connect(lp); lp.connect(this.asmrGain);
     [[56, 0.5], [112, 0.2], [168, 0.07]].forEach((pair) => {
       const o = ctx.createOscillator();
       o.type = 'sine'; o.frequency.value = pair[0];
@@ -94,14 +105,29 @@ export class AudioEngine {
 
   setMuted(m) {
     this.muted = m;
-    if (this.master && this.ctx) {
-      const t = this.ctx.currentTime;
-      this.master.gain.cancelScheduledValues(t);
-      this.master.gain.setTargetAtTime(m ? 0 : 0.7, t, 0.06);
-    }
+    this.applyVolumes();
   }
 
-  burst(freq, q, dur, gain, type, rate) {
+  setVolumes(v) {
+    if (!v) return;
+    this.vol.master = Math.max(0, Math.min(1, v.master == null ? this.vol.master : v.master));
+    this.vol.asmr = Math.max(0, Math.min(1, v.asmr == null ? this.vol.asmr : v.asmr));
+    this.vol.sfx = Math.max(0, Math.min(1, v.sfx == null ? this.vol.sfx : v.sfx));
+    this.applyVolumes();
+  }
+
+  applyVolumes() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (this.master) {
+      this.master.gain.cancelScheduledValues(t);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : this.vol.master * 0.9, t, 0.05);
+    }
+    if (this.asmrGain) this.asmrGain.gain.setTargetAtTime(this.vol.asmr, t, 0.05);
+    if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.vol.sfx, t, 0.05);
+  }
+
+  burst(freq, q, dur, gain, type, rate, dest) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
@@ -116,7 +142,7 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0003, gain), t + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f); f.connect(g); g.connect(this.bus);
+    src.connect(f); f.connect(g); g.connect(dest || this.asmrGain || this.bus);
     src.start(t, Math.random() * 1.5, dur + 0.04);
     src.stop(t + dur + 0.05);
   }
@@ -132,7 +158,7 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(this.bus);
+    o.connect(g); g.connect(this.sfxGain || this.bus);
     o.start(t); o.stop(t + dur + 0.02);
   }
 
@@ -152,7 +178,7 @@ export class AudioEngine {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + 0.005);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
-    car.connect(g); g.connect(this.bus);
+    car.connect(g); g.connect(this.sfxGain || this.bus);
     mod.start(t); car.start(t);
     mod.stop(t + 1); car.stop(t + 1);
   }
@@ -178,7 +204,7 @@ export class AudioEngine {
   }
 
   woodTap() {
-    this.burst(420, 1.6, 0.09, 0.05, 'bandpass', 0.7);
+    this.burst(420, 1.6, 0.09, 0.05, 'bandpass', 0.7, this.sfxGain);
     this.note(168, 0.1, 0.035, 'triangle');
   }
 
@@ -210,7 +236,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(0.02 + Math.random() * 0.03, t + 0.006);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-      src.connect(f); f.connect(g); g.connect(this.bus);
+      src.connect(f); f.connect(g); g.connect(this.asmrGain || this.bus);
       src.start(t, Math.random(), 0.12);
       src.stop(t + 0.13);
     }
@@ -226,7 +252,14 @@ export class AudioEngine {
     set.forEach((s, i) => {
       this.bell(392 * Math.pow(2, s / 12), 0.085, i * 0.055);
     });
-    this.burst(2600, 0.8, 0.28, 0.035, 'bandpass', 0.6);
+    this.burst(2600, 0.8, 0.28, 0.035, 'bandpass', 0.6, this.sfxGain);
+  }
+
+  achievement() {
+    if (!this.ctx || this.muted) return;
+    [0, 7, 12, 19].forEach((s, i) => {
+      this.bell(523.25 * Math.pow(2, s / 12), 0.06, i * 0.07);
+    });
   }
 
   buy() {
@@ -241,19 +274,19 @@ export class AudioEngine {
   }
 
   crack() {
-    this.burst(3400, 1.6, 0.1, 0.09, 'highpass', 1.6);
-    this.burst(1500, 2.4, 0.13, 0.05, 'bandpass', 1.1);
+    this.burst(3400, 1.6, 0.1, 0.09, 'highpass', 1.6, this.sfxGain);
+    this.burst(1500, 2.4, 0.13, 0.05, 'bandpass', 1.1, this.sfxGain);
   }
 
   tapWave() {
-    this.burst(300, 0.6, 0.3, 0.06, 'lowpass', 0.5);
+    this.burst(300, 0.6, 0.3, 0.06, 'lowpass', 0.5, this.sfxGain);
     this.note(96, 0.26, 0.045, 'sine');
   }
 
   pinch(on) {
     if (!this.ctx || this.muted) return;
-    if (on) this.burst(2400, 3.0, 0.05, 0.03, 'bandpass', 1.3);
-    else this.burst(1500, 2.4, 0.06, 0.02, 'bandpass', 0.9);
+    if (on) this.burst(2400, 3.0, 0.05, 0.03, 'bandpass', 1.3, this.sfxGain);
+    else this.burst(1500, 2.4, 0.06, 0.02, 'bandpass', 0.9, this.sfxGain);
   }
 
   setBlower(on, level) {

@@ -1,0 +1,50 @@
+{
+  "name": "sssort-pc",
+  "productName": "SsSort",
+  "version": "4.0.0",
+  "description": "쓱싹 분류대 · Calm Grain Table — PC / Steam desktop build",
+  "main": "electron-main.js",
+  "author": "kyb9688",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "sync": "node scripts/sync-static.js",
+    "start": "npm run sync && electron .",
+    "dist": "npm run sync && electron-builder --win --x64",
+    "dist:dir": "npm run sync && electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.kyb9688.sssort",
+    "productName": "SsSort",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron-main.js",
+      "app/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        { "target": "portable", "arch": ["x64"] },
+        { "target": "nsis", "arch": ["x64"] }
+      ]
+    },
+    "portable": {
+      "artifactName": "SsSort-${version}-portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "쓱싹 분류대",
+      "artifactName": "SsSort-${version}-setup.exe"
+    }
+  }
+}

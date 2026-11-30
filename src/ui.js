@@ -1,17 +1,26 @@
-// 쓱싹 분류대 — DOM interface: HUD, drawers, modals, toasts.
+// 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, GRADES, fmt, t, gradeFor } from './config.js?v=20261130tj';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, ACHIEVEMENTS, fmt, t } from './config.js?v=20261130pc';
 
 const el = (id) => document.getElementById(id);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+function playTime(ms) {
+  const s = Math.max(0, Math.round((ms || 0) / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h) return h + '시간 ' + m + '분';
+  if (m) return m + '분 ' + (s % 60) + '초';
+  return s + '초';
+}
 
 export class UI {
   constructor(game) {
     this.game = game;
     this.lang = 'kr';
     this.panelOpen = false;
+    this.$modalOpen = false;
     this.$ = {
       money: el('money'),
-      moneyFlash: el('moneyFlash'),
       stageNum: el('stageNum'),
       stageName: el('stageName'),
       stageGoal: el('stageGoal'),
@@ -28,27 +37,35 @@ export class UI {
       toolList: el('toolList'),
       deviceList: el('deviceList'),
       upgradeList: el('upgradeList'),
+      toolChips: el('toolChips'),
       toasts: el('toasts'),
+      achToast: el('achToast'),
       modal: el('modalRoot'),
       title: el('titleScreen'),
       startBtn: el('btnStart'),
       contBtn: el('btnContinue'),
       btnPanel: el('btnPanel'),
       btnSound: el('btnSound'),
-      btnHelp: el('btnHelp'),
+      btnAch: el('btnAch'),
+      btnZen: el('btnZen'),
+      btnFull: el('btnFull'),
+      btnSettings: el('btnSettings'),
       btnStage: el('stageChip'),
       purge: el('btnPrestige'),
       reset: el('btnReset'),
-      seed: el('seedLabel')
+      seed: el('seedLabel'),
+      fps: el('fps'),
+      app: el('app')
     };
+    this.buildToolChips();
     this.bind();
   }
 
   bind() {
     const g = this.game;
     const $ = this.$;
-    $.startBtn.addEventListener('click', () => { this.startFromTitle(); });
-    $.contBtn.addEventListener('click', () => { this.startFromTitle(); });
+    $.startBtn.addEventListener('click', () => this.startFromTitle());
+    $.contBtn.addEventListener('click', () => this.startFromTitle());
     $.btnPanel.addEventListener('click', () => this.togglePanel());
     el('panelClose').addEventListener('click', () => this.togglePanel(false));
     $.btnSound.addEventListener('click', () => {
@@ -57,7 +74,10 @@ export class UI {
       this.syncSound();
       g.save();
     });
-    $.btnHelp.addEventListener('click', () => this.openHelp());
+    $.btnAch.addEventListener('click', () => this.openAchievements());
+    $.btnZen.addEventListener('click', () => this.toggleZen());
+    $.btnFull.addEventListener('click', () => this.toggleFullscreen());
+    $.btnSettings.addEventListener('click', () => this.openSettings());
     $.btnStage.addEventListener('click', () => this.openStages());
     $.auto.addEventListener('change', () => {
       g.state.auto = $.auto.checked;
@@ -67,15 +87,16 @@ export class UI {
     $.cash.addEventListener('click', () => g.cashIn(false));
     $.purge.addEventListener('click', () => this.openPrestige());
     $.reset.addEventListener('click', () => this.openReset());
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        if (this.$modalOpen) this.closeModal();
-        else if (this.panelOpen) this.togglePanel(false);
-      }
+    $.toolChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tool-chip');
+      if (!btn) return;
+      const i = TOOLS.findIndex((x) => x.id === btn.dataset.tool);
+      if (i >= 0) g.toolAt(i);
     });
   }
 
   startFromTitle() {
+    this.audioResume();
     this.game.start();
     const title = this.$.title;
     title.classList.add('gone');
@@ -85,24 +106,83 @@ export class UI {
     this.syncAll();
   }
 
+  // ---------------------------------------------------------------- drawer
   togglePanel(force) {
     this.panelOpen = force == null ? !this.panelOpen : force;
-    this.$.panel.classList.toggle('open', this.panelOpen);
+    this.$.app.classList.toggle('drawer-open', this.panelOpen);
     this.$.btnPanel.classList.toggle('active', this.panelOpen);
     if (this.panelOpen) this.buildPanel();
   }
 
+  // ------------------------------------------------------------- zen / full
+  toggleZen() {
+    const on = !this.game.zen;
+    this.game.setZen(on);
+    if (on) {
+      this.togglePanel(false);
+      this.audioResume();
+    }
+    document.body.classList.toggle('zen', on);
+    this.$.btnZen.classList.toggle('active', on);
+    if (on) this.toast(t(this.lang, 'zenOn'));
+  }
+
+  toggleFullscreen() {
+    const d = document;
+    if (!d.fullscreenElement && !d.webkitFullscreenElement) {
+      const req = d.documentElement.requestFullscreen || d.documentElement.webkitRequestFullscreen;
+      if (req) { try { const p = req.call(d.documentElement); if (p && p.catch) p.catch(() => {}); } catch (e) { /* blocked */ } }
+    } else {
+      const out = d.exitFullscreen || d.webkitExitFullscreen;
+      if (out) { try { const p = out.call(d); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } }
+    }
+  }
+
+  audioResume() {
+    if (this.game && this.game.audio) this.game.audio.resume();
+  }
+
+  // ------------------------------------------------------------------- HUD
   syncSound() {
     this.$.btnSound.classList.toggle('muted', !!this.game.state.muted);
+  }
+
+  buildToolChips() {
+    const box = this.$.toolChips;
+    if (!box) return;
+    box.innerHTML = '';
+    TOOLS.forEach((tool, i) => {
+      const b = document.createElement('button');
+      b.className = 'tool-chip';
+      b.dataset.tool = tool.id;
+      b.title = tool.name[this.lang] + ' (' + (i + 1) + ')';
+      b.innerHTML = '<kbd>' + (i + 1) + '</kbd><span>' + tool.short[this.lang] + '</span>';
+      box.appendChild(b);
+    });
+    this.syncTools();
+  }
+
+  syncTools() {
+    const box = this.$.toolChips;
+    if (!box) return;
+    const st = this.game.state;
+    Array.prototype.forEach.call(box.children, (btn) => {
+      const id = btn.dataset.tool;
+      btn.classList.toggle('active', st.tool === id);
+      btn.classList.toggle('locked', st.tools.indexOf(id) < 0);
+    });
   }
 
   syncAll() {
     this.syncHud();
     this.syncSound();
+    this.syncTools();
+    this.syncAchievements();
     if (this.panelOpen) this.buildPanel();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'v3 · ' + (st.prestige ? '인장 ×' + st.prestige : 'TOP-DOWN');
+    this.$.seed.textContent = 'PC EDITION v4 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.auto.checked = !!st.auto;
   }
 
   syncHud() {
@@ -143,13 +223,28 @@ export class UI {
     $.cash.setAttribute('aria-disabled', can ? 'false' : 'true');
   }
 
+  syncAchievements() {
+    const box = this.$.btnAch;
+    if (box) {
+      box.title = t(this.lang, 'achievements') + ' ' + this.game.achCount() + ' / ' + ACHIEVEMENTS.length;
+    }
+    if (this.$modalOpen && this.modalKind === 'ach') this.buildAchievements();
+  }
+
+  setFps(on, value) {
+    const f = this.$.fps;
+    if (!f) return;
+    f.classList.toggle('hidden', !on);
+    if (on && value != null) f.textContent = value + ' FPS';
+  }
+
   // ---------------------------------------------------------------- panel
   buildPanel() {
     const g = this.game;
     const st = g.state;
     const L = this.lang;
     const $ = this.$;
-    // tools
+
     $.toolList.innerHTML = '';
     TOOLS.forEach((tool) => {
       const owned = st.tools.indexOf(tool.id) >= 0;
@@ -165,7 +260,6 @@ export class UI {
       $.toolList.appendChild(row);
     });
 
-    // devices
     $.deviceList.innerHTML = '';
     Object.keys(DEVICES).forEach((key) => {
       const def = DEVICES[key];
@@ -194,7 +288,6 @@ export class UI {
       $.deviceList.appendChild(row);
     });
 
-    // upgrades
     $.upgradeList.innerHTML = '';
     UPGRADES.forEach((u) => {
       const lv = st.up[u.id] || 0;
@@ -214,11 +307,12 @@ export class UI {
   }
 
   // --------------------------------------------------------------- modals
-  openModal(html, cls) {
+  openModal(html, cls, kind) {
     const m = this.$.modal;
     m.innerHTML = '<div class="modal ' + (cls || '') + '">' + html + '</div>';
     m.classList.remove('hidden');
     this.$modalOpen = true;
+    this.modalKind = kind || '';
     m.addEventListener('click', (e) => { if (e.target === m) this.closeModal(); }, { once: true });
     const closeBtn = m.querySelector('.modal-close');
     if (closeBtn) closeBtn.addEventListener('click', () => this.closeModal());
@@ -229,6 +323,11 @@ export class UI {
     this.$.modal.classList.add('hidden');
     this.$.modal.innerHTML = '';
     this.$modalOpen = false;
+    this.modalKind = '';
+    if (this.game.paused) {
+      this.game.setPaused(false);
+      // the game may have been paused by the settings modal only
+    }
   }
 
   openHelp() {
@@ -236,15 +335,21 @@ export class UI {
     const body = t(L, 'helpBody').split('\n').map((line) => '<p>' + line + '</p>').join('');
     const html =
       '<h2>' + t(L, 'helpTitle') + '</h2>' +
+      '<div class="modal-sub">KEYBOARD &amp; MOUSE</div>' +
       '<div class="help-grid">' +
-      '<div><kbd>마우스</kbd><span>' + (L === 'kr' ? '젓가락 쓸기' : 'sweep') + '</span></div>' +
-      '<div><kbd>' + (L === 'kr' ? '왼쪽' : 'LMB') + '</kbd><span>' + (L === 'kr' ? '집기' : 'pinch') + '</span></div>' +
-      '<div><kbd>' + (L === 'kr' ? '오른쪽 / Shift' : 'RMB / Shift') + '</kbd><span>' + (L === 'kr' ? 'V자로 벌리기' : 'V-plow') + '</span></div>' +
-      '<div><kbd>휠 / Q E</kbd><span>' + (L === 'kr' ? '벌림 조절' : 'spread') + '</span></div>' +
+      '<div><kbd>마우스</kbd><span>' + (L === 'kr' ? '쓸기' : 'sweep') + '</span></div>' +
+      '<div><kbd>' + (L === 'kr' ? '왼쪽 홀드' : 'LMB hold') + '</kbd><span>' + (L === 'kr' ? '집기' : 'pinch') + '</span></div>' +
+      '<div><kbd>' + (L === 'kr' ? '오른쪽 홀드' : 'RMB hold') + '</kbd><span>' + (L === 'kr' ? 'V자 넓은 밀기' : 'V-plow') + '</span></div>' +
+      '<div><kbd>휠</kbd><span>' + (L === 'kr' ? '벌림' : 'spread') + '</span></div>' +
+      '<div><kbd>1 - 4</kbd><span>' + (L === 'kr' ? '도구 교체' : 'tools') + '</span></div>' +
       '<div><kbd>Space</kbd><span>' + (L === 'kr' ? '테이블 톡' : 'table tap') + '</span></div>' +
+      '<div><kbd>Enter</kbd><span>' + (L === 'kr' ? '정산' : 'cash in') + '</span></div>' +
+      '<div><kbd>Tab</kbd><span>' + (L === 'kr' ? '설비 패널' : 'drawer') + '</span></div>' +
+      '<div><kbd>H</kbd><span>' + (L === 'kr' ? '젠 모드' : 'zen') + '</span></div>' +
+      '<div><kbd>Esc</kbd><span>' + (L === 'kr' ? '설정' : 'settings') + '</span></div>' +
       '</div>' + body +
       '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
-    this.openModal(html, 'help');
+    this.openModal(html, 'help', 'help');
   }
 
   openStages() {
@@ -260,8 +365,8 @@ export class UI {
         '<span class="sr-s">' + (cur ? t(L, 'stageNow') : unlocked ? t(L, 'unlockStage') : '₩ ' + fmt(s.unlockCost)) + '</span>' +
         '</button>';
     });
-    const m = this.openModal('<h2>' + (L === 'kr' ? '테이블' : 'Tables') + '</h2><div class="stage-list">' + rows + '</div>' +
-      '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>', 'stages');
+    const m = this.openModal('<h2>' + (L === 'kr' ? '테이블' : 'Tables') + '</h2><div class="modal-sub">STAGES</div><div class="stage-list">' + rows + '</div>' +
+      '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>', 'stages', 'stages');
     m.querySelectorAll('.stage-row').forEach((btn) => {
       btn.addEventListener('click', () => g.toStage(parseInt(btn.dataset.stage, 10)));
     });
@@ -272,22 +377,22 @@ export class UI {
     const L = this.lang;
     const req = t(L, 'prestigeNeed', { n: '₩ ' + fmt(PRESTIGE.baseReq) });
     const html =
-      '<h2>' + t(L, 'prestige') + '</h2>' +
+      '<h2>' + t(L, 'prestige') + '</h2><div class="modal-sub">MASTERY</div>' +
       '<p>' + t(L, 'prestigeBody') + '</p>' +
       '<div class="kv"><span>×' + g.state.prestige + '</span><b>' + req + '</b></div>' +
       '<button class="primary-btn wide" id="doPrestige" ' + (g.prestigeReady() ? '' : 'disabled') + '>' + t(L, 'prestigeDo') + '</button>' +
       '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
-    const m = this.openModal(html, 'prestige');
+    const m = this.openModal(html, 'prestige', 'prestige');
     const b = m.querySelector('#doPrestige');
     if (b) b.addEventListener('click', () => g.doPrestige());
   }
 
   openReset() {
     const L = this.lang;
-    const html = '<h2>' + t(L, 'reset') + '</h2><p>' + t(L, 'resetConfirm') + '</p>' +
+    const html = '<h2>' + t(L, 'reset') + '</h2><div class="modal-sub">RESET PROGRESS</div><p>' + t(L, 'resetConfirm') + '</p>' +
       '<button class="primary-btn wide danger" id="doReset">' + (L === 'kr' ? '네, 초기화' : 'Yes, reset') + '</button>' +
       '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
-    const m = this.openModal(html, 'reset');
+    const m = this.openModal(html, 'reset', 'reset');
     m.querySelector('#doReset').addEventListener('click', () => {
       this.game.reset();
       this.closeModal();
@@ -295,6 +400,170 @@ export class UI {
     });
   }
 
+  // --------------------------------------------------------------- settings
+  openSettings() {
+    const g = this.game;
+    const L = this.lang;
+    const s = g.state.settings;
+    const pct = (v) => Math.round(v * 100) + '%';
+    const pNames = [t(L, 'qOff'), t(L, 'qLow'), t(L, 'qMid'), t(L, 'qHigh')];
+    const shNames = [t(L, 'qOff'), t(L, 'qLow'), t(L, 'qHigh')];
+    const seg = (id, names, cur) => '<div class="seg" id="' + id + '">' +
+      names.map((n, i) => '<button data-v="' + i + '" class="' + (i === cur ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
+    const html =
+      '<h2>' + t(L, 'settingsTitle') + '</h2><div class="modal-sub">' + t(L, 'settingsSub') + '</div>' +
+      '<div class="set-cols">' +
+      '<div class="set-sec"><h3>' + t(L, 'secAudio') + '</h3>' +
+      '<div class="slider"><label>' + t(L, 'volMaster') + '</label><input type="range" id="sMaster" min="0" max="100" value="' + Math.round(s.master * 100) + '"><b id="vMaster">' + pct(s.master) + '</b></div>' +
+      '<div class="slider"><label>' + t(L, 'volAsmr') + '</label><input type="range" id="sAsmr" min="0" max="100" value="' + Math.round(s.asmr * 100) + '"><b id="vAsmr">' + pct(s.asmr) + '</b></div>' +
+      '<div class="slider"><label>' + t(L, 'volSfx') + '</label><input type="range" id="sSfx" min="0" max="100" value="' + Math.round(s.sfx * 100) + '"><b id="vSfx">' + pct(s.sfx) + '</b></div>' +
+      '</div>' +
+      '<div class="set-sec"><h3>' + t(L, 'secDisplay') + '</h3>' +
+      '<p class="seg-label">' + t(L, 'particles') + '</p>' + seg('segParticles', pNames, s.particles) +
+      '<p class="seg-label">' + t(L, 'shadows') + '</p>' + seg('segShadows', shNames, s.shadows) +
+      '<div class="check-row"><span>' + t(L, 'fpsCounter') + '</span><label class="switch"><input type="checkbox" id="setFps" ' + (s.fps ? 'checked' : '') + ' /><i></i></label></div>' +
+      '</div>' +
+      '<div class="set-sec wide"><h3>' + t(L, 'secSave') + '</h3>' +
+      '<div class="save-row"><button class="ghost-btn" id="btnExport">' + t(L, 'exportSave') + '</button>' +
+      '<button class="ghost-btn" id="btnImport">' + t(L, 'importSave') + '</button></div>' +
+      '<div class="save-hint">' + t(L, 'saveHint') + '</div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="help-grid">' +
+      '<div><kbd>1 - 4</kbd><span>' + (L === 'kr' ? '도구 교체' : 'tools') + '</span></div>' +
+      '<div><kbd>Space</kbd><span>' + (L === 'kr' ? '테이블 톡' : 'table tap') + '</span></div>' +
+      '<div><kbd>Enter</kbd><span>' + (L === 'kr' ? '정산' : 'cash in') + '</span></div>' +
+      '<div><kbd>Tab</kbd><span>' + (L === 'kr' ? '설비 패널' : 'drawer') + '</span></div>' +
+      '<div><kbd>H</kbd><span>' + (L === 'kr' ? '젠 모드' : 'zen') + '</span></div>' +
+      '<div><kbd>F11</kbd><span>' + (L === 'kr' ? '전체화면' : 'fullscreen') + '</span></div>' +
+      '</div>' +
+      '<div class="modal-actions"><button class="ghost-btn danger" id="btnReset2">' + t(L, 'reset') + '</button>' +
+      '<button class="primary-btn" id="btnResume"><span class="pb-main">' + t(L, 'resume') + '</span></button></div>';
+
+    g.setPaused(true);
+    const m = this.openModal(html, 'settings', 'settings');
+    const bindSlider = (id, key, out) => {
+      const input = m.querySelector('#' + id);
+      const label = m.querySelector('#' + out);
+      input.addEventListener('input', () => {
+        const v = clamp(Number(input.value) / 100, 0, 1);
+        label.textContent = Math.round(v * 100) + '%';
+        g.setSetting(key, v);
+        g.audio.resume();
+      });
+    };
+    bindSlider('sMaster', 'master', 'vMaster');
+    bindSlider('sAsmr', 'asmr', 'vAsmr');
+    bindSlider('sSfx', 'sfx', 'vSfx');
+
+    const bindSeg = (id, key) => {
+      const box = m.querySelector('#' + id);
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-v]');
+        if (!b) return;
+        const v = Number(b.dataset.v);
+        g.setSetting(key, v);
+        Array.prototype.forEach.call(box.children, (x) => x.classList.toggle('on', x === b));
+      });
+    };
+    bindSeg('segParticles', 'particles');
+    bindSeg('segShadows', 'shadows');
+
+    const fps = m.querySelector('#setFps');
+    fps.addEventListener('change', () => {
+      g.setSetting('fps', fps.checked);
+      this.setFps(fps.checked, window.__fps || 60);
+    });
+
+    m.querySelector('#btnExport').addEventListener('click', () => {
+      const text = g.exportSave();
+      const blob = new Blob([text], { type: 'application/json' });
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'sssort-save-' + stamp + '.json';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    });
+
+    m.querySelector('#btnImport').addEventListener('click', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'application/json,.json';
+      inp.addEventListener('change', () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const ok = g.importSave(String(reader.result || ''));
+          this.toast(t(this.lang, ok ? 'importDone' : 'importFail'));
+          if (ok) this.closeModal();
+        };
+        reader.readAsText(file);
+      });
+      inp.click();
+    });
+
+    m.querySelector('#btnResume').addEventListener('click', () => this.closeModal());
+    m.querySelector('#btnReset2').addEventListener('click', () => { this.openReset(); });
+    setTimeout(() => { const r = m.querySelector('#btnResume'); if (r) r.focus(); }, 30);
+  }
+
+  // ----------------------------------------------------------- achievements
+  buildAchievements() {
+    const g = this.game;
+    const L = this.lang;
+    const m = this.$.modal;
+    if (!m || !this.$modalOpen) return;
+    const done = g.achCount();
+    const total = ACHIEVEMENTS.length;
+    const meta = g.state.meta;
+    let cards = '';
+    ACHIEVEMENTS.forEach((a) => {
+      const on = !!g.state.ach[a.id];
+      cards += '<div class="ach ' + (on ? 'on' : '') + '">' +
+        '<span class="ach-ico">' + a.icon + '</span>' +
+        '<span class="ach-t"><b>' + a.name[L] + '</b><i>' + a.desc[L] + '</i></span></div>';
+    });
+    let rows = '';
+    STAGES.forEach((s) => {
+      const sm = (meta.stages && meta.stages[s.id]) || null;
+      const pur = sm && sm.bestPurity ? Math.round(sm.bestPurity * 1000) / 10 : 0;
+      rows += '<tr><td>' + String(s.id).padStart(2, '0') + ' · ' + s.name[L] + '</td>' +
+        '<td class="g">' + (sm && sm.best ? sm.best : '—') + '</td>' +
+        '<td><span class="pbar"><i style="width:' + (sm ? pur : 0) + '%"></i></span>' + (sm && pur ? pur + '%' : '—') + '</td>' +
+        '<td>' + (sm ? fmt(sm.cashes) : '0') + '</td>' +
+        '<td>' + (sm ? '₩ ' + fmt(sm.earned) : '—') + '</td></tr>';
+    });
+    m.innerHTML = '<div class="modal achievements">' +
+      '<h2>' + t(L, 'achTitle') + '</h2><div class="modal-sub">' + t(L, 'achSub') + '</div>' +
+      '<div class="ach-total"><b>' + done + ' / ' + total + '</b><span>' + (L === 'kr' ? '달성' : 'unlocked') + '</span>' +
+      '<div class="ach-bar"><i style="width:' + Math.round((done / total) * 100) + '%"></i></div></div>' +
+      '<div class="ach-grid">' + cards + '</div>' +
+      '<h2 style="margin-top:22px">' + t(L, 'recTitle') + '</h2><div class="modal-sub">COLLECTION &amp; STATS</div>' +
+      '<div class="rec-grid">' +
+      '<div class="rec"><span>' + t(L, 'recPlayTime') + '</span><b>' + playTime(meta.playMs) + '</b></div>' +
+      '<div class="rec"><span>' + t(L, 'recSorted') + '</span><b>' + fmt(meta.sortedTotal || 0) + '</b></div>' +
+      '<div class="rec"><span>' + t(L, 'recGold') + '</span><b>' + fmt(meta.goldTotal || 0) + '</b></div>' +
+      '<div class="rec"><span>' + t(L, 'recMoney') + '</span><b>₩ ' + fmt(g.state.total) + '</b></div>' +
+      '<div class="rec"><span>' + t(L, 'recBest') + '</span><b>' + g.state.best + '</b></div>' +
+      '</div>' +
+      '<table class="rec-table"><thead><tr><th>' + t(L, 'colStage') + '</th><th>' + t(L, 'colBest') + '</th><th>' + t(L, 'colPurity') + '</th><th>' + t(L, 'colCashes') + '</th><th>' + t(L, 'statEarned') + '</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>' +
+      '</div>';
+    m.classList.remove('hidden');
+    m.addEventListener('click', (e) => { if (e.target === m) this.closeModal(); }, { once: true });
+    const cb = m.querySelector('.modal-close');
+    if (cb) cb.addEventListener('click', () => this.closeModal());
+  }
+
+  openAchievements() {
+    this.openModal('', 'achievements', 'ach');
+    this.buildAchievements();
+  }
+
+  // ----------------------------------------------------------------- toasts
   toast(msg) {
     const box = this.$.toasts;
     const d = document.createElement('div');
@@ -304,5 +573,21 @@ export class UI {
     while (box.children.length > 3) box.removeChild(box.firstChild);
     setTimeout(() => d.classList.add('out'), 2100);
     setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 2600);
+  }
+
+  achievement(a) {
+    const box = this.$.achToast;
+    const L = this.lang;
+    const d = document.createElement('div');
+    d.className = 'ach-card';
+    d.innerHTML =
+      '<span class="ach-ico">' + a.icon + '</span>' +
+      '<span class="ac-t"><span class="ac-k">' + t(L, 'achToast') + '</span>' +
+      '<span class="ac-n">' + a.name[L] + '</span>' +
+      '<span class="ac-d">' + a.desc[L] + '</span></span>';
+    box.appendChild(d);
+    while (box.children.length > 3) box.removeChild(box.firstChild);
+    setTimeout(() => d.classList.add('out'), 4200);
+    setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 4800);
   }
 }

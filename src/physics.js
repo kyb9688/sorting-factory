@@ -656,7 +656,7 @@ export class World {
 
   // Whisk everything inside the zones off the table into the bowls.
   collectZones() {
-    const perZone = this.zones.map(() => ({ ok: 0, bad: 0, value: 0 }));
+    const perZone = this.zones.map(() => ({ ok: 0, bad: 0, value: 0, gold: 0 }));
     let taken = 0;
     for (const p of this.grains) {
       if (p.leaving) continue;
@@ -669,6 +669,7 @@ export class World {
         let v = p.mat.value * (p.gold ? 6 : 1);
         if (p.cracks) v *= 0.5;
         perZone[z].value += v;
+        if (p.gold) perZone[z].gold++;
       }
       p.leaving = {
         t: 0, dur: 0.42 + Math.random() * 0.2,

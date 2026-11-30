@@ -1,13 +1,20 @@
-// 쓱싹 분류대 — game state, economy, batch loop and stage flow.
+// 쓱싹 분류대 — PC / Steam edition.
+// Game state, economy, batch loop, stage flow, settings, achievements and records.
 
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
-  GOLD_VARIANT, gradeFor, t, fmt
-} from './config.js?v=20261130tj';
-import { World } from './physics.js?v=20261130tj';
+  GOLD_VARIANT, ACHIEVEMENTS, gradeFor, gradeRank, t, fmt
+} from './config.js?v=20261130pc';
+import { World } from './physics.js?v=20261130pc';
 
-const SAVE_KEY = 'sssort.tabletop.v3';
+const SAVE_KEY = 'sssort.pc.v4';
+const LEGACY_KEYS = ['sssort.tabletop.v3'];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+export const SETTINGS_DEFAULT = {
+  master: 0.8, asmr: 0.85, sfx: 0.8,
+  particles: 2, shadows: 2, fps: false
+};
 
 export const DEVICE_DEFAULTS = {
   blower: { nx: 0.055, ny: 0.5, angle: 0 },
@@ -28,11 +35,18 @@ export class Game {
     this.autoTimer = 0;
     this.recountTimer = 0;
     this.sinceCash = 0;
+    this.paused = false;
+    this.zen = false;
+    this.zenClock = 0;
+    this.achTimer = 0;
+    this.viewW = 1280;
+    this.viewH = 720;
     this.tool = {
       x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0,
       gap: 17, targetGap: 17, spread: 0, active: false,
       pinching: false, wide: false, len: 168, thick: 2.9, push: 1, grab: 15,
-      blade: 0, attract: 0, dir: { x: 0.46, y: 0.888 }, spreadT: 0
+      blade: 0, attract: 0, dir: { x: 0.46, y: 0.888 }, spreadT: 0, spreadHint: 0,
+      baseGap: 17
     };
     this.tap = { t: 0, max: 0.24, moved: false, x: 0, y: 0 };
     this.cashFx = null;
@@ -43,27 +57,56 @@ export class Game {
 
   defaultState() {
     return {
-      v: 3,
+      v: 4,
       money: 0, total: 0, best: '—', batches: 0, prestige: 0,
       stageMax: 1, current: 1,
       tool: 'wood', tools: ['wood'],
       up: { batch: 0, pulse: 0, gold: 0, reach: 0, seal: 0 },
       devices: [],
       auto: false, muted: false, lang: 'kr',
-      started: false
+      started: false,
+      settings: Object.assign({}, SETTINGS_DEFAULT),
+      ach: {},
+      meta: { playMs: 0, sortedTotal: 0, goldTotal: 0, perfects: 0, zenMs: 0, stages: {} }
     };
   }
 
   // -------------------------------------------------------------- lifecycle
+  mergeState(s) {
+    const d = this.defaultState();
+    const out = Object.assign(d, s || {});
+    out.v = 4;
+    out.up = Object.assign({ batch: 0, pulse: 0, gold: 0, reach: 0, seal: 0 }, (s && s.up) || {});
+    out.settings = Object.assign({}, SETTINGS_DEFAULT, (s && s.settings) || {});
+    out.meta = Object.assign(
+      { playMs: 0, sortedTotal: 0, goldTotal: 0, perfects: 0, zenMs: 0, stages: {} },
+      (s && s.meta) || {}
+    );
+    if (!out.meta.stages || typeof out.meta.stages !== 'object') out.meta.stages = {};
+    out.ach = Object.assign({}, (s && s.ach) || {});
+    out.devices = Array.isArray(s && s.devices) ? s.devices : [];
+    out.tools = Array.isArray(s && s.tools) && s.tools.length ? s.tools : ['wood'];
+    if (out.tools.indexOf(out.tool) < 0) out.tool = out.tools[0];
+    out.current = clamp(out.current || 1, 1, STAGES.length);
+    out.stageMax = clamp(out.stageMax || 1, 1, STAGES.length);
+    return out;
+  }
+
   load() {
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { /* private mode */ }
+    if (!raw) {
+      for (const k of LEGACY_KEYS) {
+        try { const r = localStorage.getItem(k); if (r) { raw = r; break; } } catch (e) { /* ignore */ }
+      }
+    }
+    if (!raw) return false;
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return false;
       const s = JSON.parse(raw);
-      if (!s || s.v !== 3) return false;
-      this.state = Object.assign(this.defaultState(), s);
-      this.state.up = Object.assign({ batch: 0, pulse: 0, gold: 0, reach: 0, seal: 0 }, s.up || {});
+      if (!s || (s.v !== 3 && s.v !== 4)) return false;
+      this.state = this.mergeState(s);
       this.lang = this.state.lang || 'kr';
+      this.applySettings();
       return true;
     } catch (e) { return false; }
   }
@@ -74,23 +117,30 @@ export class Game {
 
   reset() {
     const muted = this.state.muted, lang = this.state.lang;
+    const settings = Object.assign({}, this.state.settings);
     this.state = this.defaultState();
-    this.state.muted = muted; this.state.lang = lang; this.state.started = true;
+    this.state.muted = muted;
+    this.state.lang = lang;
+    this.state.settings = settings;
+    this.state.started = true;
     this.world.clear();
     this.save();
     this.beginStage(1, true);
     this.pourBatch(false);
+    this.ui.syncAll();
   }
 
   get stage() { return STAGES[clamp(this.state.current, 1, STAGES.length) - 1]; }
 
   start() {
-    const loaded = this.load();
     this.state.started = true;
+    this.paused = false;
+    this.applySettings();
     if (this.state.muted) this.audio.setMuted(true);
     this.beginStage(this.state.current, true);
     if (!this.batch || !this.batch.total) this.pourBatch(true);
-    return loaded;
+    this.checkAchievements();
+    return this.state;
   }
 
   beginStage(id, quiet) {
@@ -106,13 +156,19 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ layout
-  layout() {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const mx = Math.max(8, Math.min(vw * 0.022, 26));
-    const my = Math.max(8, Math.min(vh * 0.022, 26));
-    const rect = { x: mx, y: my, w: vw - mx * 2, h: vh - my * 2, r: Math.min(34, Math.min(vw, vh) * 0.04) };
-    const scale = clamp(Math.min(rect.w, rect.h) / 620, 0.62, 1.55);
+  layout(vw, vh) {
+    if (vw) this.viewW = vw;
+    if (vh) this.viewH = vh;
+    const w = this.viewW, h = this.viewH;
+    const mx = clamp(w * 0.011, 8, 26);
+    const my = clamp(h * 0.014, 8, 24);
+    const rect = {
+      x: mx, y: my,
+      w: Math.max(220, w - mx * 2),
+      h: Math.max(170, h - my * 2),
+      r: Math.min(40, Math.min(w, h) * 0.045)
+    };
+    const scale = clamp(Math.min(rect.w, rect.h) / 760, 0.58, 1.34);
     this.tableRect = rect;
     this.renderer.setTable(rect, scale, this.stage.theme);
     this.world.setBounds(rect, scale);
@@ -121,6 +177,9 @@ export class Game {
     if (!this.tool.active) {
       this.tool.x = rect.x + rect.w * 0.5;
       this.tool.y = rect.y + rect.h * 0.62;
+    } else {
+      this.tool.x = clamp(this.tool.x, rect.x + 8, rect.x + rect.w - 8);
+      this.tool.y = clamp(this.tool.y, rect.y + 8, rect.y + rect.h - 8);
     }
     this.layoutDevices();
   }
@@ -131,18 +190,19 @@ export class Game {
     const R = (fx, fy, fw, fh) => ({
       x: rect.x + w * fx, y: rect.y + h * fy, w: w * fw, h: h * fh
     });
+    // 16:9 bays: tall columns at the far edges, wide open workbench in the middle
     const map = {
-      left: R(0.042, 0.15, 0.225, 0.66),
-      right: R(0.733, 0.15, 0.225, 0.66),
-      rt: R(0.733, 0.115, 0.225, 0.32),
-      rb: R(0.733, 0.565, 0.225, 0.32),
-      tl: R(0.05, 0.07, 0.205, 0.245),
-      tr: R(0.745, 0.07, 0.205, 0.245),
-      bl: R(0.05, 0.655, 0.205, 0.245),
-      br: R(0.745, 0.655, 0.205, 0.245)
+      left: R(0.026, 0.135, 0.152, 0.73),
+      right: R(0.822, 0.135, 0.152, 0.73),
+      rt: R(0.822, 0.105, 0.152, 0.34),
+      rb: R(0.822, 0.555, 0.152, 0.34),
+      tl: R(0.030, 0.055, 0.146, 0.245),
+      tr: R(0.824, 0.055, 0.146, 0.245),
+      bl: R(0.030, 0.700, 0.146, 0.245),
+      br: R(0.824, 0.700, 0.146, 0.245)
     };
     // stage 4: the left gravel bay is taller since the right side is split twice
-    if (this.stage.id === 4) map.left = R(0.042, 0.115, 0.225, 0.75);
+    if (this.stage.id === 4) map.left = R(0.026, 0.105, 0.152, 0.79);
     const zones = spec.map((zs) => {
       const g = map[zs.side] || map.left;
       const z = {
@@ -159,12 +219,14 @@ export class Game {
 
   layoutDevices() {
     const rect = this.tableRect;
+    if (!rect) return;
+    const k = clamp(Math.min(rect.w, rect.h) / 900, 0.7, 1.3);
     for (const d of this.state.devices) {
       const def = DEVICES[d.type];
       if (!def) continue;
-      d.w = def.w * clamp(Math.min(rect.w, rect.h) / 900, 0.65, 1.3);
-      d.h = def.h * clamp(Math.min(rect.w, rect.h) / 900, 0.65, 1.3);
-      d.gapW = 26 * clamp(Math.min(rect.w, rect.h) / 900, 0.7, 1.3);
+      d.w = def.w * k;
+      d.h = def.h * k;
+      d.gapW = 26 * clamp(k, 0.75, 1.25);
       d.px = rect.x + rect.w * d.nx;
       d.py = rect.y + rect.h * d.ny;
       if (d.type === 'robot') { d.restX = d.px; d.restY = d.py; d.x = d.px; d.y = d.py; if (!d.rs) d.rs = null; }
@@ -191,7 +253,7 @@ export class Game {
     for (let i = this.state.devices.length - 1; i >= 0; i--) {
       const d = this.state.devices[i];
       const g = this.deviceGrip(d);
-      if (Math.hypot(g.x - x, g.y - y) < 18) return d;
+      if (Math.hypot(g.x - x, g.y - y) < 20) return d;
     }
     return null;
   }
@@ -201,9 +263,11 @@ export class Game {
     const def = TOOLS.find((x) => x.id === this.state.tool) || TOOLS[0];
     const reach = UPGRADES.find((u) => u.id === 'reach').values[this.state.up.reach || 0] || 1;
     const tool = this.tool;
-    tool.len = def.len * clamp(Math.min(this.tableRect.w, this.tableRect.h) / 760, 0.8, 1.5) * reach;
-    tool.thick = def.thick * clamp(Math.min(this.tableRect.w, this.tableRect.h) / 900, 0.8, 1.2);
-    tool.baseGap = def.gap * clamp(Math.min(this.tableRect.w, this.tableRect.h) / 900, 0.75, 1.2);
+    const rect = this.tableRect || { w: 1200, h: 700 };
+    const k = clamp(Math.min(rect.w, rect.h) / 860, 0.78, 1.5);
+    tool.len = def.len * k * reach;
+    tool.thick = def.thick * clamp(k, 0.82, 1.2);
+    tool.baseGap = def.gap * clamp(k, 0.8, 1.18);
     tool.push = def.push;
     tool.grab = def.grab;
     tool.blade = def.blade;
@@ -212,13 +276,30 @@ export class Game {
     tool.gap = tool.baseGap;
   }
 
-  setTool(id) {
-    if (this.state.tools.indexOf(id) < 0) return;
+  setTool(id, quiet) {
+    if (this.state.tools.indexOf(id) < 0) return false;
+    if (this.state.tool === id) return true;
     this.state.tool = id;
     this.applyTool();
     this.save();
     this.ui.syncAll();
     this.audio.buy();
+    if (!quiet) {
+      const def = TOOLS.find((x) => x.id === id);
+      if (def) this.ui.toast(t(this.lang, 'toolSwitched', { name: def.name[this.lang] }));
+    }
+    return true;
+  }
+
+  toolAt(index) {
+    const def = TOOLS[index];
+    if (!def) return;
+    if (this.state.tools.indexOf(def.id) >= 0) {
+      this.setTool(def.id);
+      return;
+    }
+    this.audio.deny();
+    this.ui.toast(t(this.lang, 'toolLocked', { name: def.name[this.lang] }));
   }
 
   // ------------------------------------------------------------------ batch
@@ -226,10 +307,10 @@ export class Game {
     const st = this.stage;
     const mult = UPGRADES.find((u) => u.id === 'batch').values[this.state.up.batch || 0];
     const area = this.tableRect.w * this.tableRect.h;
-    const density = clamp(area / 900000, 0.62, 1.0) * st.cap;
-    const maxTotal = window.innerWidth < 700 ? 660 : 1050;
-    let spec = st.batch.map((it) => [it[0], it[1]]);
-    let total = spec.reduce((a, b) => a + b[1], 0);
+    const density = clamp(area / 950000, 0.6, 1.9) * st.cap;
+    const maxTotal = Math.round(clamp(area / 620, 600, 1800));
+    const spec = st.batch.map((it) => [it[0], it[1]]);
+    const total = spec.reduce((a, b) => a + b[1], 0);
     let factor = mult * density;
     if (total * factor > maxTotal) factor = maxTotal / total;
     return spec.map((it) => [it[0], Math.max(6, Math.round(it[1] * factor))]);
@@ -246,8 +327,8 @@ export class Game {
       if (z.y + z.h <= cy) top = Math.max(top, z.y + z.h);
       else if (z.y >= cy) bot = Math.min(bot, z.y);
     }
-    const rx = clamp(Math.min(cx - left, right - cx) * 0.9, r.w * 0.12, r.w * 0.235);
-    const ry = clamp(Math.min(cy - top, bot - cy) * 0.92, r.h * 0.12, r.h * 0.255);
+    const rx = clamp(Math.min(cx - left, right - cx) * 0.94, r.w * 0.13, r.w * 0.265);
+    const ry = clamp(Math.min(cy - top, bot - cy) * 0.94, r.h * 0.13, r.h * 0.28);
     const py = clamp(cy - r.h * 0.02, top + ry, bot - ry);
     return { cx: cx, cy: py, rx: rx, ry: ry };
   }
@@ -256,7 +337,12 @@ export class Game {
     const spec = this.batchSpec();
     const goldBase = GOLD_VARIANT.chance * UPGRADES.find((u) => u.id === 'gold').values[this.state.up.gold || 0];
     const pa = this.pourArea();
-    const n = this.world.pourBatch(spec, { goldChance: goldBase, goldMult: 1, cx: (pa.cx - this.tableRect.x) / this.tableRect.w, cy: (pa.cy - this.tableRect.y) / this.tableRect.h, rx: pa.rx, ry: pa.ry });
+    const n = this.world.pourBatch(spec, {
+      goldChance: goldBase, goldMult: 1,
+      cx: (pa.cx - this.tableRect.x) / this.tableRect.w,
+      cy: (pa.cy - this.tableRect.y) / this.tableRect.h,
+      rx: pa.rx, ry: pa.ry
+    });
     this.batch = { total: n, poured: n };
     this.sinceCash = 0;
     this.autoTimer = 0;
@@ -285,6 +371,7 @@ export class Game {
   }
 
   cashIn(auto) {
+    if (this.paused) return;
     this.world.recount();
     const st = this.world.stats;
     if (st.ok + st.bad <= 0) {
@@ -294,12 +381,12 @@ export class Game {
     }
     const gi = this.gradeInfo();
     const collected = this.world.collectZones();
-    // free capacity: boost batch upgrade keeps the same, but completion bonus rewards finishing
+    // completion bonus rewards finishing the batch
     const done = st.ok + st.bad;
     const complete = this.batch.total ? done / this.batch.total : 0;
     const bonus = complete >= 0.85 ? 0.25 : complete >= 0.6 ? 0.1 : 0;
-    let value = 0;
-    for (const z of collected.perZone) value += z.value;
+    let value = 0, goldN = 0;
+    for (const z of collected.perZone) { value += z.value; goldN += z.gold || 0; }
     const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken;
     const total = value * gi.grade.mult * (1 + bonus) * goldMult;
     this.state.money += total;
@@ -308,11 +395,23 @@ export class Game {
     this.state.best = compareGrade(this.state.best, gi.grade.key);
     this.bonus = bonus;
 
+    // records & per-stage collection stats
+    const m = this.state.meta;
+    m.sortedTotal += done;
+    m.goldTotal += goldN;
+    if (complete >= 0.85) m.perfects = (m.perfects || 0) + 1;
+    const sm = this.stageMeta(this.state.current);
+    sm.cashes += 1;
+    sm.sorted += done;
+    sm.earned += total;
+    sm.best = compareGrade(sm.best, gi.grade.key);
+    sm.bestPurity = Math.max(sm.bestPurity || 0, gi.purity);
+
     // visual: money float + grade stamp above the table
     this.renderer.addText(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.5,
-      '+' + '₩ ' + fmt(total), '#ffe9b0', 26);
+      '+' + '₩ ' + fmt(total), '#ffe9b0', 28);
     const label = gi.grade.key + (bonus ? '  +' + Math.round(bonus * 100) + '%' : '');
-    this.renderer.addText(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.36, label, gi.grade.color, 34);
+    this.renderer.addText(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.36, label, gi.grade.color, 38);
     this.renderer.addSparkle(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(255,232,180,');
     this.audio.cash(gi.grade.key);
     if (bonus && gi.grade.mult >= 2.25) this.ui.toast(t(this.lang, 'perfect') + (auto ? ' · AUTO' : ''));
@@ -325,6 +424,7 @@ export class Game {
     this.save();
     this.ui.syncAll();
     this.checkUnlocks();
+    this.checkAchievements();
   }
 
   afterCashDelay() {
@@ -338,12 +438,14 @@ export class Game {
     if (this.state.total >= next.unlockCost) {
       this.state.stageMax = next.id;
       this.ui.syncAll();
+      this.ui.toast(t(this.lang, 'unlockStage') + ' · STAGE ' + String(next.id).padStart(2, '0'));
+      this.checkAchievements();
     }
   }
 
- toStage(id) {
+  toStage(id) {
     if (id > this.state.stageMax) { this.audio.deny(); return; }
-    if (id === this.state.current) return;
+    if (id === this.state.current) { this.ui.closeModal(); return; }
     this.state.current = id;
     this.save();
     this.beginStage(id, true);
@@ -387,6 +489,7 @@ export class Game {
     this.ui.toast(def.name[this.lang] + ' Lv.' + d.level + ' — ' + (this.lang === 'kr' ? '테이블에 놓았습니다' : 'placed on the table'));
     this.save();
     this.ui.syncAll();
+    this.checkAchievements();
   }
 
   toggleDevice(type) {
@@ -425,6 +528,7 @@ export class Game {
     if (id === 'reach') this.applyTool();
     this.save();
     this.ui.syncAll();
+    this.checkAchievements();
   }
 
   buyTool(id) {
@@ -460,6 +564,7 @@ export class Game {
     this.ui.toast(t(this.lang, 'prestigeDo') + ' · ×' + this.state.prestige);
     this.save();
     this.ui.syncAll();
+    this.checkAchievements();
   }
 
   // ---------------------------------------------------------------- preview
@@ -479,12 +584,112 @@ export class Game {
 
   // ------------------------------------------------------------------ pulse
   tableTap(x, y) {
+    if (this.paused) return;
     const p = UPGRADES.find((u) => u.id === 'pulse').values[this.state.up.pulse || 0];
     const R = this.tableRect.w * 0.15 * p;
     const power = 230 * p;
     this.world.pulse(x, y, R, power);
     this.audio.tapWave();
     this.renderer.addSparkle(x, y, 6, 'rgba(255,244,214,');
+  }
+
+  // -------------------------------------------------------------- settings
+  applySettings() {
+    const s = this.state.settings;
+    this.audio.setVolumes(s);
+    this.renderer.setQuality(s);
+  }
+
+  setSetting(key, value) {
+    this.state.settings[key] = value;
+    this.applySettings();
+    this.save();
+  }
+
+  setZen(on) {
+    this.zen = !!on;
+    if (!this.zen) this.zenClock = 0;
+  }
+
+  setPaused(on) {
+    this.paused = !!on;
+  }
+
+  // ------------------------------------------------------------ achievements
+  stageMeta(id) {
+    const m = this.state.meta;
+    if (!m.stages) m.stages = {};
+    if (!m.stages[id]) m.stages[id] = { best: '—', bestPurity: 0, cashes: 0, earned: 0, sorted: 0 };
+    return m.stages[id];
+  }
+
+  snapshot() {
+    const m = this.state.meta;
+    return {
+      cashes: this.state.batches,
+      best: this.state.best,
+      gradeRank: gradeRank(this.state.best),
+      total: this.state.total,
+      sorted: m.sortedTotal || 0,
+      gold: m.goldTotal || 0,
+      blower: this.deviceOf('blower') ? 1 : 0,
+      stageMax: this.state.stageMax,
+      zenMin: (m.zenMs || 0) / 60000,
+      perfect: m.perfects || 0,
+      prestige: this.state.prestige
+    };
+  }
+
+  checkAchievements() {
+    if (!this.ui) return;
+    const s = this.snapshot();
+    let gained = false;
+    for (const a of ACHIEVEMENTS) {
+      if (this.state.ach[a.id]) continue;
+      let ok = false;
+      try { ok = !!a.test(s); } catch (e) { ok = false; }
+      if (!ok) continue;
+      this.state.ach[a.id] = Date.now();
+      gained = true;
+      this.ui.achievement(a);
+      this.audio.achievement();
+    }
+    if (gained) {
+      this.save();
+      this.ui.syncAchievements();
+    }
+  }
+
+  achCount() {
+    let n = 0;
+    for (const a of ACHIEVEMENTS) if (this.state.ach[a.id]) n++;
+    return n;
+  }
+
+  // ------------------------------------------------------------- save files
+  exportSave() {
+    return JSON.stringify({
+      game: 'sssort', title: '쓱싹 분류대', v: 4,
+      savedAt: new Date().toISOString(),
+      state: this.state
+    }, null, 2);
+  }
+
+  importSave(text) {
+    let obj = null;
+    try { obj = JSON.parse(text); } catch (e) { return false; }
+    const s = obj && obj.state ? obj.state : obj;
+    if (!s || (s.v !== 3 && s.v !== 4)) return false;
+    this.state = this.mergeState(s);
+    this.lang = this.state.lang || 'kr';
+    this.state.started = true;
+    this.applySettings();
+    this.world.clear();
+    this.beginStage(this.state.current, true);
+    this.pourBatch(false);
+    this.save();
+    this.ui.syncAll();
+    return true;
   }
 
   // ------------------------------------------------------------------- step
@@ -495,7 +700,12 @@ export class Game {
       this.renderer.frame(this.world, this.state, tool, dt);
       return;
     }
+    if (this.paused) {
+      this.renderer.frame(this.world, this.state, tool, 0);
+      return;
+    }
     tool.active = true;
+    if (tool.spreadHint > 0) tool.spreadHint = Math.max(0, tool.spreadHint - dt * 0.8);
     // smooth the spread
     if (tool.wide) tool.targetGap = tool.baseGap * 2.7;
     else if (tool.pinching) tool.targetGap = Math.max(2.4, tool.baseGap * 0.12);
@@ -506,6 +716,13 @@ export class Game {
 
     const speed = Math.hypot(tool.vx, tool.vy);
     this.world.step(dt, tool);
+
+    // play time & zen timer
+    this.state.meta.playMs = (this.state.meta.playMs || 0) + dt * 1000;
+    if (this.zen) {
+      this.state.meta.zenMs = (this.state.meta.zenMs || 0) + dt * 1000;
+      this.zenClock += dt;
+    }
 
     // audio feedback
     if (this.world.contactNoise > 0.05) this.audio.rustle(this.world.contactNoise);
@@ -524,6 +741,13 @@ export class Game {
       this.recountTimer = 0;
       this.world.recount();
       this.ui.syncHud();
+    }
+
+    // achievements: zen minute can tick quietly in the background
+    this.achTimer += dt;
+    if (this.achTimer > 1.0) {
+      this.achTimer = 0;
+      this.checkAchievements();
     }
 
     if (this.cashFx) {
