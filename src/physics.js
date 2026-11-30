@@ -3,10 +3,12 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS } from './config.js?v=20261130pc8';
+import { MATERIALS, DEFECT_WEIGHT } from './config.js?v=20261201a';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// The vibrating bar's slot only admits grains this small (material radius units).
+const VIBRATOR_PASS_R = 4.6;
 
 let nextId = 1;
 
@@ -30,7 +32,12 @@ export class World {
     this.attractPoint = null;
     this.damaged = 0;
     this.counter = 0;
+    this.bin = null;
+    this.cleaned = [];
   }
+
+  // The defect bin: a small tray in the free middle-bottom of the table.
+  setBin(rect) { this.bin = rect; }
 
   setBounds(rect, scale) {
     const old = this.bounds;
@@ -313,6 +320,7 @@ export class World {
 
   grab(tool) {
     const R = (tool.grab || 16) * this.scale * 1.9;
+    const cap = Math.max(1, Math.min(3, tool.grabCap || 2));
     const cand = [];
     for (const p of this.grains) {
       if (p.leaving || p.held) continue;
@@ -320,23 +328,25 @@ export class World {
       if (d < R + p.r) cand.push({ p: p, d: d });
     }
     cand.sort((a, b) => a.d - b.d);
-    const max = 10;
-    let mass = 0;
-    for (let i = 0; i < cand.length && this.held.length < max; i++) {
+    for (let i = 0; i < cand.length && this.held.length < cap; i++) {
       const p = cand[i].p;
-      if (mass > 6) break;
       p.held = true;
       p.slot = this.held.length;
-      p.vx = 0; p.vy = 0;
+      // magnetic snap: the tip pulls the grain in instead of it teleporting
+      const d = Math.max(1, cand[i].d);
+      p.vx = (tool.x - p.x) / d * 420;
+      p.vy = (tool.y - p.y) / d * 420;
+      p.lift = 1;
       this.held.push(p);
-      mass += p.mass;
     }
+    if (this.held.length) this.holdFx = 0.35;
   }
 
   releaseAll() {
     const tvx = this.lastToolVX || 0, tvy = this.lastToolVY || 0;
     for (const p of this.held) {
       p.held = false;
+      p.lift = 0;
       p.vx = tvx * 0.55;
       p.vy = tvy * 0.55;
       p.sleep = 0;
@@ -348,18 +358,25 @@ export class World {
   // -------------------------------------------------------------- table tap
   pulse(x, y, radius, power) {
     this.pulseFX.push({ x: x, y: y, r: 0, R: radius, t: 0, life: 0.55 });
+    const maxR = this.maxRadius() / Math.max(0.2, this.scale);
     for (const p of this.grains) {
       if (p.leaving) continue;
       const dx = p.x - x, dy = p.y - y;
       const d = Math.hypot(dx, dy);
       if (d > radius || d < 0.5) continue;
       const f = Math.pow(1 - d / radius, 1.4) * power;
-      p.vx += (dx / d) * f * 0.9 / Math.max(0.25, p.mat.mass);
-      p.vy += (dy / d) * f * 0.9 / Math.max(0.25, p.mat.mass);
+      // Brazil-nut effect: a table tap shakes the pile upward and sideways,
+      // and the biggest grains climb furthest, so clumps loosen and separate.
+      const bn = clamp(p.r / (maxR * this.scale), 0, 1);
+      const sizeK = 0.35 + bn * 1.25;
+      const dens = 1 / (0.75 + p.mat.mass);
+      const rad = f * 0.62 * sizeK * dens;
+      p.vx += (dx / d) * rad * 0.8 + (Math.random() - 0.5) * f * 0.34 * sizeK * dens;
+      p.vy += (dy / d) * rad * 0.8 - f * 0.30 * sizeK * dens + (Math.random() - 0.5) * f * 0.22 * sizeK * dens;
       p.spin += (Math.random() - 0.5) * 0.5;
       p.sleep = 0;
       if (p.mat.fragile) {
-        const hit = f * p.mat.mass;
+        const hit = f * p.mat.mass * sizeK;
         if (hit > 330) { this.crackGrain(p); }
         else if (hit > 200) { p.cracks = Math.min(2, p.cracks + 1); }
       }
@@ -388,8 +405,12 @@ export class World {
     }
   }
 
+  // Air nozzle: a drag force that falls off a cliff with grain mass, so only
+  // genuinely light grains (rice, millet, sand) ride the stream. Lentils,
+  // coffee beans, gravel, steel and gold get no push at all.
   deviceBlower(d, dt, t) {
-    const power = 520 + d.level * 480;
+    const power = 900 + d.level * 700;
+    const THRESH = 0.80;            // heavier than this never moves
     const dirx = Math.cos(d.angle == null ? Math.PI : d.angle);
     const diry = Math.sin(d.angle == null ? Math.PI : d.angle);
     const ox = d.x + dirx * (d.w * 0.5 + 4);
@@ -398,6 +419,10 @@ export class World {
     const wob = Math.sin(t * 5.2) * 0.045;
     for (const p of this.grains) {
       if (p.leaving) continue;
+      const m = p.mat.mass;
+      const ratio = 1 - m / THRESH;
+      if (ratio <= 0.06) continue;              // heavy: dead calm
+      const drag = ratio * ratio * ratio;       // steep aerodynamic cutoff
       const dx = p.x - ox, dy = p.y - oy;
       const along = dx * dirx + dy * diry;
       if (along < 0 || along > len) continue;
@@ -405,11 +430,10 @@ export class World {
       const spread = 26 + along * 0.42 + Math.abs(wob) * 220;
       if (side > spread) continue;
       const fat = Math.pow(1 - along / len, 0.6) * (1 - side / spread);
-      // force / mass — light grains fly, heavy grains barely move
-      const acc = (power * fat) / Math.max(0.22, p.mat.mass);
+      const acc = power * fat * drag * 26;
       p.vx += dirx * acc * dt;
       p.vy += diry * acc * dt + Math.sin(t * 9 + p.seed * 6) * acc * dt * 0.18;
-      p.spin += acc * dt * 0.001;
+      p.spin += acc * dt * 0.0004;
       p.sleep = 0;
     }
   }
@@ -432,6 +456,8 @@ export class World {
   }
 
   deviceVibrator(d, dt, t) {
+    const lvl = d.level || 1;
+    const boost = 0.55 + 0.45 * lvl;   // higher levels sieve faster
     const amp = 1.4 + d.level * 0.7;
     const off = Math.sin(t * 54) * amp;
     d._off = off;
@@ -447,26 +473,55 @@ export class World {
       p.vy += Math.cos(t * 57 + p.seed * 7) * f * dt + off * 0.6;
       p.sleep = 0;
     }
-    // the bar itself shoves grains aside (the gap is left open in toolSegments/draw)
-    const half = d.w * 0.5, gap = d.gapW * 0.5;
+
+    // The bar is a sieve with a narrow slot in the middle: only grains whose
+    // radius fits the slot can pass. Everything larger hits a solid rail and
+    // slides along it (100% blocked, never leaking through).
+    const barY = d.y + off;
+    const half = d.w * 0.5;
+    const gapHalf = d.gapW * 0.5;
+    const passR = VIBRATOR_PASS_R * this.scale;
+    const segR = d.h * 0.5 + 1;
     for (const p of this.grains) {
-      if (p.leaving) continue;
+      if (p.leaving || p.held) continue;
       const dx = p.x - d.x;
-      if (Math.abs(dx) < gap) continue; // slips through the gap
-      const segA = { ax: d.x - half, ay: d.y + off, bx: d.x - gap, by: d.y + off, r: d.h * 0.5 + 1 };
-      const segB = { ax: d.x + gap, ay: d.y + off, bx: d.x + half, by: d.y + off, r: d.h * 0.5 + 1 };
-      for (const seg of [segA, segB]) {
-        const cp = closestOnSeg(p.x, p.y, seg.ax, seg.ay, seg.bx, seg.by);
-        let ndx = p.x - cp.x, ndy = p.y - cp.y;
-        const reach = p.r + seg.r;
-        const dd = Math.hypot(ndx, ndy);
-        if (dd > reach || dd < 0.0001) continue;
-        const nx = ndx / dd, ny = ndy / dd;
-        p.x += nx * (reach - dd) * 0.9;
-        p.y += ny * (reach - dd) * 0.9;
-        p.vx += nx * 40; p.vy += ny * 40;
-        p.sleep = 0;
+      if (Math.abs(dx) > half + p.r + 2) continue;
+      const dyBar = p.y - barY;
+      if (Math.abs(dyBar) > p.r + segR + 8) continue;
+      const small = p.r <= passR;
+      if (small) {
+        if (Math.abs(dx) < gapHalf - p.r * 0.25) {
+          // lined up with the slot: the vibration shakes it through, from
+          // whichever side it came in on
+          p.vy += (dyBar < 0 ? 2600 : 700) * boost * dt;
+          p.sleep = 0;
+          continue;
+        }
+        if (Math.abs(dyBar) < p.r + segR) {
+          // hugs the rail and slides along it toward the slot
+          const acc = (1400 + Math.abs(dx) * 14) * boost;
+          p.vx += -Math.sign(dx) * acc * dt;
+          const side = Math.sign(dyBar || -1);
+          p.y += (barY + side * (p.r + segR) * 0.55 - p.y) * 0.1;
+          p.vy *= 0.55;
+          p.sleep = 0;
+        }
+        continue;
       }
+      // big grains: the whole bar is solid, they slide off its ends
+      const cp = closestOnSeg(p.x, p.y, d.x - half, barY, d.x + half, barY);
+      let ndx = p.x - cp.x, ndy = p.y - cp.y;
+      const reach = p.r + segR;
+      const dd = Math.hypot(ndx, ndy);
+      if (dd > reach) continue;
+      let nx, ny;
+      if (dd < 0.0001) { nx = 0; ny = dyBar >= 0 ? 1 : -1; }
+      else { nx = ndx / dd; ny = ndy / dd; }
+      p.x += nx * (reach - dd) * 0.95;
+      p.y += ny * (reach - dd) * 0.95;
+      p.vx += nx * 46; p.vy += ny * 46;
+      p.vx += (dx === 0 ? 1 : Math.sign(dx)) * 120 * dt * 6;
+      p.sleep = 0;
     }
   }
 
@@ -598,6 +653,7 @@ export class World {
       p.zone = this.zoneAt(p.x, p.y);
     }
     this.resolvePairs();
+    this.sweepDefects();
     // keep a hard cap on speed after everything
     for (const p of grains) {
       if (p.leaving) continue;
@@ -611,6 +667,33 @@ export class World {
       if (f.t > f.life) this.pulseFX.splice(i, 1);
     }
     this.contactNoise *= Math.max(0, 1 - dt * 5);
+  }
+
+  // Defect grains dropped into the bin are whisked off the table and counted.
+  sweepDefects() {
+    const b = this.bin;
+    if (!b || !this.grains.length) return;
+    for (const p of this.grains) {
+      if (p.leaving || !p.mat.defect) continue;
+      if (p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) continue;
+      p.leaving = { t: 0, dur: 0.3, fx: p.x, fy: p.y, tx: b.x + b.w * 0.5, ty: b.y + b.h * 0.62 };
+      p.held = false;
+      this.cleaned.push({ matId: p.matId, x: p.x, y: p.y });
+    }
+    if (this.cleaned.length > 40) this.cleaned.splice(0, this.cleaned.length - 40);
+  }
+
+  takeCleaned() {
+    if (!this.cleaned.length) return null;
+    const out = this.cleaned.slice();
+    this.cleaned.length = 0;
+    return out;
+  }
+
+  defectCount() {
+    let n = 0;
+    for (const p of this.grains) if (!p.leaving && p.mat.defect) n++;
+    return n;
   }
 
   stepLeave(p, dt) {
@@ -641,18 +724,24 @@ export class World {
   }
 
   // Recount purity for the HUD. Cheap enough to run a few times per second.
+  // A defect grain counts DEFECT_WEIGHT times heavier against purity.
   recount() {
-    const zs = this.zones.map(() => ({ ok: 0, bad: 0 }));
-    let ok = 0, bad = 0, total = 0;
+    const zs = this.zones.map(() => ({ ok: 0, bad: 0, defect: 0 }));
+    let ok = 0, bad = 0, badW = 0, total = 0;
     for (const p of this.grains) {
       if (p.leaving) continue;
       total++;
       const z = p.zone;
       if (z < 0 || !this.zones[z]) continue;
       if (this.zones[z].mats.indexOf(p.matId) >= 0) { zs[z].ok++; ok++; }
-      else { zs[z].bad++; bad++; }
+      else {
+        zs[z].bad++; bad++;
+        const w = p.mat.defect ? DEFECT_WEIGHT : 1;
+        zs[z].defect += p.mat.defect ? 1 : 0;
+        badW += w;
+      }
     }
-    this.stats = { zones: zs, ok: ok, bad: bad, sorted: ok + bad, total: total };
+    this.stats = { zones: zs, ok: ok, bad: bad, badW: badW, sorted: ok + bad, total: total };
     return this.stats;
   }
 

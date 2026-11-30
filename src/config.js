@@ -27,6 +27,18 @@ export const MATERIALS = {
     r: 2.6, mass: 0.10, value: 20, friction: 0.20, restitution: 0.05, shape: 'chunk',
     pal: { hi: '#6b7079', mid: '#3a3e45', lo: '#1b1e23', rim: '#0b0c0e', shine: '#8b919a' }
   },
+  burnt: {
+    id: 'burnt', name: { kr: '탄 알갱이', en: 'Burnt Grains' }, short: { kr: '탄 알갱이', en: 'BURNT' },
+    r: 5.2, mass: 0.55, value: 0, friction: 0.26, restitution: 0.05, shape: 'chunk',
+    defect: true,
+    pal: { hi: '#6a5f57', mid: '#332c26', lo: '#17120e', rim: '#0a0806', shine: '#8a7b6c' }
+  },
+  stone: {
+    id: 'stone', name: { kr: '돌멩이', en: 'Pebbles' }, short: { kr: '돌멩이', en: 'STONE' },
+    r: 7.4, mass: 2.4, value: 0, friction: 0.34, restitution: 0.03, shape: 'chunk',
+    defect: true,
+    pal: { hi: '#a9a49b', mid: '#736e66', lo: '#454039', rim: '#26221d', shine: '#cfc9bf' }
+  },
   steel: {
     id: 'steel', name: { kr: '쇠구슬', en: 'Steel Balls' }, short: { kr: '쇠구슬', en: 'STEEL' },
     r: 7.0, mass: 2.7, value: 58, friction: 0.10, restitution: 0.16, shape: 'ball',
@@ -75,6 +87,30 @@ export const MATERIALS = {
 // Golden variant: a rare grain worth x6 that twinkles.
 export const GOLD_VARIANT = { valueMult: 6, chance: 0.012 };
 
+// Purity bands that colour a bay. Below `contaminated` a batch is scrap.
+export const PURITY = {
+  contaminated: 0.75,   // < 75% : 오염 — 정산 불가(또는 거의 0)
+  clean: 0.92,          // >= 92% : A 등급, bay border turns warm gold
+  pure: 0.96            // >= 96% : S 등급
+};
+
+// A defect grain left inside a bay counts this much heavier than a wrong grain.
+export const DEFECT_WEIGHT = 2.4;
+// Reward for flicking a defect grain into the disposal bin.
+export const DEFECT_BONUS = 90;
+
+export const FEVER = {
+  duration: 15,          // seconds of Golden Fever
+  goldBoost: 7,          // golden grain chance multiplier during fever
+  streakSteps: [         // consecutive A-or-better cash-ins -> payout multiplier
+    { at: 6, mult: 2.0 },
+    { at: 4, mult: 1.5 },
+    { at: 2, mult: 1.2 }
+  ],
+  chargePerCash: 0.36,   // fever meter gain per A-or-better cash-in
+  chargeDecay: 0.18      // meter loss per missed (B-or-worse) cash-in
+};
+
 export const STAGES = [
   {
     id: 1, key: 's1', theme: 'slate',
@@ -85,6 +121,7 @@ export const STAGES = [
       { mat: 'rice', side: 'right', label: { kr: '백미', en: 'RICE' } }
     ],
     batch: [['lentil', 300], ['rice', 470]],
+    defects: 0.008,
     cap: 1.0, unlockCost: 0, hint: '왼쪽으로 렌틸콩, 오른쪽으로 백미. 젓가락을 쓱 밀어 보세요.'
   },
   {
@@ -96,6 +133,7 @@ export const STAGES = [
       { mat: 'millet', side: 'right', label: { kr: '좁쌀', en: 'MILLET' } }
     ],
     batch: [['coffee', 250], ['millet', 640]],
+    defects: 0.014,
     cap: 1.15, unlockCost: 12000, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
   },
   {
@@ -107,6 +145,7 @@ export const STAGES = [
       { mat: 'steel', side: 'right', label: { kr: '쇠구슬', en: 'STEEL' } }
     ],
     batch: [['sand', 860], ['steel', 180]],
+    defects: 0.016,
     cap: 1.3, unlockCost: 60000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
   },
   {
@@ -119,6 +158,7 @@ export const STAGES = [
       { mat: 'gold', side: 'rb', label: { kr: '금', en: 'GOLD' } }
     ],
     batch: [['gravel', 260], ['diamond', 105], ['gold', 95]],
+    defects: 0.02,
     cap: 1.2, unlockCost: 240000, hint: '원석은 세게 치면 깨집니다. 톡은 살살.'
   },
   {
@@ -132,6 +172,7 @@ export const STAGES = [
       { mat: 'beadM', side: 'br', label: { kr: '민트', en: 'MINT' } }
     ],
     batch: [['beadB', 250], ['beadY', 250], ['beadC', 250], ['beadM', 250]],
+    defects: 0.016,
     cap: 1.1, unlockCost: 700000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
   }
 ];
@@ -141,25 +182,25 @@ export const TOOLS = [
     id: 'wood', name: { kr: '가느다란 나무젓가락', en: 'Thin Wooden Chopsticks' },
     short: { kr: '나무', en: 'WOOD' },
     desc: { kr: '정밀한 기본 도구', en: 'Precise, light, quiet' },
-    cost: 0, len: 168, gap: 17, thick: 2.9, push: 1.0, grab: 15, blade: 0
+    cost: 0, len: 168, gap: 17, thick: 2.9, push: 1.0, grab: 15, blade: 0, grabCap: 2
   },
   {
     id: 'bamboo', name: { kr: '넓은 대나무젓가락', en: 'Wide Bamboo Chopsticks' },
     short: { kr: '대나무', en: 'BAMBOO' },
     desc: { kr: '한 번에 더 많이 민다', en: 'Heavier, wider sweep' },
-    cost: 3200, len: 196, gap: 25, thick: 4.1, push: 1.35, grab: 17, blade: 0
+    cost: 3200, len: 196, gap: 25, thick: 4.1, push: 1.35, grab: 17, blade: 0, grabCap: 3
   },
   {
     id: 'scraper', name: { kr: '실리콘 스크레이퍼', en: 'Silicone Scraper' },
     short: { kr: '스크레이퍼', en: 'SCRAPER' },
     desc: { kr: '넓은 날로 통째로 쓸어낸다', en: 'Wide flat-blade push' },
-    cost: 14000, len: 150, gap: 54, thick: 5.0, push: 1.55, grab: 20, blade: 1
+    cost: 14000, len: 150, gap: 54, thick: 5.0, push: 1.55, grab: 20, blade: 1, grabCap: 3
   },
   {
     id: 'brush', name: { kr: '정전기 브러시', en: 'Electrostatic Brush' },
     short: { kr: '브러시', en: 'BRUSH' },
     desc: { kr: '가벼운 알갱이를 끌어당긴다', en: 'Attracts light grains' },
-    cost: 52000, len: 168, gap: 34, thick: 4.6, push: 1.15, grab: 18, blade: 0, attract: 148
+    cost: 52000, len: 168, gap: 34, thick: 4.6, push: 1.15, grab: 18, blade: 0, attract: 148, grabCap: 2
   }
 ];
 
@@ -222,23 +263,31 @@ export const UPGRADES = [
   {
     id: 'seal', max: 1, costs: [420000],
     name: { kr: '명인 인장', en: "Master's Seal" },
-    desc: { kr: 'SSS 등급 해금 (99.5%+)', en: 'Unlocks SSS grades (99.5%+)' },
+    desc: { kr: '모든 정산 +12% (영구)', en: '+12% to every payout, forever' },
     values: [0, 1]
   }
 ];
 
+// Payout multipliers climb steeply with purity: a sloppy bay is worth almost
+// nothing, a spotless one worth ten times its grain value.
 export const GRADES = [
-  { key: 'SSS', min: 0.995, mult: 4.0, color: '#ffeaa8' },
-  { key: 'SS', min: 0.99, mult: 3.1, color: '#f5d78f' },
-  { key: 'S', min: 0.96, mult: 2.25, color: '#eccb7f' },
-  { key: 'A', min: 0.90, mult: 1.55, color: '#cbd7a4' },
-  { key: 'B', min: 0, mult: 1.0, color: '#a08f77' }
+  { key: 'SSS', min: 0.995, mult: 10.0, rank: 7, color: '#ffeaa8', note: { kr: '완전 무결', en: 'Spotless' } },
+  { key: 'SS', min: 0.99, mult: 6.5, rank: 6, color: '#f5d78f', note: { kr: '흠 없음', en: 'Flawless' } },
+  { key: 'S', min: 0.96, mult: 3.8, rank: 5, color: '#eccb7f', note: { kr: '아주 깨끗', en: 'Very clean' } },
+  { key: 'A', min: 0.92, mult: 2.2, rank: 4, color: '#cbd7a4', note: { kr: '깨끗', en: 'Clean' } },
+  { key: 'B', min: 0.85, mult: 1.2, rank: 3, color: '#a08f77', note: { kr: '흠 있음', en: 'Smudged' } },
+  { key: 'C', min: 0.75, mult: 0.5, rank: 2, color: '#8d7f6d', note: { kr: '지저분', en: 'Dirty' } },
+  { key: 'D', min: 0.60, mult: 0.12, rank: 1, color: '#9d8b76', note: { kr: '거의 폐기', en: 'Barely salvage' } },
+  { key: 'X', min: 0, mult: 0, rank: 0, color: '#cf7f66', note: { kr: '오염 폐기', en: 'Contaminated' } }
 ];
 
 export const PRESTIGE = {
-  baseReq: 1200000,
+  baseReq: 2400000,
   bonusPerToken: 0.15
 };
+
+// Master's Seal: no longer gates SSS, it simply lifts every payout.
+export const SEAL_BONUS = 0.12;
 
 // Steam-style achievements: 12 goals, tested against a lightweight snapshot.
 export const ACHIEVEMENTS = [
@@ -252,19 +301,31 @@ export const ACHIEVEMENTS = [
     id: 'grade-s', icon: 'S',
     name: { kr: 'S 등급', en: 'Grade S' },
     desc: { kr: '순도 96% 이상으로 정산했습니다', en: 'Cash in at 96% purity or better' },
-    test: (s) => s.gradeRank >= 2
+    test: (s) => s.gradeRank >= 5
   },
   {
     id: 'grade-ss', icon: 'SS',
     name: { kr: '순도 SS 달성', en: 'Purity SS' },
     desc: { kr: '순도 99% 이상으로 정산했습니다', en: 'Cash in at 99% purity or better' },
-    test: (s) => s.gradeRank >= 3
+    test: (s) => s.gradeRank >= 6
   },
   {
     id: 'grade-sss', icon: 'SSS',
     name: { kr: '순도 SSS 마스터', en: 'Purity SSS Master' },
-    desc: { kr: '명인 인장으로 SSS 등급을 받았습니다', en: "Reach SSS with the Master's Seal" },
-    test: (s) => s.gradeRank >= 4
+    desc: { kr: '순도 99.5% 이상으로 정산했습니다', en: 'Reach 99.5% purity' },
+    test: (s) => s.gradeRank >= 7
+  },
+  {
+    id: 'fever', icon: '★',
+    name: { kr: '골든 피버', en: 'Golden Fever' },
+    desc: { kr: '연속 고순도로 피버를 터뜨렸습니다', en: 'Trigger a Golden Fever' },
+    test: (s) => s.fevers >= 1
+  },
+  {
+    id: 'defect-50', icon: '✕',
+    name: { kr: '불량 청소 50개', en: 'Fifty Defects Cleared' },
+    desc: { kr: '불량 알갱이를 50개 폐기 존에 버렸습니다', en: 'Bin fifty defect grains' },
+    test: (s) => s.defects >= 50
   },
   {
     id: 'golden-20', icon: '◈',
@@ -313,12 +374,18 @@ export const ACHIEVEMENTS = [
     name: { kr: '분류 명인', en: 'Sorting Master' },
     desc: { kr: '명인 인장을 받았습니다', en: "Take a Master's Seal" },
     test: (s) => s.prestige >= 1
+  },
+  {
+    id: 'streak-5', icon: '»',
+    name: { kr: '연속 정산 5', en: 'Five in a Row' },
+    desc: { kr: 'A 등급 이상을 5번 연속 정산했습니다', en: 'Cash in five A-or-better batches in a row' },
+    test: (s) => s.bestStreak >= 5
   }
 ];
 
 export function gradeRank(key) {
-  const i = GRADES.map((g) => g.key).indexOf(key);
-  return i < 0 ? -1 : GRADES.length - 1 - i;
+  for (const g of GRADES) if (g.key === key) return g.rank;
+  return -1;
 }
 
 // ------------------------------------------------------------------ strings
@@ -348,7 +415,7 @@ export const STR = {
     unlockStage: '해금',
     stageNow: '현재',
     help: '조작', helpTitle: '조작 방법',
-    helpBody: '마우스를 움직이면 젓가락이 테이블을 쓸어 알갱이를 밀어냅니다.\n왼쪽 버튼을 누르면 젓가락 끝이 집혀 그 알갱이를 집어 옮깁니다.\n오른쪽 버튼(또는 Shift)은 젓가락을 V자로 벌려 큰 무리를 밀어냅니다.\n휠·Q/E로 벌림, Space로 테이블 톡.\n터치: 끌면 쓸기, 톡 누르면 톡, 집기 버튼으로 집기.',
+    helpBody: '마우스를 움직이면 젓가락이 테이블을 쓸어 알갱이를 모아 밀어냅니다(이동).\n왼쪽 버튼을 홀드하면 젓가락 끝이 집혀 알갱이를 콕 집어 들어 올립니다(정밀 운반).\n오른쪽 버튼(또는 Shift)은 젓가락을 V자로 벌려 큰 무리를 밀어냅니다.\n휠·Q/E로 벌림, Space로 테이블 톡.\n불량(탄 알갱이·돌멩이)은 베이에 두면 독, 가운데 폐기 존에 넣으면 보너스.',
     close: '닫기',
     reset: '초기화', resetConfirm: '모든 진행을 지우고 처음부터 시작할까요?',
     resetDone: '새 테이블을 차렸습니다',
@@ -356,6 +423,18 @@ export const STR = {
     prestigeBody: '테이블을 비우고 명인 인장을 받습니다. 자금과 설비는 초기화되지만, 인장마다 모든 정산이 영구히 +15% 오릅니다.',
     prestigeDo: '인장 받기', prestigeNeed: '누적 {n} 이상 필요',
     wave: '톡', pinch: '집기', wide: 'V자',
+    hintStrip: '이동: 쓸어 모으기   ·   좌클릭 홀드: 콕 집어 옮기기   ·   우클릭: V자 넓게 밀기',
+    binLabel: '불량 폐기', binSub: '탄 알갱이 · 돌멩이를 여기로',
+    contaminated: '오염됨 · 불순물 제거',
+    cashContaminated: '오염 폐기 · 순도 {p}% · ₩0',
+    impurityLeft: '불순물 {n}개 남음',
+    cleanup: '불량 정리 +{m}',
+    feverCharged: '피버 충전 완료',
+    feverOn: '골든 피버! {s}초',
+    feverEnd: '피버 종료',
+    streakUp: '연속 ×{m}',
+    streakBroken: '연속 끊김 — 순도 92% 이상 유지',
+    defectWeight: '불량 알갱이는 독 2.4배',
     perfect: '완벽한 분류!', gems: '원석이 깨졌습니다',
     goldFound: '황금 알갱이!',
     devicePlaced: '{name}을(를) 테이블에 놓았습니다',
@@ -416,7 +495,7 @@ export const STR = {
     unlockStage: 'Unlock',
     stageNow: 'Current',
     help: 'Controls', helpTitle: 'How to play',
-    helpBody: 'Move the mouse to sweep the chopsticks across the table.\nHold left click to pinch the tips together and carry grains.\nRight click (or Shift) spreads them into a V-plow.\nWheel or Q/E changes spread. Space taps the table.\nTouch: drag to sweep, tap for a tap, use the PINCH button to grab.',
+    helpBody: 'Move the mouse to sweep the chopsticks and herd grains (move).\nHold left click to pinch the tips shut and lift grains out (precise carry).\nRight click (or Shift) spreads them into a V-plow.\nWheel or Q/E changes spread. Space taps the table.\nDefect grains poison a bay; drop them in the middle bin for a bonus.',
     close: 'Close',
     reset: 'Reset', resetConfirm: 'Erase all progress and start over?',
     resetDone: 'A fresh table is set',
@@ -424,6 +503,18 @@ export const STR = {
     prestigeBody: 'Clear the table and take a seal. Money and gear reset, but every seal raises all payouts by +15% permanently.',
     prestigeDo: 'Take seal', prestigeNeed: 'Needs {n} earned',
     wave: 'Tap', pinch: 'Pinch', wide: 'V-plow',
+    hintStrip: 'Move: sweep   ·   Hold left: pinch & carry   ·   Right: wide V-plow',
+    binLabel: 'DEFECT BIN', binSub: 'burnt grains & pebbles',
+    contaminated: 'Contaminated · clear it out',
+    cashContaminated: 'Contaminated · {p}% · ₩0',
+    impurityLeft: '{n} impurities left',
+    cleanup: 'defects cleared +{m}',
+    feverCharged: 'Fever charged',
+    feverOn: 'GOLDEN FEVER! {s}s',
+    feverEnd: 'Fever over',
+    streakUp: 'Streak ×{m}',
+    streakBroken: 'Streak lost — keep 92%+',
+    defectWeight: 'defect grains poison 2.4x',
     perfect: 'Perfect sort!', gems: 'A gem cracked',
     goldFound: 'Golden grain!',
     devicePlaced: '{name} placed on the table',
@@ -468,10 +559,9 @@ export function t(lang, key, vars) {
   return s;
 }
 
-export function gradeFor(purity, hasSeal) {
+export function gradeFor(purity) {
   for (let i = 0; i < GRADES.length; i++) {
     const g = GRADES[i];
-    if (g.key === 'SSS' && !hasSeal) continue;
     if (purity >= g.min) return g;
   }
   return GRADES[GRADES.length - 1];

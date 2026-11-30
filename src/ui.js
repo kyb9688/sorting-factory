@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, ACHIEVEMENTS, fmt, t } from './config.js?v=20261130pc8';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, ACHIEVEMENTS, fmt, t } from './config.js?v=20261201a';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -217,9 +217,14 @@ export class UI {
     // cash preview
     const pv = g.previewCash();
     const can = pv.n > 0;
-    $.cash.classList.toggle('ready', can);
-    $.cashAmt.textContent = can ? '₩ ' + fmt(pv.amount) : '—';
-    $.cashTag.textContent = can ? (t(this.lang, 'cash') + ' · ' + fmt(pv.n)) : (this.lang === 'kr' ? '분류한 알갱이가 없습니다' : 'nothing sorted yet');
+    const cont = !!(can && pv.contaminated);
+    $.cash.classList.toggle('ready', can && !cont);
+    $.cash.classList.toggle('contaminated', cont);
+    $.cashAmt.textContent = can ? (cont ? '₩ 0' : '₩ ' + fmt(pv.amount)) : '—';
+    $.cashTag.textContent = can
+      ? (cont ? t(this.lang, 'contaminated')
+        : pv.grade.key + ' ' + Math.round(pv.purity * 100) + '% · ' + fmt(pv.n))
+      : (this.lang === 'kr' ? '분류한 알갱이가 없습니다' : 'nothing sorted yet');
     $.cash.setAttribute('aria-disabled', can ? 'false' : 'true');
   }
 

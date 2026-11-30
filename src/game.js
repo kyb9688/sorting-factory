@@ -3,9 +3,10 @@
 
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
-  GOLD_VARIANT, ACHIEVEMENTS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261130pc8';
-import { World } from './physics.js?v=20261130pc8';
+  GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS,
+  gradeFor, gradeRank, t, fmt
+} from './config.js?v=20261201a';
+import { World } from './physics.js?v=20261201a';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -53,6 +54,7 @@ export class Game {
     this.stageFlash = 0;
     this.bonus = 0;
     this.msgTimer = 0;
+    this.cleanBonus = 0;
   }
 
   defaultState() {
@@ -65,9 +67,11 @@ export class Game {
       devices: [],
       auto: false, muted: false, lang: 'kr',
       started: false,
+      streak: 0, bestStreak: 0, feverCharge: 0, feverT: 0, fevers: 0, hintT: 0,
+      flags: { hintDone: false },
       settings: Object.assign({}, SETTINGS_DEFAULT),
       ach: {},
-      meta: { playMs: 0, sortedTotal: 0, goldTotal: 0, perfects: 0, zenMs: 0, stages: {} }
+      meta: { playMs: 0, sortedTotal: 0, goldTotal: 0, perfects: 0, zenMs: 0, defects: 0, stages: {} }
     };
   }
 
@@ -79,9 +83,15 @@ export class Game {
     out.up = Object.assign({ batch: 0, pulse: 0, gold: 0, reach: 0, seal: 0 }, (s && s.up) || {});
     out.settings = Object.assign({}, SETTINGS_DEFAULT, (s && s.settings) || {});
     out.meta = Object.assign(
-      { playMs: 0, sortedTotal: 0, goldTotal: 0, perfects: 0, zenMs: 0, stages: {} },
+      { playMs: 0, sortedTotal: 0, goldTotal: 0, perfects: 0, zenMs: 0, defects: 0, stages: {} },
       (s && s.meta) || {}
     );
+    out.flags = Object.assign({ hintDone: false }, (s && s.flags) || {});
+    if (typeof out.streak !== 'number') out.streak = 0;
+    if (typeof out.bestStreak !== 'number') out.bestStreak = 0;
+    if (typeof out.feverCharge !== 'number') out.feverCharge = 0;
+    if (typeof out.feverT !== 'number') out.feverT = 0;
+    if (typeof out.fevers !== 'number') out.fevers = 0;
     if (!out.meta.stages || typeof out.meta.stages !== 'object') out.meta.stages = {};
     out.ach = Object.assign({}, (s && s.ach) || {});
     out.devices = Array.isArray(s && s.devices) ? s.devices : [];
@@ -173,6 +183,8 @@ export class Game {
     this.renderer.setTable(rect, scale, this.stage.theme);
     this.world.setBounds(rect, scale);
     this.world.setZones(this.buildZones(rect));
+    this.binRect = this.buildBin(rect);
+    this.world.setBin(this.binRect);
     // keep the tool inside the table
     if (!this.tool.active) {
       this.tool.x = rect.x + rect.w * 0.5;
@@ -217,6 +229,15 @@ export class Game {
     return zones;
   }
 
+  // A shallow bin in the free middle-bottom of the table for defect grains.
+  buildBin(rect) {
+    const w = Math.min(268, rect.w * 0.142);
+    const h = Math.min(124, rect.h * 0.142);
+    const cx = rect.x + rect.w * 0.5;
+    const cy = rect.y + rect.h * 0.862;
+    return { x: cx - w * 0.5, y: cy - h * 0.5, w: w, h: h, bx: cx, by: cy };
+  }
+
   layoutDevices() {
     const rect = this.tableRect;
     if (!rect) return;
@@ -226,7 +247,7 @@ export class Game {
       if (!def) continue;
       d.w = def.w * k;
       d.h = def.h * k;
-      d.gapW = 26 * clamp(k, 0.75, 1.25);
+      d.gapW = 31 * clamp(k, 0.75, 1.25);
       d.px = rect.x + rect.w * d.nx;
       d.py = rect.y + rect.h * d.ny;
       if (d.type === 'robot') { d.restX = d.px; d.restY = d.py; d.x = d.px; d.y = d.py; if (!d.rs) d.rs = null; }
@@ -270,6 +291,7 @@ export class Game {
     tool.baseGap = def.gap * clamp(k, 0.8, 1.18);
     tool.push = def.push;
     tool.grab = def.grab;
+    tool.grabCap = def.grabCap || 2;
     tool.blade = def.blade;
     tool.attract = def.attract || 0;
     tool.targetGap = tool.baseGap;
@@ -334,8 +356,28 @@ export class Game {
   }
 
   pourBatch(first) {
+    // A full fever meter ignites on the next pour.
+    if (this.state.feverCharge >= 1 && this.state.feverT <= 0) {
+      this.state.feverT = FEVER.duration;
+      this.state.feverCharge = 0;
+      this.state.fevers = (this.state.fevers || 0) + 1;
+      this.ui.toast(t(this.lang, 'feverOn', { s: FEVER.duration }));
+      this.audio.fever();
+    }
     const spec = this.batchSpec();
-    const goldBase = GOLD_VARIANT.chance * UPGRADES.find((u) => u.id === 'gold').values[this.state.up.gold || 0];
+    // defect grains ride along as a percentage of the batch
+    const defectRate = this.stage.defects || 0;
+    let nBase = 0;
+    for (const it of spec) nBase += it[1];
+    const dCount = Math.round(nBase * defectRate);
+    const nBurnt = Math.round(dCount * 0.62);
+    const nStone = Math.max(0, dCount - nBurnt);
+    if (nBurnt) spec.push(['burnt', nBurnt]);
+    if (nStone) spec.push(['stone', nStone]);
+
+    const feverOn = this.state.feverT > 0;
+    const goldBase = GOLD_VARIANT.chance * UPGRADES.find((u) => u.id === 'gold').values[this.state.up.gold || 0]
+      * (feverOn ? FEVER.goldBoost : 1);
     const pa = this.pourArea();
     const n = this.world.pourBatch(spec, {
       goldChance: goldBase, goldMult: 1,
@@ -343,9 +385,11 @@ export class Game {
       cy: (pa.cy - this.tableRect.y) / this.tableRect.h,
       rx: pa.rx, ry: pa.ry
     });
-    this.batch = { total: n, poured: n };
+    this.batch = { total: n, poured: n, cleanBonus: 0, defects: dCount };
     this.sinceCash = 0;
     this.autoTimer = 0;
+    // the one-time control hint rides on the first stage-1 table
+    if (this.state.current === 1 && !this.state.flags.hintDone) this.state.hintT = 15;
     if (!first) this.audio.pour();
     this.renderer.addSparkle(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.42, 14, 'rgba(255,240,210,');
     this.ui.syncAll();
@@ -359,10 +403,18 @@ export class Game {
   // ---------------------------------------------------------------- cash in
   gradeInfo() {
     const st = this.world.stats;
-    const tot = st.ok + st.bad;
-    const purity = tot ? st.ok / tot : 0;
-    const g = gradeFor(purity, this.state.up.seal > 0);
-    return { purity: purity, grade: g, ok: st.ok, bad: st.bad, total: tot };
+    const ok = st.ok, bad = st.bad;
+    const badW = st.badW == null ? bad : st.badW;
+    const denom = ok + badW;
+    const purity = denom ? ok / denom : 0;
+    const g = gradeFor(purity);
+    return { purity: purity, grade: g, ok: ok, bad: bad, total: ok + bad, badW: badW };
+  }
+
+  streakMult() {
+    const s = this.state.streak || 0;
+    for (const step of FEVER.streakSteps) if (s >= step.at) return step.mult;
+    return 1;
   }
 
   canCash() {
@@ -387,13 +439,34 @@ export class Game {
     const bonus = complete >= 0.85 ? 0.25 : complete >= 0.6 ? 0.1 : 0;
     let value = 0, goldN = 0;
     for (const z of collected.perZone) { value += z.value; goldN += z.gold || 0; }
-    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken;
-    const total = value * gi.grade.mult * (1 + bonus) * goldMult;
-    this.state.money += total;
-    this.state.total += total;
+    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal > 0 ? SEAL_BONUS : 0);
+    const streak = this.streakMult();
+    const feverMult = this.state.feverT > 0 ? 1.15 : 1;
+    const total = value * gi.grade.mult * (1 + bonus) * streak * feverMult * goldMult;
+    const cleanPay = this.batch.cleanBonus || 0;
+    this.state.money += total + cleanPay;
+    this.state.total += total + cleanPay;
     this.state.batches += 1;
     this.state.best = compareGrade(this.state.best, gi.grade.key);
     this.bonus = bonus;
+
+    // streak / fever bookkeeping: only A-or-better keeps the chain alive
+    const aPlus = gi.grade.rank >= 4;
+    const prevStreak = this.state.streak || 0;
+    if (aPlus) {
+      this.state.streak = prevStreak + 1;
+      this.state.bestStreak = Math.max(this.state.bestStreak || 0, this.state.streak);
+      const before = this.state.feverCharge;
+      this.state.feverCharge = Math.min(1, before + FEVER.chargePerCash);
+      if (this.state.feverCharge >= 1 && before < 1 && this.state.feverT <= 0) {
+        this.ui.toast(t(this.lang, 'feverCharged'));
+      }
+    } else {
+      this.state.streak = 0;
+      this.state.feverCharge = Math.max(0, (this.state.feverCharge || 0) - FEVER.chargeDecay);
+      if (prevStreak >= 2) this.ui.toast(t(this.lang, 'streakBroken'));
+    }
+    const streakNow = this.streakMult();
 
     // records & per-stage collection stats
     const m = this.state.meta;
@@ -403,19 +476,32 @@ export class Game {
     const sm = this.stageMeta(this.state.current);
     sm.cashes += 1;
     sm.sorted += done;
-    sm.earned += total;
+    sm.earned += total + cleanPay;
     sm.best = compareGrade(sm.best, gi.grade.key);
     sm.bestPurity = Math.max(sm.bestPurity || 0, gi.purity);
 
     // visual: money float + grade stamp above the table
-    this.renderer.addText(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.5,
-      '+' + '₩ ' + fmt(total), '#ffe9b0', 28);
-    const label = gi.grade.key + (bonus ? '  +' + Math.round(bonus * 100) + '%' : '');
-    this.renderer.addText(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.36, label, gi.grade.color, 38);
-    this.renderer.addSparkle(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(255,232,180,');
+    const cx = this.tableRect.x + this.tableRect.w * 0.5;
+    const cy = this.tableRect.y + this.tableRect.h * 0.5;
+    const contaminated = gi.grade.mult <= 0;
+    if (contaminated) {
+      this.renderer.addText(cx, cy, t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }), '#e08a72', 26);
+      this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, gi.grade.key + '  ' + Math.round(gi.purity * 100) + '%', gi.grade.color, 40);
+    } else {
+      this.renderer.addText(cx, cy, '+' + '₩ ' + fmt(total + cleanPay), '#ffe9b0', 28);
+      const label = gi.grade.key + (bonus ? '  +' + Math.round(bonus * 100) + '%' : '') + (streakNow > 1 ? '  ×' + streakNow : '');
+      this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, label, gi.grade.color, 38);
+      this.renderer.addSparkle(cx, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(255,232,180,');
+    }
     this.audio.cash(gi.grade.key);
-    if (bonus && gi.grade.mult >= 2.25) this.ui.toast(t(this.lang, 'perfect') + (auto ? ' · AUTO' : ''));
-    else this.ui.toast(t(this.lang, 'cashToast', { grade: gi.grade.key, n: fmt(done) }) + (bonus ? ' · +' + Math.round(bonus * 100) + '%' : ''));
+    if (contaminated) {
+      this.ui.toast(t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }) + (auto ? ' · AUTO' : ''));
+    } else if (bonus && aPlus) {
+      this.ui.toast(t(this.lang, 'perfect') + (auto ? ' · AUTO' : '') + (gi.bad ? ' · ' + t(this.lang, 'impurityLeft', { n: gi.bad }) : ''));
+    } else {
+      this.ui.toast(t(this.lang, 'cashToast', { grade: gi.grade.key, n: fmt(done) }) + (bonus ? ' · +' + Math.round(bonus * 100) + '%' : '') + (gi.bad ? ' · ' + t(this.lang, 'impurityLeft', { n: gi.bad }) : ''));
+    }
+    this.batch.cleanBonus = 0;
 
     // sweep the leftovers off the table, then pour a fresh batch
     this.world.flushOutsideZones();
@@ -578,8 +664,12 @@ export class Game {
       n++;
     }
     const gi = this.gradeInfo();
-    const mult = gi.grade.mult * (1 + this.state.prestige * PRESTIGE.bonusPerToken);
-    return { amount: v * mult, n: n, purity: gi.purity, grade: gi.grade };
+    const mult = gi.grade.mult * this.streakMult() * (this.state.feverT > 0 ? 1.15 : 1)
+      * (1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal > 0 ? SEAL_BONUS : 0));
+    return {
+      amount: v * mult, n: n, purity: gi.purity, grade: gi.grade,
+      contaminated: gi.grade.mult <= 0 && gi.ok + gi.bad > 0
+    };
   }
 
   // ------------------------------------------------------------------ pulse
@@ -636,7 +726,10 @@ export class Game {
       stageMax: this.state.stageMax,
       zenMin: (m.zenMs || 0) / 60000,
       perfect: m.perfects || 0,
-      prestige: this.state.prestige
+      prestige: this.state.prestige,
+      fevers: this.state.fevers || 0,
+      defects: m.defects || 0,
+      bestStreak: this.state.bestStreak || 0
     };
   }
 
@@ -724,6 +817,35 @@ export class Game {
       this.zenClock += dt;
     }
 
+    // fever + control-hint clocks
+    if (this.state.feverT > 0) {
+      this.state.feverT = Math.max(0, this.state.feverT - dt);
+      if (this.state.feverT === 0) this.ui.toast(t(this.lang, 'feverEnd'));
+    }
+    if (this.state.hintT > 0) {
+      this.state.hintT = Math.max(0, this.state.hintT - dt);
+      if (tool.pinching) this.state.hintT = Math.min(this.state.hintT, 4);
+      if (this.state.hintT === 0 && this.state.flags) this.state.flags.hintDone = true;
+    }
+
+    // defect grains flicked into the bin pay a small clean-up bonus right away
+    const cleaned = this.world.takeCleaned();
+    if (cleaned && cleaned.length) {
+      let sum = 0;
+      for (const c of cleaned) {
+        sum += DEFECT_BONUS;
+        this.renderer.addSparkle(c.x, c.y, 5, 'rgba(255,196,150,');
+      }
+      this.state.money += sum;
+      this.state.total += sum;
+      if (this.batch) this.batch.cleanBonus = (this.batch.cleanBonus || 0) + sum;
+      this.state.meta.defects = (this.state.meta.defects || 0) + cleaned.length;
+      if (this.binRect) this.renderer.addText(this.binRect.bx, this.binRect.by - 4, '+' + '₩ ' + fmt(sum), '#ffd9a8', 17);
+      this.audio.cleanup();
+      this.checkAchievements();
+      this.ui.syncHud();
+    }
+
     // audio feedback
     if (this.world.contactNoise > 0.05) this.audio.rustle(this.world.contactNoise);
     if (speed > 220) this.audio.scrape(speed);
@@ -780,9 +902,8 @@ export class Game {
 }
 
 function compareGrade(a, b) {
-  const order = GRADES.map((g) => g.key);
-  const ia = order.indexOf(a), ib = order.indexOf(b);
+  const ia = gradeRank(a), ib = gradeRank(b);
   if (ia < 0) return b;
   if (ib < 0) return a;
-  return ia <= ib ? a : b;
+  return ia >= ib ? a : b;
 }

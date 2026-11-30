@@ -383,6 +383,13 @@ body.zen .panel-btn { opacity: 0; }
   box-shadow: 0 8px 30px rgba(180, 126, 52, 0.28);
 }
 .cash-btn.ready .cb-amt { color: var(--brass); }
+.cash-btn.contaminated {
+  color: #ffd6c6;
+  border-color: rgba(220, 118, 84, 0.6);
+  background: linear-gradient(180deg, rgba(74, 34, 24, 0.92), rgba(32, 14, 10, 0.94));
+  box-shadow: 0 8px 28px rgba(168, 72, 44, 0.26);
+}
+.cash-btn.contaminated .cb-amt { color: #f0a184; }
 .cash-btn:active { transform: scale(0.975); }
 .key-hint { padding: 4px 7px; opacity: 0.55; }
 

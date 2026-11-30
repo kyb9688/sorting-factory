@@ -245,14 +245,37 @@ export class AudioEngine {
   cash(gradeKey) {
     if (!this.ctx || this.muted) return;
     const sets = {
+      X: [], D: [0], C: [0, 2],
       B: [0, 4, 7], A: [0, 4, 7, 12], S: [0, 4, 7, 12, 16],
       SS: [0, 4, 7, 12, 16, 19], SSS: [0, 4, 7, 12, 16, 19, 24]
     };
     const set = sets[gradeKey] || sets.B;
+    if (!set.length) {
+      // contaminated: a dry scrape and a dull thunk, no reward ring
+      this.burst(240, 1.2, 0.26, 0.06, 'lowpass', 0.55, this.sfxGain);
+      this.note(110, 0.24, 0.04, 'sine');
+      return;
+    }
     set.forEach((s, i) => {
       this.bell(392 * Math.pow(2, s / 12), 0.085, i * 0.055);
     });
     this.burst(2600, 0.8, 0.28, 0.035, 'bandpass', 0.6, this.sfxGain);
+  }
+
+  // a defect grain dropping into the bin
+  cleanup() {
+    this.burst(1150, 1.3, 0.07, 0.03, 'bandpass', 1.1, this.sfxGain);
+    this.note(659.25, 0.14, 0.026, 'triangle');
+    this.note(987.77, 0.18, 0.022, 'triangle', 0.05);
+  }
+
+  // golden fever ignition: a bright rising chime
+  fever() {
+    if (!this.ctx || this.muted) return;
+    [0, 7, 12, 16, 19, 24].forEach((s, i) => {
+      this.bell(523.25 * Math.pow(2, s / 12), 0.07, i * 0.06);
+    });
+    this.burst(3200, 0.7, 0.5, 0.03, 'bandpass', 0.5, this.sfxGain);
   }
 
   achievement() {
