@@ -160,19 +160,23 @@ export class Game {
     const fw = field.x1 - field.x0;
     const old = this.bins;
     const bins = [];
-    const capBase = stage.cap;
     const capLv = this.state.upgrades.trayCap;
     const capMult = UPGRADES[0].values[capLv] || 1;
-    const cap = Math.round(capBase * capMult);
 
     for (let i = 0; i < n; i++) {
       const [a, b] = slots[i];
       const x0 = field.x0 + fw * a;
       const plateH = clamp(L.binBand * 0.24, 24, 34);
       const y1 = field.y1 - 2;
+      const bx1 = field.x0 + fw * b;
+      const matR = (MATERIALS[stage.trays[i].mat].r) * (L.scale || 1);
+      const cavity = clamp(L.binBand * 0.24, 24, 34);
+      const area = (bx1 - x0) * ((field.y1 - 2) - cavity - L.floorY);
+      const capBase = (area * 0.5) / (Math.PI * matR * matR);
+      const cap = Math.round(clamp(capBase * capMult, 18, 240));
       bins.push({
         i,
-        x0, x1: field.x0 + fw * b,
+        x0, x1: bx1,
         y0: L.floorY,
         y1,
         plateH,
@@ -741,7 +745,7 @@ export class Game {
     const ps = this.world.particles;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
-      const mouthTop = L.floorY - 30;
+      const mouthTop = L.floorY - 12;
       if (p.y <= mouthTop || p.y > L.field.y1) { p.bin = -1; continue; }
       let found = -1;
       for (let k = 0; k < bins.length; k++) {
@@ -965,9 +969,12 @@ export class Game {
     this.audio.buy();
     if (id === 'trayCap') {
       this.state.upgrades.trayCap = lv + 1;
-      const capLv = this.state.upgrades.trayCap;
-      const cap = Math.round((UPGRADES[0].values[capLv] || 1) * this.stage.cap);
-      for (const b of this.bins) b.cap = cap;
+      const capMult = UPGRADES[0].values[lv + 1] || 1;
+      for (const b of this.bins) {
+        const matR = MATERIALS[b.mat].r * (this.layoutData.scale || 1);
+        const area = (b.x1 - b.x0) * (b.floor - b.y0);
+        b.cap = Math.round(clamp(((area * 0.5) / (Math.PI * matR * matR)) * capMult, 18, 240));
+      }
     }
     this.event('upgraded', { name: up.name[this.lang], lv: lv + 1 });
     this.save();

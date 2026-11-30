@@ -92,7 +92,7 @@ body { position: fixed; inset: 0; }
 .money-block { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; line-height: 1; padding-right: 4px; }
 .money-label { font-size: 9.5px; letter-spacing: 0.24em; color: var(--muted); margin-bottom: 5px; }
 .money-value {
-  font-family: var(--sans); font-weight: 700; font-size: 26px; letter-spacing: 0.01em;
+  font-family: var(--sans); font-weight: 700; font-size: 26px; letter-spacing: 0.01em; white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--brass-hi);
   text-shadow: 0 0 22px rgba(216,169,81,0.26), 0 1px 0 rgba(0,0,0,0.6);
@@ -393,7 +393,7 @@ body { position: fixed; inset: 0; }
   .bo-center { gap: 8px; }
   .primary-btn { min-width: 120px; padding: 8px 14px; }
   .primary-btn .action-main { font-size: 12px; }
-  .switch span { display: none; }
+  .switch span { display: inline; font-size: 8.5px; letter-spacing: 0; }
   .hopper-meter { display: none; }
 }
 @media (max-width: 560px) {

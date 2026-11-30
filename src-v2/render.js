@@ -524,6 +524,22 @@ export class Renderer {
     g.fillStyle = railShadow;
     g.fillRect(0, backY + 2, w, 26);
 
+    // ================= front fascia (bench edge behind the trays) =================
+    const fasciaG = g.createLinearGradient(0, L.floorY, 0, h);
+    fasciaG.addColorStop(0, P.edge);
+    fasciaG.addColorStop(0.16, '#16120e');
+    fasciaG.addColorStop(0.7, '#0d0b08');
+    fasciaG.addColorStop(1, '#070605');
+    g.fillStyle = fasciaG;
+    g.fillRect(0, L.floorY + 1, w, h - L.floorY);
+    // subtle grain on the fascia
+    for (let i = 0; i < 40; i++) {
+      const y = L.floorY + 10 + rand() * (h - L.floorY - 20);
+      g.strokeStyle = `rgba(255,225,180,${0.006 + rand() * 0.012})`;
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(rand() * w * 0.4, y); g.lineTo(w, y + (rand() - 0.5) * 4); g.stroke();
+    }
+
     // ================= front lip =================
     const lip = g.createLinearGradient(0, L.floorY - 7, 0, L.floorY + 6);
     lip.addColorStop(0, 'rgba(0,0,0,0.35)');
