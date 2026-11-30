@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261130t4';
+import { toolGeometry } from './physics.js?v=20261130t5';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -300,30 +300,40 @@ export class Renderer {
       const purity = tot ? st.ok / tot : 0;
       const warm = purity > 0.9;
       ctx.save();
-      roundRect(ctx, z.x, z.y, z.w, z.h, 18);
+      roundRect(ctx, z.x, z.y, z.w, z.h, 22);
       const g = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
-      g.addColorStop(0, warm ? 'rgba(255,214,150,0.075)' : 'rgba(255,255,255,0.028)');
-      g.addColorStop(1, warm ? 'rgba(255,190,110,0.02)' : 'rgba(0,0,0,0.06)');
+      g.addColorStop(0, warm ? 'rgba(255,214,150,0.045)' : 'rgba(255,255,255,0.012)');
+      g.addColorStop(1, warm ? 'rgba(255,190,110,0.012)' : 'rgba(0,0,0,0.05)');
       ctx.fillStyle = g;
       ctx.fill();
 
-      // etched double outline
+      // hairline etched bay + corner ticks
       ctx.lineJoin = 'round';
-      const etchA = warm ? 0.72 : (tot ? 0.52 : 0.30);
+      const etchA = warm ? 0.34 : (tot ? 0.22 : 0.13);
       ctx.strokeStyle = 'rgba(' + this.theme.zone + ',' + etchA + ')';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.1;
       ctx.stroke();
-      ctx.beginPath();
-      roundRect(ctx, z.x + 7, z.y + 7, z.w - 14, z.h - 14, 13);
-      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(' + this.theme.zone + ',' + (warm ? 0.5 : 0.28) + ')';
+      ctx.lineWidth = 1.6;
+      const tick = Math.min(30, z.w * 0.16, z.h * 0.12);
+      const corners = [
+        [z.x + 9, z.y + 9, 1, 1], [z.x + z.w - 9, z.y + 9, -1, 1],
+        [z.x + 9, z.y + z.h - 9, 1, -1], [z.x + z.w - 9, z.y + z.h - 9, -1, -1]
+      ];
+      for (const c of corners) {
+        ctx.beginPath();
+        ctx.moveTo(c[0], c[1] + tick * c[3]);
+        ctx.lineTo(c[0], c[1]);
+        ctx.lineTo(c[0] + tick * c[2], c[1]);
+        ctx.stroke();
+      }
 
       // soft glow when it fills up
       if (tot > 0) {
         ctx.beginPath();
-        roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, z.h - 4, 16);
-        ctx.fillStyle = warm ? 'rgba(255,202,132,0.055)' : 'rgba(255,255,255,0.02)';
+        roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, z.h - 4, 20);
+        ctx.fillStyle = warm ? 'rgba(255,202,132,0.045)' : 'rgba(255,255,255,0.015)';
         ctx.fill();
       }
       ctx.restore();
@@ -724,12 +734,12 @@ export class Renderer {
       ctx.lineCap = 'round';
       // body
       const grad = ctx.createLinearGradient(tip.x, tip.y, g.base.x, g.base.y);
-      grad.addColorStop(0, '#f0dcae');
-      grad.addColorStop(0.18, '#c8a86e');
-      grad.addColorStop(0.62, '#9d7c48');
-      grad.addColorStop(1, '#6b5230');
+      grad.addColorStop(0, '#f4e2b6');
+      grad.addColorStop(0.16, '#cfa76a');
+      grad.addColorStop(0.55, '#a07c47');
+      grad.addColorStop(1, '#6a4f2c');
       ctx.strokeStyle = grad;
-      ctx.lineWidth = tool.thick * 2.05 * halo;
+      ctx.lineWidth = tool.thick * 2.55 * halo;
       ctx.beginPath();
       ctx.moveTo(tip.x, tip.y);
       ctx.lineTo(g.base.x, g.base.y);

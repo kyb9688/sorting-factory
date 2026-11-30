@@ -3,8 +3,8 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
   GOLD_VARIANT, gradeFor, t, fmt
-} from './config.js?v=20261130t4';
-import { World } from './physics.js?v=20261130t4';
+} from './config.js?v=20261130t5';
+import { World } from './physics.js?v=20261130t5';
 
 const SAVE_KEY = 'sssort.tabletop.v3';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -200,7 +200,7 @@ export class Game {
     const def = TOOLS.find((x) => x.id === this.state.tool) || TOOLS[0];
     const reach = UPGRADES.find((u) => u.id === 'reach').values[this.state.up.reach || 0] || 1;
     const tool = this.tool;
-    tool.len = def.len * clamp(Math.min(this.tableRect.w, this.tableRect.h) / 900, 0.72, 1.25) * reach;
+    tool.len = def.len * clamp(Math.min(this.tableRect.w, this.tableRect.h) / 760, 0.8, 1.5) * reach;
     tool.thick = def.thick * clamp(Math.min(this.tableRect.w, this.tableRect.h) / 900, 0.8, 1.2);
     tool.baseGap = def.gap * clamp(Math.min(this.tableRect.w, this.tableRect.h) / 900, 0.75, 1.2);
     tool.push = def.push;
