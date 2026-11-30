@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261130pc3';
+import { toolGeometry } from './physics.js?v=20261130pc4';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -528,18 +528,24 @@ export class Renderer {
     ctx.fill();
     // air stream
     if (d.on && (d.level || 0) > 0) {
-      const len = Math.hypot(world.bounds.w, world.bounds.h) * 0.72;
+      const len = world.bounds.w * 0.56;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      const stream = ctx.createLinearGradient(d.w * 0.4, 0, len, 0);
+      stream.addColorStop(0, 'rgba(214,232,255,0.26)');
+      stream.addColorStop(0.35, 'rgba(206,226,255,0.11)');
+      stream.addColorStop(0.72, 'rgba(200,220,255,0.035)');
+      stream.addColorStop(1, 'rgba(200,220,255,0)');
       for (let i = 0; i < 7; i++) {
         const ph = (this.time * 0.55 + i * 0.16) % 1;
-        const a = (1 - ph) * 0.16;
-        ctx.strokeStyle = 'rgba(210,230,255,' + a + ')';
-        ctx.lineWidth = 1.1;
+        const a = (1 - ph) * 0.9 + 0.1;
+        ctx.strokeStyle = stream;
+        ctx.globalAlpha = a;
+        ctx.lineWidth = 0.9 + (i % 3) * 0.5;
         ctx.beginPath();
         const off = Math.sin(this.time * 2.4 + i * 1.7) * 10;
         ctx.moveTo(d.w * 0.42, off * 0.25);
-        ctx.quadraticCurveTo(len * 0.4, off, len * 0.8, off * 0.5 + Math.sin(i) * 6);
+        ctx.quadraticCurveTo(len * 0.45, off * 1.6, len, off * 0.6 + Math.sin(i) * 6);
         ctx.stroke();
       }
       ctx.restore();
