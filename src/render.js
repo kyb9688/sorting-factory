@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261130tc';
+import { toolGeometry } from './physics.js?v=20261130td';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -217,7 +217,7 @@ export class Renderer {
     this.drawDevices(ctx, world);
     this.drawGrains(ctx, world);
     this.drawPulse(ctx, world);
-    this.drawTool(ctx, tool, world);
+    if (!state || state.started) this.drawTool(ctx, tool, world);
     this.drawTexts(ctx, dt);
     this.drawSparkles(ctx, dt);
     if (state && state.pouring) this.drawPourHint(ctx, world);
@@ -526,9 +526,9 @@ export class Renderer {
       const len = Math.hypot(world.bounds.w, world.bounds.h) * 0.72;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 5; i++) {
-        const ph = (this.time * 0.55 + i * 0.19) % 1;
-        const a = (1 - ph) * 0.10;
+      for (let i = 0; i < 7; i++) {
+        const ph = (this.time * 0.55 + i * 0.16) % 1;
+        const a = (1 - ph) * 0.16;
         ctx.strokeStyle = 'rgba(210,230,255,' + a + ')';
         ctx.lineWidth = 1.1;
         ctx.beginPath();
