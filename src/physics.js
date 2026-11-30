@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS } from './config.js?v=20261130pc4';
+import { MATERIALS } from './config.js?v=20261130pc5';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -60,8 +60,10 @@ export class World {
     this.grains.length = 0;
     this.held.length = 0;
     this.pulseFX.length = 0;
-    this.devices.length = 0;
-    this.robotState.length = 0;
+    // devices is the game's own array by reference: detach instead of emptying
+    // it, or a stage change would wipe the player's placed devices.
+    this.devices = [];
+    this.robotState = [];
   }
 
   addGrain(matId, x, y, opts) {
