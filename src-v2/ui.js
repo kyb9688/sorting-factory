@@ -1,6 +1,6 @@
 // 쓱싹 분류공장 — DOM UI, panels, modals, i18n wiring
 
-import { MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADE_PREVIEW, gradeFor, fmtMoney, fmt, t } from './config.js?v=20261130c';
+import { MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADE_PREVIEW, gradeFor, fmtMoney, fmt, t } from './config.js?v=20261130d';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => {
@@ -273,6 +273,7 @@ export class UI {
     }
     r.toolList.querySelectorAll('.tool-card').forEach(c => c.style.pointerEvents = 'auto');
 
+    this.panelBuilt = true;
     // affordability pass
     this.refreshShopAffordability();
   }
@@ -359,6 +360,10 @@ export class UI {
     r.hopperFill.style.width = pct.toFixed(1) + '%';
     r.hopperText.textContent = `${t(g.lang, 'batch')} ${Math.round(pct)}%`;
     r.statBest.textContent = g.state.stats.best || '—';
+    if (this.panelBuilt && Math.abs(target - (this.lastAfford || 0)) > 1) {
+      this.lastAfford = target;
+      this.refreshShopAffordability();
+    }
   }
 
   toast(text, cls) {
