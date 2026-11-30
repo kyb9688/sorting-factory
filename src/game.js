@@ -4,8 +4,8 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE,
   GOLD_VARIANT, ACHIEVEMENTS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261130pc5';
-import { World } from './physics.js?v=20261130pc5';
+} from './config.js?v=20261130pc6';
+import { World } from './physics.js?v=20261130pc6';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -17,10 +17,10 @@ export const SETTINGS_DEFAULT = {
 };
 
 export const DEVICE_DEFAULTS = {
-  blower: { nx: 0.055, ny: 0.5, angle: 0 },
-  vibrator: { nx: 0.5, ny: 0.63, angle: 0 },
-  magnet: { nx: 0.655, ny: 0.5, angle: Math.PI / 2 },
-  robot: { nx: 0.42, ny: 0.72, angle: 0 }
+  blower: { nx: 0.208, ny: 0.44, angle: 0 },
+  vibrator: { nx: 0.5, ny: 0.66, angle: 0 },
+  magnet: { nx: 0.788, ny: 0.5, angle: Math.PI / 2 },
+  robot: { nx: 0.42, ny: 0.74, angle: 0 }
 };
 
 export class Game {

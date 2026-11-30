@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261130pc5';
+import { toolGeometry } from './physics.js?v=20261130pc6';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -221,6 +221,7 @@ export class Renderer {
     this.drawZones(ctx, world, state);
     this.drawDevices(ctx, world);
     this.drawGrains(ctx, world);
+    this.drawZoneLabels(ctx, world);
     this.drawPulse(ctx, world);
     if (!state || state.started) this.drawTool(ctx, tool, world);
     this.drawTexts(ctx, dt);
@@ -343,6 +344,38 @@ export class Renderer {
       }
       ctx.restore();
 
+      // faint inner shading so the bay reads as a shallow etched tray
+      ctx.save();
+      roundRect(ctx, z.x + 2.5, z.y + 2.5, z.w - 5, z.h - 5, 20);
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Bay labels ride above the grains so the purity stays readable in a full bay.
+  drawZoneLabels(ctx, world) {
+    const zones = world.zones;
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i];
+      const st = world.stats.zones[i] || { ok: 0, bad: 0 };
+      const tot = st.ok + st.bad;
+      const purity = tot ? st.ok / tot : 0;
+      const warm = purity > 0.9;
+
+      // soft scrim behind the header so text never fights the grain pile
+      const bandH = 62;
+      ctx.save();
+      roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, bandH, 20);
+      const scrim = ctx.createLinearGradient(0, z.y, 0, z.y + bandH + 6);
+      scrim.addColorStop(0, 'rgba(7,8,10,0.66)');
+      scrim.addColorStop(0.72, 'rgba(7,8,10,0.30)');
+      scrim.addColorStop(1, 'rgba(7,8,10,0)');
+      ctx.fillStyle = scrim;
+      ctx.fill();
+      ctx.restore();
+
       // label + purity badge
       const labelY = z.y + 30;
       ctx.save();
@@ -350,8 +383,8 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.font = '600 ' + Math.round(14 * clamp(this.scale, 0.85, 1.25)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
       ctx.fillStyle = this.theme.label;
-      ctx.shadowColor = 'rgba(0,0,0,0.55)';
-      ctx.shadowBlur = 4;
+      ctx.shadowColor = 'rgba(0,0,0,0.7)';
+      ctx.shadowBlur = 6;
       ctx.fillText(z.label, z.x + z.w * 0.5, labelY);
       ctx.shadowBlur = 0;
 
@@ -359,7 +392,7 @@ export class Renderer {
       const bx = z.x + 22, bw = z.w - 44;
       const by = labelY + 17;
       if (bw > 24) {
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
         roundRect(ctx, bx, by, bw, 3.2, 1.6);
         ctx.fill();
         if (tot) {
@@ -369,17 +402,11 @@ export class Renderer {
         }
       }
       ctx.font = '500 ' + Math.round(11.5 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-      ctx.fillStyle = tot ? 'rgba(255,240,214,0.86)' : 'rgba(255,255,255,0.26)';
+      ctx.fillStyle = tot ? 'rgba(255,240,214,0.92)' : 'rgba(255,255,255,0.26)';
       const ptxt = tot ? Math.round(purity * 100) + '% · ' + st.ok : '—';
+      ctx.shadowColor = 'rgba(0,0,0,0.7)';
+      ctx.shadowBlur = 5;
       ctx.fillText(ptxt, z.x + z.w * 0.5, by + 18);
-      ctx.restore();
-
-      // faint inner shading so the bay reads as a shallow etched tray
-      ctx.save();
-      roundRect(ctx, z.x + 2.5, z.y + 2.5, z.w - 5, z.h - 5, 20);
-      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
       ctx.restore();
     }
   }

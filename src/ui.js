@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, ACHIEVEMENTS, fmt, t } from './config.js?v=20261130pc5';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, ACHIEVEMENTS, fmt, t } from './config.js?v=20261130pc6';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
