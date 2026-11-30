@@ -1,11 +1,11 @@
 // 쓱싹 분류공장 — bootstrap
 
-import { World } from './physics.js';
-import { Renderer } from './render.js';
-import { AudioEngine } from './audio.js';
-import { Game } from './game.js';
-import { UI } from './ui.js';
-import { STAGES } from './config.js';
+import { World } from './physics.js?v=20261130a';
+import { Renderer } from './render.js?v=20261130a';
+import { AudioEngine } from './audio.js?v=20261130a';
+import { Game } from './game.js?v=20261130a';
+import { UI } from './ui.js?v=20261130a';
+import { STAGES } from './config.js?v=20261130a';
 
 // collect runtime errors so verification can prove a clean console
 window.__errors = [];
@@ -106,7 +106,7 @@ function demoScene() {
   const cx = L.field.x0 + (L.field.x1 - L.field.x0) * 0.5;
   for (let i = 0; i < 220; i++) {
     const mat = i % 2 ? 'lentil' : 'rice';
-    game.spawnParticle(mat, cx + (Math.random() - 0.5) * 70, L.field.y0 + 200 + Math.random() * 60);
+    game.spawnParticle(mat, cx + (Math.random() - 0.5) * 44, L.field.y0 + 200 + Math.random() * 50);
   }
 }
 
