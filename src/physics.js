@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS } from './config.js?v=20261130ta';
+import { MATERIALS } from './config.js?v=20261130tb';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -241,7 +241,7 @@ export class World {
           // bring the grain up to the speed the shaft is moving at along the
           // contact normal (rather than adding every frame, which would rocket
           // a grain that stays in contact for several frames)
-          const target = Math.min(vn * 0.78 * push, 1250);
+          const target = Math.min(vn * 0.78 * push, 900);
           const cur = p.vx * nx + p.vy * ny;
           if (target > cur) {
             const add = target - cur;
@@ -579,7 +579,7 @@ export class World {
       } else {
         p.sleep = 0;
         // table friction with a hard stop
-        const decel = 320 + p.mat.friction * 2700 + speed * 1.1;
+        const decel = 320 + p.mat.friction * 2700 + speed * 2.0;
         const k = Math.max(0, 1 - (decel / Math.max(1, speed)) * dt);
         p.vx *= k; p.vy *= k;
       }

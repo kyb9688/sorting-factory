@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261130ta';
+import { toolGeometry } from './physics.js?v=20261130tb';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -456,7 +456,7 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.R * k * 0.98, 0, TAU);
       ctx.stroke();
-      ctx.globalAlpha = (1 - k) * 0.12;
+      ctx.globalAlpha = (1 - k) * 0.07;
       ctx.fillStyle = 'rgba(255,240,214,0.6)';
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.R * k * 0.9, 0, TAU);
