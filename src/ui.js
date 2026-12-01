@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r23';
-import { fmtClock } from './game.js?v=20261201r23';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r23';
+} from './config.js?v=20261201r24';
+import { fmtClock } from './game.js?v=20261201r24';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r24';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -323,6 +323,7 @@ function demoPick(g, p) {
     g.beginPath(); g.arc(tx, ty, 5 + rp * 20, 0, Math.PI * 2); g.stroke();
     g.restore();
   }
+  if (!held && !inTray) iiGrain(g, tx, ty, 'l', 1, 0.25);
   if (inTray) iiGrain(g, 314, 96, 'l', 1, 0.4);
   if (held) iiGrain(g, x, y + 6, 'l', 1, 0.25);
   iiSticks(g, x, y, gap, 0);
@@ -377,8 +378,8 @@ function demoAngle(g, p) {
   for (const r of grains) iiGrain(g, r[0], r[1], r[2], 1, r[0]);
   const ang = Math.sin(p * Math.PI * 2) * 0.32;
   const gap = 12 + (0.5 - 0.5 * Math.cos(p * Math.PI * 2)) * 26;
-  iiRadius(g, 172, 84, 9 + gap * 0.82);
-  iiSticks(g, 172, 84, gap, ang);
+  iiRadius(g, 172, 78, 9 + gap * 0.82);
+  iiSticks(g, 172, 78, gap, ang);
   // 휠 아이콘: 돌아가는 화살표
   g.save();
   g.translate(252, 62);
@@ -389,20 +390,20 @@ function demoAngle(g, p) {
   g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 1.25); g.stroke();
   g.beginPath(); g.moveTo(-9.5, -1.5); g.lineTo(-5, -5.5); g.moveTo(-9.5, -1.5); g.lineTo(-13.5, -4); g.stroke();
   g.restore();
-  iiTag(g, 252, 88, '휠', true);
+  iiTag(g, 252, 86, '휠', true);
   // 벌림 화살표
   const fa = 0.5 + 0.5 * Math.sin(p * Math.PI * 2);
   g.save();
   g.globalAlpha = 0.30 + fa * 0.5;
   g.strokeStyle = '#7a4d18';
   g.lineWidth = 1.6;
-  const y = 116;
+  const y = 112;
   g.beginPath(); g.moveTo(172 - 7, y); g.lineTo(172 - gap * 0.5 - 5, y); g.stroke();
   g.beginPath(); g.moveTo(172 + 7, y); g.lineTo(172 + gap * 0.5 + 5, y); g.stroke();
   g.beginPath(); g.moveTo(172 - gap * 0.5 - 5, y); g.lineTo(172 - gap * 0.5 - 9, y - 2.4); g.stroke();
   g.beginPath(); g.moveTo(172 + gap * 0.5 + 5, y); g.lineTo(172 + gap * 0.5 + 9, y - 2.4); g.stroke();
   g.restore();
-  iiTag(g, 172, 132, 'Shift+휠 · 벌림', true);
+  iiTag(g, 172, 136, 'Shift+휠 · 벌림', true);
 }
 
 // ── 데모 4: 불량 알갱이는 폐기함으로 ─────────────────────────────────────
@@ -410,7 +411,7 @@ function demoBin(g, p) {
   iiWood(g);
   iiTray(g, 8, 24, 74, 82, '렌틸콩');
   iiTray(g, 294, 24, 74, 82, '백미');
-  for (const r of [[126, 44, 'l'], [246, 48, 'r'], [138, 68, 'l'], [232, 74, 'r'], [118, 86, 'l'], [256, 92, 'r'], [150, 92, 'l']]) {
+  for (const r of [[126, 44, 'l'], [246, 48, 'r'], [138, 68, 'burnt'], [232, 74, 'r'], [118, 86, 'l'], [256, 92, 'r'], [150, 92, 'burnt']]) {
     iiGrain(g, r[0], r[1], r[2], 1, r[0]);
   }
   const tx = 190, ty = 56;
@@ -436,6 +437,7 @@ function demoBin(g, p) {
     x = mix(over[0], start[0], k); y = mix(over[1] - 6, start[1], k); gap = mix(26, 24, k);
   }
   iiBin(g, binX, binY, binW, binH, drop > 0 && drop < 0.5);
+  if (!held) iiGrain(g, tx, ty, 'burnt', 1, 0.3);
   if (held) iiGrain(g, x, y + 6, 'burnt', 1, 0.2);
   iiSticks(g, x, y, gap, 0);
   // 떨어지는 불량 알갱이 + 연기
@@ -467,71 +469,72 @@ function demoBin(g, p) {
 // ── 데모 5: Enter 정산 · Tab 업그레이드 ──────────────────────────────────
 function demoCash(g, p) {
   iiWood(g);
-  iiTray(g, 8, 28, 68, 92, '분류 완료');
-  for (let i = 0; i < 4; i++) iiGrain(g, 26 + (i % 2) * 16 + 5, 64 + Math.floor(i / 2) * 18, i % 2 ? 'r' : 'l', 0.9, i);
+  iiTray(g, 8, 22, 66, 84, '분류 완료');
+  for (let i = 0; i < 4; i++) iiGrain(g, 24 + (i % 2) * 16 + 6, 52 + Math.floor(i / 2) * 18, i % 2 ? 'r' : 'l', 0.9, i);
   const k = easeIO(seg01(p, 0.10, 0.52));
   const amount = Math.round(k * 12400);
-  iiRect(g, 96, 20, 168, 74, 10);
-  g.fillStyle = 'rgba(255,253,247,0.94)';
+  // 정산 영수증
+  iiRect(g, 86, 16, 146, 62, 9);
+  g.fillStyle = 'rgba(255,253,247,0.95)';
   g.fill();
   g.strokeStyle = 'rgba(190,157,116,0.8)';
   g.lineWidth = 1;
   g.stroke();
   g.fillStyle = '#9a7a54';
-  g.font = '700 8.5px ' + FONT;
+  g.font = '700 8px ' + FONT;
   g.textAlign = 'left';
-  g.fillText('정산 금액', 112, 38);
+  g.fillText('정산 금액', 98, 32);
   g.fillStyle = '#4a3418';
-  g.font = '700 19px ' + FONT;
-  g.fillText('₩ ' + amount.toLocaleString('en-US'), 112, 62);
+  g.font = '700 17px ' + FONT;
+  g.fillText('₩ ' + amount.toLocaleString('en-US'), 98, 55);
   g.fillStyle = '#9a7a54';
-  g.font = '600 8px ' + FONT;
-  g.fillText('등급 S · 연속 정산 유지', 112, 80);
+  g.font = '600 7.5px ' + FONT;
+  g.fillText('등급 S · 연속 정산 유지', 98, 70);
   // 튀어오르는 동전
   for (let i = 0; i < 5; i++) {
     const cp = seg01(p, 0.08 + i * 0.05, 0.46 + i * 0.05);
     if (cp > 0 && cp < 1) {
-      const cx = 78 + i * 9, cy = 96 - cp * 42;
+      const cx = 72 + i * 8, cy = 84 - cp * 38;
       g.save();
       g.globalAlpha = 1 - cp * 0.7;
       g.fillStyle = '#e8b64c';
-      g.beginPath(); g.arc(cx, cy, 4.4, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(cx, cy, 4.2, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#b98724';
       g.lineWidth = 0.8;
       g.stroke();
       g.restore();
     }
   }
-  // 업그레이드 카드 (Tab)
-  const u = easeIO(seg01(p, 0.60, 0.92));
+  // 업그레이드 창 (Tab)
+  const u = easeIO(seg01(p, 0.58, 0.90));
   if (u > 0) {
     g.save();
-    g.globalAlpha = u;
-    const cx = 274, cy = mix(150, 26, u);
-    iiRect(g, cx - 34, cy, 68, 84, 8);
-    g.fillStyle = 'rgba(255,252,244,0.97)';
+    g.globalAlpha = 0.35 + u * 0.65;
+    const cx = 246, cy = mix(110, 14, u);
+    iiRect(g, cx, cy, 118, 88, 9);
+    g.fillStyle = 'rgba(255,252,244,0.98)';
     g.fill();
     g.strokeStyle = 'rgba(196,142,58,0.85)';
     g.lineWidth = 1.2;
     g.stroke();
     g.fillStyle = '#6d5233';
-    g.font = '700 8px ' + FONT;
+    g.font = '800 8.5px ' + FONT;
     g.textAlign = 'left';
-    g.fillText('업그레이드', cx - 26, cy + 14);
+    g.fillText('업그레이드', cx + 9, cy + 15);
     for (let i = 0; i < 3; i++) {
-      g.fillStyle = i === 0 ? 'rgba(196,142,58,0.22)' : 'rgba(120,96,64,0.12)';
-      iiRect(g, cx - 26, cy + 21 + i * 18, 52, 15, 4);
+      g.fillStyle = i === 0 ? 'rgba(196,142,58,0.24)' : 'rgba(120,96,64,0.12)';
+      iiRect(g, cx + 8, cy + 22 + i * 20, 102, 16, 4);
       g.fill();
       g.fillStyle = '#8a6a44';
-      g.font = '600 7px ' + FONT;
-      g.fillText(i === 0 ? '▲ 손끝 감각' : i === 1 ? '▲ 집기 반경' : '▲ 정산 팁', cx - 22, cy + 31 + i * 18);
+      g.font = '700 7.5px ' + FONT;
+      g.fillText(i === 0 ? '▲ 손끝 감각' : i === 1 ? '▲ 집기 반경' : '▲ 정산 팁', cx + 13, cy + 33 + i * 20);
     }
     g.restore();
   }
   const press1 = Math.max(0, 1 - Math.abs(seg01(p, 0.14, 0.30) - 0.5) * 2);
-  const press2 = Math.max(0, 1 - Math.abs(seg01(p, 0.62, 0.78) - 0.5) * 2);
-  iiKey(g, 158, 118, 'Enter · 정산', press1);
-  iiKey(g, 274, 118, 'Tab · 업그레이드', press2);
+  const press2 = Math.max(0, 1 - Math.abs(seg01(p, 0.60, 0.76) - 0.5) * 2);
+  iiKey(g, 122, 126, 'Enter · 정산', press1);
+  iiKey(g, 300, 126, 'Tab · 업그레이드', press2);
 }
 
 const INTRO_PERIOD = { pick: 4.2, sweep: 3.6, angle: 3.6, bin: 4.4, cash: 4.6 };
