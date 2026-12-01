@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r5b';
-import { AudioEngine } from './audio.js?v=20261201r5b';
-import { Game } from './game.js?v=20261201r5b';
-import { UI } from './ui.js?v=20261201r5b';
+import { Renderer } from './render.js?v=20261201r6a';
+import { AudioEngine } from './audio.js?v=20261201r6a';
+import { Game } from './game.js?v=20261201r6a';
+import { UI } from './ui.js?v=20261201r6a';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -57,11 +57,15 @@ window.addEventListener('resize', queueResize);
 window.addEventListener('orientationchange', () => setTimeout(queueResize, 220));
 
 // -------------------------------------------------------------------- input
+// v6 verbs: LEFT = pick up exactly what the tips point at (precision carry),
+// RIGHT = sweep the pair across the stone. The context menu never opens.
 let lastMove = 0;
-let pointerDown = false;
+let sweepDown = false;
 let dragDev = null;
 let tapStart = 0;
 let tapX = 0, tapY = 0;
+let touchMode = null;       // touch fallback state
+let touchTimer = 0;
 const tapMaxMs = 260, tapMaxPx = 12;
 
 function local(e) {
@@ -95,33 +99,62 @@ function moveTool(x, y, dtMs) {
   lastMove = performance.now();
 }
 
+function startSweep(l, shift) {
+  sweepDown = true;
+  tool.sweeping = true;
+  if (shift) tool.wide = true;
+  tapStart = performance.now();
+  tapX = l.x; tapY = l.y;
+  const p = clampToTable(l.x, l.y);
+  if (Math.hypot(p.x - tool.x, p.y - tool.y) > 26) moveTool(l.x, l.y, 16);
+}
+
+function startPinch(l) {
+  const p = clampToTable(l.x, l.y);
+  if (Math.hypot(p.x - tool.x, p.y - tool.y) > 26) moveTool(l.x, l.y, 16);
+  if (tool.pinching) return;
+  tool.pinching = true;
+  audio.pinch(true);
+}
+
 function onPointerDown(e) {
   audio.resume();
   const l = local(e);
   if (game.paused || ui.$modalOpen) return;
+  const touch = e.pointerType && e.pointerType !== 'mouse';
   if (e.button === 2) {
-    tool.pinching = true;
-    audio.pinch(true);
+    // RIGHT: sweep (Shift+right = wide V-plow)
+    if (dragDev) return;
+    startSweep(l, e.shiftKey);
     e.preventDefault();
     return;
   }
-  if (e.button !== 0 && e.pointerType === 'mouse') return;
+  if (e.button !== 0 && !touch) return;
   // grabbing a device by its grip handle takes priority over the chopsticks
   const dev = game.deviceAtGrip(l.x, l.y);
   if (dev && ui.panelOpen) {
     dragDev = dev;
     dev._dragOffset = { x: dev.x - l.x, y: dev.y - l.y };
-    tool.sweeping = false;
+    tool.pinching = false;
     return;
   }
   if (dragDev) return;
-  pointerDown = true;
-  tool.sweeping = true;
-  if (e.shiftKey) tool.wide = true;
-  tapStart = performance.now();
-  tapX = l.x; tapY = l.y;
-  const p = clampToTable(l.x, l.y);
-  if (Math.hypot(p.x - tool.x, p.y - tool.y) > 26) moveTool(l.x, l.y, 16);
+  if (touch) {
+    // touch screens have no right button: sweep, and hold still to pick up
+    touchMode = 'sweep';
+    startSweep(l, e.shiftKey);
+    clearTimeout(touchTimer);
+    touchTimer = setTimeout(() => {
+      if (touchMode === 'sweep' && sweepDown) {
+        tool.sweeping = false; tool.wide = false;
+        touchMode = 'pinch';
+        startPinch(local(e));
+      }
+    }, 260);
+    return;
+  }
+  // LEFT: precise pick-up of the grain you point at
+  startPinch(l);
 }
 
 function onPointerUp(e) {
@@ -131,24 +164,44 @@ function onPointerUp(e) {
     return;
   }
   if (e.button === 2) {
-    if (tool.pinching) {
-      tool.pinching = false;
-      audio.pinch(false);
+    if (sweepDown) {
+      const l = local(e);
+      const dt = performance.now() - tapStart;
+      const dist = Math.hypot(l.x - tapX, l.y - tapY);
+      sweepDown = false;
+      tool.sweeping = false;
+      tool.wide = false;
+      // a quick right click on the stone still taps the table
+      if (dt < tapMaxMs && dist < tapMaxPx && !game.paused && !ui.$modalOpen) {
+        const p = clampToTable(l.x, l.y);
+        game.tableTap(p.x, p.y);
+      }
     }
     return;
   }
-  pointerDown = false;
-  tool.sweeping = false;
-  tool.wide = false;
-  // a quick click on the table: gentle pulse
-  if (e.button === 0) {
-    const l = local(e);
-    const dt = performance.now() - tapStart;
-    const dist = Math.hypot(l.x - tapX, l.y - tapY);
-    if (dt < tapMaxMs && dist < tapMaxPx && !game.paused) {
-      const p = clampToTable(l.x, l.y);
-      game.tableTap(p.x, p.y);
+  if (e.pointerType && e.pointerType !== 'mouse') {
+    clearTimeout(touchTimer);
+    if (touchMode === 'sweep') {
+      const l0 = local(e);
+      const dt = performance.now() - tapStart;
+      const dist = Math.hypot(l0.x - tapX, l0.y - tapY);
+      sweepDown = false;
+      tool.sweeping = false;
+      tool.wide = false;
+      if (dt < tapMaxMs && dist < tapMaxPx && !game.paused && !ui.$modalOpen) {
+        const p = clampToTable(l0.x, l0.y);
+        game.tableTap(p.x, p.y);
+      }
+    } else if (touchMode === 'pinch') {
+      tool.pinching = false;
+      audio.pinch(false);
     }
+    touchMode = null;
+    return;
+  }
+  if (tool.pinching) {
+    tool.pinching = false;
+    audio.pinch(false);
   }
 }
 
@@ -169,7 +222,9 @@ canvas.addEventListener('pointermove', (e) => {
 });
 canvas.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointerup', onPointerUp);
+// the browser menu must never steal a right-drag sweep
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerleave', () => { tool.vx *= 0.3; tool.vy *= 0.3; tool.wide = false; });
 
 canvas.addEventListener('wheel', (e) => {
@@ -179,6 +234,13 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 // ---------------------------------------------------------------- keyboard
+const handKeys = { up: false, down: false, left: false, right: false };
+function pushHandInput() {
+  const x = (handKeys.right ? 1 : 0) - (handKeys.left ? 1 : 0);
+  const y = (handKeys.down ? 1 : 0) - (handKeys.up ? 1 : 0);
+  game.setHandInput(x, y);
+}
+
 function typingInField(e) {
   const t = e.target;
   if (!t) return false;
@@ -239,6 +301,11 @@ window.addEventListener('keydown', (e) => {
     ui.toggleFullscreen();
     return;
   }
+  if (k === 'F3') {
+    e.preventDefault();
+    toggleFps();
+    return;
+  }
   if (k === 'h' || k === 'H') {
     e.preventDefault();
     ui.toggleZen();
@@ -246,7 +313,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'f' || k === 'F') {
     e.preventDefault();
-    toggleFps();
+    audio.resume();
+    game.toggleHandFixed();
     return;
   }
   if (k === 'q' || k === 'Q') {
@@ -267,25 +335,37 @@ window.addEventListener('keydown', (e) => {
     game.toolAt(Number(k) - 1);
     return;
   }
-  // Q belongs to the mechanism switch above; E opens the tips up
-  if (k === 'e' || k === 'E') {
-    tool.spread = Math.min(1.4, tool.spread + 0.12);
-    tool.spreadHint = 1.7;
-  } else if (k === 'w' || k === 'W') {
-    tool.spread = Math.max(-0.35, tool.spread - 0.12);
-    tool.spreadHint = 1.7;
-  } else if (k === 'Shift') {
-    tool.wide = true;
+  // WASD / arrow keys drive the left-hand chopsticks
+  switch (e.code) {
+    case 'KeyW': case 'ArrowUp': handKeys.up = true; break;
+    case 'KeyS': case 'ArrowDown': handKeys.down = true; break;
+    case 'KeyA': case 'ArrowLeft': handKeys.left = true; break;
+    case 'KeyD': case 'ArrowRight': handKeys.right = true; break;
+    case 'ShiftLeft': case 'ShiftRight': tool.wide = !!(tool.sweeping || sweepDown); break;
+    default: return;
   }
+  e.preventDefault();
+  pushHandInput();
 });
 window.addEventListener('keyup', (e) => {
-  if (e.key === 'Shift') tool.wide = false;
+  let hit = true;
+  switch (e.code) {
+    case 'KeyW': case 'ArrowUp': handKeys.up = false; break;
+    case 'KeyS': case 'ArrowDown': handKeys.down = false; break;
+    case 'KeyA': case 'ArrowLeft': handKeys.left = false; break;
+    case 'KeyD': case 'ArrowRight': handKeys.right = false; break;
+    case 'ShiftLeft': case 'ShiftRight': tool.wide = false; break;
+    default: hit = false;
+  }
+  if (hit) pushHandInput();
 });
 window.addEventListener('blur', () => {
   tool.wide = false;
   tool.pinching = false;
-  pointerDown = false;
+  sweepDown = false;
   dragDev = null;
+  handKeys.up = handKeys.down = handKeys.left = handKeys.right = false;
+  pushHandInput();
 });
 
 // --------------------------------------------------------------- main loop

@@ -1,6 +1,7 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r5b';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r6a';
+import { fmtClock } from './game.js?v=20261201r6a';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -59,6 +60,7 @@ export class UI {
       purge: el('btnPrestige'),
       reset: el('btnReset'),
       seed: el('seedLabel'),
+      cashGap: el('cashGap'),
       fps: el('fps'),
       app: el('app')
     };
@@ -90,6 +92,7 @@ export class UI {
       g.save();
     });
     $.cash.addEventListener('click', () => g.cashIn(false));
+    if ($.cashGap) $.cashGap.addEventListener('click', () => this.openCashInfo());
     $.purge.addEventListener('click', () => this.openPrestige());
     $.reset.addEventListener('click', () => this.openReset());
     $.toolChips.addEventListener('click', (e) => {
@@ -187,7 +190,7 @@ export class UI {
     if (this.panelOpen) this.buildPanel();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'PC EDITION v4.1 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.seed.textContent = 'PC EDITION v6.0 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
     this.$.auto.checked = !!st.auto;
   }
 
@@ -243,6 +246,60 @@ export class UI {
       ? pv.grade.key + ' ' + Math.round(pv.purity * 100) + '% · ' + fmt(pv.n)
       : (this.lang === 'kr' ? '분류한 알갱이가 없습니다' : 'nothing sorted yet');
     $.cash.setAttribute('aria-disabled', can ? 'false' : 'true');
+
+    // the one line that tells the player exactly what is standing between them
+    // and an SSS: "물량 78%→90% · 오분류 1알→0 · 불량 2개"
+    if ($.cashGap) {
+      const gap = can ? g.gradeGapText() : null;
+      $.cashGap.textContent = gap || (this.lang === 'kr'
+        ? '분류를 시작하면 등급 조건이 보입니다'
+        : 'sort something to see the grade gates');
+      const done = gap && gap === t(this.lang, 'cashNoGap');
+      $.cashGap.classList.toggle('ok', !!done);
+      $.cashGap.classList.toggle('short', !!gap && !done);
+    }
+  }
+
+  // Grade-gate sheet: S / SS / SSS, each condition with its current value.
+  openCashInfo() {
+    const g = this.game;
+    const L = this.lang;
+    const c = g.gradeConditions();
+    const gi = g.gradeInfo();
+    const pv = g.previewCash();
+    const label = (k) => t(L, k === 'volume' ? 'condVolume' : k === 'misplace' ? 'condMisplace'
+      : k === 'defect' ? 'condDefect' : k === 'purity' ? 'condPurity' : 'condTime');
+    const itemText = (i) => {
+      if (i.key === 'time') {
+        return t(L, 'condPar', { t: fmtClock(c.par), e: fmtClock(c.elapsed) }) +
+          ((c.inTime || c.combo) ? ' ✓' : '');
+      }
+      if (i.key === 'volume') return i.cur + ' / ' + i.need;
+      if (i.key === 'misplace') return i.cur + (L === 'kr' ? '알' : '') + ' / ' + i.need;
+      return i.cur + ' / ' + i.need;
+    };
+    const tiers = c.rows.map((r) => {
+      const all = r.items.every((i) => i.ok);
+      return '<div class="gc-row' + (all ? ' on' : '') + '">' +
+        '<b class="gc-tier">' + r.tier + '</b>' +
+        '<div class="gc-items">' + r.items.map((i) =>
+          '<span class="gc-item ' + (i.ok ? 'ok' : 'no') + '">' +
+          '<i>' + (i.ok ? '✓' : '✕') + '</i>' + label(i.key) +
+          '<em>' + itemText(i) + '</em></span>').join('') + '</div></div>';
+    }).join('');
+    const gap = g.gradeGapText();
+    const html =
+      '<h2>' + t(L, 'condTitle') + '</h2><div class="modal-sub">' + t(L, 'condSub') + '</div>' +
+      '<div class="gc-now"><span>' + t(L, 'condNow') + '</span>' +
+      '<b style="color:' + (gi.grade ? gi.grade.color : '#fff') + '">' + (gi.grade ? gi.grade.key : '—') + '</b>' +
+      '<em>₩ ' + fmt(pv.amount) + ' · ' + fmt(pv.n) + (L === 'kr' ? '알' : '') + '</em></div>' +
+      '<div class="gc-list">' + tiers + '</div>' +
+      '<div class="gc-note">' + (gap || '') + '</div>' +
+      '<p class="gc-help">' + (L === 'kr'
+        ? '등급은 순도만으로 정해지지 않습니다. 배치를 거의 다 분류하고(물량), 틀린 베이에 넣은 알갱이(오분류)를 0에 가깝게 두고, 불량 알갱이를 폐기해야 S 이상이 나옵니다. SSS는 목표 시간 안에 끝내거나 연속 정산을 유지하면 됩니다.'
+        : 'Grades no longer come from purity alone: finish most of the batch, keep wrong-bay grains near zero and bin the defects. SSS also needs par time or a live streak.') + '</p>' +
+      '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
+    this.openModal(html, 'cashinfo', 'cashinfo');
   }
 
   syncAchievements() {
@@ -395,18 +452,36 @@ export class UI {
   openHelp() {
     const L = this.lang;
     const body = t(L, 'helpBody').split('\n').map((line) => '<p>' + line + '</p>').join('');
-    const rows = [
-      ['마우스 이동', L === 'kr' ? '젓가락 조준 (닿지 않으면 밀리지 않음)' : 'aim the chopsticks (hover never pushes)'],
-      ['좌클릭 드래그', L === 'kr' ? '쓸어 밀기 — 이동 방향으로 각도가 따라 돈다' : 'sweep — the tips turn with your drag'],
-      ['우클릭 홀드', L === 'kr' ? '콕 집어 옮기기 (가리킨 종류만)' : 'pinch & carry (same kind only)'],
-      ['Shift + 좌클릭', L === 'kr' ? 'V자로 넓게 밀기' : 'wide V-plow'],
-      ['휠 · E', L === 'kr' ? '젓가락 벌림 조절' : 'spread the tips'],
-      ['Q', L === 'kr' ? '분류 방식 전환 (5종)' : 'cycle the 5 sorting mechanisms'],
-      ['Space', L === 'kr' ? '테이블 톡 — 무리가 풀린다' : 'table tap — loosens the pile'],
-      ['Enter', L === 'kr' ? '정산' : 'cash in'],
-      ['Tab', L === 'kr' ? '업그레이드 & 장치' : 'upgrades & devices'],
-      ['H', L === 'kr' ? '젠 모드 (HUD 숨김)' : 'zen mode'],
-      ['Esc', L === 'kr' ? '설정 · 일시정지' : 'settings / pause']
+    const rows = L === 'kr' ? [
+      ['마우스 이동', '젓가락 조준 (닿지 않으면 밀리지 않음)'],
+      ['좌클릭', '콕 집어 옮기기 — 가리킨 알갱이를 집어 나름'],
+      ['우클릭 드래그', '쓸어 밀기 — 이동 방향으로 각도가 따라 돈다'],
+      ['Shift + 우클릭', 'V자로 넓게 밀기'],
+      ['WASD · 방향키', '왼손 젓가락 조작 — 받치고 가두는 가드'],
+      ['F', '왼손 젓가락 지금 자리에 고정 / 해제'],
+      ['휠', '젓가락 벌림 조절'],
+      ['Q', '분류 방식 전환 (5종)'],
+      ['Space', '테이블 톡 · 체 흔들기 · 정전기 충전'],
+      ['1 - 4', '도구 교체'],
+      ['Enter', '정산 (등급 조건은 정산 버튼 위에서 확인)'],
+      ['Tab', '업그레이드 & 장치'],
+      ['H', '젠 모드 (HUD 숨김)'],
+      ['F3 · Esc', 'FPS 표시 · 설정/일시정지']
+    ] : [
+      ['mouse move', 'aim the tips (hovering never pushes)'],
+      ['left click', 'pick up the grain you point at'],
+      ['right drag', 'sweep — the tips turn with your drag'],
+      ['Shift + right', 'wide V-plow'],
+      ['WASD · arrows', 'the left chopstick — the guard that props and traps'],
+      ['F', 'pin the left chopstick exactly where it is'],
+      ['wheel', 'spread the tips'],
+      ['Q', 'cycle the 5 sorting mechanisms'],
+      ['Space', 'table tap · sieve shake · static charge'],
+      ['1 - 4', 'tools'],
+      ['Enter', 'cash in (grade gates sit above the button)'],
+      ['Tab', 'upgrades & devices'],
+      ['H', 'zen mode'],
+      ['F3 · Esc', 'FPS counter · settings / pause']
     ];
     const html =
       '<h2>' + t(L, 'helpTitle') + '</h2>' +
@@ -516,11 +591,16 @@ export class UI {
       '</div>' +
       '</div>' +
       '<div class="help-grid">' +
+      '<div><kbd>좌클릭</kbd><span>' + (L === 'kr' ? '콕 집기' : 'pinch') + '</span></div>' +
+      '<div><kbd>우클릭</kbd><span>' + (L === 'kr' ? '쓸기' : 'sweep') + '</span></div>' +
+      '<div><kbd>WASD</kbd><span>' + (L === 'kr' ? '왼손 젓가락' : 'left hand') + '</span></div>' +
+      '<div><kbd>F</kbd><span>' + (L === 'kr' ? '왼손 고정' : 'pin left') + '</span></div>' +
       '<div><kbd>1 - 4</kbd><span>' + (L === 'kr' ? '도구 교체' : 'tools') + '</span></div>' +
       '<div><kbd>Space</kbd><span>' + (L === 'kr' ? '테이블 톡' : 'table tap') + '</span></div>' +
       '<div><kbd>Enter</kbd><span>' + (L === 'kr' ? '정산' : 'cash in') + '</span></div>' +
       '<div><kbd>Tab</kbd><span>' + (L === 'kr' ? '설비 패널' : 'drawer') + '</span></div>' +
       '<div><kbd>H</kbd><span>' + (L === 'kr' ? '젠 모드' : 'zen') + '</span></div>' +
+      '<div><kbd>F3</kbd><span>' + (L === 'kr' ? 'FPS' : 'fps') + '</span></div>' +
       '<div><kbd>F11</kbd><span>' + (L === 'kr' ? '전체화면' : 'fullscreen') + '</span></div>' +
       '</div>' +
       '<div class="modal-actions"><button class="ghost-btn" id="btnHelp2">' + t(L, 'help') + '</button>' +

@@ -344,7 +344,41 @@ body.zen .panel-btn { opacity: 0; }
 .bm-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, rgba(226,187,130,0.55), var(--brass)); transition: width .3s; }
 .batch-meter span { font-size: 9.5px; color: var(--ink-faint); letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
 
-.bo-center { display: flex; align-items: center; gap: 10px; }
+.bo-center { display: grid; grid-template-columns: auto auto auto; align-items: center; justify-content: center; gap: 3px 10px; }
+.bo-center .cash-gap {
+  grid-column: 1 / -1;
+  font: inherit; font-size: 9.5px; letter-spacing: 0.02em;
+  padding: 2px 10px; border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(255,255,255,0.03);
+  color: rgba(246, 232, 208, 0.5);
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: min(560px, 46vw);
+  transition: color .2s, background .2s, border-color .2s;
+}
+.bo-center .cash-gap:hover { background: rgba(226,187,130,0.10); border-color: rgba(226,187,130,0.24); color: rgba(255,242,218,0.85); }
+.bo-center .cash-gap.short { color: rgba(255, 214, 170, 0.72); }
+.bo-center .cash-gap.ok { color: #bfe6c4; border-color: rgba(150, 210, 160, 0.28); background: rgba(120, 190, 130, 0.10); }
+
+/* grade-gate sheet */
+.modal.cashinfo { width: min(520px, calc(100vw - 34px)); }
+.gc-now { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,240,214,0.10); margin-bottom: 12px; }
+.gc-now span { font-size: 10px; letter-spacing: 0.1em; color: var(--ink-faint); }
+.gc-now b { font-family: "Gowun Batang", serif; font-size: 22px; }
+.gc-now em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.gc-list { display: flex; flex-direction: column; gap: 7px; }
+.gc-row { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: start; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255,240,214,0.08); background: rgba(255,255,255,0.02); }
+.gc-row.on { border-color: rgba(150, 210, 160, 0.30); background: rgba(120, 190, 130, 0.08); }
+.gc-tier { font-family: "Gowun Batang", serif; font-size: 15px; color: rgba(255,238,206,0.9); padding-top: 1px; }
+.gc-row.on .gc-tier { color: #cbeccf; }
+.gc-items { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.gc-item { font-size: 11.5px; color: rgba(246,238,224,0.62); display: inline-flex; align-items: baseline; gap: 5px; }
+.gc-item i { font-style: normal; font-size: 10px; opacity: 0.75; }
+.gc-item.ok { color: rgba(198, 236, 204, 0.92); }
+.gc-item.no { color: rgba(255, 190, 160, 0.95); }
+.gc-item em { font-style: normal; font-size: 10.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.gc-note { margin-top: 11px; font-size: 11.5px; color: rgba(255, 224, 180, 0.9); }
+.gc-help { margin-top: 9px !important; font-size: 10.5px !important; color: var(--ink-faint) !important; line-height: 1.7 !important; }
 .switch { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
 .switch input { display: none; }
 .switch i {

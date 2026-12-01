@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r5b';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r6a';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -37,6 +37,57 @@ export class World {
     this.preciseDrops = [];
     this.goldGrabs = [];
     this.zoneTicks = [];
+    // ─── v6: two-hand guard, stage gimmicks
+    this.grainScale = 1;        // early batches pour big, chunky grains
+    this.hand = null;           // left-hand chopsticks (a solid, physical guard)
+    this.barriers = [];         // static rail segments (slots, dividers)
+    this.rails = [];            // sloped grooves the beads roll down
+    this.sieve = null;          // stage 3 sieve
+    this.staticCharge = null;   // stage 6 electrostatics
+    this.magnetSweep = 0;       // stage 8: the chopsticks are magnetised
+    this.railNoise = 0;
+    this.sieveFx = [];
+  }
+
+  // ─── v6 gimmick plumbing ──────────────────────────────────────────────
+  setHand(h) { this.hand = h; }
+  setBarriers(list) { this.barriers = list || []; }
+  setRails(list) { this.rails = list || []; }
+  setSieve(s) { this.sieve = s || null; }
+  setStaticCharge(s) { this.staticCharge = s || null; }
+  setMagnetSweep(on) { this.magnetSweep = on ? 1 : 0; }
+
+  // Shake the sieve: small grains fall through to the outlet, big ones hop.
+  sieveShake() {
+    const s = this.sieve;
+    if (!s) return { drop: 0, big: 0 };
+    s.shake = 1;
+    let drop = 0, big = 0;
+    for (const p of this.grains) {
+      if (p.leaving || p.held) continue;
+      if (Math.hypot(p.x - s.cx, p.y - s.cy) > s.r * 0.94) continue;
+      if (p.mat.defect) continue;
+      if (p.r > s.passR) {
+        p.vx += (Math.random() - 0.5) * 120;
+        p.vy += (Math.random() - 0.5) * 120;
+        p.sleep = 0;
+        big++;
+        continue;
+      }
+      p.leaving = { t: 0, dur: 0.3, fx: p.x, fy: p.y, tx: s.outX, ty: s.outY, respawn: true };
+      p.held = false;
+      this.sieveFx.push({ x: p.x, y: p.y });
+      drop++;
+    }
+    if (this.sieveFx.length > 60) this.sieveFx.splice(0, this.sieveFx.length - 60);
+    return { drop: drop, big: big };
+  }
+
+  takeSieveFx() {
+    if (!this.sieveFx.length) return null;
+    const out = this.sieveFx.slice();
+    this.sieveFx.length = 0;
+    return out;
   }
 
   // The defect bin: a small tray in the free middle-bottom of the table.
@@ -86,12 +137,13 @@ export class World {
     const mat = MATERIALS[matId];
     if (!mat) return null;
     const o = opts || {};
-    const r = mat.r * this.scale * (o.scale || 1);
+    const gs = this.grainScale || 1;
+    const r = mat.r * this.scale * (o.scale || 1) * gs;
     const p = {
       id: nextId++,
       mat: mat, matId: matId,
       x: x, y: y, vx: o.vx || 0, vy: o.vy || 0,
-      r: r, r0: mat.r * (o.scale || 1),
+      r: r, r0: mat.r * (o.scale || 1) * gs,
       mass: mat.mass * (o.scale || 1) * (o.scale || 1),
       ang: Math.random() * TAU, spin: 0,
       gold: !!o.gold, held: false, dead: false,
@@ -113,8 +165,10 @@ export class World {
     let total = 0;
     for (const it of spec) total += it[1];
     if (!total) return 0;
-    // 적은 물량일수록 퍼진 범위를 동적으로 좁혀 꽉 찬 더미 느낌 유지
-    const fillRatio = clamp(Math.sqrt(total / 340), 0.24, 1.0);
+    // 적은 물량일수록 퍼진 범위를 동적으로 좁혀 꽉 찬 더미 느낌 유지.
+    // 알갱이가 클 때(초반)는 같은 알 수라도 더 넓게 퍼져야 한 알씩 집을 수 있다.
+    const gs = this.grainScale || 1;
+    const fillRatio = clamp(Math.sqrt(total / (340 / (gs * gs))), 0.18, 1.0);
     const rx = (o.rx || b.w * 0.21) * fillRatio;
     const ry = (o.ry || b.h * 0.24) * fillRatio;
     const goldBase = o.goldChance == null ? 0.012 : o.goldChance;
@@ -374,6 +428,174 @@ export class World {
     if (hits) this.contactNoise = Math.min(1, this.contactNoise + hits * 0.02);
   }
 
+  // ------------------------------------------- v6: the left-hand chopsticks
+  // A real, solid pair on the table: it blocks, props and shoves grains. The
+  // player drives it with WASD/arrows, pins it with F, or lets it auto-guard
+  // the far side of the pile while the right hand picks and sweeps.
+  applyHand(h) {
+    if (!h || !h.active) return;
+    const segs = handSegments(h);
+    const hvx = h.vx || 0, hvy = h.vy || 0;
+    const gain = h.fixed ? 0.18 : (h.manual ? 1.0 : 0.6);
+    const grains = this.grains;
+    for (let i = 0; i < grains.length; i++) {
+      const p = grains[i];
+      if (p.leaving || p.held) continue;
+      for (let s = 0; s < segs.length; s++) {
+        const seg = segs[s];
+        const cp = closestOnSeg(p.x, p.y, seg.ax, seg.ay, seg.bx, seg.by);
+        let dx = p.x - cp.x, dy = p.y - cp.y;
+        const reach = p.r + seg.r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > reach * reach) continue;
+        let d = Math.sqrt(d2);
+        if (d < 0.001) { dx = 0; dy = -1; d = 0.001; }
+        const nx = dx / d, ny = dy / d;
+        const pen = reach - d;
+        p.x += nx * pen * 0.98;
+        p.y += ny * pen * 0.98;
+        // the stick is solid: a grain flying at it loses its normal speed
+        const rel = (p.vx - hvx) * nx + (p.vy - hvy) * ny;
+        if (rel < 0) {
+          p.vx -= nx * rel * 1.15;
+          p.vy -= ny * rel * 1.15;
+        }
+        const vn = hvx * nx + hvy * ny;
+        if (vn > 2) {
+          const cur = p.vx * nx + p.vy * ny;
+          const target = vn * 1.05 * gain;
+          if (target > cur) { p.vx += nx * (target - cur); p.vy += ny * (target - cur); }
+          const tx = -ny, ty = nx;
+          const vt = hvx * tx + hvy * ty;
+          p.vx += tx * vt * 0.3 * gain;
+          p.vy += ty * vt * 0.3 * gain;
+        }
+        p.sleep = 0;
+      }
+    }
+    if (h.pushNoise) h.pushNoise = Math.max(0, h.pushNoise - 0.02);
+  }
+
+  // Static slot walls and dividers.
+  resolveBarriers() {
+    if (!this.barriers.length) return;
+    const bs = this.barriers;
+    for (let i = 0; i < this.grains.length; i++) {
+      const p = this.grains[i];
+      if (p.leaving || p.held) continue;
+      for (let b = 0; b < bs.length; b++) {
+        const bar = bs[b];
+        const cp = closestOnSeg(p.x, p.y, bar.ax, bar.ay, bar.bx, bar.by);
+        let dx = p.x - cp.x, dy = p.y - cp.y;
+        const reach = p.r + bar.r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > reach * reach) continue;
+        let d = Math.sqrt(d2);
+        if (d < 0.001) { dx = 0; dy = -1; d = 0.001; }
+        const nx = dx / d, ny = dy / d;
+        p.x += nx * (reach - d);
+        p.y += ny * (reach - d);
+        const vn = p.vx * nx + p.vy * ny;
+        if (vn < 0) {
+          p.vx -= nx * vn * 1.3;
+          p.vy -= ny * vn * 1.3;
+          if (-vn > 240) this.counter++;
+        }
+        p.vx *= 0.955; p.vy *= 0.955;
+        p.sleep = 0;
+      }
+    }
+  }
+
+  // Angled grooves: a bead that lands in one rolls downhill toward its bay.
+  applyRails(dt) {
+    if (!this.rails.length) return;
+    let hot = 0;
+    const rails = this.rails;
+    for (let i = 0; i < this.grains.length; i++) {
+      const p = this.grains[i];
+      if (p.leaving || p.held) continue;
+      for (let r = 0; r < rails.length; r++) {
+        const rail = rails[r];
+        const dx = rail.bx - rail.ax, dy = rail.by - rail.ay;
+        const len2 = dx * dx + dy * dy;
+        if (len2 < 4) continue;
+        const ax = p.x - rail.ax, ay = p.y - rail.ay;
+        const t = (ax * dx + ay * dy) / len2;
+        if (t < 0 || t > 1) continue;
+        const cx = rail.ax + dx * t, cy = rail.ay + dy * t;
+        const offx = p.x - cx, offy = p.y - cy;
+        const off = Math.hypot(offx, offy);
+        const half = rail.w * 0.5;
+        if (off > half) continue;
+        const len = Math.sqrt(len2);
+        const ux = dx / len, uy = dy / len;
+        const inK = 1 - Math.pow(off / half, 2);
+        p.vx += ux * rail.g * inK * dt;
+        p.vy += uy * rail.g * inK * dt;
+        // stay in the groove
+        const lat = offx * -uy + offy * ux;
+        p.vx += -lat * 7 * dt * -uy;
+        p.vy += -lat * 7 * dt * ux;
+        p.slick = Math.max(p.slick || 0, 0.05);
+        p.sleep = 0;
+        const sp = Math.hypot(p.vx, p.vy);
+        if (sp > 720) { p.vx = (p.vx / sp) * 720; p.vy = (p.vy / sp) * 720; }
+        if (sp > 110) hot++;
+        break;
+      }
+    }
+    this.railNoise = hot;
+  }
+
+  // Stage 6: a charged plate drags the genuinely light grains toward it.
+  applyStatic(dt) {
+    const s = this.staticCharge;
+    if (!s) return;
+    if (s.t > 0) s.t = Math.max(0, s.t - dt);
+    if (s.t <= 0) return;
+    for (let i = 0; i < this.grains.length; i++) {
+      const p = this.grains[i];
+      if (p.leaving || p.held) continue;
+      if (p.mat.mass > 0.5) continue;
+      const dx = s.x - p.x, dy = s.y - p.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > s.R * s.R || d2 < 16) continue;
+      const d = Math.sqrt(d2);
+      const f = (1 - d / s.R) * 760 / Math.max(0.2, p.mat.mass);
+      p.vx += (dx / d) * f * dt;
+      p.vy += (dy / d) * f * dt;
+      p.sleep = 0;
+    }
+  }
+
+  // Stage 8: sweeping with magnetised chopsticks drags metal along.
+  applyMagnetSweep(dt, tool) {
+    if (!this.magnetSweep || !tool || !tool.active || (!tool.sweeping && !tool.wide)) return;
+    const R = 104 * this.scale;
+    let n = 0;
+    for (let i = 0; i < this.grains.length; i++) {
+      const p = this.grains[i];
+      if (p.leaving || p.held || !p.mat.magnetic) continue;
+      const dx = tool.x - p.x, dy = tool.y - p.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > R * R || d2 < 9) continue;
+      const d = Math.sqrt(d2);
+      const f = (1 - d / R) * 2800 + 500;
+      p.vx += (dx / d) * f * dt;
+      p.vy += (dy / d) * f * dt;
+      p.slick = Math.max(p.slick || 0, 0.05);
+      // and once it is close it keeps the stick's speed
+      if (d < R * 0.45) {
+        p.vx += (tool.vx || 0) * 0.5 * dt * 6;
+        p.vy += (tool.vy || 0) * 0.5 * dt * 6;
+      }
+      p.sleep = 0;
+      n++;
+    }
+    this.magnetNoise = n;
+  }
+
   // Pinch: hold the tips closed and carry a few grains.
   updatePinch(tool) {
     if (!tool || !tool.active) { this.releaseAll(); return; }
@@ -596,7 +818,7 @@ export class World {
     const barY = d.y + off;
     const half = d.w * 0.5;
     const gapHalf = d.gapW * 0.5;
-    const passR = VIBRATOR_PASS_R * this.scale;
+    const passR = VIBRATOR_PASS_R * this.scale * (this.grainScale || 1);
     const segR = d.h * 0.5 + 1;
     for (const p of this.grains) {
       if (p.leaving || p.held) continue;
@@ -731,7 +953,10 @@ export class World {
     if (tool) { this.lastToolVX = tool.vx; this.lastToolVY = tool.vy; }
     this.buildGrid();
     this.applyTool(tool);
+    this.applyMagnetSweep(dt, tool);
     this.updatePinch(tool);
+    this.applyRails(dt);
+    this.applyStatic(dt);
     this.applyDevices(dt, this.time);
 
     const b = this.bounds;
@@ -743,7 +968,7 @@ export class World {
       if (p.appear < 1) {
         p.appear = Math.min(1, p.appear + dt * 6.5);
         const s = 0.55 + 0.45 * p.appear;
-        p.r = p.mat.r * this.scale * s;
+        p.r = p.r0 * this.scale * s;
       }
       if (p.slick > 0) p.slick = Math.max(0, p.slick - dt);
       const speed = Math.hypot(p.vx, p.vy);
@@ -777,6 +1002,10 @@ export class World {
       }
     }
     this.resolvePairs();
+    // the left hand resolves after integration so a fast grain cannot tunnel
+    // through the guard while it is being held back
+    this.applyHand(this.hand);
+    this.resolveBarriers();
     this.sweepDefects();
     // keep a hard cap on speed after everything
     for (const p of grains) {
@@ -840,10 +1069,24 @@ export class World {
     const k = Math.min(1, L.t / L.dur);
     const e = k * k * (3 - 2 * k);
     p.x = L.fx + (L.tx - L.fx) * e;
-    p.y = L.fy + (L.ty - L.fy) * e - Math.sin(e * Math.PI) * 26;
-    p.r = p.mat.r * this.scale * (1 - e * 0.75);
+    p.y = L.fy + (L.ty - L.fy) * e - Math.sin(e * Math.PI) * (L.respawn ? 10 : 26);
+    p.r = p.r0 * this.scale * (1 - e * 0.75);
     p.ang += dt * 3;
-    if (k >= 1) p.dead = true;
+    if (k >= 1) {
+      if (L.respawn) {
+        // through the sieve and straight into its tray: the same grain, new spot
+        p.x = L.tx;
+        p.y = L.ty;
+        p.leaving = null;
+        p.appear = 0.2;
+        p.r = p.r0 * this.scale * 0.8;
+        p.vx = (Math.random() - 0.5) * 60;
+        p.vy = (Math.random() - 0.5) * 60;
+        p.zone = this.zoneAt(p.x, p.y);
+      } else {
+        p.dead = true;
+      }
+    }
   }
 
   zoneAt(x, y) {
@@ -962,4 +1205,38 @@ export function toolGeometry(tool) {
   const len = tool.len;
   const base = { x: tool.x + d.x * len, y: tool.y + d.y * len };
   return { tips: tips, base: base, d: d, perp: { x: px, y: py }, len: len };
+}
+
+// The left-hand pair (v6): the shape of the right pair, used as a solid guard.
+export function handGeometry(h) {
+  const d = h.dir || { x: -0.62, y: 0.78 };
+  const px = -d.y, py = d.x;
+  const gap = h.gap || 18;
+  const len = h.len || 160;
+  const tips = [
+    { x: h.x + px * gap * 0.5, y: h.y + py * gap * 0.5 },
+    { x: h.x - px * gap * 0.5, y: h.y - py * gap * 0.5 }
+  ];
+  const base = { x: h.x + d.x * len, y: h.y + d.y * len };
+  return { tips: tips, base: base, d: d, perp: { x: px, y: py }, len: len };
+}
+
+export function handSegments(h) {
+  const g = handGeometry(h);
+  const t = h.thick || 2.9;
+  const segs = [];
+  for (let i = 0; i < 2; i++) {
+    segs.push({ ax: g.tips[i].x, ay: g.tips[i].y, bx: g.base.x, by: g.base.y, r: t * 0.9, tip: false });
+    segs.push({ ax: g.tips[i].x, ay: g.tips[i].y, bx: g.tips[i].x, by: g.tips[i].y, r: t * 1.3, tip: true });
+  }
+  // the guard is a real fence: a blade across the pair, a little wider than the
+  // gap, so a fat grain cannot slip around the tip while it is being held back
+  const px = g.perp.x, py = g.perp.y;
+  const half = (h.gap || 18) * 0.5 + 12;
+  segs.push({
+    ax: h.x - px * half, ay: h.y - py * half,
+    bx: h.x + px * half, by: h.y + py * half,
+    r: Math.max(3.4, t * 0.85), tip: false
+  });
+  return segs;
 }

@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r5b';
-import { PURITY, DEFECT_WEIGHT } from './config.js?v=20261201r5b';
+import { toolGeometry, handGeometry } from './physics.js?v=20261201r6a';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r6a';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -68,6 +68,7 @@ export class Renderer {
     this.time = 0;
     this.bowlPulse = {};
     this.q = { particles: 1, shadows: 2 };
+    this.lang = 'kr';
   }
 
   setQuality(q) {
@@ -256,10 +257,12 @@ export class Renderer {
     this.drawTable(ctx);
     this.drawZones(ctx, world, state);
     this.drawBin(ctx, world, state);
+    this.drawGimmick(ctx, world, state);
     this.drawDevices(ctx, world);
     this.drawGrains(ctx, world);
     this.drawZoneLabels(ctx, world);
     this.drawPulse(ctx, world);
+    if (!state || state.started) this.drawHand(ctx, world);
     if (!state || state.started) this.drawTool(ctx, tool, world);
     this.drawTexts(ctx, dt);
     this.drawSparkles(ctx, dt);
@@ -616,7 +619,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '600 12.5px "IBM Plex Sans KR", system-ui, sans-serif';
-    const txt = '이동: 공중 조준 (안 밀림)   ·   좌클릭: 쓸기   ·   우클릭: 콕 집기   ·   Shift: V자';
+    const txt = t(this.lang || 'kr', 'hintStrip');
     const tw = ctx.measureText(txt).width;
     roundRect(ctx, cx - tw / 2 - 18, y - 15, tw + 36, 30, 15);
     ctx.fillStyle = 'rgba(9,10,12,0.7)';
@@ -960,6 +963,239 @@ export class Renderer {
     ctx.restore();
   }
 
+  // ─── v6 stage gimmicks ─────────────────────────────────────────────────
+  drawGimmick(ctx, world, state) {
+    if (world.rails && world.rails.length) this.drawRails(ctx, world);
+    if (world.barriers && world.barriers.length) this.drawBarriers(ctx, world);
+    if (world.sieve) this.drawSieve(ctx, world);
+    if (world.staticCharge) this.drawStaticPlate(ctx, world);
+  }
+
+  drawRails(ctx, world) {
+    const t0 = this.time;
+    for (const r of world.rails) {
+      const dx = r.bx - r.ax, dy = r.by - r.ay;
+      const l = Math.hypot(dx, dy) || 1;
+      const px = -dy / l, py = dx / l;
+      const hw = r.w * 0.5;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(r.ax + px * hw, r.ay + py * hw);
+      ctx.lineTo(r.bx + px * hw, r.by + py * hw);
+      ctx.lineTo(r.bx - px * hw, r.by - py * hw);
+      ctx.lineTo(r.ax - px * hw, r.ay - py * hw);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(r.ax + px * hw, r.ay + py * hw, r.ax - px * hw, r.ay - py * hw);
+      g.addColorStop(0, 'rgba(0,0,0,0.40)');
+      g.addColorStop(0.4, 'rgba(0,0,0,0.16)');
+      g.addColorStop(0.68, 'rgba(255,246,228,0.045)');
+      g.addColorStop(1, 'rgba(255,246,228,0.10)');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(255,244,220,0.16)';
+      ctx.beginPath();
+      ctx.moveTo(r.ax - px * hw, r.ay - py * hw);
+      ctx.lineTo(r.bx - px * hw, r.by - py * hw);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.moveTo(r.ax + px * hw, r.ay + py * hw);
+      ctx.lineTo(r.bx + px * hw, r.by + py * hw);
+      ctx.stroke();
+      const ux = dx / l, uy = dy / l;
+      const ph = (t0 * 0.38) % 1;
+      ctx.strokeStyle = 'rgba(255,232,190,0.20)';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 5; i++) {
+        const k = (i + ph) / 5;
+        const cx = r.ax + dx * k, cy = r.ay + dy * k;
+        const sz = Math.min(hw * 0.55, 7);
+        ctx.beginPath();
+        ctx.moveTo(cx - ux * sz + px * sz, cy - uy * sz + py * sz);
+        ctx.lineTo(cx + ux * sz, cy + uy * sz);
+        ctx.lineTo(cx - ux * sz - px * sz, cy - uy * sz - py * sz);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,238,206,0.10)';
+      ctx.beginPath();
+      ctx.ellipse(r.ax, r.ay, hw * 0.85, hw * 0.85, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawBarriers(ctx, world) {
+    for (const b of world.barriers) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = b.r * 2.4;
+      ctx.beginPath(); ctx.moveTo(b.ax + 2, b.ay + 3); ctx.lineTo(b.bx + 2, b.by + 3); ctx.stroke();
+      const g = ctx.createLinearGradient(b.ax, b.ay, b.bx, b.by);
+      g.addColorStop(0, '#cbb387');
+      g.addColorStop(0.5, '#8b7551');
+      g.addColorStop(1, '#bda57a');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = b.r * 2;
+      ctx.beginPath(); ctx.moveTo(b.ax, b.ay); ctx.lineTo(b.bx, b.by); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,246,222,0.32)';
+      ctx.lineWidth = Math.max(0.8, b.r * 0.5);
+      ctx.beginPath(); ctx.moveTo(b.ax, b.ay - 1); ctx.lineTo(b.bx, b.by - 1); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  drawSieve(ctx, world) {
+    const s = world.sieve;
+    const sh = s.shake || 0;
+    const cx = s.cx + Math.sin(this.time * 42) * sh * 3.4;
+    const cy = s.cy + Math.cos(this.time * 38) * sh * 2.4;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx + 3, cy + 6, s.r, 0, TAU);
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fill();
+    const g = ctx.createRadialGradient(cx - s.r * 0.3, cy - s.r * 0.35, s.r * 0.15, cx, cy, s.r);
+    g.addColorStop(0, 'rgba(74,80,88,0.96)');
+    g.addColorStop(1, 'rgba(24,27,31,0.98)');
+    ctx.beginPath(); ctx.arc(cx, cy, s.r, 0, TAU);
+    ctx.fillStyle = g;
+    ctx.fill();
+    const step = Math.max(7, s.r * 0.2);
+    ctx.fillStyle = 'rgba(5,7,9,0.88)';
+    let row = 0;
+    for (let yy = -s.r + step * 0.6; yy < s.r; yy += step, row++) {
+      for (let xx = -s.r + step * 0.6; xx < s.r; xx += step) {
+        if (xx * xx + yy * yy > (s.r - step * 0.45) * (s.r - step * 0.45)) continue;
+        ctx.beginPath();
+        ctx.arc(cx + xx + (row % 2) * step * 0.5, cy + yy, Math.max(1.5, step * 0.24), 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.lineWidth = 4.2;
+    ctx.strokeStyle = 'rgba(198,182,152,' + (0.8 + sh * 0.2) + ')';
+    ctx.beginPath(); ctx.arc(cx, cy, s.r, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(255,246,222,0.3)';
+    ctx.beginPath(); ctx.arc(cx, cy, s.r - 3, 0, TAU); ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 12px "IBM Plex Sans KR", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,240,214,0.52)';
+    ctx.fillText(t(this.lang, 'sieveName') + ' · Space', s.cx, s.cy + s.r + 16);
+    ctx.restore();
+  }
+
+  drawStaticPlate(ctx, world) {
+    const s = world.staticCharge;
+    const on = s.t > 0;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * (on ? 9 : 2));
+    ctx.save();
+    if (on) {
+      const R = s.R * 0.78;
+      const g = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, R);
+      g.addColorStop(0, 'rgba(150,215,255,' + (0.10 + pulse * 0.10) + ')');
+      g.addColorStop(0.55, 'rgba(120,190,255,0.05)');
+      g.addColorStop(1, 'rgba(120,190,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(190,235,255,' + (0.22 + pulse * 0.4) + ')';
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 5; i++) {
+        const a = this.time * 3 + i * 1.26;
+        const r0 = 20, r1 = 62 + (i % 3) * 24;
+        ctx.beginPath();
+        ctx.moveTo(s.x + Math.cos(a) * r0, s.y + Math.sin(a) * r0);
+        ctx.lineTo(s.x + Math.cos(a + 0.18) * (r0 + 12), s.y + Math.sin(a + 0.18) * (r0 + 12));
+        ctx.lineTo(s.x + Math.cos(a) * r1, s.y + Math.sin(a) * r1);
+        ctx.stroke();
+      }
+    }
+    roundRect(ctx, s.x - 44, s.y - 30, 88, 60, 12);
+    const pg = ctx.createLinearGradient(s.x, s.y - 30, s.x, s.y + 30);
+    pg.addColorStop(0, on ? 'rgba(70,120,165,0.95)' : 'rgba(48,56,66,0.92)');
+    pg.addColorStop(1, 'rgba(16,20,26,0.96)');
+    ctx.fillStyle = pg;
+    ctx.fill();
+    ctx.strokeStyle = on ? 'rgba(180,230,255,0.85)' : 'rgba(255,240,214,0.18)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 11px "IBM Plex Sans KR", system-ui, sans-serif';
+    ctx.fillStyle = on ? 'rgba(220,245,255,0.95)' : 'rgba(220,240,255,0.45)';
+    ctx.fillText(t(this.lang, 'staticName'), s.x, s.y - 2);
+    ctx.font = '500 10px "IBM Plex Sans KR", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(200,235,255,' + (on ? 0.8 : 0.35) + ')';
+    ctx.fillText(on ? Math.ceil(s.t) + 's' : 'Space', s.x, s.y + 14);
+    ctx.restore();
+  }
+
+  // ─── v6: the left-hand pair, a living guard on the stone
+  drawHand(ctx, world) {
+    const h = world.hand;
+    if (!h || !h.active) return;
+    const g = handGeometry(h);
+    const tb = this.table;
+    const driving = h.manual && !h.fixed;
+    if (this.q.shadows > 0) {
+      ctx.save();
+      roundRect(ctx, tb.x, tb.y, tb.w, tb.h, tb.r);
+      ctx.clip();
+      ctx.globalAlpha = (this.q.shadows === 2 ? 0.5 : 0.3);
+      ctx.translate(5, 7);
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = h.thick * 2.1;
+      for (const tip of g.tips) {
+        ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.lineTo(g.base.x, g.base.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (let i = 0; i < 2; i++) {
+      const tip = g.tips[i];
+      ctx.save();
+      ctx.lineCap = 'round';
+      const grad = ctx.createLinearGradient(tip.x, tip.y, g.base.x, g.base.y);
+      grad.addColorStop(0, '#efe0bc');
+      grad.addColorStop(0.18, '#c2a271');
+      grad.addColorStop(0.6, '#8f7449');
+      grad.addColorStop(1, '#5c4527');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = h.thick * 2.35;
+      ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.lineTo(g.base.x, g.base.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,247,222,0.32)';
+      ctx.lineWidth = h.thick * 0.45;
+      ctx.beginPath(); ctx.moveTo(tip.x + 1, tip.y + 1); ctx.lineTo(g.base.x + 1, g.base.y + 1); ctx.stroke();
+      ctx.fillStyle = '#e3cda0';
+      ctx.beginPath(); ctx.arc(tip.x, tip.y, h.thick * 1.0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    const p0 = g.tips[0], p1 = g.tips[1];
+    ctx.save();
+    if (h.fixed) {
+      // pinned: a small brass nail so the player can see it will not drift
+      const cx = h.x, cy = h.y;
+      ctx.fillStyle = 'rgba(255,232,180,0.9)';
+      ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,238,196,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy);
+      ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8);
+      ctx.stroke();
+    } else {
+      // a soft guard line between the tips
+      const a = driving ? 0.55 : 0.3;
+      ctx.strokeStyle = 'rgba(186,226,196,' + a + ')';
+      ctx.lineWidth = driving ? 2.2 : 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
   // ------------------------------------------------------------- chopsticks
   drawTool(ctx, tool, world) {
     if (!tool || !tool.active) return;
@@ -968,6 +1204,17 @@ export class Renderer {
 
     // 5가지 메커니즘 모드에 따른 직관적 커서 오라/가이드 링
     const m = tool.mechMode || 'brush';
+    if (world && world.magnetSweep && tool.sweeping) {
+      ctx.save();
+      const R = 104 * (world.scale || 1);
+      const gg = ctx.createRadialGradient(tool.x, tool.y, 4, tool.x, tool.y, R);
+      gg.addColorStop(0, 'rgba(150,196,255,0.16)');
+      gg.addColorStop(0.6, 'rgba(120,170,255,0.06)');
+      gg.addColorStop(1, 'rgba(120,170,255,0)');
+      ctx.fillStyle = gg;
+      ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
     if (m !== 'brush') {
       ctx.save();
       const col = m === 'color_magnet' ? 'rgba(122, 224, 255, 0.55)'

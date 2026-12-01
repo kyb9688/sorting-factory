@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261201r5b" />
+<link rel="stylesheet" href="./styles.css?v=20261201r6a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2322262a'/%3E%3Ccircle cx='24' cy='27' r='6' fill='%23d2803a'/%3E%3Ccircle cx='40' cy='23' r='4' fill='%23f4ecdb'/%3E%3Ccircle cx='31' cy='40' r='3.4' fill='%23f4ecdb'/%3E%3Cpath d='M44 52 L58 30' stroke='%23c8a86e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -133,6 +133,7 @@
         <span class="cb-amt" id="cashAmt">—</span>
       </button>
       <kbd class="key-hint">Enter</kbd>
+      <button id="cashGap" class="cash-gap" title="정산 등급 조건">SSS까지 — 물량 · 오분류 · 불량 · 목표 시간</button>
     </div>
 
     <div class="bo-right">
@@ -140,9 +141,11 @@
       <div id="toolChips" class="tool-chips"></div>
       <div class="hint-keys">
         <span><kbd>Q</kbd> 방식전환</span>
-        <span><kbd>좌클릭</kbd> 쓸기</span>
-        <span><kbd>우클릭</kbd> 집기</span>
-        <span><kbd>Shift</kbd> V자</span>
+        <span><kbd>좌클릭</kbd> 집기</span>
+        <span><kbd>우클릭</kbd> 쓸기</span>
+        <span><kbd>WASD</kbd> 왼손</span>
+        <span><kbd>F</kbd> 왼손 고정</span>
+        <span><kbd>Shift+우클릭</kbd> V자</span>
         <span><kbd>Space</kbd> 톡</span>
       </div>
     </div>
@@ -167,14 +170,16 @@
           </button>
           <button id="btnContinue" class="ghost-btn big hidden">이어서 하기</button>
         </div>
-        <div class="title-version" id="seedLabel">PC EDITION v4.1</div>
+        <div class="title-version" id="seedLabel">PC EDITION v6.0</div>
       </div>
       <div class="title-keys">
         <div class="tk-head">조작 <span>KEYBOARD &amp; MOUSE</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>마우스</kbd></span><span class="tk-v">공중 조준 (안 밀림)</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>좌클릭 드래그</kbd></span><span class="tk-v">젓가락 쓸어 밀기</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>우클릭 홀드</kbd></span><span class="tk-v">콕 집어 옮기기</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>Shift+좌클릭</kbd></span><span class="tk-v">V자 넓게 밀기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>좌클릭</kbd></span><span class="tk-v">콕 집어 옮기기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>우클릭 드래그</kbd></span><span class="tk-v">젓가락 쓸어 밀기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>Shift+우클릭</kbd></span><span class="tk-v">V자 넓게 밀기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>WASD</kbd><kbd>↑↓←→</kbd></span><span class="tk-v">왼손 젓가락 가드</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>F</kbd></span><span class="tk-v">왼손 제자리 고정</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>휠</kbd></span><span class="tk-v">젓가락 벌림</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span><span class="tk-v">도구 즉시 교체</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>Space</kbd></span><span class="tk-v">테이블 톡</span></div>
@@ -182,7 +187,7 @@
         <div class="tk-row"><span class="tk-k"><kbd>Tab</kbd></span><span class="tk-v">설비 패널</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>H</kbd></span><span class="tk-v">젠 모드</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>Esc</kbd></span><span class="tk-v">설정 · 일시정지</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>F11</kbd></span><span class="tk-v">전체화면</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>F3</kbd><kbd>F11</kbd></span><span class="tk-v">FPS · 전체화면</span></div>
       </div>
     </div>
   </div>
@@ -190,6 +195,6 @@
   <div id="fatal" class="hidden"></div>
   <div id="modalRoot" class="overlay-modal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261201r5b"></script>
+<script type="module" src="./src/main.js?v=20261201r6a"></script>
 </body>
 </html>

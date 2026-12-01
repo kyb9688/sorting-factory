@@ -64,22 +64,22 @@ export const MATERIALS = {
   },
   beadB: {
     id: 'beadB', name: { kr: '파랑 비즈', en: 'Blue Beads' }, short: { kr: '파랑', en: 'BLUE' },
-    r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
+    r: 6.4, mass: 0.6, value: 80, friction: 0.22, restitution: 0.14, shape: 'bead',
     pal: { hi: '#a9c8ff', mid: '#3f7cf0', lo: '#1c4699', rim: '#10295c', shine: '#e6f0ff' }
   },
   beadY: {
     id: 'beadY', name: { kr: '노랑 비즈', en: 'Yellow Beads' }, short: { kr: '노랑', en: 'YELLOW' },
-    r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
+    r: 6.4, mass: 0.6, value: 80, friction: 0.22, restitution: 0.14, shape: 'bead',
     pal: { hi: '#fff3b0', mid: '#f6c73f', lo: '#b78a12', rim: '#7b5a06', shine: '#fffbe0' }
   },
   beadC: {
     id: 'beadC', name: { kr: '코랄 비즈', en: 'Coral Beads' }, short: { kr: '코랄', en: 'CORAL' },
-    r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
+    r: 6.4, mass: 0.6, value: 80, friction: 0.22, restitution: 0.14, shape: 'bead',
     pal: { hi: '#ffc3b4', mid: '#f2795c', lo: '#ad3d24', rim: '#6f2211', shine: '#ffe9e2' }
   },
   beadM: {
     id: 'beadM', name: { kr: '민트 비즈', en: 'Mint Beads' }, short: { kr: '민트', en: 'MINT' },
-    r: 6.4, mass: 0.6, value: 26, friction: 0.22, restitution: 0.14, shape: 'bead',
+    r: 6.4, mass: 0.6, value: 80, friction: 0.22, restitution: 0.14, shape: 'bead',
     pal: { hi: '#bdfff0', mid: '#4fd3b3', lo: '#1f8d75', rim: '#0f5847', shine: '#e8fffa' }
   },
   // ─── v3.0 신규 재질 6종 (Stage 6~8) ───
@@ -164,9 +164,11 @@ export const STAGES = [
       { mat: 'lentil', side: 'left', label: { kr: '렌틸콩', en: 'LENTILS' } },
       { mat: 'rice', side: 'right', label: { kr: '백미', en: 'RICE' } }
     ],
-    batch: [['lentil', 28], ['rice', 42]],
+    batch: [['lentil', 7], ['rice', 11]],
     defects: 0.015,
-    cap: 1.0, unlockCost: 0, hint: '호버: 조준 · 좌클릭 드래그: 자유각도 쓸기 · 우클릭: 동색 집기 · [Q]: 메커니즘 전환'
+    cap: 1.0, unlockCost: 0,
+    gimmick: null,
+    hint: '좌클릭: 콕 집기 · 우클릭 드래그: 쓸기 · WASD: 왼손 가드 · [F]: 왼손 고정'
   },
   {
     id: 2, key: 's2', theme: 'walnut',
@@ -176,89 +178,103 @@ export const STAGES = [
       { mat: 'coffee', side: 'left', label: { kr: '원두', en: 'BEANS' } },
       { mat: 'millet', side: 'right', label: { kr: '좁쌀', en: 'MILLET' } }
     ],
-    batch: [['coffee', 38], ['millet', 72]],
+    batch: [['coffee', 10], ['millet', 20]],
     defects: 0.018,
-    cap: 1.15, unlockCost: 4800, hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
+    cap: 1.15, unlockCost: 12000,
+    gimmick: null,
+    hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
   },
   {
     id: 3, key: 's3', theme: 'steel',
     name: { kr: '검은 모래 · 쇠구슬', en: 'Black Sand & Steel' },
-    goal: { kr: '자성 — 자석 바', en: 'Magnetism — magnet bar' },
+    goal: { kr: '체로 모래만 걸러내기', en: 'Sieve the sand through' },
     zones: [
       { mat: 'sand', side: 'left', label: { kr: '흑사', en: 'SAND' } },
       { mat: 'steel', side: 'right', label: { kr: '쇠구슬', en: 'STEEL' } }
     ],
-    batch: [['sand', 90], ['steel', 55]],
+    batch: [['sand', 24], ['steel', 16]],
     defects: 0.02,
-    cap: 1.3, unlockCost: 28000, hint: '쇠구슬만 자석 바가 끌어당깁니다. 모래는 흘러내리죠.'
+    cap: 1.3, unlockCost: 77000,
+    gimmick: { type: 'sieve' },
+    hint: '체 위에 무리를 올리고 Space — 작은 모래만 아래 베이로 빠집니다.'
   },
   {
     id: 4, key: 's4', theme: 'velvet',
     name: { kr: '자갈 · 원석 · 금', en: 'Gravel · Gems · Gold' },
-    goal: { kr: '충격에 약한 원석 조심', en: 'Fragile gems — easy on the tap' },
+    goal: { kr: '좁은 슬롯 입구로 한 알씩', en: 'Slot the grains in one at a time' },
     zones: [
       { mat: 'gravel', side: 'left', label: { kr: '자갈', en: 'GRAVEL' } },
       { mat: 'diamond', side: 'rt', label: { kr: '원석', en: 'GEMS' } },
       { mat: 'gold', side: 'rb', label: { kr: '금', en: 'GOLD' } }
     ],
-    batch: [['gravel', 70], ['diamond', 55], ['gold', 15]],
+    batch: [['gravel', 20], ['diamond', 16], ['gold', 5]],
     defects: 0.022,
-    cap: 1.2, unlockCost: 145000, hint: '원석은 세게 치면 깨집니다. 동색 자석집기를 활용해 보세요.'
+    cap: 1.2, unlockCost: 300000,
+    gimmick: { type: 'slots' },
+    hint: '베이 입구가 좁은 슬롯입니다. 정확히 밀어 넣거나 집어서 내려놓으세요.'
   },
   {
     id: 5, key: 's5', theme: 'craft',
     name: { kr: '4색 공예 비즈', en: 'Four-Colour Craft Beads' },
-    goal: { kr: '네 모서리 완전 분류', en: 'Sort into all four corners' },
+    goal: { kr: '경사 홈으로 네 모서리에 굴리기', en: 'Roll beads down the grooves' },
     zones: [
       { mat: 'beadB', side: 'tl', label: { kr: '파랑', en: 'BLUE' } },
       { mat: 'beadY', side: 'tr', label: { kr: '노랑', en: 'YELLOW' } },
       { mat: 'beadC', side: 'bl', label: { kr: '코랄', en: 'CORAL' } },
       { mat: 'beadM', side: 'br', label: { kr: '민트', en: 'MINT' } }
     ],
-    batch: [['beadB', 55], ['beadY', 55], ['beadC', 55], ['beadM', 55]],
+    batch: [['beadB', 12], ['beadY', 12], ['beadC', 12], ['beadM', 12]],
     defects: 0.02,
-    cap: 1.1, unlockCost: 720000, hint: '네 모서리, 네 색. 모두 98% 넘기면 SSS급 정산.'
+    cap: 1.1, unlockCost: 1500000,
+    gimmick: { type: 'rails' },
+    hint: '홈에 비즈를 올리면 경사를 따라 모서리 베이로 굴러갑니다. 색을 가려 넣으세요.'
   },
   {
     id: 6, key: 's6', theme: 'bamboo_tea',
     name: { kr: '꽃잎 · 말차 공방', en: 'Tea & Petal Atelier' },
-    goal: { kr: '가벼운 꽃잎을 바람으로 가르기', en: 'Separate airy petals with wind' },
+    goal: { kr: '정전기로 가벼운 꽃잎 끌어모으기', en: 'Charge the plate to pull light petals' },
     zones: [
       { mat: 'hibiscus', side: 'left', label: { kr: '꽃잎', en: 'PETAL' } },
       { mat: 'matcha', side: 'rt', label: { kr: '찻잎', en: 'MATCHA' } },
       { mat: 'lentil', side: 'rb', label: { kr: '렌틸', en: 'LENTIL' } }
     ],
-    batch: [['hibiscus', 65], ['matcha', 85], ['lentil', 50]],
+    batch: [['hibiscus', 18], ['matcha', 24], ['lentil', 14]],
     defects: 0.024,
-    cap: 1.15, unlockCost: 3600000, hint: '꽃잎은 무게가 가벼워 송풍 노즐과 회오리 모드가 특히 잘 먹힙니다.'
+    cap: 1.15, unlockCost: 1800000,
+    gimmick: { type: 'static' },
+    hint: '판 위에 Space로 정전기를 충전하면 가벼운 꽃잎·찻잎이 판 쪽으로 빨려 옵니다.'
   },
   {
     id: 7, key: 's7', theme: 'velvet_jewel',
     name: { kr: '로열 보석 감별실', en: 'Royal Gem Vault' },
-    goal: { kr: '4종 희귀 보석 무결점 분류', en: 'Flawless sorting of 4 rare gems' },
+    goal: { kr: '다중 칸막이로 보석 무결점 분류', en: 'Sort rare gems between the dividers' },
     zones: [
       { mat: 'diamond', side: 'tl', label: { kr: '원석', en: 'DIAMOND' } },
       { mat: 'sapphire', side: 'tr', label: { kr: '사파이어', en: 'SAPPHIRE' } },
       { mat: 'ruby', side: 'bl', label: { kr: '루비', en: 'RUBY' } },
       { mat: 'gold', side: 'br', label: { kr: '황금', en: 'GOLD' } }
     ],
-    batch: [['diamond', 48], ['sapphire', 48], ['ruby', 48], ['gold', 36]],
+    batch: [['diamond', 14], ['sapphire', 14], ['ruby', 14], ['gold', 10]],
     defects: 0.025,
-    cap: 1.1, unlockCost: 18000000, hint: '원석·사파이어·루비 모두 충격에 약합니다. 정밀 집기가 핵심!'
+    cap: 1.1, unlockCost: 2500000,
+    gimmick: { type: 'dividers' },
+    hint: '모서리 사이 칸막이가 보석이 반대편으로 흘러가는 걸 막습니다. 모두 충격에 약합니다.'
   },
   {
     id: 8, key: 's8', theme: 'cleanroom',
     name: { kr: '나노칩 클린룸', en: 'Nanochip Cleanroom' },
-    goal: { kr: '초정밀 반도체 · 자성 소자 최종 공정', en: 'Final cleanroom semiconductor sorting' },
+    goal: { kr: '자석 스윕 — 자성 소자 최종 공정', en: 'Magnet sweep — final cleanroom process' },
     zones: [
       { mat: 'silicon', side: 'tl', label: { kr: '웨이퍼', en: 'SILICON' } },
       { mat: 'goldchip', side: 'tr', label: { kr: '나노칩', en: 'NANO' } },
       { mat: 'steel', side: 'bl', label: { kr: '쇠구슬', en: 'STEEL' } },
       { mat: 'beadB', side: 'br', label: { kr: '코어', en: 'CORE' } }
     ],
-    batch: [['silicon', 60], ['goldchip', 45], ['steel', 55], ['beadB', 60]],
+    batch: [['silicon', 16], ['goldchip', 12], ['steel', 15], ['beadB', 16]],
     defects: 0.028,
-    cap: 1.2, unlockCost: 95000000, hint: '나노칩과 쇠구슬은 자석 바에 끌립니다. 2시간 여정의 대미를 장식하세요!'
+    cap: 1.2, unlockCost: 10000000,
+    gimmick: { type: 'magnet' },
+    hint: '젓가락이 자성을 띱니다. 쓸면 나노칩·쇠구슬이 따라붙어요. 2시간 여정의 대미!'
   }
 ];
 
@@ -326,8 +342,8 @@ export const UPGRADES = [
     id: 'batch', max: 8, costs: [750, 2800, 9500, 32000, 110000, 380000, 1400000, 5500000],
     cat: 'volume',
     name: { kr: '배치 물량 확장', en: 'Batch Size' },
-    desc: { kr: '한 번에 더 많은 알갱이가 쏟아진다', en: 'More grains per batch' },
-    values: [1, 1.35, 1.8, 2.4, 3.2, 4.2, 5.5, 7.2, 9.5]
+    desc: { kr: '알갱이가 많아지고 점점 작아진다', en: 'More grains, finer each time' },
+    values: [1, 1.8, 3.0, 4.6, 6.6, 9.0, 12, 15.5, 19.5]
   },
   {
     id: 'pulse', max: 5, costs: [1100, 4200, 15000, 52000, 190000],
@@ -340,8 +356,8 @@ export const UPGRADES = [
     id: 'pinchCap', max: 5, costs: [1400, 6200, 24000, 95000, 380000],
     cat: 'mech',
     name: { kr: '다중 자석 집게', en: 'Multi-Pinch' },
-    desc: { kr: '집기 한 번에 흡착하는 알갱이 수 대폭 증가', en: 'Pinch more grains at once' },
-    values: [3, 5, 8, 12, 16, 22]
+    desc: { kr: '집기 한 번에 흡착하는 알갱이 수 증가 (Lv.0은 한 알씩)', en: 'Pinch more grains at once (Lv.0 = one by one)' },
+    values: [1, 3, 5, 8, 12, 16]
   },
   {
     id: 'sweepWidth', max: 4, costs: [1600, 7200, 28000, 120000],
@@ -508,7 +524,23 @@ export const UPGRADES = [
   }
 ];
 
-// 2시간 볼륨에 맞춰 100% 한 방 폭주 방지 (기존 12.0x -> 4.8x 계단식 곡선)
+// Composite grade gates (v6): purity alone no longer earns S or better.
+//   S   : volume >= 60% sorted, purity >= 94%
+//   SS  : volume >= 75%, misplaced <= 2, defects binned >= 80%
+//   SSS : volume >= 90%, misplaced == 0, defects binned == 100%, and either
+//         inside par time or on a live streak.
+// Volume is measured against the batch's *sortable* grains (defects excluded),
+// so two grains dropped in a tray can never buy a streak or a grade again.
+export const GRADE_GATES = {
+  SSS: { volume: 0.90, misplaced: 0, defectBin: 1.0, purity: 0, needTime: true },
+  SS: { volume: 0.75, misplaced: 2, defectBin: 0.80, purity: 0, needTime: false },
+  S: { volume: 0.60, misplaced: 1e9, defectBin: 0, purity: 0.94, needTime: false }
+};
+
+// Par time: the SSS speed clause. Generous for a handful of big grains, longer
+// for a dense late-game batch.
+export const PAR = { base: 45, perGrain: 0.5, min: 52, max: 240, comboAt: 2 };
+
 export const GRADES = [
   { key: 'SSS', min: 0.995, mult: 4.8, rank: 7, color: '#ffeaa8', note: { kr: '완전 무결', en: 'Spotless' } },
   { key: 'SS', min: 0.99, mult: 3.6, rank: 6, color: '#f5d78f', note: { kr: '흠 없음', en: 'Flawless' } },
@@ -706,7 +738,7 @@ export const STR = {
     unlockStage: '해금',
     stageNow: '현재',
     help: '조작', helpTitle: '조작 방법',
-    helpBody: '좌클릭으로 드래그하면 젓가락이 미끄러지며 알갱이를 쓸어 밀어냅니다.\n우클릭을 누르고 있으면 가리킨 종류만 집혀 손으로 옮기듯 정밀하게 담을 수 있습니다.\nShift+좌클릭은 젓가락을 V자로 벌려 큰 무리를 통째로 밀어냅니다.\n테이블 톡(Space)은 엉킨 무리를 흔들어 풀어 줍니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스.',
+    helpBody: '좌클릭을 누르면 젓가락 끝이 가리킨 알갱이를 콕 집어 손으로 옮기듯 담습니다.\n우클릭으로 드래그하면 두 짝이 미끄러지며 무리를 쓸어 밀어냅니다 (Shift+우클릭 = V자).\n왼손 젓가락은 손대지 않으면 오른손 반대편을 받쳐 주고, WASD·방향키로 직접 밀거나 F로 그 자리에 고정합니다.\n테이블 톡(Space)은 엉킨 무리를 풀고, 3단계부터는 체·슬롯·경사 홈 같은 기믹을 작동시킵니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스.',
     close: '닫기',
     reset: '초기화', resetConfirm: '모든 진행을 지우고 처음부터 시작할까요?',
     resetDone: '새 테이블을 차렸습니다',
@@ -714,7 +746,7 @@ export const STR = {
     prestigeBody: '테이블을 비우고 명인 인장을 받습니다. 자금과 설비는 초기화되지만, 인장마다 모든 정산이 영구히 +15% 오릅니다.',
     prestigeDo: '인장 받기', prestigeNeed: '누적 {n} 이상 필요',
     wave: '톡', pinch: '집기', wide: 'V자',
-    hintStrip: '이동: 공중 조준 (안 밀림)   ·   좌클릭: 쓸기   ·   우클릭: 콕 집기   ·   Shift: V자',
+    hintStrip: '좌클릭: 콕 집기   ·   우클릭 드래그: 쓸기   ·   WASD: 왼손   ·   F: 왼손 고정   ·   Space: 톡',
     binLabel: '불량 폐기', binSub: '탄 알갱이 · 돌멩이를 여기로',
     contaminated: '오염됨 · 불순물 제거',
     cashContaminated: '혼합 폐기 정산 · 순도 {p}%',
@@ -764,7 +796,22 @@ export const STR = {
     toolSwitched: '{name}(으)로 바꿈',
     fpsToggle: 'FPS 표시', saveSpeed: '세이브', keyHelp: '키 안내',
     tipsTitle: 'PC 조작', tipsSweep: '쓸기', tipsPinch: '집기', tipsPlow: 'V자', tipsSpread: '벌림',
-    tipsCash: '정산', tipsDrawer: '설비', tipsZen: '젠', tipsPause: '설정', tipsTool: '도구'
+    tipsCash: '정산', tipsDrawer: '설비', tipsZen: '젠', tipsPause: '설정', tipsTool: '도구',
+    // --- v6 양손 · 단계 기믹 · 복합 등급
+    handLeft: '왼손', handGuard: '자동 가드', handFixed: '고정', handManual: '왼손 조작',
+    handFixedOn: '왼손 젓가락 고정', handFixedOff: '왼손 자동 가드로 복귀',
+    handKeyHint: 'WASD · 방향키로 왼손을 직접 움직입니다',
+    sieveDrop: '체 통과 +{n}', sieveBig: '큰 알갱이는 체에 남습니다', sieveName: '체',
+    slotName: '슬롯 입구', railName: '경사 홈', staticName: '정전기판', dividerName: '칸막이',
+    staticOn: '정전기 충전! {s}초', staticEnd: '정전기 방전', magnetSweepOn: '자석 스윕 — 젓가락에 자성이 붙었습니다',
+    parLabel: '목표 {t}',
+    cashGaps: 'SSS까지 — {items}', cashNoGap: 'SSS 조건 충족',
+    condTitle: '정산 등급 조건', condSub: 'GRADE REQUIREMENTS',
+    condVolume: '배치 물량', condMisplace: '오분류', condDefect: '불량 폐기',
+    condPurity: '순도', condTime: '목표 시간', condCombo: '연속 정산',
+    condLeft: '남은 조건', condDone: '등급 조건 충족',
+    condNow: '현재 예상', condPar: '목표 {t} · 경과 {e}',
+    condOk: '충족', condNo: '미달',
   },
   en: {
     brand: 'Calm Grain Table',
@@ -792,7 +839,7 @@ export const STR = {
     unlockStage: 'Unlock',
     stageNow: 'Current',
     help: 'Controls', helpTitle: 'How to play',
-    helpBody: 'Left-drag sweeps the tips across the stone and shoves grains along.\nHold right-click to pinch: only the kind you point at is carried.\nShift+left spreads the tips into a wide V-plow.\nSpace taps the table to loosen a clumped pile.\nDefect grains poison a bay; drop them in the middle bin for a bonus.',
+    helpBody: 'Left-click to pinch exactly what the tips point at and carry it over.\nRight-drag to sweep the pair across the stone and shove the pile along (Shift+right = wide V).\nThe left chopstick guards the far side of the pile on its own; WASD / arrow keys push it yourself, F pins it in place.\nSpace taps the table to loosen a clump; from stage 3 it also works the sieve, slots, grooves and plates.\nDefect grains poison a bay; drop them in the middle bin for a bonus.',
     close: 'Close',
     reset: 'Reset', resetConfirm: 'Erase all progress and start over?',
     resetDone: 'A fresh table is set',
@@ -800,7 +847,7 @@ export const STR = {
     prestigeBody: 'Clear the table and take a seal. Money and gear reset, but every seal raises all payouts by +15% permanently.',
     prestigeDo: 'Take seal', prestigeNeed: 'Needs {n} earned',
     wave: 'Tap', pinch: 'Pinch', wide: 'V-plow',
-    hintStrip: 'Move: sweep   ·   Hold left: pinch & carry   ·   Right: wide V-plow',
+    hintStrip: 'Left-click: pinch   ·   Right-drag: sweep   ·   WASD: left hand   ·   F: pin it   ·   Space: tap',
     binLabel: 'DEFECT BIN', binSub: 'burnt grains & pebbles',
     contaminated: 'Contaminated · clear it out',
     cashContaminated: 'Mixed scrap · {p}%',
@@ -850,7 +897,21 @@ export const STR = {
     toolSwitched: 'Switched to {name}',
     fpsToggle: 'FPS counter', saveSpeed: 'Save', keyHelp: 'Keys',
     tipsTitle: 'PC controls', tipsSweep: 'sweep', tipsPinch: 'pinch', tipsPlow: 'V-plow', tipsSpread: 'spread',
-    tipsCash: 'cash in', tipsDrawer: 'drawer', tipsZen: 'zen', tipsPause: 'settings', tipsTool: 'tools'
+    tipsCash: 'cash in', tipsDrawer: 'drawer', tipsZen: 'zen', tipsPause: 'settings', tipsTool: 'tools',
+    handLeft: 'Left hand', handGuard: 'auto guard', handFixed: 'pinned', handManual: 'left hand',
+    handFixedOn: 'Left chopstick pinned', handFixedOff: 'Left chopstick back on guard',
+    handKeyHint: 'WASD / arrows move the left hand',
+    sieveDrop: 'through the sieve +{n}', sieveBig: 'big grains stay on the sieve', sieveName: 'Sieve',
+    slotName: 'Slot mouth', railName: 'Groove', staticName: 'Static plate', dividerName: 'Divider',
+    staticOn: 'Static charge! {s}s', staticEnd: 'Static discharged', magnetSweepOn: 'Magnet sweep — the chopsticks are magnetised',
+    parLabel: 'par {t}',
+    cashGaps: 'to SSS — {items}', cashNoGap: 'SSS ready',
+    condTitle: 'Grade requirements', condSub: 'GRADE REQUIREMENTS',
+    condVolume: 'Batch volume', condMisplace: 'Misplaced', condDefect: 'Defects binned',
+    condPurity: 'Purity', condTime: 'Par time', condCombo: 'Streak',
+    condLeft: 'Still needed', condDone: 'All conditions met',
+    condNow: 'Projected', condPar: 'par {t} · elapsed {e}',
+    condOk: 'OK', condNo: 'short'
   }
 };
 

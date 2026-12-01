@@ -1,9 +1,9 @@
 # 🥢 쓱싹 분류대 · Calm Grain Table — PC Edition
 
-A top-down tabletop ASMR sorting game for **desktop 16:9 / Steam**. A dense carpet of
-grains is poured onto a dark slate table; two wooden chopsticks sweep across it, parting
-lentils to the left bay and rice to the right, then you cash the sorted pile in and set
-devices on the table so the next batch sorts itself.
+A top-down tabletop ASMR sorting game for **desktop 16:9 / Steam**. Grains are poured onto a
+dark stone table; **two pairs of chopsticks** — one in each hand — sort them into the bays
+etched at the table's edges. Cash the sorted pile in for a grade, then spend it on upgrades
+and table-top devices so the next batch sorts itself.
 
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
@@ -14,64 +14,90 @@ devices on the table so the next batch sorts itself.
   **업그레이드 & 장치 drawer**, bottom action bar. Designed for 1280×720 / 1920×1080 / 2560×1440.
 - **Zen Mode `H`** — hides every piece of HUD, leaving only the table and the chopsticks.
 - **Fullscreen `F11`** — plus the top-right button.
-- **Keyboard-first** — `1`~`4` tools, `Space` table tap, `Enter` cash-in, `Tab` drawer,
-  `H` zen, `Esc` pause/settings, `F` FPS counter, `M` mute, `Q` cycle sorting mechanism,
-  `E`/`W` spread the tips.
-- **Precision mouse** — **LMB drag** sweeps the tips across the stone, **RMB hold** pinches
-  and carries (only the kind you point at), **Shift+LMB** spreads a wide V-plow, wheel for
-  fine spread with an on-cursor ruler. An in-game **조작 안내** screen (설정 → 조작) lists
-  the same bindings.
-- **Steam-grade meta** — 15 achievements with bottom-right slide-in toasts, an
-  achievements + records modal (per-stage best purity, grains sorted, gold, play time),
-  pause/settings menu with three audio faders (master / grain ASMR / effects),
-  particle density, shadow quality, FPS toggle, JSON save export & import, and reset.
+- **Steam-grade meta** — 15 achievements with bottom-right slide-in toasts, an achievements +
+  records modal (per-stage best purity, grains sorted, gold, play time), pause/settings menu
+  with three audio faders (master / grain ASMR / effects), particle density, shadow quality,
+  FPS toggle (`F3`), JSON save export & import, and reset.
 - **Save migration** — the old mobile-era save (`sssort.tabletop.v3`) is picked up
   automatically the first time the PC build loads.
 
-## v5 — the sorting-depth pass
+## v6 — two hands, five verbs, graded real
 
-- **Sweep vs pinch is now unmistakable.** Move the mouse to herd grains; hold **LMB** and the
-tips snap shut on 2–3 grains, lift them (1.22× scale + deeper contact shadow + a closing
-bracket on the tips) so you can carry a stray grain out of a bay or snipe a golden one.
-A one-time hint strip on the first stage-1 table spells out the three verbs.
-- **Purity pays exponentially.** Grade × payout multiplier:
+### 1. The first batch is a handful, not a carpet
 
-  | purity | <60 % | 60 % | 75 % | 85 % | 92 % | 96 % | 99 % | 99.5 %+ |
-  |---|---|---|---|---|---|---|---|---|
-  | grade | X (혼합 폐기) | D | C | B | A | S | SS | SSS |
-  | payout | ×0.06 | ×0.22 | ×0.55 | ×1.0 | ×1.7 | ×2.6 | ×3.6 | ×4.8 |
+At **배치 물량 Lv.0** a stage pours **16–22 grains**, each about **1.85×** the old radius, so
+the opening minutes are literally one grain at a time (and **다중 자석 집게 Lv.0 grabs exactly
+one grain**). Every 물량 업그레이드 level adds grains and shrinks them (×19.5 grains, ×1.0 size
+by Lv.8), so the table fills back up as you invest.
 
-  Dumping a mixed pile into one bay lands around 25–50 % purity and pays **₩0**; bay borders
-turn warm red below 75 % (“오염 · 정산 불가”) and gold/emerald from 92 % up.
-- **Devices behave physically.** The air nozzle uses a `(1 − mass/0.8)³` drag cutoff, so rice,
-millet and sand glide while lentils, beans, gravel, steel and gold receive **zero** direct
-force. The vibrating bar is a sieve: only grains with radius ≤ 4.6 pass the slot; everything
-bigger hits a solid rail and slides along it (leak rate measured at 0 %).
-- **Defect grains (탄 알갱이 · 돌멩이)** ride along in every batch. Inside a bay they poison
-purity at **2.4× weight** and pulse red; flick them into the centre-bottom **불량 폐기** bin
-for ₩120 each (×2/×4/×8 with the 불량 폐기 현상금 upgrade).
-- **Streak & Golden Fever.** Consecutive A-or-better cash-ins stack ×1.2 → ×1.5 → ×2.0 and
-charge a meter; a full meter ignites 15 s of Golden Fever (×7 golden grains, ×1.15 payout,
-golden rim glow).
-- **Precise drops.** A grain carried by pinch and set down in its own bay is worth +12 %,
-so the pinch verb has its own money lane next to sweeping.
-- **Table tap (`Space`)** applies a Brazil-nut style jolt — the biggest grains hop and roll
-furthest, so a tap loosens a clumped pile instead of exploding it.
+### 2. Left click picks up, right click sweeps
+
+| | |
+|---|---|
+| **left click** | 콕 집기 — the tips close on the grain you point at and carry it |
+| **right drag** | 쓸어 밀기 — the pair glides across the stone and shoves the pile |
+| **Shift + right** | V자로 넓게 밀기 |
+
+The browser context menu is blocked on the table and its frame, so a right-drag is never
+interrupted. The title screen, the bottom hint strip, the in-game 조작 screen and the
+settings key list all say the same thing.
+
+### 3. Two hands, two pairs
+
+The right hand is the mouse. The **left hand holds the second pair** and is a real collider:
+it props grains, walls off an escape lane, and shoves when you drive it.
+
+- **idle** — it tracks a guard position on the far side of the pile from your right hand
+- **`WASD` / arrows** — drive it yourself
+- **`F`** — pin it exactly where it is (press again to hand it back to the auto-guard)
+
+### 4. Every stage sorts a different way
+
+| stage | gimmick | what changes |
+|---|---|---|
+| 01–02 | 양손 젓가락 | one grain at a time, the guard hand, the plain slab |
+| 03 | **체 거르기 (sieve)** | shake the sieve (`Space` over it) — the sand falls through into its tray, the steel balls ride on top |
+| 04 | **좁은 슬롯 트레이** | every bay mouth is a narrow slot framed by brass rails: precision alignment or carry it in by hand |
+| 05 | **경사 홈 (grooves)** | beads dropped in a groove roll downhill into their corner bay |
+| 06 | **정전기판 (static plate)** | `Space` charges the plate for 5 s and the light petals / tea leaves are pulled toward the matcha bay |
+| 07 | **다중 칸막이 (dividers)** | brass dividers between the four corners keep gems from rolling to the wrong tray |
+| 08 | **자석 스윕 (magnet sweep)** | the chopsticks are magnetised — sweeping drags nanochips and steel balls along |
+
+Each gimmick has its own voice: sieve rattle, rolling beads, static crackle, brass slot
+clinks, magnet hum.
+
+### 5. S / SS / SSS are earned, not given
+
+Purity alone no longer buys S or better.
+
+| grade | requirement |
+|---|---|
+| **SSS** | 90 %+ of the sortable batch placed · **0 misplaced** · **100 % of defects binned** · *and* inside par time **or** on a 2+ streak |
+| **SS** | 75 %+ placed · ≤ 2 misplaced · 80 %+ of defects binned |
+| **S** | 60 %+ placed · 94 %+ purity |
+| A · B · C · D · X | purity 92 % · 85 % · 75 % · 60 % · below (the old curve) |
+
+Volume is measured against the batch's *sortable* grains, so a two-grain tray can never reach
+a grade or keep a streak alive. The line under the cash button always says what is missing
+("SSS까지 — 배치 물량 82%→90% · 오분류 1→0"), and clicking it opens the full requirement sheet.
+
+Payout multiplier per grade: X ×0.06 · D ×0.22 · C ×0.55 · B ×1.0 · A ×1.7 · S ×2.6 · SS ×3.6 · SSS ×4.8.
 
 ## What is inside
 
 - **Top-down granular physics** (`src/physics.js`) — zero gravity, spatial-hash broad phase,
   impulse solver with positional relaxation, per-material friction, swept chopstick
-  collisions, pinch carrying, table-tap shockwaves.
-- **The tool** — two chopstick capsules from the bottom of the screen: move to sweep, hold
-  left to pinch, hold right for a V-plow, wheel to change the spread.
+  collisions, the left-hand guard collider, static slot walls, sloped grooves, a sieve,
+  electrostatics and a magnetised sweep.
+- **The tool** — two chopstick capsules from the right edge of the screen; the left hand's
+  pair comes in from the left.
 - **Sorting bays** — etched bays on the table edge with live purity and count.
-  Two bays for stages 1–3, three for stage 4, four corners for stage 5. Cash in for a
-  grade (X → C → B → A → S → SS → SSS), then a fresh batch spreads over the table.
+  Two bays for stages 1–3, three for stages 4 and 6, four corners for stages 5, 7 and 8.
 - **Table-top devices** (`src/game.js`) — air nozzle, vibrating bar, magnet bar,
   auto-chopstick arm. Drag them by the grip dot while the drawer is open.
 - **Procedural art** (`src/render.js`) — slate, walnut, brushed-steel, velvet and craft-mat
-  textures, baked grain sprites, gem facets, glowing gold. No image assets.
+  textures, baked grain sprites, gem facets, glowing gold, sieve mesh, groove chevrons. No
+  image assets.
 - **Procedural audio** (`src/audio.js`) — dry granular ASMR noise rustles that follow real
   collision energy, wooden scrape, pour, air stream, magnet hum, FM-bell cash chimes.
 
@@ -85,42 +111,44 @@ furthest, so a tap loosens a clumped pile instead of exploding it.
 | 4 | 회오리 집결 | swirls nearby grains into one clump you can carry off (unlocked by the 회오리 소용돌이 upgrade) |
 | 5 | 톡! 스냅튕기기 | flicks a cluster along the swipe vector |
 
-The pinch itself always keeps to the kind you point at; the **[특수] 자석 집게 확장**
-upgrade widens it (+70 % reach, +4 grains).
+Pinching always keeps to the kind you point at; the **[특수] 자석 집게 확장** upgrade widens it
+(+70 % reach, +4 grains).
 
 ## Stages
 
-| | table | grains | new toy |
-|---|---|---|---|
-| 01 | dark slate | 렌틸콩 · 백미 | — |
-| 02 | roasted walnut | 커피 원두 · 좁쌀 | 진동 분리 바 |
-| 03 | brushed steel | 검은 모래 · 쇠구슬 | 자석 바 · 보조 로봇 |
-| 04 | dark velvet | 자갈 · 원석 · 금 | fragile gems (a hard tap cracks them) |
-| 05 | craft mat | 4색 공예 비즈 | four-corner sorting |
-| 06 | bamboo tea | 히비스커스 꽃잎 · 말차 · 렌틸 | air nozzle shines |
-| 07 | royal vault | 원석 · 사파이어 · 루비 · 황금 | zero-damage pinching |
-| 08 | cleanroom | 웨이퍼 · 나노칩 · 쇠구슬 · 코어 | magnet + precision finale |
+| | table | grains (Lv.0) | gimmick | opens at |
+|---|---|---|---|---|
+| 01 | dark slate | 렌틸콩 · 백미 (18) | — | — |
+| 02 | roasted walnut | 커피 원두 · 좁쌀 (30) | 진동 분리 바 | ₩12,000 |
+| 03 | brushed steel | 검은 모래 · 쇠구슬 (40) | 체 거르기 · 자석 바 · 로봇 | ₩77,000 |
+| 04 | dark velvet | 자갈 · 원석 · 금 (41) | 좁은 슬롯 트레이 | ₩300,000 |
+| 05 | craft mat | 4색 공예 비즈 (48) | 경사 홈 | ₩1,500,000 |
+| 06 | bamboo tea | 히비스커스 꽃잎 · 말차 · 렌틸 (56) | 정전기판 | ₩1,800,000 |
+| 07 | royal vault | 원석 · 사파이어 · 루비 · 황금 (52) | 다중 칸막이 · 무결점 집기 | ₩2,500,000 |
+| 08 | cleanroom | 웨이퍼 · 나노칩 · 쇠구슬 · 코어 (59) | 자석 스윕 | ₩10,000,000 |
 
-Each new table opens once **누적 정산** passes its price (₩4,800 → ₩95,000,000), so a
-focused run reaches the cleanroom in roughly two hours.
+Every gate is measured on **누적 정산** and is tuned so a stage takes roughly five batches at
+the volume level you reach by then (a focused run is still about two hours).
 
 ## Controls
 
 | | |
 |---|---|
 | mouse move | aim the tips (hovering never pushes) |
-| left drag | sweep — the tips turn with your drag |
-| right hold | pinch and carry (same kind only) |
-| Shift + left | V-plow (wide push) |
-| wheel / E / W | chopstick spread (on-cursor ruler) |
+| **left click** | 콕 집기 — pick up the grain you point at |
+| **right drag** | 쓸어 밀기 (sweep) |
+| **Shift + right** | V자 (wide plow) |
+| **WASD / arrows** | drive the left-hand chopsticks |
+| **`F`** | pin the left-hand chopsticks in place |
+| wheel | chopstick spread (on-cursor ruler) |
 | `Q` | cycle the five sorting mechanisms |
 | `1` `2` `3` `4` | 나무젓가락 / 대나무 / 스크레이퍼 / 정전기 브러시 |
-| `Space` | table tap (loosens clumps; too hard cracks gems) |
+| `Space` | table tap · sieve shake · static charge |
 | `Enter` | cash in sorted trays |
 | `Tab` | open/close the upgrade & device drawer |
 | `H` | Zen Mode (hide all HUD) |
 | `Esc` | pause / settings |
-| `F` / `M` / `F11` | FPS counter / mute / fullscreen |
+| `F3` / `M` / `F11` | FPS counter / mute / fullscreen |
 
 ## Achievements (15)
 
@@ -144,7 +172,8 @@ python3 -m http.server 8080
 ```
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
-script; bump it (`src/*.js`, `index.html`) when shipping.
+script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The current tag is
+`20261201r6a`.
 
 ### Desktop / Steam packaging
 
@@ -152,7 +181,7 @@ script; bump it (`src/*.js`, `index.html`) when shipping.
 cd desktop
 npm install
 npm start        # run the Electron wrapper
-npm run dist     # build dist/SsSort-4.1.0-portable.exe + setup.exe
+npm run dist     # build dist/SsSort-6.0.0-portable.exe + setup.exe
 ```
 
 See [`desktop/README.md`](desktop/README.md) for the full SteamPipe guide and optional

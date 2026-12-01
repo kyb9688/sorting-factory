@@ -4,9 +4,9 @@
 import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
-  MECH_MODES, TALENT_CARDS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r5b';
-import { World } from './physics.js?v=20261201r5b';
+  MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, gradeFor, gradeRank, t, fmt
+} from './config.js?v=20261201r6a';
+import { World } from './physics.js?v=20261201r6a';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -50,6 +50,16 @@ export class Game {
       baseGap: 17
     };
     this.tap = { t: 0, max: 0.24, moved: false, x: 0, y: 0 };
+    // ─── v6: the left hand holds the second pair of chopsticks
+    this.hand = {
+      x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0,
+      gap: 20, len: 168, thick: 2.9, baseGap: 20,
+      active: true, manual: false, fixed: false, holdT: 0,
+      dir: { x: -0.62, y: 0.78 }, pushNoise: 0
+    };
+    this.handInput = { x: 0, y: 0 };
+    this.gimmick = null;
+    this.gimmickFx = { slotT: 0, sieveT: 0 };
     this.cashFx = null;
     this.stageFlash = 0;
     this.bonus = 0;
@@ -178,6 +188,11 @@ export class Game {
     // old animation drops a second batch on top of the new table
     this.cashFx = null;
     this.autoTimer = 0;
+    // a new table: the left hand drops its pin and takes its guard post again
+    this.hand.fixed = false;
+    this.hand.manual = false;
+    this.hand.holdT = 0;
+    this.hand.init = false;
     this.layout();
     this.world.clear();
     this.renderer.clearFX();
@@ -203,6 +218,7 @@ export class Game {
     };
     const scale = clamp(Math.min(rect.w, rect.h) / 760, 0.58, 1.34);
     this.tableRect = rect;
+    if (this.renderer) this.renderer.lang = this.lang;
     this.renderer.setTable(rect, scale, this.stage.theme);
     this.world.setBounds(rect, scale);
     this.world.setZones(this.buildZones(rect));
@@ -217,6 +233,120 @@ export class Game {
       this.tool.y = clamp(this.tool.y, rect.y + 8, rect.y + rect.h - 8);
     }
     this.layoutDevices();
+    this.buildGimmick(rect);
+    this.layoutHand(rect);
+  }
+
+  // ─── v6: left-hand chopsticks layout
+  layoutHand(rect) {
+    const h = this.hand;
+    const k = clamp(Math.min(rect.w, rect.h) / 860, 0.78, 1.5);
+    h.len = 176 * k;
+    h.thick = 2.9 * clamp(k, 0.82, 1.2);
+    h.baseGap = 21 * clamp(k, 0.8, 1.18);
+    h.gap = h.baseGap;
+    if (!h.init) {
+      h.x = h.tx = rect.x + rect.w * 0.33;
+      h.y = h.ty = rect.y + rect.h * 0.62;
+      h.init = true;
+    } else {
+      h.x = h.tx = clamp(h.x, rect.x + 24, rect.x + rect.w - 24);
+      h.y = h.ty = clamp(h.y, rect.y + 24, rect.y + rect.h - 24);
+    }
+    this.world.setHand(h);
+  }
+
+  // ─── v6: one physical sorting gimmick per stage
+  buildGimmick(rect) {
+    const st = this.stage;
+    const g = st.gimmick || null;
+    const s = this.world.scale;
+    this.gimmick = g ? { type: g.type } : null;
+    this.world.setBarriers([]);
+    this.world.setRails([]);
+    this.world.setSieve(null);
+    this.world.setStaticCharge(null);
+    this.world.setMagnetSweep(false);
+    if (!g) return;
+
+    if (g.type === 'sieve') {
+      // a round sieve over the left work area: shake it and the sand drops
+      // through into its own tray while the steel balls ride on top
+      const zi = this.world.zoneIndexFor('sand');
+      const z = this.world.zones[zi >= 0 ? zi : 0];
+      const cx = rect.x + rect.w * 0.36;
+      const cy = rect.y + rect.h * 0.44;
+      const r = Math.min(rect.w, rect.h) * 0.135;
+      this.world.setSieve({
+        cx: cx, cy: cy, r: r, passR: 4.6 * s * this.grainScale(), shake: 0,
+        outX: z.x + z.w * 0.5, outY: z.y + z.h * 0.58
+      });
+      this.gimmick.cx = cx; this.gimmick.cy = cy; this.gimmick.r = r;
+    } else if (g.type === 'slots') {
+      const list = [];
+      const slot = 54 * s;
+      const bar = 4.5 * s;
+      for (const z of this.world.zones) {
+        const side = z.side || 'left';
+        if (side === 'tl' || side === 'tr') {
+          const y = z.y + z.h;
+          const cx = z.x + z.w * 0.5;
+          list.push({ ax: z.x, ay: y, bx: cx - slot * 0.5, by: y, r: bar });
+          list.push({ ax: cx + slot * 0.5, ay: y, bx: z.x + z.w, by: y, r: bar });
+        } else if (side === 'bl' || side === 'br') {
+          const y = z.y;
+          const cx = z.x + z.w * 0.5;
+          list.push({ ax: z.x, ay: y, bx: cx - slot * 0.5, by: y, r: bar });
+          list.push({ ax: cx + slot * 0.5, ay: y, bx: z.x + z.w, by: y, r: bar });
+        } else {
+          const x = side === 'left' ? z.x + z.w : z.x;
+          const cy = z.y + z.h * 0.5;
+          list.push({ ax: x, ay: z.y, bx: x, by: cy - slot * 0.5, r: bar });
+          list.push({ ax: x, ay: cy + slot * 0.5, bx: x, by: z.y + z.h, r: bar });
+        }
+      }
+      this.world.setBarriers(list);
+      this.gimmick.slot = slot;
+    } else if (g.type === 'rails') {
+      const list = [];
+      const cx = rect.x + rect.w * 0.5;
+      const cy = rect.y + rect.h * 0.5;
+      for (const z of this.world.zones) {
+        const zx = z.x + z.w * 0.5, zy = z.y + z.h * 0.52;
+        const dx = zx - cx, dy = zy - cy;
+        const l = Math.hypot(dx, dy) || 1;
+        const ux = dx / l, uy = dy / l;
+        list.push({
+          ax: cx + ux * l * 0.26, ay: cy + uy * l * 0.26,
+          bx: cx + ux * l * 0.96, by: cy + uy * l * 0.96,
+          w: 54 * s, g: 520
+        });
+      }
+      this.world.setRails(list);
+    } else if (g.type === 'static') {
+      const zi = this.world.zoneIndexFor('matcha');
+      const cx = rect.x + rect.w * (zi >= 0 ? 0.7 : 0.5);
+      const cy = rect.y + rect.h * 0.24;
+      this.world.setStaticCharge({ x: cx, y: cy, R: Math.min(rect.w, rect.h) * 0.62, t: 0 });
+      this.gimmick.cx = cx; this.gimmick.cy = cy;
+    } else if (g.type === 'dividers') {
+      const list = [];
+      const cx = rect.x + rect.w * 0.5;
+      const cy = rect.y + rect.h * 0.5;
+      const m = Math.min(rect.w, rect.h);
+      const r0 = m * 0.13, r1 = m * 0.42;
+      const bar = 4.5 * s;
+      const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      for (const dv of dirs) {
+        list.push({
+          ax: cx + dv[0] * r0, ay: cy + dv[1] * r0,
+          bx: cx + dv[0] * r1, by: cy + dv[1] * r1, r: bar
+        });
+      }
+      this.world.setBarriers(list);
+    } else if (g.type === 'magnet') {
+      this.world.setMagnetSweep(true);
+    }
   }
 
   buildZones(rect) {
@@ -317,7 +447,7 @@ export class Game {
     tool.baseGap = def.gap * clamp(k, 0.8, 1.18);
     tool.push = def.push;
     tool.grab = def.grab;
-    tool.grabCap = Math.max(def.grabCap || 2, pinchCap || 2);
+    tool.grabCap = Math.max(1, pinchCap || 1);
     // Magnet Grip (colorMagnetMode) widens the pinch instead of unlocking it
     const grip = this.state.up.colorMagnetMode || 0;
     tool.gripBoost = grip > 0 ? 1.5 : 1;
@@ -356,17 +486,26 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ batch
+  // v6: early batches pour fewer, chunkier grains — one at a time, ASMR first.
+  grainScale() {
+    const lv = this.state.up.batch || 0;
+    return 1 + 0.85 * Math.max(0, 1 - lv / 6);
+  }
+
   batchSpec() {
     const st = this.stage;
-    const mult = UPGRADES.find((u) => u.id === 'batch').values[this.state.up.batch || 0];
+    const lv = this.state.up.batch || 0;
+    const mult = UPGRADES.find((u) => u.id === 'batch').values[lv];
     const area = this.tableRect.w * this.tableRect.h;
-    const density = clamp(area / 950000, 0.6, 1.9) * st.cap;
+    // the count in config is the batch at upgrade Lv.0 (16–22 grains on stage 1)
+    const areaK = clamp(area / 1000000, 0.85, 1.2);
     const maxTotal = Math.round(clamp(area / 620, 600, 1800));
     const spec = st.batch.map((it) => [it[0], it[1]]);
     const total = spec.reduce((a, b) => a + b[1], 0);
-    let factor = mult * density;
-    if (total * factor > maxTotal) factor = maxTotal / total;
-    return spec.map((it) => [it[0], Math.max(6, Math.round(it[1] * factor))]);
+    let target = total * mult * areaK * st.cap;
+    if (target > maxTotal) target = maxTotal;
+    const k = target / total;
+    return spec.map((it) => [it[0], Math.max(2, Math.round(it[1] * k))]);
   }
 
   // The open middle of the table, away from the sorting bays.
@@ -410,6 +549,7 @@ export class Game {
     const goldBase = GOLD_VARIANT.chance * UPGRADES.find((u) => u.id === 'gold').values[this.state.up.gold || 0]
       * (feverOn ? FEVER.goldBoost : 1);
     const pa = this.pourArea();
+    this.world.grainScale = this.grainScale();
     const n = this.world.pourBatch(spec, {
       goldChance: goldBase, goldMult: 1,
       cx: (pa.cx - this.tableRect.x) / this.tableRect.w,
@@ -424,7 +564,11 @@ export class Game {
     }
     const oPick = ORDERS[Math.floor(Math.random() * ORDERS.length)];
     this.state.order = { id: oPick.id, text: oPick.text, tipMult: oPick.tipMult, bonus: oPick.bonus };
-    this.batch = { total: n, poured: n, cleanBonus: 0, defects: dCount, preciseN: 0 };
+    this.batch = {
+      total: n, poured: n, cleanBonus: 0, defects: dCount, defectsBinned: 0,
+      preciseN: 0, elapsed: 0, par: 0
+    };
+    this.batch.par = this.parSeconds();
     this.sinceCash = 0;
     this.autoTimer = 0;
     // the one-time control hint rides on the first stage-1 table
@@ -453,14 +597,128 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- cash in
-  gradeInfo() {
-    const st = this.world.stats;
-    const ok = st.ok, bad = st.bad;
-    const badW = st.badW == null ? bad : st.badW;
+  // Everything the grade cares about in one place: how much of the batch was
+  // actually sorted, wrong-bay grains, defects binned, purity, and the clock.
+  batchStats() {
+    const b = this.batch || { total: 0, defects: 0 };
+    const total = b.total || 0;
+    const defects = b.defects || 0;
+    const sortableTotal = Math.max(0, total - defects);
+    let ok = 0, misplaced = 0, placed = 0, defectInBay = 0, badW = 0;
+    for (const p of this.world.grains) {
+      if (p.leaving) continue;
+      const z = p.zone;
+      const inBay = z >= 0 && this.world.zones[z];
+      if (p.mat.defect) {
+        if (inBay) { defectInBay++; badW += DEFECT_WEIGHT; }
+        continue;
+      }
+      if (!inBay) continue;
+      placed++;
+      if (this.world.zones[z].mats.indexOf(p.matId) >= 0) ok++;
+      else { misplaced++; badW += 1; }
+    }
+    const volume = sortableTotal ? placed / sortableTotal : 0;
     const denom = ok + badW;
     const purity = denom ? ok / denom : 0;
-    const g = gradeFor(purity);
-    return { purity: purity, grade: g, ok: ok, bad: bad, total: ok + bad, badW: badW };
+    const defectBinned = b.defectsBinned || 0;
+    const binRate = defects ? Math.min(1, defectBinned / defects) : 1;
+    return {
+      total: total, defects: defects, sortableTotal: sortableTotal,
+      placed: placed, ok: ok, misplaced: misplaced, defectInBay: defectInBay,
+      bad: misplaced + defectInBay, badW: badW,
+      volume: volume, purity: purity, binRate: binRate, defectBinned: defectBinned
+    };
+  }
+
+  parSeconds() {
+    const b = this.batch || { total: 0, defects: 0 };
+    const sortable = Math.max(0, (b.total || 0) - (b.defects || 0));
+    return Math.round(clamp(PAR.base + sortable * PAR.perGrain, PAR.min, PAR.max));
+  }
+
+  timeClause() {
+    const elapsed = this.batch ? (this.batch.elapsed || 0) : 0;
+    const par = (this.batch && this.batch.par) || this.parSeconds();
+    return {
+      par: par, elapsed: elapsed, inTime: elapsed <= par,
+      combo: (this.state.streak || 0) >= PAR.comboAt
+    };
+  }
+
+  // Purity alone no longer earns S or better (v6): the batch has to be mostly
+  // finished, clean, and free of binned-away rubbish.
+  compositeGrade(s) {
+    const st = s || this.batchStats();
+    if (!st.placed) return GRADES[GRADES.length - 1];
+    const tc = this.timeClause();
+    const G = GRADE_GATES;
+    if (st.volume >= G.SSS.volume && st.misplaced <= G.SSS.misplaced &&
+        st.binRate >= G.SSS.defectBin && (tc.inTime || tc.combo)) {
+      return GRADES.find((g) => g.key === 'SSS');
+    }
+    if (st.volume >= G.SS.volume && st.misplaced <= G.SS.misplaced && st.binRate >= G.SS.defectBin) {
+      return GRADES.find((g) => g.key === 'SS');
+    }
+    if (st.volume >= G.S.volume && st.purity >= G.S.purity) {
+      return GRADES.find((g) => g.key === 'S');
+    }
+    // purity alone can never buy S or better any more: clamp the fallback at A
+    const base = gradeFor(st.purity);
+    if (base.rank > 4) return GRADES.find((g) => g.key === 'A');
+    return base;
+  }
+
+  gradeInfo() {
+    const s = this.batchStats();
+    const g = this.compositeGrade(s);
+    return Object.assign({ grade: g }, s);
+  }
+
+  // The requirement sheet + the one-line "what is still missing for SSS".
+  gradeConditions() {
+    const s = this.batchStats();
+    const tc = this.timeClause();
+    const pct = (v) => Math.round(v * 100);
+    const rows = [
+      { tier: 'S', items: [
+        { key: 'volume', ok: s.volume >= 0.60, cur: pct(s.volume) + '%', need: '60%' },
+        { key: 'purity', ok: s.purity >= 0.94, cur: pct(s.purity) + '%', need: '94%' }
+      ] },
+      { tier: 'SS', items: [
+        { key: 'volume', ok: s.volume >= 0.75, cur: pct(s.volume) + '%', need: '75%' },
+        { key: 'misplace', ok: s.misplaced <= 2, cur: String(s.misplaced), need: '≤2' },
+        { key: 'defect', ok: s.binRate >= 0.80, cur: pct(s.binRate) + '%', need: '80%' }
+      ] },
+      { tier: 'SSS', items: [
+        { key: 'volume', ok: s.volume >= 0.90, cur: pct(s.volume) + '%', need: '90%' },
+        { key: 'misplace', ok: s.misplaced === 0, cur: String(s.misplaced), need: '0' },
+        { key: 'defect', ok: s.binRate >= 1, cur: pct(s.binRate) + '%', need: '100%' },
+        { key: 'time', ok: tc.inTime || tc.combo, cur: tc.inTime ? 'OK' : 'OUT', need: 'par' }
+      ] }
+    ];
+    return { now: s, par: tc.par, elapsed: tc.elapsed, inTime: tc.inTime, combo: tc.combo, rows: rows };
+  }
+
+  gradeGapText() {
+    const c = this.gradeConditions();
+    const s = c.now;
+    if (!s.placed) return null;
+    const fails = c.rows[2].items.filter((i) => !i.ok);
+    if (!fails.length) return t(this.lang, 'cashNoGap');
+    const L = this.lang;
+    const parts = [];
+    for (const f of fails) {
+      if (f.key === 'volume') parts.push(t(L, 'condVolume') + ' ' + f.cur + '→' + f.need);
+      else if (f.key === 'misplace') parts.push(t(L, 'condMisplace') + ' ' + f.cur + '→' + f.need);
+      else if (f.key === 'defect') {
+        const left = Math.max(0, s.defects - s.defectBinned);
+        parts.push(t(L, 'condDefect') + ' ' + left + (L === 'kr' ? '개' : ''));
+      } else if (f.key === 'time') {
+        parts.push(t(L, 'parLabel', { t: fmtClock(c.par) }));
+      }
+    }
+    return t(L, 'cashGaps', { items: parts.join(' · ') });
   }
 
   streakMult() {
@@ -477,25 +735,25 @@ export class Game {
   cashIn(auto) {
     if (this.paused) return;
     this.world.recount();
-    const st = this.world.stats;
-    if (st.ok + st.bad <= 0) {
+    const gi = this.gradeInfo();
+    if (!gi.placed) {
       this.audio.deny();
       this.ui.toast(this.lang === 'kr' ? '아직 분류한 알갱이가 없습니다' : 'Nothing sorted yet');
       return;
     }
-    const gi = this.gradeInfo();
+    const gi2 = gi;
     const collected = this.world.collectZones();
-    // completion bonus rewards finishing the batch
-    const done = st.ok + st.bad;
-    const complete = this.batch.total ? done / this.batch.total : 0;
+    // completion bonus rewards finishing the batch (volume of the sortable pile)
+    const done = gi.placed + gi.defectInBay;
+    const complete = gi.volume;
     let value = 0, goldN = 0;
     for (const z of collected.perZone) { value += z.value; goldN += z.gold || 0; }
     // streak / fever bookkeeping first: this cash counts toward the chain it
     // is completing, so an A-or-better result gets the multiplier it earned
     const aPlus = gi.grade.rank >= 4;
-    // a two-grain "perfect" tray must not keep a ×2 streak and the fever meter
-    // alive - the streak belongs to real batches
-    const tinyTray = done < 12 || complete < 0.2;
+    // small trays must not keep a streak or the fever meter alive: the streak
+    // belongs to real batches, not to three grains dropped in a corner
+    const tinyTray = done < 8 || complete < 0.25;
     const prevStreak = this.state.streak || 0;
     if (aPlus && !tinyTray) {
       this.state.streak = prevStreak + 1;
@@ -807,7 +1065,7 @@ export class Game {
     }
     const gi = this.gradeInfo();
     const done = gi.ok + gi.bad;
-    const complete = this.batch && this.batch.total ? done / this.batch.total : 0;
+    const complete = gi.volume;
     const orderHit = this.orderHit(gi, complete, goldN);
     const pm = this.payoutMult(gi, complete, goldN, orderHit);
     return {
@@ -819,6 +1077,32 @@ export class Game {
   // ------------------------------------------------------------------ pulse
   tableTap(x, y) {
     if (this.paused) return;
+    const g = this.gimmick;
+    const sc = this.world.staticCharge;
+    if (g && g.type === 'static' && sc) {
+      // stage 6: Space charges the plate instead of tapping the stone
+      sc.t = 5.5;
+      this.audio.staticCharge();
+      this.renderer.addText(sc.x, sc.y - 22, t(this.lang, 'staticOn', { s: 5 }), '#c8ecff', 18);
+      this.renderer.addSparkle(sc.x, sc.y, 16, 'rgba(176,228,255,');
+      this.world.pulse(x, y, this.tableRect.w * 0.09, 150);
+      this.audio.tapWave();
+      return;
+    }
+    if (g && g.type === 'sieve' && this.world.sieve) {
+      const s = this.world.sieve;
+      if (Math.hypot(x - s.cx, y - s.cy) < s.r * 1.08) {
+        const res = this.world.sieveShake();
+        this.audio.sieveShake();
+        if (res.drop > 0) {
+          this.renderer.addText(s.cx, s.cy - s.r * 0.45, t(this.lang, 'sieveDrop', { n: res.drop }), '#dae9f6', 18);
+        } else if (res.big > 0) {
+          this.renderer.addText(s.cx, s.cy - s.r * 0.45, t(this.lang, 'sieveBig'), '#e7dcc8', 15);
+        }
+        this.world.pulse(x, y, this.tableRect.w * 0.1, 120);
+        return;
+      }
+    }
     const p = UPGRADES.find((u) => u.id === 'pulse').values[this.state.up.pulse || 0];
     const R = this.tableRect.w * 0.15 * p;
     const power = 230 * p;
@@ -930,6 +1214,107 @@ export class Game {
   }
 
   // ------------------------------------------------------------------- step
+  // ------------------------------------------------------- v6: the left hand
+  setHandInput(x, y) {
+    this.handInput.x = x;
+    this.handInput.y = y;
+    if (x || y) { this.hand.manual = true; this.hand.holdT = 0.45; }
+  }
+
+  toggleHandFixed() {
+    const h = this.hand;
+    h.fixed = !h.fixed;
+    if (h.fixed) { h.manual = false; h.holdT = 0; }
+    this.ui.toast(t(this.lang, h.fixed ? 'handFixedOn' : 'handFixedOff'));
+    this.audio.plink(h.fixed ? 3 : 5, 0.03);
+    return h.fixed;
+  }
+
+  // Where the idle left hand should stand: behind the pile, opposite the hand
+  // that is picking, so a sweep toward it traps grains instead of scattering.
+  autoGuardTarget() {
+    const r = this.tableRect || { x: 0, y: 0, w: 1000, h: 700 };
+    let cx = 0, cy = 0, n = 0;
+    for (const p of this.world.grains) {
+      if (p.leaving || p.held || p.mat.defect || p.zone >= 0) continue;
+      cx += p.x; cy += p.y; n++;
+    }
+    if (!n) return { x: r.x + r.w * 0.3, y: r.y + r.h * 0.62 };
+    cx /= n; cy /= n;
+    let rad = 0;
+    for (const p of this.world.grains) {
+      if (p.leaving || p.held || p.mat.defect || p.zone >= 0) continue;
+      const d = Math.hypot(p.x - cx, p.y - cy);
+      if (d > rad) rad = d;
+    }
+    const dist = clamp(rad + 54, 96, 300);
+    let ux = this.tool.x - cx, uy = this.tool.y - cy;
+    const l = Math.hypot(ux, uy);
+    if (l < 1) { ux = 1; uy = 0; } else { ux /= l; uy /= l; }
+    return { x: cx - ux * dist, y: cy - uy * dist };
+  }
+
+  updateHand(dt) {
+    const h = this.hand;
+    const r = this.tableRect;
+    if (!r || !h.active) return;
+    const s = clamp(Math.min(r.w, r.h) / 900, 0.8, 1.5);
+    if (h.holdT > 0) h.holdT = Math.max(0, h.holdT - dt);
+    let tx = h.x, ty = h.y;
+    const driving = h.manual && h.holdT > 0 && !h.fixed;
+    if (h.fixed) {
+      tx = h.x; ty = h.y;
+    } else if (driving) {
+      const sp = 640 * s;
+      tx = h.tx + this.handInput.x * sp * dt;
+      ty = h.ty + this.handInput.y * sp * dt;
+    } else {
+      const g = this.autoGuardTarget();
+      tx = g.x; ty = g.y;
+    }
+    tx = clamp(tx, r.x + 22, r.x + r.w - 22);
+    ty = clamp(ty, r.y + 22, r.y + r.h - 22);
+    h.tx = tx; h.ty = ty;
+    const k = driving || h.fixed ? 1 : Math.min(1, dt * 2.6);
+    const nx = h.x + (tx - h.x) * k;
+    const ny = h.y + (ty - h.y) * k;
+    h.vx = (nx - h.x) / Math.max(dt, 0.0001);
+    h.vy = (ny - h.y) / Math.max(dt, 0.0001);
+    const vm = Math.hypot(h.vx, h.vy);
+    const vmax = (driving ? 900 : 460) * s;
+    if (vm > vmax) { h.vx = h.vx / vm * vmax; h.vy = h.vy / vm * vmax; }
+    h.x = nx; h.y = ny;
+    // the pair always reaches in from the slab's left edge
+    const bx = (r.x - 90) - h.x, by = (r.y + r.h * 0.92) - h.y;
+    const bl = Math.hypot(bx, by) || 1;
+    h.dir.x = bx / bl;
+    h.dir.y = by / bl;
+  }
+
+  // ------------------------------------------------------- v6: stage gimmicks
+  updateGimmick(dt) {
+    const g = this.gimmick;
+    if (!g) return;
+    if (g.type === 'sieve' && this.world.sieve) {
+      const s = this.world.sieve;
+      if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 1.6);
+      const fx = this.world.takeSieveFx();
+      if (fx) {
+        for (const f of fx) this.renderer.addSparkle(f.x, f.y, 2, 'rgba(206,224,240,');
+      }
+    }
+    if (g.type === 'static' && this.world.staticCharge) {
+      const st = this.world.staticCharge;
+      if (st.t > 0) this.audio.staticCrackle();
+    }
+    if (this.world.railNoise > 0) this.audio.railRoll(Math.min(1, this.world.railNoise / 6));
+    if (this.world.magnetNoise > 0) {
+      this._magnetT = 0.3;
+      this.audio.magnetPulse();
+    }
+    if (this._magnetT > 0) this._magnetT -= dt;
+  }
+
   update(dt) {
     const tool = this.tool;
     if (!this.state.started) {
@@ -955,17 +1340,24 @@ export class Game {
     tool.mechMode = this.state.mechMode || 'brush';
     tool.sweepWidthMult = 1 + (this.state.up.sweepWidth || 0) * 0.18;
     tool.colorMagnetUnlocked = (this.state.up.colorMagnetMode || 0) > 0;
-    // 자유 각도 브러시: 마우스 이동 방향에 맞춰 도구 방향이 자연스럽게 회전
-    if (tool.mechMode === 'brush' && speed > 28 && !tool.pinching) {
-      const tx = -tool.vx / speed;
-      const ty = -tool.vy / speed;
-      const turn = Math.min(1, dt * 14);
-      const nx = tool.dir.x + (tx - tool.dir.x) * turn;
-      const ny = tool.dir.y + (ty - tool.dir.y) * turn;
-      const nl = Math.hypot(nx, ny) || 1;
-      tool.dir.x = nx / nl;
-      tool.dir.y = ny / nl;
+    // v6: the right hand comes in from the slab's right edge; a drag adds a
+    // little rotation on top so the tips still turn with the stroke
+    if (this.tableRect) {
+      const r0 = this.tableRect;
+      const hx = (r0.x + r0.w + 80) - tool.x;
+      const hy = (r0.y + r0.h * 0.92) - tool.y;
+      const hl = Math.hypot(hx, hy) || 1;
+      let tx = hx / hl, ty = hy / hl;
+      if (tool.mechMode === 'brush' && speed > 28 && !tool.pinching) {
+        tx = tx * 0.58 + (-tool.vx / speed) * 0.42;
+        ty = ty * 0.58 + (-tool.vy / speed) * 0.42;
+      }
+      const tl = Math.hypot(tx, ty) || 1;
+      tool.dir.x = tx / tl;
+      tool.dir.y = ty / tl;
     }
+    this.updateHand(dt);
+    if (this.batch) this.batch.elapsed = (this.batch.elapsed || 0) + dt;
     this.world.step(dt, tool);
 
     // play time & zen timer
@@ -989,6 +1381,7 @@ export class Game {
     // defect grains flicked into the bin pay a small clean-up bonus right away
     const cleaned = this.world.takeCleaned();
     if (cleaned && cleaned.length) {      let sum = 0;
+      if (this.batch) this.batch.defectsBinned = (this.batch.defectsBinned || 0) + cleaned.length;
       for (const c of cleaned) {
         sum += DEFECT_BONUS;
         this.renderer.addSparkle(c.x, c.y, 5, 'rgba(255,196,150,');
@@ -1034,6 +1427,8 @@ export class Game {
       this.audio.plink(9, 0.045);
     }
 
+    this.updateGimmick(dt);
+
     // audio feedback
     if (this.world.contactNoise > 0.05) this.audio.rustle(this.world.contactNoise, this.stage && this.stage.theme);
     // a slow, careful ASMR stroke still drags wood over stone: keep it audible
@@ -1069,12 +1464,10 @@ export class Game {
       }
     }
 
-    // auto cash
+    // auto cash: only when the tray is already an S-or-better stack
     if (this.state.auto && this.batch.total) {
-      const st = this.world.stats;
       const gi = this.gradeInfo();
-      const sortedRatio = this.batch.total ? (st.ok + st.bad) / this.batch.total : 0;
-      if (gi.purity >= 0.97 && sortedRatio >= 0.72 && st.ok + st.bad > 30) {
+      if (gi.purity >= 0.97 && gi.volume >= 0.85 && gi.placed >= 8) {
         this.autoTimer += dt;
         if (this.autoTimer > 0.55) { this.autoTimer = 0; this.cashIn(true); }
       } else this.autoTimer = 0;
@@ -1095,4 +1488,12 @@ function compareGrade(a, b) {
   if (ia < 0) return b;
   if (ib < 0) return a;
   return ia >= ib ? a : b;
+}
+
+// 96 -> "1:36"
+export function fmtClock(sec) {
+  const s = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m + ':' + (r < 10 ? '0' + r : r);
 }

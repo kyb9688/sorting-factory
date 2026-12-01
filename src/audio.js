@@ -344,6 +344,68 @@ export class AudioEngine {
     else this.burst(1500, 2.4, 0.06, 0.02, 'bandpass', 0.9, this.sfxGain);
   }
 
+  // ─── v6 stage-gimmick voices ────────────────────────────────────────
+  // stage 3: a dry, rattling sieve shake
+  sieveShake() {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    for (let i = 0; i < 10; i++) {
+      const t = ctx.currentTime + i * 0.019 + Math.random() * 0.012;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.playbackRate.value = 1.1 + Math.random() * 0.7;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1500 + Math.random() * 2800;
+      f.Q.value = 1.7;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.012 + Math.random() * 0.02, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      src.connect(f); f.connect(g); g.connect(this.asmrGain || this.bus);
+      src.start(t, Math.random(), 0.06);
+      src.stop(t + 0.07);
+    }
+    this.note(220, 0.12, 0.02, 'triangle');
+  }
+
+  // stage 5: beads rolling down a groove
+  railRoll(speed) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastRail || 0) < 0.055) return;
+    this._lastRail = now;
+    const k = 0.35 + Math.min(1, speed) * 0.65;
+    this.burst(420 + Math.random() * 320, 1.1, 0.05, 0.01 + k * 0.028, 'lowpass', 0.7);
+    this.note(1180 + Math.random() * 760, 0.03, 0.006 * k, 'sine');
+  }
+
+  // stage 6: the plate hums and crackles while charged
+  staticCharge() {
+    if (!this.ctx || this.muted) return;
+    this.burst(3000, 0.9, 0.5, 0.02, 'bandpass', 0.5, this.sfxGain);
+    [0, 5, 12].forEach((s, i) => this.note(440 * Math.pow(2, s / 12), 0.3, 0.02, 'triangle', i * 0.05));
+  }
+
+  staticCrackle() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastStatic || 0) < 0.075) return;
+    this._lastStatic = now;
+    this.burst(5200 + Math.random() * 3200, 3.2, 0.02, 0.005 + Math.random() * 0.011, 'highpass', 1.6);
+    if (Math.random() < 0.3) this.note(2400 + Math.random() * 1600, 0.02, 0.004, 'square');
+  }
+
+  // stage 8: magnet sweep pulling metal
+  magnetPulse() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastMag || 0) < 0.13) return;
+    this._lastMag = now;
+    this.note(92 + Math.random() * 26, 0.12, 0.018, 'sine');
+    this.burst(420, 2.4, 0.09, 0.007, 'lowpass', 0.6);
+  }
+
   setBlower(on, level) {
     if (!this.whoosh || !this.ctx) return;
     const t = this.ctx.currentTime;
