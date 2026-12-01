@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r6c';
-import { World } from './physics.js?v=20261201r6c';
+} from './config.js?v=20261201r6d';
+import { World } from './physics.js?v=20261201r6d';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -1247,7 +1247,7 @@ export class Game {
       const d = Math.hypot(p.x - cx, p.y - cy);
       if (d > rad) rad = d;
     }
-    const dist = clamp(rad + 54, 96, 300);
+    const dist = clamp(rad + 30, 86, 280);
     let ux = this.tool.x - cx, uy = this.tool.y - cy;
     const l = Math.hypot(ux, uy);
     if (l < 1) { ux = 1; uy = 0; } else { ux /= l; uy /= l; }
