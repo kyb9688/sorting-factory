@@ -275,6 +275,13 @@ export class Game {
     this.world.setZones(this.buildZones(rect));
     this.binRect = this.buildBin(rect);
     this.world.setBin(this.binRect);
+    // 하단 토스트가 '불량 폐기' 박스 위에 뜨도록, 박스 윗변까지의 높이를 CSS 변수로 넘긴다
+    // (창 크기가 바뀌어도 겹치지 않는다 — styles.css #toasts 가 이 값을 쓴다)
+    const rootStyle = (typeof document !== 'undefined' && document.documentElement && document.documentElement.style) || null;
+    if (rootStyle && typeof rootStyle.setProperty === 'function') {
+      const lift = Math.max(60, Math.round(h - this.binRect.y) + 12);
+      rootStyle.setProperty('--toast-lift', lift + 'px');
+    }
     // keep the tool inside the table
     if (!this.tool.active) {
       this.tool.x = rect.x + rect.w * 0.5;

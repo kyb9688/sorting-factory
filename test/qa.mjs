@@ -2952,7 +2952,9 @@ function streamProbe(matId, opts) {
     const cssSrc = readFileSync(join(REPO, 'styles.css'), 'utf8');
     const toastBlock = (cssSrc.match(/#toasts \{[^}]*\}/) || [''])[0];
     check('W4a 토스트가 불량 폐기 박스 위로 올라간다',
-      /bottom: calc\(var\(--bottom-h\) \+ [0-9]+vh/.test(toastBlock), toastBlock.replace(/\s+/g, ' ').slice(0, 90));
+      /bottom: calc\(var\(--bottom-h\) \+ var\(--toast-lift/.test(toastBlock), toastBlock.replace(/\s+/g, ' ').slice(0, 90));
+    check('W4a2 --toast-lift 를 레이아웃이 직접 계산한다',
+      /--toast-lift/.test(gameSrc) && /toast-lift/.test(cssSrc) && /binRect\.y/.test(gameSrc));
     check('W4b 헤더 라벨은 단어 중간에서 줄바꿈되지 않는다',
       /\.money-label[^{}]*\{[^}]*white-space: nowrap/.test(cssSrc) &&
       /\.upgrade-btn[^{}]*\{[^}]*white-space: nowrap/.test(cssSrc) &&

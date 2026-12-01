@@ -1079,7 +1079,7 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 /* toasts — R1: 테이블 하단의 '불량 폐기' 박스 위로 올린다 (겹침 방지).
    박스는 스테이지 높이의 약 79~93% 지점에 있으므로 그 위(14vh)에 띄운다. */
 #toasts {
-  position: fixed; left: 50%; bottom: calc(var(--bottom-h) + 14vh + 50px);
+  position: fixed; left: 50%; bottom: calc(var(--bottom-h) + var(--toast-lift, 14vh + 50px));
   transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   max-width: min(560px, 92vw);
@@ -1225,7 +1225,7 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 }
 @media (max-width: 720px) {
   :root { --top-h: 58px; --bottom-h: 84px; }
-  #toasts { bottom: calc(var(--bottom-h) + 10vh + 44px); }
+  #toasts { bottom: calc(var(--bottom-h) + var(--toast-lift, 10vh + 44px)); }
   .toast { font-size: 11px; padding: 7px 12px; }
   .brand-text { display: none; }
   .stage-meta i { display: none; }

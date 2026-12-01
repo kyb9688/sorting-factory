@@ -94,17 +94,18 @@ BASE_COMMIT: fbbc11a
      ③손·로봇 팔에 들려 지나가기만 한 알갱이는 오입으로 세지 않는다(내려놓아 들어간 것만).
      ④오입됐던 알갱이를 꺼내 제 접시에 넣으면 `playerPlaced`로 정산되고 `previewCash`에
      잡힌다(오입 횟수는 그대로 남아 SSS는 여전히 막힌다 — 정책 유지).
-  5. **UI 버그 2건** — `styles.css`: `#toasts`를 `bottom: calc(var(--bottom-h) + 14vh + 50px)`로
-     올려 "불량 폐기" 박스(테이블 하단 79~93% 지점)와 겹치지 않게 하고, 토스트 최대 폭
-     `min(560px,92vw)`·중앙 정렬·줄바꿈 허용. 상단 헤더는 `white-space: nowrap`(브랜드·단계·
+  5. **UI 버그 2건** — `styles.css`: `#toasts`를 `bottom: calc(var(--bottom-h) + var(--toast-lift))`로
+     올려 "불량 폐기" 박스와 겹치지 않게 하고(박스 윗변까지의 높이를 `game.layout()`이
+     `binRect`에서 계산해 `--toast-lift`로 넣는다 — 창 크기가 바뀌어도 항상 박스 위),
+     토스트 최대 폭 `min(560px,92vw)`·중앙 정렬·줄바꿈 허용. 상단 헤더는 `white-space: nowrap`(브랜드·단계·
      진행률·자금·명인·업그레이드 라벨) + `#topbar` 자식 `flex: 0 0 auto`로 고정하고,
      `@media (max-width:1240px)`(부제·목표·kbd·인장 글자 접기) → `1100px`(브랜드 글자·
      진행률 라벨·명인 글자 접기) 순으로 축약해 1055px에서 단어 중간 줄바꿈이 없다.
   6. **캐시버스터** `?v=20261201r45` — `index.html` + `src/*.js` import 전부, `test/qa.mjs`
      기본 VER까지 일괄 갱신.
 - **QA / 라이브 검증:**
-  - `node test/qa.mjs` → **PASS 586 / FAIL 0 (ALL GREEN)**. 기존 558 검사 전부 유지 +
-    신규 28검사(W1~W4: 초반 가격·배치 수, 팔 1/2/3·동시 운반·중복 없음·레벨별 팔 수·
+  - `node test/qa.mjs` → **PASS 587 / FAIL 0 (ALL GREEN)**. 기존 558 검사 전부 유지 +
+    신규 29검사(W1~W4: 초반 가격·배치 수, 팔 1/2/3·동시 운반·중복 없음·레벨별 팔 수·
     장치 이동 시 고아 알갱이 0, 오입 재집기·정산·기록 유지, 스냅 집기·빈 땅 헛집기·
     들고 지나가기 오입 제외, 토스트 위치·헤더 nowrap·캐시버스터).
   - 로봇만 Lv3으로 Stage 5 20초 자동 처리 → 자동 분류 37~39알(개편 전 10알) — 다중 팔이
