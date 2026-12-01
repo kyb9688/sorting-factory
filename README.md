@@ -289,7 +289,7 @@ node test/qa.mjs   # 330 checks
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
 script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The current tag is
-`20261201r15` (v10).
+`20261201r16` (v10).
 
 ### Desktop / Steam packaging
 
