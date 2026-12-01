@@ -1,4 +1,4 @@
-/* 쓱싹 분류대 v13 (20261202v13.7) — 소용돌이 스위퍼 UI
+/* 쓱싹 분류대 v13 (20261202v13.8) — 소용돌이 스위퍼 UI
    어두운 우주 + 따뜻한 나무 테이블의 대비. 숫자는 크고 또렷하게. */
 
 :root {
@@ -351,7 +351,7 @@ body.muted .icon-btn .ico-off { display: block; }
   background:
     radial-gradient(900px 600px at 22% 30%, rgba(90, 60, 160, 0.35), transparent 70%),
     radial-gradient(800px 500px at 80% 80%, rgba(20, 90, 120, 0.3), transparent 70%),
-    rgba(9, 6, 18, 0.94);
+    rgba(9, 6, 18, 0.90);
   overflow: auto;
 }
 .title-glow {
@@ -360,13 +360,19 @@ body.muted .icon-btn .ico-off { display: block; }
   background: radial-gradient(circle, rgba(180, 139, 255, 0.14), transparent 65%);
   pointer-events: none;
 }
+.title-glow::after {
+  content: ""; position: absolute; inset: 60px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(255, 215, 94, 0.16) 60deg, transparent 140deg, rgba(143, 227, 255, 0.14) 220deg, transparent 320deg);
+  filter: blur(10px);
+  animation: spinSlow 26s linear infinite;
+}
 
 .title-layout {
   position: relative;
-  display: grid; grid-template-columns: minmax(340px, 560px) 300px;
-  gap: 70px; align-items: center;
-  padding: 40px;
-  max-width: 1080px;
+  display: grid; grid-template-columns: minmax(360px, 600px) 320px;
+  gap: 96px; align-items: center;
+  padding: 40px 56px;
+  max-width: 1220px;
   width: 100%;
 }
 .title-inner { text-align: left; }
@@ -377,7 +383,7 @@ body.muted .icon-btn .ico-off { display: block; }
 .title-eyebrow span { flex: 0 0 26px; height: 1px; background: rgba(200, 190, 230, 0.35); }
 .title-main {
   font-family: var(--serif);
-  font-size: 76px;
+  font-size: 84px;
   line-height: 1.02;
   margin: 14px 0 4px;
   letter-spacing: -3px;

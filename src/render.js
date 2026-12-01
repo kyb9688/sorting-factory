@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.7';
+import { COLORS, STAGES } from './config.js?v=20261202v13.8';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -86,6 +86,12 @@ export class Renderer {
   }
 
   addText(x, y, text, opts = {}) {
+    // 같은 자리에 이미 떠 있는 숫자와 겹치면 위로 쌓는다(최대 4단)
+    for (let hop = 0; hop < 4; hop++) {
+      const clash = this.texts.some((t) => t.t < 0.4 && Math.abs(t.x - x) < 52 && Math.abs(t.y - y) < 24);
+      if (!clash) break;
+      y -= 26;
+    }
     this.texts.push({
       x, y, text,
       color: opts.color || '#fff',
@@ -487,16 +493,26 @@ export class Renderer {
     for (const p of tr) p.t += 0.016;
     while (tr.length && tr[0].t > 0.55) tr.shift();
     if (tr.length > 2) {
+      // 한 줄로 이어 그려 '구슬'처럼 끊기지 않게
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(tr[0].x, tr[0].y);
       for (let i = 1; i < tr.length; i++) {
-        const a = (1 - tr[i].t / 0.55) * 0.22;
-        ctx.beginPath();
-        ctx.moveTo(tr[i - 1].x, tr[i - 1].y);
-        ctx.lineTo(tr[i].x, tr[i].y);
-        ctx.strokeStyle = fever ? `rgba(255,220,150,${a * 0.75})` : `rgba(190,235,255,${a * 0.75})`;
-        ctx.lineWidth = (R * 0.3) * (1 - i / tr.length) + 2;
-        ctx.lineCap = 'round';
-        ctx.stroke();
+        const mx = (tr[i - 1].x + tr[i].x) / 2;
+        const my = (tr[i - 1].y + tr[i].y) / 2;
+        ctx.quadraticCurveTo(tr[i - 1].x, tr[i - 1].y, mx, my);
       }
+      const lastT = tr[tr.length - 1];
+      ctx.lineTo(lastT.x, lastT.y);
+      ctx.strokeStyle = fever ? 'rgba(255,222,160,.16)' : 'rgba(205,240,255,.14)';
+      ctx.lineWidth = Math.max(7, R * 0.2);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.strokeStyle = fever ? 'rgba(255,238,196,.30)' : 'rgba(232,250,255,.26)';
+      ctx.lineWidth = Math.max(2, R * 0.05);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 소용돌이 그림자 웅덩이 (테이블에서 살짝 떠 보이게)
