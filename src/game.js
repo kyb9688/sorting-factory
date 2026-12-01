@@ -347,10 +347,13 @@ export class Game {
         const dx = zx - cx, dy = zy - cy;
         const l = Math.hypot(dx, dy) || 1;
         const ux = dx / l, uy = dy / l;
+        // v11: 홈은 '제 색만 타는' 레일이다 — z.mats에 없는 알갱이는 홈에 올라도
+        // 실려 가지 않는다. (예전에는 아무 색이나 그 모서리 접시로 끌려가
+        // 반대 접시 오입이 쏟아졌다)
         list.push({
           ax: cx + ux * l * 0.26, ay: cy + uy * l * 0.26,
           bx: cx + ux * l * 0.96, by: cy + uy * l * 0.96,
-          w: 54 * s, g: 520
+          w: 54 * s, g: 520, mats: z.mats.slice()
         });
       }
       this.world.setRails(list);

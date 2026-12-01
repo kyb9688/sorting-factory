@@ -664,6 +664,8 @@ export class World {
         if (off > half) continue;
         const len = Math.sqrt(len2);
         const ux = dx / len, uy = dy / len;
+        // 제 색 홈만 실어 간다 (다른 색은 홈 위를 그냥 지나간다)
+        if (rail.mats && rail.mats.indexOf(p.matId) < 0) continue;
         const inK = 1 - Math.pow(off / half, 2);
         p.vx += ux * rail.g * inK * dt;
         p.vy += uy * rail.g * inK * dt;
@@ -1325,7 +1327,9 @@ export class World {
         const zz = this.zones[p.zone];
         const good = zz && zz.mats.indexOf(p.matId) >= 0;
         // v10.5 등급: 반대 칸에 '한 번이라도' 들어갔으면 센다 (넣었다 빼도 유지)
-        if (!good && !p.mat.defect) this.wrongEntries++;
+        // v11: 장치가 밀어 넣은 알갱이는 '오입'으로 세지 않는다 —
+        // 플레이어가 한 번도 건드리지 않은 일로 등급을 깎지 않는다.
+        if (!good && !p.mat.defect && !p.autoish) this.wrongEntries++;
         if (this.zoneTicks.length < 12) this.zoneTicks.push({ x: p.x, y: p.y, wrong: !good });
         // v11 자동화 계측: 장치가 보낸 알갱이(autoish) / 손으로 옮긴 알갱이
         if (good && !p.mat.defect && !p.counted) {

@@ -999,7 +999,7 @@ export class UI {
     if (this.panelOpen && this.modalKind === 'upgrades') this.buildUpgradeWindow();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'PC EDITION v10.6 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.seed.textContent = 'PC EDITION v11 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
     this.$.auto.checked = !!st.auto;
   }
 

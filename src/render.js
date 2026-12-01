@@ -1554,6 +1554,9 @@ export class Renderer {
     if (world.staticCharge) this.drawStaticPlate(ctx, world);
   }
 
+  // v11: 경사 홈은 '나무에 새긴 홈'으로 그린다 — 회색 판이 아니라,
+  // 가장자리는 배경에 녹고 가운데만 깊게 파인 좁은 골.
+  // 홈에 맞는 색의 알갱이만 이 골을 타고 내려간다.
   drawRails(ctx, world) {
     const t0 = this.time;
     for (const r of world.rails) {
@@ -1561,49 +1564,59 @@ export class Renderer {
       const l = Math.hypot(dx, dy) || 1;
       const px = -dy / l, py = dx / l;
       const hw = r.w * 0.5;
+      const ux = dx / l, uy = dy / l;
       ctx.save();
+      // ① 골의 깊이 — 가장자리에서 0, 가운데에서 가장 어둡게 (부드러운 그라디언트)
+      const g = ctx.createLinearGradient(r.ax + px * hw, r.ay + py * hw, r.ax - px * hw, r.ay - py * hw);
+      g.addColorStop(0, 'rgba(60,38,16,0)');
+      g.addColorStop(0.28, 'rgba(52,32,12,0.16)');
+      g.addColorStop(0.5, 'rgba(44,26,9,0.24)');
+      g.addColorStop(0.72, 'rgba(52,32,12,0.16)');
+      g.addColorStop(1, 'rgba(60,38,16,0)');
       ctx.beginPath();
       ctx.moveTo(r.ax + px * hw, r.ay + py * hw);
       ctx.lineTo(r.bx + px * hw, r.by + py * hw);
       ctx.lineTo(r.bx - px * hw, r.by - py * hw);
       ctx.lineTo(r.ax - px * hw, r.ay - py * hw);
       ctx.closePath();
-      const g = ctx.createLinearGradient(r.ax + px * hw, r.ay + py * hw, r.ax - px * hw, r.ay - py * hw);
-      g.addColorStop(0, 'rgba(0,0,0,0.40)');
-      g.addColorStop(0.4, 'rgba(0,0,0,0.16)');
-      g.addColorStop(0.68, 'rgba(255,246,228,0.045)');
-      g.addColorStop(1, 'rgba(255,246,228,0.10)');
       ctx.fillStyle = g;
       ctx.fill();
+      // ② 아래쪽(빛 반대) 모서리의 밝은 선 — 파인 홈의 턱
+      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = 'rgba(255,246,224,0.20)';
+      ctx.beginPath();
+      ctx.moveTo(r.ax - px * hw * 0.92, r.ay - py * hw * 0.92);
+      ctx.lineTo(r.bx - px * hw * 0.92, r.by - py * hw * 0.92);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(38,22,8,0.20)';
+      ctx.beginPath();
+      ctx.moveTo(r.ax + px * hw * 0.92, r.ay + py * hw * 0.92);
+      ctx.lineTo(r.bx + px * hw * 0.92, r.by + py * hw * 0.92);
+      ctx.stroke();
+      // ③ 홈을 따라 흐르는 잔 결
+      ctx.strokeStyle = 'rgba(255,238,200,0.055)';
+      ctx.lineWidth = 0.9;
+      for (let k = -2; k <= 2; k++) {
+        const o = k * hw * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(r.ax + px * o, r.ay + py * o);
+        ctx.lineTo(r.bx + px * o, r.by + py * o);
+        ctx.stroke();
+      }
+      // ④ 내려가는 방향의 작은 갈매기 — 아주 옅게 흐른다
+      const ph = (t0 * 0.3) % 1;
+      ctx.strokeStyle = 'rgba(255,236,196,0.18)';
       ctx.lineWidth = 1.2;
-      ctx.strokeStyle = 'rgba(255,244,220,0.16)';
-      ctx.beginPath();
-      ctx.moveTo(r.ax - px * hw, r.ay - py * hw);
-      ctx.lineTo(r.bx - px * hw, r.by - py * hw);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(0,0,0,0.42)';
-      ctx.beginPath();
-      ctx.moveTo(r.ax + px * hw, r.ay + py * hw);
-      ctx.lineTo(r.bx + px * hw, r.by + py * hw);
-      ctx.stroke();
-      const ux = dx / l, uy = dy / l;
-      const ph = (t0 * 0.38) % 1;
-      ctx.strokeStyle = 'rgba(255,232,190,0.20)';
-      ctx.lineWidth = 1.4;
-      for (let i = 0; i < 5; i++) {
-        const k = (i + ph) / 5;
+      for (let i = 0; i < 4; i++) {
+        const k = (i + ph) / 4;
         const cx = r.ax + dx * k, cy = r.ay + dy * k;
-        const sz = Math.min(hw * 0.55, 7);
+        const sz = Math.min(hw * 0.4, 6);
         ctx.beginPath();
         ctx.moveTo(cx - ux * sz + px * sz, cy - uy * sz + py * sz);
         ctx.lineTo(cx + ux * sz, cy + uy * sz);
         ctx.lineTo(cx - ux * sz - px * sz, cy - uy * sz - py * sz);
         ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(255,238,206,0.10)';
-      ctx.beginPath();
-      ctx.ellipse(r.ax, r.ay, hw * 0.85, hw * 0.85, 0, 0, TAU);
-      ctx.fill();
       ctx.restore();
     }
   }
