@@ -412,7 +412,8 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 
 /* ─── v10: 가운데 팝업 (돈 부족 안내 등) ─────────────────────── */
 .sf-popup {
-  position: fixed; inset: 0; z-index: 90;
+  /* v12: 해금 창은 업그레이드 창(모달 z-index 60) 위에서도 보여야 한다 */
+  position: fixed; inset: 0; z-index: 160;
   display: flex; align-items: center; justify-content: center;
   padding: 20px;
   background: rgba(76, 58, 36, 0.32);

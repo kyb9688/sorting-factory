@@ -3114,6 +3114,10 @@ function streamProbe(matId, opts) {
     check('X3d ' + '"바로 이동" 버튼이 실제로 그 스테이지로 데려간다', g.state.current === 4 && cur4ok(g.state.current),
       cur0 + ' -> ' + g.state.current);
     function cur4ok(v) { return v === 4; }
+    const cssSrc = readFileSync(join(REPO, 'styles.css'), 'utf8');
+    const popBlk = (cssSrc.match(/\.sf-popup \{[^}]*\}/) || [''])[0];
+    check('X3e0 해금 창이 업그레이드 모달보다 위에 뜬다 (z-index)',
+      /z-index: 160/.test(popBlk) && /z-index: 60/.test(cssSrc), popBlk.replace(/\s+/g, ' ').slice(0, 80));
     check('X3e 해금 창 UI가 목표·새 알갱이·이동 버튼을 담는다',
       /stageUnlockPopup/.test(uiSrc) && /unlockGo/.test(uiSrc) && /unlockKinds/.test(uiSrc));
   }
