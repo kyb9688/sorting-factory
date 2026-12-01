@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r25';
-import { fmtClock } from './game.js?v=20261201r25';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r25';
+} from './config.js?v=20261201r26';
+import { fmtClock } from './game.js?v=20261201r26';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r26';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -324,8 +324,8 @@ function demoPick(g, p) {
     g.restore();
   }
   if (!held && !inTray) iiGrain(g, tx, ty, 'l', 1, 0.25);
-  if (inTray) iiGrain(g, 314, 96, 'l', 1, 0.4);
-  if (held) iiGrain(g, x, y + 6, 'l', 1, 0.25);
+  if (inTray) iiGrain(g, 300, 104, 'l', 1, 0.4);
+  if (held) iiGrain(g, x, y - 3, 'l', 1, 0.25);
   iiSticks(g, x, y, gap, 0);
   const pp = seg01(p, 0.81, 1);
   if (pp > 0 && pp < 1) {
@@ -334,7 +334,7 @@ function demoPick(g, p) {
     g.fillStyle = '#7a4d18';
     g.font = '700 12px ' + FONT;
     g.textAlign = 'center';
-    g.fillText('+1', 314, 92 - pp * 16);
+    g.fillText('+1', 340, 72 - pp * 14);
     g.restore();
   }
 }
@@ -437,7 +437,7 @@ function demoBin(g, p) {
   }
   iiBin(g, binX, binY, binW, binH, drop > 0 && drop < 0.5);
   if (!held) iiGrain(g, tx, ty, 'burnt', 1, 0.3);
-  if (held) iiGrain(g, x, y + 6, 'burnt', 1, 0.2);
+  if (held) iiGrain(g, x, y - 3, 'burnt', 1, 0.2);
   iiSticks(g, x, y, gap, 0);
   // 떨어지는 불량 알갱이 + 연기
   const fp = seg01(p, 0.86, 1);
