@@ -479,15 +479,24 @@ export class Renderer {
       ctx.fillStyle = ink;
       ctx.shadowColor = 'rgba(0,0,0,.5)';
       ctx.shadowBlur = 4;
-      ctx.fillText(String(h.count || 0), h.x, y + hh * 0.88);
+      const countTxt = (h.count || 0) + (h.goal ? ' / ' + h.goal : '');
+      ctx.fillText(countTxt, h.x, y + hh * 0.86);
       ctx.shadowBlur = 0;
-      // 목표량과 잭팟 레벨
-      if (h.goal) {
-        ctx.font = `600 ${9 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
-        ctx.fillStyle = prog > 0.82 ? 'rgba(255,240,180,.95)' : ink;
-        ctx.globalAlpha = 0.75;
-        ctx.fillText('/ ' + h.goal + (h.level ? '  LV' + h.level : ''), h.x, y + hh * 1.04);
-        ctx.globalAlpha = 1;
+      // 잭팟 레벨 배지
+      if (h.level) {
+        const bx = x + w * 0.86;
+        const by = y - 2 * s;
+        ctx.beginPath();
+        ctx.arc(bx, by, 9 * s, 0, TAU);
+        ctx.fillStyle = 'rgba(20,12,6,.72)';
+        ctx.fill();
+        ctx.strokeStyle = col.light;
+        ctx.lineWidth = 1.2 * s;
+        ctx.stroke();
+        ctx.font = `700 ${8.5 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+        ctx.fillStyle = col.light;
+        ctx.textAlign = 'center';
+        ctx.fillText('L' + h.level, bx, by + 3 * s);
       }
       ctx.restore();
     }

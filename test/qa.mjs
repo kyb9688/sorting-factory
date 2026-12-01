@@ -361,8 +361,8 @@ function buyAll(game) {
     computeEffects(['core_seed', 'gold1', 'gold2']).goldMult === 8 &&
     computeEffects(['core_seed', 'gold1', 'giant1', 'giant2', 'resonance1']).resonance === true);
   check('B22 콤보 상한 노드가 ×7을 연다',
-    comboTier(120, computeEffects(['core_seed']).comboCap).mult === 5 &&
-    comboTier(120, computeEffects(withReqs('combo2')).comboCap).mult === 7);
+    comboTier(300, computeEffects(['core_seed']).comboCap).mult === 5 &&
+    comboTier(500, computeEffects(withReqs('combo2')).comboCap).mult === 7);
   check('B23 피버 노드가 시간·배율을 올린다',
     computeEffects(withReqs('fever1')).feverUnlock === true &&
     computeEffects(withReqs('fever2')).feverDur > computeEffects(withReqs('fever1')).feverDur);
@@ -582,11 +582,11 @@ function buyAll(game) {
   vg.resonanceTime = 0;
   vg.land({ color: 0, kind: 'grain', x1: 0, y1: 0, hop: vg.hoppers[0], origin: { x: 0, y: 0 } });
   eq('E8 첫 알갱이 가치 = 기본가', vg.score, COLORS[0].value);
-  vg.combo = 14;
+  vg.combo = 45;
   vg.land({ color: 0, kind: 'grain', x1: 0, y1: 0, hop: vg.hoppers[0], origin: { x: 0, y: 0 } });
-  eq('E9 콤보 14는 ×1.6', vg.score - COLORS[0].value, Math.round(COLORS[0].value * 1.6));
+  eq('E9 콤보 45는 ×1.6', vg.score - COLORS[0].value, Math.round(COLORS[0].value * 1.6));
   const comboBefore = vg.combo;
-  eq('E10 콤보가 1씩 쌓인다', comboBefore, 15);
+  eq('E10 콤보가 1씩 쌓인다', comboBefore, 46);
   check('E11 콤보 배율표가 단조 증가', COMBO.tiers.every((t, i) => i === 0 || t.mult > COMBO.tiers[i - 1].mult));
   check('E12 콤보가 시간이 지나면 끊긴다', (() => {
     vg.combo = 30;
@@ -628,8 +628,8 @@ function buyAll(game) {
   check('E23 +0 숫자는 뜨지 않는다', !bcalls.textLog.some((t) => t.text === '+0'));
 
   // 고콤보 배율 상한
-  check('E19 콤보 105에서 특이점 배율', comboTier(105, 6).mult === 7 && comboTier(105, 5).mult === 5);
-  check('E20 콤보 이름이 단계별로 있다', comboTier(0, 6).name && comboTier(70, 6).name === '소용돌이');
+  check('E19 콤보 420에서 특이점 배율', comboTier(420, 6).mult === 7 && comboTier(420, 5).mult === 5);
+  check('E20 콤보 이름이 단계별로 있다', comboTier(0, 6).name && comboTier(260, 6).name === '소용돌이');
 }
 
 // ═════════════════════════════════════════════ F. 특수 오브젝트·액티브

@@ -351,7 +351,7 @@ body.muted .icon-btn .ico-off { display: block; }
   background:
     radial-gradient(900px 600px at 22% 30%, rgba(90, 60, 160, 0.35), transparent 70%),
     radial-gradient(800px 500px at 80% 80%, rgba(20, 90, 120, 0.3), transparent 70%),
-    rgba(9, 6, 18, 0.90);
+    rgba(9, 6, 18, 0.80);
   overflow: auto;
 }
 .title-glow {
@@ -697,7 +697,7 @@ body.muted .icon-btn .ico-off { display: block; }
 }
 
 .augment-tag {
-  position: absolute; left: 18px; bottom: 16px;
+  position: absolute; left: 18px; top: 16px;
   display: flex; align-items: center; gap: 8px;
   max-width: 340px;
   padding: 7px 13px; border-radius: 12px;
@@ -752,3 +752,12 @@ body.muted .icon-btn .ico-off { display: block; }
   box-shadow: 0 0 22px color-mix(in srgb, var(--tone) 30%, transparent);
 }
 .sa-card.on em { color: var(--tone); font-weight: 700; }
+
+.title-feats { display: flex; flex-direction: column; gap: 5px; margin-top: 14px; }
+.title-feats span { font-size: 11px; color: rgba(255, 248, 236, 0.62); letter-spacing: 0.2px; }
+.title-feats b {
+  display: inline-block; min-width: 68px; margin-right: 8px;
+  font-size: 9px; letter-spacing: 2px; color: #ffd75e;
+  border: 1px solid rgba(255, 215, 94, 0.35); border-radius: 99px;
+  padding: 2px 7px; text-align: center;
+}

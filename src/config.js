@@ -48,12 +48,12 @@ export const COMBO = {
   shrink: 0.55,          // 콤보가 끊길 때 1로 돌아가는 시간(초)
   tiers: [
     { at: 0, mult: 1.0, name: '정돈' },
-    { at: 6, mult: 1.2, name: '쓱싹' },
-    { at: 14, mult: 1.6, name: '술술' },
-    { at: 26, mult: 2.2, name: '파파팍' },
-    { at: 44, mult: 3.2, name: '폭풍' },
-    { at: 70, mult: 5.0, name: '소용돌이' },
-    { at: 105, mult: 7.0, name: '특이점' }
+    { at: 20, mult: 1.2, name: '쓱싹' },
+    { at: 45, mult: 1.6, name: '술술' },
+    { at: 85, mult: 2.2, name: '파파팍' },
+    { at: 150, mult: 3.2, name: '폭풍' },
+    { at: 260, mult: 5.0, name: '소용돌이' },
+    { at: 420, mult: 7.0, name: '특이점' }
   ],
   critCombo: 2,          // 크리티컬이 콤보를 더 쌓는 양
   goldCombo: 1
@@ -94,8 +94,8 @@ export const BOWL = {
 export const BOSS = {
   everyWaves: 4,
   maxPerRun: 2,
-  hpBase: 40,
-  hpPerWave: 22,
+  hpBase: 26,
+  hpPerWave: 14,
   shockDamage: 10,
   jackpotDamage: 10,
   life: 16,
@@ -671,7 +671,7 @@ export function totalTreeCost() {
 // ─────────────────────────────────────────────────────────────── 등급/포맷
 export function stagePar(stage) {
   const avg = stage.mix.reduce((s, w, i) => s + w * COLORS[i % COLORS.length].value, 0) / (stage.mix.reduce((a, b) => a + b, 0) || 1);
-  return stage.drop * avg * stage.valueMul * 25;
+  return stage.drop * avg * stage.valueMul * 16;
 }
 
 export function gradeFor(score, stage) {
