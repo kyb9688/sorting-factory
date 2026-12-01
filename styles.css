@@ -1360,3 +1360,35 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 .rank-row .rk-body b { color: var(--ink); font-size: 12px; }
 .rank-row .rk-body i { font-style: normal; color: var(--ink-3); font-size: 10.5px; }
 .rank-row .rk-at { font-size: 10px; color: var(--ink-3); letter-spacing: 0.04em; }
+
+/* 지금 든 장비 / 자동화 현황 — 탭의 빈 공간을 정보로 채운다 */
+.tool-stats {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px;
+  margin: 4px 0 10px;
+}
+.tool-stats > div {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 9px 11px; border-radius: 12px;
+  border: 1px solid var(--line); background: #fffdf8;
+}
+.tool-stats span { font-size: 9.5px; letter-spacing: 0.08em; color: var(--ink-3); }
+.tool-stats b { font-size: 12.5px; color: var(--ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.auto-now { display: grid; grid-template-columns: 128px 1fr; gap: 14px; align-items: stretch; margin: 4px 0 10px; }
+.auto-big {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border-radius: 14px; border: 1px solid #d9e6d3;
+  background: linear-gradient(180deg, #f7fcf3, #eaf4e4);
+}
+.auto-big b { font-size: 26px; color: #4f7148; font-variant-numeric: tabular-nums; }
+.auto-big span { font-size: 10px; color: var(--ink-3); }
+.auto-rows { display: grid; gap: 5px; }
+.auto-row {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center;
+  padding: 7px 11px; border-radius: 10px; border: 1px solid var(--line); background: #fffdf8;
+  font-size: 11px;
+}
+.auto-row b { color: var(--ink); font-weight: 600; }
+.auto-row span { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.auto-row em { font-style: normal; font-size: 10px; font-weight: 700; color: #4f7148; }
+.auto-row.off { opacity: 0.55; }
+.auto-row.off em { color: var(--ink-3); }

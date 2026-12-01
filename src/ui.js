@@ -5,10 +5,10 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, BLOWER, MATERIALS,
   PRESTIGE, PRESTIGE_PERKS, MASTER_RANKS, SKILL, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r38';
-import { fmtClock } from './game.js?v=20261201r38';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r38';
-import { drawMiniPlate } from './plates.js?v=20261201r38';
+} from './config.js?v=20261201r39';
+import { fmtClock } from './game.js?v=20261201r39';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r39';
+import { drawMiniPlate } from './plates.js?v=20261201r39';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -756,12 +756,30 @@ export class UI {
         '<span class="t-cap">' + t(L, 'pickupChip', { n: cap }) + '</span>' +
         '<span class="t-state ' + (using ? 'on' : owned ? '' : 'off') + '">' + price + '</span></div>';
     });
+    const cur = g.gearDef(st.tool);
+    const next = GEAR[Math.min(GEAR.length - 1, GEAR.indexOf(cur) + 1)];
+    const haveNext = next && next.id !== cur.id;
+    const stat = (label, value) => '<div><span>' + label + '</span><b>' + value + '</b></div>';
     return '<section class="win-sec">' +
       '<div class="sec-head"><h3>' + t(L, 'gearSection') + ' · ' + t(L, 'gearChain') + '</h3><span>' + t(L, 'gearChainNote') + '</span></div>' +
       '<div class="tile-grid gear-grid">' + tiles + '</div>' +
       '<p class="tile-note">' + (L === 'kr'
         ? '지금 집기 한 번에 <b>' + t(L, 'pickupChip', { n: bk.cap }) + '</b> — 장비 ' + bk.gear + '알 + 집기 개수 강화 ' + bk.up + '알. 표시된 숫자가 곧 실제로 집히는 숫자입니다.'
         : 'You carry <b>' + t(L, 'pickupChip', { n: bk.cap }) + '</b> right now — gear ' + bk.gear + ' + pinch upgrades ' + bk.up + '. The number you see is the number you get.') +
+      '</p></section>' +
+      '<section class="win-sec tool-now">' +
+      '<div class="sec-head"><h3>' + (L === 'kr' ? '지금 손에 든 장비' : 'In your hand') + '</h3><span>' + (L === 'kr' ? '숫자는 전부 실제 판정값' : 'live values') + '</span></div>' +
+      '<div class="tool-stats">' +
+      stat(L === 'kr' ? '장비' : 'gear', cur.name[L]) +
+      stat(t(L, 'gearPickup'), t(L, 'gearPickupVal', { n: bk.cap })) +
+      stat(t(L, 'gearSweepW'), '×' + (cur.sweepW || 1)) +
+      stat(L === 'kr' ? '사거리' : 'reach', Math.round(cur.len) + 'px') +
+      stat(L === 'kr' ? '쓸기 힘' : 'sweep force', '×' + cur.push) +
+      '</div>' +
+      '<p class="tile-note">' + (haveNext
+        ? (L === 'kr' ? '다음 진화 · <b>' + next.name[L] + '</b> (' + next.verbs[L] + ') — ₩ ' + fmt(next.cost)
+          : 'Next tier · <b>' + next.name[L] + '</b> (' + next.verbs[L] + ') — ₩ ' + fmt(next.cost))
+        : (L === 'kr' ? '마지막 단계입니다 — 모든 동작이 최대로 열렸습니다.' : 'The final tier — every verb is open.')) +
       '</p></section>';
   }
 
@@ -797,12 +815,37 @@ export class UI {
         (d ? '<button class="mini toggle ' + (d.on ? 'on' : '') + '" title="' + def.hotkey + '">' + (d.on ? 'ON' : 'OFF') + '</button>' : '') +
         '</span></div>';
     });
+    const share = g.autoShare ? g.autoShare() : 0;
+    const onDev = (st.devices || []).filter((d) => d.level > 0 && d.on).length;
+    let rows = '';
+    Object.keys(DEVICES).forEach((key) => {
+      const d = g.deviceOf(key);
+      if (!d) return;
+      const lv = d.level || 1;
+      const power = key === 'vibrator' ? '×' + (1 + 0.42 * (lv - 1)).toFixed(2)
+        : key === 'magnet' ? Math.round(190 + lv * 80) + 'px'
+          : key === 'robot' ? (170 + lv * 70) + 'px/s · ' + Math.min(3, lv) + (L === 'kr' ? '팔' : ' arms')
+            : '×' + (1 + 0.34 * (lv - 1)).toFixed(2);
+      rows += '<div class="auto-row' + (d.on ? '' : ' off') + '">' +
+        '<b>' + DEVICES[key].name[L] + '</b>' +
+        '<span>Lv.' + lv + ' · ' + power + '</span>' +
+        '<em>' + (d.on ? 'ON' : 'OFF') + '</em></div>';
+    });
     return '<section class="win-sec">' +
       '<div class="sec-head"><h3>' + t(L, 'deviceSection') + '</h3><span>' + t(L, 'deviceSectionSub') + '</span></div>' +
       '<div class="tile-grid dev-grid">' + tiles + '</div>' +
       '<p class="tile-note">' + (L === 'kr'
         ? '아이콘에 마우스를 올리면 이름·설명·레벨 수치가 뜹니다. 타일 위에서 바로 구매하거나 ON/OFF 할 수 있습니다.'
-        : 'Hover a tile for its numbers. Buy or toggle it right on the tile.') + '</p></section>';
+        : 'Hover a tile for its numbers. Buy or toggle it right on the tile.') + '</p></section>' +
+      '<section class="win-sec">' +
+      '<div class="sec-head"><h3>' + (L === 'kr' ? '자동화 현황' : 'Automation') + '</h3><span>' + (L === 'kr' ? '이번 배치 · 켜진 장치 ' + onDev + '개' : 'this batch · ' + onDev + ' on') + '</span></div>' +
+      '<div class="auto-now">' +
+      '<div class="auto-big"><b>' + Math.round(share * 100) + '%</b><span>' + (L === 'kr' ? '장치가 처리' : 'by devices') + '</span></div>' +
+      '<div class="auto-rows">' + (rows || '<p class="tile-note">' + (L === 'kr' ? '아직 놓인 장치가 없습니다 — 장치를 사면 손이 덜 갑니다.' : 'No device placed yet.') + '</p>') + '</div>' +
+      '</div>' +
+      '<p class="tile-note">' + (L === 'kr'
+        ? '장치가 넣은 알갱이는 자동 처리로 세고, 직접 옮긴 알갱이는 손으로 셉니다. 중반부터는 장치가 절반 이상을 처리합니다.'
+        : 'Grains a device places count as auto; yours count as manual. From mid-game the devices handle more than half.') + '</p></section>';
   }
 
   // ---- [강화] : icon tiles, revealed one tier at a time

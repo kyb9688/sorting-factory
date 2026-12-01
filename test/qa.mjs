@@ -24,7 +24,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r38';
+const VER = process.env.SF_VER || '20261201r39';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
@@ -2751,6 +2751,30 @@ function streamProbe(matId, opts) {
     }
     check('V13g 배치에 덩어리가 섞여 나온다 (변주)', withClump > 0 && withClump < runs, withClump + '/' + runs);
     check('V13h 덩어리 안내 문구가 있다', !!CFG.STR.kr.clumpHint && !!CFG.STR.en.clumpHint);
+  }
+
+  // ── V13i. 장치를 쌓을수록 '손이 덜 간다' (자동 처리량 단조 증가)
+  {
+    const D = (t, lv, nx, ny, ang) => ({ type: t, level: lv, nx: nx, ny: ny, angle: ang || 0, on: true });
+    const runAuto = (stage, devices, ups) => {
+      const g = mk({ seed: 760, stage: stage });
+      g.state.up = g.blankUpgrades();
+      Object.assign(g.state.up, ups || {});
+      g.state.devices = devices;
+      g.beginStage(stage, true);
+      g.pourBatch(true);
+      g.applyTool();
+      for (let i = 0; i < 60 * 20; i++) g.update(1 / 60);
+      return g.world.autoPlaced;
+    };
+    const none = runAuto(5, []);
+    const robot = runAuto(5, [D('robot', 3, 0.42, 0.82)]);
+    const all3 = runAuto(5, [D('blower', 2, 0.2, 0.46), D('vibrator', 3, 0.5, 0.66), D('robot', 3, 0.42, 0.82), D('magnet', 2, 0.76, 0.3, Math.PI / 2)]);
+    const all4 = runAuto(5, [D('blower', 4, 0.2, 0.46), D('vibrator', 4, 0.5, 0.66), D('robot', 4, 0.42, 0.82), D('magnet', 4, 0.76, 0.3, Math.PI / 2)], { masteryCore: 2 });
+    check('V13i-1 장치가 없으면 자동 처리는 0', none === 0, String(none));
+    check('V13i-2 로봇만 있어도 자동으로 분류한다', robot > 0, String(robot));
+    check('V13i-3 장치를 다 놓으면 더 많이 처리한다', all3 >= robot, robot + ' -> ' + all3);
+    check('V13i-4 최종 강화에서는 크게 늘어난다 (손이 덜 간다)', all4 > all3 * 2, all3 + ' -> ' + all4);
   }
 
   // ── V14. 스테이지·기믹·정산이 v11에서도 그대로 돈다

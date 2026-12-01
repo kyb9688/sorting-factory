@@ -51,10 +51,12 @@ export const GEAR_SRC = {
   prism: BASE + 'gear/prism.png'
 };
 
+// v11: 진동 선별 레일과 정전기 선별기는 모양이 완전히 새로워져 새 그림을 쓴다
+// (예전 쇠구슬 막대 사진은 '뭔지 모르겠다'는 지적을 받은 그 장치다).
 export const DEVICE_SRC = {
   blower: BASE + 'devices/blower.png',
-  vibrator: BASE + 'devices/vibrator.png',
-  magnet: BASE + 'devices/magnet.png',
+  vibrator: BASE + 'devices/rail.svg',
+  magnet: BASE + 'devices/sorter.svg',
   robot: BASE + 'devices/robot.png'
 };
 
