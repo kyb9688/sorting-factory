@@ -8,7 +8,7 @@ import {
   VERSION, RUN, VORTEX, COMBO, FEVER, SHOCK, SPARK, ECHO, SPIRIT, BEACON, SPECIAL,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt
-} from './config.js?v=20261202v13.6';
+} from './config.js?v=20261202v13.7';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -759,7 +759,7 @@ export class Game {
         const size = 13 + Math.min(17, Math.log2(1 + a.sum / 9) * 4) + Math.min(7, a.n * 0.9);
         this.renderer.addText(
           a.x + (this.rng() - 0.5) * 62 * this.scale,
-          a.y - 18 * this.scale - this.rng() * 10 * this.scale,
+          a.y - (a.crit ? 40 : 18) * this.scale - this.rng() * 14 * this.scale,
           (a.crit ? 'CRIT ' : '+') + fmt(a.sum),
           {
             color: a.crit ? '#ffe27a' : (a.gold ? '#ffd75e' : ink),

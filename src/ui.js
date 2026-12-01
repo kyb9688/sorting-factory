@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v13 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.6';
-import { NodeTreeView } from './tree.js?v=20261202v13.6';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.7';
+import { NodeTreeView } from './tree.js?v=20261202v13.7';
 
 const $id = (id) => document.getElementById(id);
 
@@ -384,7 +384,8 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
 
     // 점수 / 마력
     if (L.score !== g.score) { d.scoreValue.textContent = fmt(g.score); L.score = g.score; }
-    const best = g.state.best[g.state.stage] || 0;
+    const bestSaved = g.state.best[g.state.stage] || 0;
+    const best = Math.max(bestSaved, g.score || 0);
     if (L.best !== best) { d.bestValue.textContent = best ? '최고 ' + fmt(best) : ''; L.best = best; }
     if (L.mana !== g.state.mana) { d.manaValue.textContent = fmt(g.state.mana); L.mana = g.state.mana; }
 

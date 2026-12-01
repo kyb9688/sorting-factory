@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.6';
+import { COLORS, STAGES } from './config.js?v=20261202v13.7';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -397,6 +397,19 @@ export class Renderer {
         ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.globalAlpha = 1;
+        // 담긴 알갱이 질감
+        const heap = Math.min(10, 2 + Math.round(fill * 10));
+        for (let k = 0; k < heap; k++) {
+          const a = (k / heap) * Math.PI;
+          const rx = Math.cos(a) * w * 0.26;
+          const ry = -Math.sin(a) * (hh * 0.06 + hh * 0.12 * fill);
+          ctx.beginPath();
+          ctx.ellipse(h.x + rx, y + hh * 0.42 + ry, 2.6 * s, 1.8 * s, k, 0, TAU);
+          ctx.fillStyle = k % 2 ? col.light : col.fill;
+          ctx.globalAlpha = 0.9;
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
 
       // 라벨 — 그릇 색 밝기에 따라 잉크를 바꾼다
@@ -479,8 +492,8 @@ export class Renderer {
         ctx.beginPath();
         ctx.moveTo(tr[i - 1].x, tr[i - 1].y);
         ctx.lineTo(tr[i].x, tr[i].y);
-        ctx.strokeStyle = fever ? `rgba(255,220,150,${a})` : `rgba(190,235,255,${a})`;
-        ctx.lineWidth = (R * 0.5) * (1 - i / tr.length) + 2;
+        ctx.strokeStyle = fever ? `rgba(255,220,150,${a * 0.75})` : `rgba(190,235,255,${a * 0.75})`;
+        ctx.lineWidth = (R * 0.3) * (1 - i / tr.length) + 2;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
@@ -580,9 +593,11 @@ export class Renderer {
   }
 
   drawFlights(ctx, game, s) {
+    const lightTable = game.stage().idx === 1;
     for (const f of game.flying) {
       const u = clamp(f.t / f.dur, 0, 1);
       const col = COLORS[f.color];
+      const trailInk = lightTable ? col.dark : col.light;
       // 꼬리 — 베지어 위 지나온 구간을 밝기 그라데이션으로
       const steps = 14;
       const back = 0.5;
@@ -595,8 +610,10 @@ export class Renderer {
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
-        ctx.strokeStyle = f.kind === 'gold' ? `rgba(255,226,140,${0.08 + (i / steps) * 0.62})` : `rgba(${hexRgb(col.light)},${0.07 + (i / steps) * 0.55})`;
-        ctx.lineWidth = (1 + (i / steps) * 2.6) * s;
+        ctx.strokeStyle = f.kind === 'gold'
+          ? `rgba(255,226,140,${0.1 + (i / steps) * 0.7})`
+          : `rgba(${hexRgb(trailInk)},${0.1 + (i / steps) * 0.62})`;
+        ctx.lineWidth = (1.4 + (i / steps) * 3.4) * s;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
@@ -604,8 +621,8 @@ export class Renderer {
       // 꼬리 위 반짝이는 티끌
       for (let i = 1; i <= 3; i++) {
         const q = game.flightPoint(f, Math.max(0, u - 0.06 * i));
-        ctx.globalAlpha = 0.5 - i * 0.12;
-        ctx.fillStyle = col.light;
+        ctx.globalAlpha = 0.55 - i * 0.12;
+        ctx.fillStyle = lightTable ? col.dark : col.light;
         ctx.beginPath();
         ctx.arc(q.x + (i % 2 ? 3 : -3), q.y - i * 2, 1.6, 0, TAU);
         ctx.fill();
