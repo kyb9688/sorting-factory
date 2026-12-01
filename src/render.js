@@ -134,7 +134,7 @@ export class Renderer {
       vy: opts.crit ? -74 : -52,
       vx: opts.vx || 0
     });
-    if (this.texts.length > 70) this.texts.shift();
+    if (this.texts.length > 48) this.texts.shift();
   }
 
   addPop(x, y, color, n, speed) {
@@ -152,7 +152,7 @@ export class Renderer {
         life: 0.4 + Math.random() * 0.45
       });
     }
-    if (this.pops.length > 380) this.pops.splice(0, this.pops.length - 380);
+    if (this.pops.length > 240) this.pops.splice(0, this.pops.length - 240);
   }
 
   addRing(x, y, color, opts = {}) {
@@ -164,12 +164,12 @@ export class Renderer {
       t: 0,
       life: opts.life || 0.5
     });
-    if (this.rings.length > 40) this.rings.shift();
+    if (this.rings.length > 28) this.rings.shift();
   }
 
   addBolt(x0, y0, x1, y1, color) {
     this.bolts.push({ x0, y0, x1, y1, color: color || '#fff2b0', t: 0, life: 0.16 });
-    if (this.bolts.length > 26) this.bolts.shift();
+    if (this.bolts.length > 18) this.bolts.shift();
   }
 
   addConfetti(n) {
@@ -782,8 +782,10 @@ export class Renderer {
       const col = COLORS[f.color];
       const trailInk = lightTable ? col.dark : col.light;
       // 꼬리 — 베지어 위 지나온 구간을 밝기 그라데이션으로
-      const steps = 14;
-      const back = 0.5;
+      // 비행체가 많으면 꼬리를 줄여 프레임을 지킨다(연출보다 부드러움이 우선).
+      const busy = game.flying.length;
+      const steps = busy > 220 ? 3 : busy > 110 ? 5 : 8;
+      const back = busy > 220 ? 0.28 : 0.45;
       for (let i = 0; i < steps; i++) {
         const u0 = clamp(u - back * (1 - i / steps), 0, 1);
         const u1 = clamp(u - back * (1 - (i + 1) / steps), 0, 1);
@@ -801,8 +803,8 @@ export class Renderer {
         ctx.stroke();
       }
       const p = game.flightPoint(f, u);
-      // 꼬리 위 반짝이는 티끌
-      for (let i = 1; i <= 3; i++) {
+      // 꼬리 위 반짝이는 티끌 (분주할 때는 생략)
+      for (let i = 1; i <= (busy > 90 ? 0 : 2); i++) {
         const q = game.flightPoint(f, Math.max(0, u - 0.06 * i));
         ctx.globalAlpha = 0.55 - i * 0.12;
         ctx.fillStyle = lightTable ? col.dark : col.light;
@@ -1080,7 +1082,7 @@ export class Renderer {
 
     // 잭팟·보스 파쇄 섬광
     if (this.flashT > 0) {
-      ctx.fillStyle = `rgba(${this.flashColor},${Math.min(0.55, this.flashT * 1.1)})`;
+      ctx.fillStyle = `rgba(${this.flashColor},${Math.min(0.34, this.flashT * 0.85)})`;
       ctx.fillRect(0, 0, this.w, this.h);
     }
 

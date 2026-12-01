@@ -867,7 +867,7 @@ function buyAll(game) {
   eq('I3 렌더 통계가 게임 알갱이 수와 맞는다', renderer.stats.grains, game.grains.length);
   truthy('I4 캔버스에 실제로 많은 draw 호출이 일어난다', canvas._counter.n > 300);
   truthy('I5 플로팅 숫자 풀이 있다', renderer.stats.texts > 0);
-  check('I6 파티클/링 풀이 상한을 지킨다', renderer.pops.length <= 380 && renderer.rings.length <= 40);
+  check('I6 파티클/링 풀이 상한을 지킨다', renderer.pops.length <= 240 && renderer.rings.length <= 28);
   throwsNot('I7 배너·컨페티·흔들림', () => {
     renderer.banner('TEST', 'test', '#fff');
     renderer.addConfetti(20);

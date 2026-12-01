@@ -348,6 +348,7 @@ body.muted .icon-btn .ico-off { display: block; }
 
 /* title */
 .overlay.title {
+  backdrop-filter: blur(3px);
   background:
     radial-gradient(900px 600px at 22% 30%, rgba(90, 60, 160, 0.35), transparent 70%),
     radial-gradient(800px 500px at 80% 80%, rgba(20, 90, 120, 0.3), transparent 70%),
@@ -393,7 +394,7 @@ body.muted .icon-btn .ico-off { display: block; }
 }
 .title-en { font-size: 12px; letter-spacing: 7px; color: rgba(255, 215, 94, 0.8); margin-bottom: 20px; }
 .title-desc { font-size: 14px; line-height: 1.75; color: #cfc6e2; margin: 0 0 28px; }
-.title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 22px; }
 .title-footer { margin-top: 30px; display: flex; gap: 18px; font-size: 11px; color: rgba(255, 255, 255, 0.35); }
 #titleRecord { color: rgba(255, 215, 94, 0.65); }
 
@@ -753,7 +754,7 @@ body.muted .icon-btn .ico-off { display: block; }
 }
 .sa-card.on em { color: var(--tone); font-weight: 700; }
 
-.title-feats { display: flex; flex-direction: column; gap: 5px; margin-top: 14px; }
+.title-feats { display: flex; flex-direction: column; gap: 5px; margin-top: 16px; }
 .title-feats span { font-size: 11px; color: rgba(255, 248, 236, 0.62); letter-spacing: 0.2px; }
 .title-feats b {
   display: inline-block; min-width: 68px; margin-right: 8px;

@@ -941,7 +941,7 @@ export class Game {
 
     if (this.renderer) {
       this.renderer.fountain && this.renderer.fountain(hop.x, hop.mouthY, color.fill, BOWL.burst);
-      this.renderer.flash && this.renderer.flash(0.16);
+      this.renderer.flash && this.renderer.flash(0.1);
       this.renderer.banner && this.renderer.banner('JACKPOT! ' + color.name + ' 분출', '전체 가치 ×' + this.jackpotMult.toFixed(1) + ' · ' + chain.length + '알 연쇄', color.light || '#ffd75e');
       this.renderer.addRing && this.renderer.addRing(hop.x, hop.mouthY, color.glow || color.fill, { r0: 10, r1: 260, life: 0.6, width: 7 });
       this.renderer.shake && this.renderer.shake(10);
@@ -975,7 +975,7 @@ export class Game {
     };
     if (this.renderer) {
       this.renderer.banner && this.renderer.banner('대왕 결정체 강림', BOSS.life + '초 안에 부숴라!', '#9fe7ff');
-      this.renderer.flash && this.renderer.flash(0.22);
+      this.renderer.flash && this.renderer.flash(0.14);
       this.renderer.shake && this.renderer.shake(7);
     }
     this.audio && this.audio.bossSpawn && this.audio.bossSpawn();
@@ -1038,16 +1038,16 @@ export class Game {
       const g = this.spawnGrain(b.x + Math.cos(a) * b.r * (0.4 + (i % 3) * 0.3), b.y + Math.sin(a) * b.r * (0.4 + (i % 2) * 0.3), { color: i % Math.max(1, this.hoppers.length) });
       g.kind = 'shard';
       g.r = SPECIAL.shardRadius * this.scale * 1.15;
-      this.bossRain.push({ grain: g, t: 0.02 * i });
+      this.bossRain.push({ grain: g, t: 0.14 + 0.03 * i });
     }
     for (let i = 0; i < BOSS.golds; i++) {
       const g = this.spawnGrain(b.x + (this.rng() - 0.5) * b.r * 1.4, b.y + (this.rng() - 0.5) * b.r * 1.4, { color: i % Math.max(1, this.hoppers.length) });
       g.kind = 'gold';
-      this.bossRain.push({ grain: g, t: 0.35 + 0.05 * i });
+      this.bossRain.push({ grain: g, t: 0.5 + 0.05 * i });
     }
     this.time = Math.min(this.time + BOSS.timeAdd, this.timeMax + 20);
     if (this.renderer) {
-      this.renderer.flash && this.renderer.flash(0.4);
+      this.renderer.flash && this.renderer.flash(0.24);
       this.renderer.banner && this.renderer.banner('대왕 결정체 파쇄!', '+' + BOSS.timeAdd + '초 · 결정 파편 폭우 · +' + fmt(bonus), '#ffe27a');
       this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(220,250,255,.95)', { r0: 20, r1: 420, life: 0.9, width: 10 });
       this.renderer.addPop && this.renderer.addPop(b.x, b.y, '#dff8ff', 34, 420);
