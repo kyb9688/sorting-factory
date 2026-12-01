@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r29';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r29';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r29';
-import { plateStyle, drawPlate, drawPlateTint, platePath } from './plates.js?v=20261201r29';
+import { toolGeometry } from './physics.js?v=20261201r30';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r30';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r30';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r30';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -628,16 +628,18 @@ export class Renderer {
       // 접시 림 안쪽에 얹히는 이름표 판 — 위쪽이 접시 바닥과 부드럽게 이어진다
       const compact = z.h < 260;
       const bandH = compact ? 44 : 52;
-      // 접시 위에 놓인 작은 도자기 이름패 — 접시 폭의 가운데만 차지한다
-      const padX = Math.max(10, z.w * 0.14);
       const grow = style.grow;
-      const tagX = z.x + padX, tagW = z.w - padX * 2;
+      // 접시 위에 놓인 작은 도자기 이름패 — 그 높이에서 접시가 실제로 넓은 만큼만 쓴다
+      const tagY = z.y + grow + Math.max(2, z.h * 0.035);
+      const half = plateHalfWidth(style, z.w + grow * 2, z.h + grow * 2, (tagY - (z.y - grow)) + bandH * 0.5);
+      const tagW = Math.min(z.w * 0.68, Math.max(60, (half - 12) * 2));
+      const tagX = z.x + z.w * 0.5 - tagW * 0.5;
       ctx.save();
       ctx.shadowColor = 'rgba(40,28,14,0.22)';
       ctx.shadowBlur = 5;
       ctx.shadowOffsetY = 1.5;
-      roundRect(ctx, tagX, z.y + 2, tagW, bandH, 9);
-      const scrim = ctx.createLinearGradient(0, z.y + 2, 0, z.y + bandH + 2);
+      roundRect(ctx, tagX, tagY, tagW, bandH, 9);
+      const scrim = ctx.createLinearGradient(0, tagY, 0, tagY + bandH);
       scrim.addColorStop(0, style.tagBg);
       scrim.addColorStop(0.8, style.tagBg);
       scrim.addColorStop(1, style.tagBg.replace(/[0-9.]+\)$/, '0)'));
@@ -652,7 +654,7 @@ export class Renderer {
       ctx.restore();
 
       // 이름
-      const labelY = z.y + (compact ? 17 : 20);
+      const labelY = tagY + (compact ? 14 : 17);
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

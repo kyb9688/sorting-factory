@@ -44,7 +44,7 @@ export const PLATE_STYLES = {
     rim: ['#f0d49a', '#c79c52', '#8a6427'], edge: 'rgba(48,34,20,0.55)',
     floor: ['#5b484c', '#4a3a3f', '#33282c'], accent: 'rgba(240,206,140,0.50)',
     gloss: 0.34, speck: 'rgba(255,236,200,0.10)',
-    tagBg: 'rgba(24,17,19,0.62)', tagInk: 'rgba(255,238,206,0.96)', tagInkSoft: 'rgba(255,238,206,0.66)', tagHalo: 'rgba(0,0,0,0.45)', tagTrack: 'rgba(255,238,206,0.42)',
+    tagBg: 'rgba(250,246,238,0.90)', tagInk: 'rgba(48,32,22,0.96)', tagInkSoft: 'rgba(48,32,22,0.66)', tagHalo: 'rgba(255,255,255,0.85)', tagTrack: 'rgba(48,32,22,0.40)',
   },
   // 5 · 4색 공예 비즈 — 물결 림의 크림 에나멜 접시
   s5: {
@@ -68,7 +68,7 @@ export const PLATE_STYLES = {
     rim: ['#fdf2cf', '#e0be72', '#a67f34'], edge: 'rgba(58,44,24,0.50)',
     floor: ['#5d5480', '#4a4266', '#322c4a'], accent: 'rgba(246,224,160,0.55)',
     gloss: 0.72, speck: 'rgba(255,255,255,0.20)',
-    tagBg: 'rgba(22,18,36,0.64)', tagInk: 'rgba(255,240,200,0.96)', tagInkSoft: 'rgba(255,240,200,0.68)', tagHalo: 'rgba(0,0,0,0.45)', tagTrack: 'rgba(255,240,200,0.44)',
+    tagBg: 'rgba(250,247,241,0.90)', tagInk: 'rgba(38,30,54,0.96)', tagInkSoft: 'rgba(38,30,54,0.66)', tagHalo: 'rgba(255,255,255,0.85)', tagTrack: 'rgba(38,30,54,0.40)',
   },
   // 8 · 나노칩 클린룸 — 크롬 링의 백자 웨이퍼 접시
   s8: {
@@ -171,6 +171,51 @@ export function platePath(g, style, x, y, w, h) {
     case 'scallop': return wavyPath(g, x, y, w, h, style.lobes || 16, 0.034, false);
     case 'petal': return wavyPath(g, x, y, w, h, style.lobes || 8, 0.105, false);
     default: return ellipsePath(g, x, y, w, h);
+  }
+}
+
+// 접시 모양의 '위에서 dy 만큼 내려온 지점'의 반폭(px).
+// 이름표(plate tag)가 접시 실루엣 밖으로 삐져나오지 않도록 폭을 맞추는 데 쓴다.
+export function plateHalfWidth(style, w, h, dy) {
+  const rx = w * 0.5, ry = h * 0.5;
+  const cy = dy - ry;               // 중심 기준 y (위가 음수)
+  const k = Math.abs(cy) / ry;
+  const ellipse = () => rx * Math.sqrt(Math.max(0, 1 - k * k));
+  const roundRectHW = (r) => {
+    const r0 = Math.min(r, rx, ry);
+    const dx = Math.abs(cy) - (ry - r0);
+    if (dx <= 0) return rx;
+    if (dx >= r0) return rx - r0;
+    return rx - r0 + Math.sqrt(Math.max(0, r0 * r0 - dx * dx));
+  };
+  const polyHW = (n, offset) => {
+    // 정다각형(타원에 내접) 꼭짓점 사이를 선형 보간
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + offset + (i / n) * TAU;
+      pts.push([Math.cos(a) * rx, Math.sin(a) * ry]);
+    }
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]);
+      if (cy >= lo && cy <= hi) {
+        const t = hi === lo ? 0 : (cy - lo) / (hi - lo);
+        const x = a[0] + (b[0] - a[0]) * t;
+        return Math.abs(x);
+      }
+    }
+    return 0;
+  };
+  switch (style.shape) {
+    case 'circle':
+    case 'oval': return ellipse();
+    case 'pill': return roundRectHW(Math.min(rx, ry));
+    case 'squircle': return roundRectHW(Math.min(rx, ry) * style.round);
+    case 'hex': return polyHW(6, 0);
+    case 'oct': return polyHW(8, Math.PI / 8);
+    case 'scallop': return ellipse() * 0.94;
+    case 'petal': return ellipse() * 0.86;
+    default: return ellipse();
   }
 }
 
