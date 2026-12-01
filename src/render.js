@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.11';
+import { COLORS, STAGES } from './config.js?v=20261202v13.12';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -642,9 +642,9 @@ export class Renderer {
       ctx.translate(p.x, p.y);
       ctx.rotate(u * 9);
       if (sprite) ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = 0.32;
       ctx.fillStyle = f.kind === 'gold' ? '#ffe9a8' : col.light;
-      ctx.beginPath(); ctx.arc(0, 0, size * 0.55, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, size * 0.3, 0, TAU); ctx.fill();
       ctx.restore();
     }
   }
