@@ -278,7 +278,12 @@ body.zen .panel-btn { opacity: 0; }
 .tool-i.vacuum::after { inset: 5px; border-radius: 50%; background: radial-gradient(circle at 50% 50%, rgba(120,190,230,0.12) 40%, #d5e2ec 62%, #6f8b9c 100%); }
 .tool-i.prism::after { inset: 3px; border-radius: 3px; background: conic-gradient(from 200deg, #ff8fb4, #ffe08c, #8cf5cd, #96beff, #ff8fb4); opacity: 0.9; }
 .gear-tier { position: absolute; right: -3px; bottom: -3px; font-style: normal; font-size: 8px; font-weight: 700; line-height: 1; padding: 2px 3px; border-radius: 5px; background: rgba(12,14,17,0.9); color: #f0d7a4; border: 1px solid rgba(240,215,164,0.32); }
-.gear-trait { display: block; margin-top: 2px; font-size: 10px; font-style: normal; text-decoration: none; color: rgba(198,232,184,0.86); }
+.gear-trait { display: block; margin-top: 3px; font-size: 10px; font-style: normal; text-decoration: none; color: rgba(198,232,184,0.86); }
+.gear-row { align-items: flex-start; padding: 9px 10px; }
+.gear-row .row-i { margin-top: 1px; }
+.gear-row .row-t b { white-space: normal; line-height: 1.3; }
+.gear-row .row-t i { white-space: normal; overflow: hidden; text-overflow: clip; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gear-row .row-p { align-self: center; white-space: nowrap; }
 .gear-row.tier-3 .gear-trait, .gear-row.tier-5 .gear-trait, .gear-row.tier-6 .gear-trait { color: rgba(150,210,255,0.9); }
 .gear-row.locked { opacity: 0.55; }
 .tool-chip.tier-5, .tool-chip.tier-6 { border-color: rgba(150,205,240,0.28); }
