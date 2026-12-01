@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, BLOWER } from './config.js?v=20261201r12';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, BLOWER } from './config.js?v=20261201r13';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
