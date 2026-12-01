@@ -1,8 +1,8 @@
 {
   "name": "sssort-pc",
   "productName": "SsSort",
-  "version": "12.0.0",
-  "description": "쓱싹 분류대 · Calm Grain Table — PC / Steam desktop build",
+  "version": "13.0.0",
+  "description": "쓱싹 분류대 · Vortex Sweeper — PC / Steam desktop build (v13 reboot)",
   "main": "electron-main.js",
   "author": "kyb9688",
   "license": "UNLICENSED",

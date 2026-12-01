@@ -1,4 +1,4 @@
-# 쓱싹 분류대 · PC / Steam 데스크톱 빌드
+# 쓱싹 분류대 · Vortex Sweeper — PC / Steam 데스크톱 빌드 (v13)
 
 브라우저에서 도는 것과 **완전히 같은 정적 파일**을 Electron으로 감싸서 스팀에 올릴 수 있는
 Windows `.exe`로 만드는 폴더입니다. GitHub Pages(`https://kyb9688.github.io/sorting-factory/`)는
@@ -10,7 +10,7 @@ Windows `.exe`로 만드는 폴더입니다. GitHub Pages(`https://kyb9688.githu
 sorting-factory/
 ├─ index.html          ← GitHub Pages가 서빙하는 그 파일
 ├─ styles.css
-├─ src/                ← 게임 코드 (render / physics / game / ui / audio / config)
+├─ src/                ← 게임 코드 (render / game / tree / ui / audio / config)
 └─ desktop/
    ├─ package.json     ← Electron + electron-builder 설정
    ├─ electron-main.js ← 1600×900 · 테두리 없는 전체화면 창, F11/Alt+Enter 토글
@@ -120,3 +120,9 @@ app.whenReady().then(() => {
 - **빌드 실패 (코드 서명)**: 개인 빌드는 서명이 없어도 됩니다. SmartScreen 경고는 "추가 정보 → 실행"
 - **소리가 안 남**: 창을 한 번 클릭해야 오디오가 열립니다 (브라우저와 동일한 정책)
 - **세이브 초기화**: 설정 → 진행 초기화, 또는 `%APPDATA%\SsSort` 폴더 삭제
+
+## v13 패키징 메모
+
+v13은 코어가 **소용돌이 스위퍼 + 25초 런 + 41노드 별자리**로 바뀌었습니다. 정적 파일 구성은
+그대로이므로 `npm run sync && npm run dist`만 다시 돌리면 됩니다. 오프라인 실행 시 Google Fonts가
+로드되지 않아도 시스템 폰트로 폴백합니다. 오디오는 WebAudio 즉석 합성이라 별도 샘플 파일이 없습니다.
