@@ -836,7 +836,7 @@ function streamProbe(matId, opts) {
     dx: p.x - x0, dy: p.y - y0, dist: Math.hypot(p.x - x0, p.y - y0), peak: peak,
     len: s.len || 0, width: s.width || 0, stream: !!s.on, g: g, p: p,
     // 그 알갱이 자리(along 40px)에서 바람 부채의 반폭 — 물리와 같은 식
-    cover: (s.width || 0) + (o.along || 40) * 0.085 + Math.abs(s.wob || 0)
+    cover: (s.width || 0) + (o.along || 40) * BLOWER.widthSlope + Math.abs(s.wob || 0)
   };
 }
 

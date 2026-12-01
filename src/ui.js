@@ -274,7 +274,7 @@ export class UI {
       '<div class="sec-head"><h3>' + t(L, 'deviceSection') + '</h3><span>' + t(L, 'deviceSectionSub') + '</span></div>' +
       '<div class="tile-grid dev-grid">' + tiles + '</div>' +
       '<p class="tile-note">' + (L === 'kr'
-        ? '아이콘에 마우스를 올리면 이름·설명·레벨 수치가 뜼니다. 타일 위에서 바로 구매하거나 ON/OFF 할 수 있습니다.'
+        ? '아이콘에 마우스를 올리면 이름·설명·레벨 수치가 뜹니다. 타일 위에서 바로 구매하거나 ON/OFF 할 수 있습니다.'
         : 'Hover a tile for its numbers. Buy or toggle it right on the tile.') + '</p></section>';
   }
 

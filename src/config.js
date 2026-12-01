@@ -393,7 +393,7 @@ export const BLOWER = {
   maxSpeed: 100,        // 바람이 밀어줄 수 있는 최대 속도(px/s) — 확 날아가지 않게
   lengthBase: 0.34,     // 테이블 대각선 대비 기본 사거리
   widthBase: 12,        // 노즐 입구 폭(px)
-  widthSlope: 0.085,    // 진행 1px당 퍼지는 폭
+  widthSlope: 0.055,    // 진행 1px당 퍼지는 폭
   levelPower: 0.30,     // 장치 레벨당 +30%
   levelLength: 0.12,
   levelWidth: 0.09,

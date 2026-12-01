@@ -681,6 +681,8 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 .gear-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .mode-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .dev-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dev-tile .t-art { width: 74px; height: 74px; }
+.gear-tile .t-art { width: 66px; height: 66px; }
 
 /* ─── v9: 아이콘 호버 툴팁 ─────────────────────────────────── */
 .tile-tip {

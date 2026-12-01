@@ -345,7 +345,7 @@ export class Renderer {
     const wood = image(TABLE_SRC);
     if (wood) {
       g.save();
-      g.globalAlpha = 0.30;
+      g.globalAlpha = 0.22;
       g.drawImage(wood, t.x, t.y, t.w, t.h);
       g.restore();
     }
@@ -861,38 +861,45 @@ export class Renderer {
   }
 
   // 바람 부채는 물리와 같은 기하로 그린다: 보이는 만큼만 밀린다.
+  // 부드러운 안개처럼 — 진한 빛줄기가 아니라 옅은 김.
   drawBlowerStream(ctx, world) {
     const s = world.blowerStream;
     if (!s || !s.on) return;
     const px = -s.diry, py = s.dirx;
-    const tipW = s.width + s.len * 0.085;
+    const tipW = s.width + s.len * 0.055;
+    const L = s.len * 0.92;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const grd = ctx.createLinearGradient(s.ox, s.oy, s.ox + s.dirx * s.len, s.oy + s.diry * s.len);
-    grd.addColorStop(0, 'rgba(206,228,255,0.30)');
-    grd.addColorStop(0.45, 'rgba(200,224,255,0.12)');
-    grd.addColorStop(1, 'rgba(200,224,255,0)');
+    const grd = ctx.createLinearGradient(s.ox, s.oy, s.ox + s.dirx * L, s.oy + s.diry * L);
+    grd.addColorStop(0, 'rgba(208,230,255,0.16)');
+    grd.addColorStop(0.35, 'rgba(206,226,255,0.07)');
+    grd.addColorStop(0.75, 'rgba(202,222,255,0.028)');
+    grd.addColorStop(1, 'rgba(200,220,255,0)');
     ctx.fillStyle = grd;
     ctx.beginPath();
-    ctx.moveTo(s.ox + px * s.width, s.oy + py * s.width);
-    ctx.lineTo(s.ox + s.dirx * s.len + px * tipW, s.oy + s.diry * s.len + py * tipW);
-    ctx.lineTo(s.ox + s.dirx * s.len - px * tipW, s.oy + s.diry * s.len - py * tipW);
-    ctx.lineTo(s.ox - px * s.width, s.oy - py * s.width);
+    ctx.moveTo(s.ox + px * s.width * 0.8, s.oy + py * s.width * 0.8);
+    ctx.quadraticCurveTo(
+      s.ox + s.dirx * L * 0.55 + px * tipW * 0.75, s.oy + s.diry * L * 0.55 + py * tipW * 0.75,
+      s.ox + s.dirx * L + px * tipW, s.oy + s.diry * L + py * tipW);
+    ctx.lineTo(s.ox + s.dirx * L - px * tipW, s.oy + s.diry * L - py * tipW);
+    ctx.quadraticCurveTo(
+      s.ox + s.dirx * L * 0.55 - px * tipW * 0.75, s.oy + s.diry * L * 0.55 - py * tipW * 0.75,
+      s.ox - px * s.width * 0.8, s.oy - py * s.width * 0.8);
     ctx.closePath();
     ctx.fill();
-    // 흐르는 결
-    ctx.strokeStyle = 'rgba(214,236,255,0.28)';
-    ctx.lineWidth = 1.1;
-    for (let i = 0; i < 5; i++) {
-      const k = ((this.time * 0.35 + i * 0.21) % 1);
-      const along = k * s.len;
-      const half = s.width + along * 0.085;
-      const wob = Math.sin(this.time * 2.2 + i * 1.8) * half * 0.55 + s.wob;
+    // 흐르는 김 — 아주 옅은 결 몇 줄
+    ctx.strokeStyle = 'rgba(216,236,255,0.22)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      const k = ((this.time * 0.22 + i * 0.26) % 1);
+      const along = k * L;
+      const half = (s.width + along * 0.055) * 0.85;
+      const wob = Math.sin(this.time * 1.6 + i * 1.9) * half * 0.4 + s.wob * 0.5;
       const x0 = s.ox + s.dirx * along + px * wob;
       const y0 = s.oy + s.diry * along + py * wob;
-      const x1 = s.ox + s.dirx * (along + s.len * 0.12) + px * wob * 1.15;
-      const y1 = s.oy + s.diry * (along + s.len * 0.12) + py * wob * 1.15;
-      ctx.globalAlpha = 0.55 * (1 - k);
+      const x1 = s.ox + s.dirx * (along + L * 0.1) + px * wob * 1.1;
+      const y1 = s.oy + s.diry * (along + L * 0.1) + py * wob * 1.1;
+      ctx.globalAlpha = 0.5 * (1 - k) * Math.min(1, k * 6);
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
     }
     ctx.restore();
