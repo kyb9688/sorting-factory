@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r30';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r30';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r30';
-import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r30';
+import { toolGeometry } from './physics.js?v=20261201r32';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r32';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r32';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r32';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -495,7 +495,7 @@ export class Renderer {
     // v10.5 서빙: 접시 위에 남아 있던 알갱이(유령)를 접시와 함께 밀어내며 지운다
     if (serve && serve.ghosts.length) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - prog * 1.9);
+      ctx.globalAlpha = Math.max(0, 1 - prog * 2.8);
       for (const gh of serve.ghosts) {
         const d = serve.dirs[gh.zi] || { x: 1, y: 0, dist: 0 };
         const gx = gh.x + d.x * d.dist * ease;
@@ -551,8 +551,15 @@ export class Renderer {
     ctx.ellipse(3, size * 0.60, size * 1.75, size * 0.16, 0, 0, TAU);
     ctx.fill();
     ctx.restore();
-    // 테두리 두 줄
+    // 테두리 두 줄 — 종이 카드 위에 잉크가 찍힌 느낌
     const w = size * 2.55, h = size * 1.55;
+    ctx.globalAlpha = alpha * 0.90;
+    roundRect(ctx, -w / 2, -h / 2, w, h, size * 0.22);
+    const paper = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+    paper.addColorStop(0, 'rgba(255,253,246,0.97)');
+    paper.addColorStop(1, 'rgba(246,238,222,0.95)');
+    ctx.fillStyle = paper;
+    ctx.fill();
     ctx.strokeStyle = st.color;
     ctx.lineWidth = Math.max(3, size * 0.075);
     ctx.globalAlpha = alpha * 0.92;
@@ -566,13 +573,13 @@ export class Renderer {
     ctx.globalAlpha = alpha * 0.95;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '700 ' + Math.round(size) + 'px "Gowun Batang", "IBM Plex Sans KR", serif';
+    ctx.font = '700 ' + Math.round(size * 1.02) + 'px "Gowun Batang", "IBM Plex Sans KR", serif';
     ctx.fillStyle = st.color;
     ctx.fillText(st.key, 0, size * 0.04);
     // 잉크 하이라이트
     ctx.globalAlpha = alpha * 0.22;
     ctx.fillStyle = '#fffdf4';
-    ctx.font = '700 ' + Math.round(size) + 'px "Gowun Batang", "IBM Plex Sans KR", serif';
+    ctx.font = '700 ' + Math.round(size * 1.02) + 'px "Gowun Batang", "IBM Plex Sans KR", serif';
     ctx.fillText(st.key, -size * 0.02, -size * 0.02);
     ctx.restore();
   }
