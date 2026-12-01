@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r1';
-import { World } from './physics.js?v=20261201r1';
+} from './config.js?v=20261201r1b';
+import { World } from './physics.js?v=20261201r1b';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -752,8 +752,8 @@ export class Game {
     if (!ord) return false;
     if (ord.id === 'pureS') return gi.purity >= 0.96;
     if (ord.id === 'full90') return complete >= 0.90;
-    if (ord.id === 'noDefect') return this.world.defectCount() === 0 && (this.batch.defects || 0) > 0;
-    if (ord.id === 'precise6') return (this.batch.preciseN || 0) >= 6;
+    if (ord.id === 'noDefect') return this.world.defectCount() === 0 && ((this.batch && this.batch.defects) || 0) > 0;
+    if (ord.id === 'precise6') return ((this.batch && this.batch.preciseN) || 0) >= 6;
     if (ord.id === 'gold1') return goldN >= 1;
     return false;
   }
