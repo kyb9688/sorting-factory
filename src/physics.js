@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER, SKILL, CLUMP } from './config.js?v=20261201r47';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER, SKILL, CLUMP } from './config.js?v=20261201r48';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1014,7 +1014,12 @@ export class World {
     this.blowerStream = null;
     if (!this.devices.length) return;
     for (const d of this.devices) {
-      if (!d.on) continue;
+      if (!d.on) {
+        // 꺼진 로봇이 들고 있던 알갱이는 놓아 준다 — 팔이 멈춘 채 알갱이가
+        // 공중에 붙어 집히지도 않게 되는 일을 막는다
+        if (d.type === 'robot') this.releaseRobotArms(d);
+        continue;
+      }
       if (d.type === 'blower') this.deviceBlower(d, dt, t);
       else if (d.type === 'magnet') this.deviceMagnet(d, dt);
       else if (d.type === 'vibrator') this.deviceVibrator(d, dt, t);
@@ -1248,6 +1253,26 @@ export class World {
     d.movingArms = movingArms;
     d.x = d.rs.x; d.y = d.rs.y;
     d.armReach = 30 + lvl * 5;
+  }
+
+  // 로봇 팔이 들고 있던 알갱이를 모두 놓는다 (장치 OFF·이동·레벨 축소)
+  releaseRobotArms(d) {
+    const list = d && d.armsList;
+    if (Array.isArray(list)) {
+      for (const a of list) {
+        for (const p of a.carry) {
+          p.held = false;
+          p.arm = null;
+          p.vx = (Math.random() - 0.5) * 30;
+          p.vy = 50 + Math.random() * 40;
+          p.sleep = 0;
+        }
+        a.carry.length = 0;
+        a.target = null;
+        a.moving = false;
+      }
+    }
+    if (d) d.movingArms = 0;
   }
 
   // 팔 하나의 한 프레임: seek(찾기) → carry(옮기기) → 내려놓기.

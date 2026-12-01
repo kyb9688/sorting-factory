@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r47';
+const VER = process.env.SF_VER || '20261201r48';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const { Game } = await import(modUrl('src/game.js'));
@@ -2893,6 +2893,19 @@ function streamProbe(matId, opts) {
     gR.moveDeviceTo(dR, gR.tableRect.x + gR.tableRect.w * 0.4, gR.tableRect.y + gR.tableRect.h * 0.6);
     const stuck = wR.grains.filter((p) => p.arm || (p.held && wR.held.indexOf(p) < 0)).length;
     check('W2h 장치를 옮기면 들고 있던 알갱이를 내려놓는다', carried0 > 0 && stuck === 0, 'carried ' + carried0 + ' stuck ' + stuck);
+    // 장치를 끄면 들고 있던 알갱이를 놓는다 (공중에 붙어 집히지 않는 버그 방지)
+    const gOff = mk({ seed: 55, stage: 1 });
+    gOff.state.stageMax = 4;
+    gOff.state.devices = [{ type: 'robot', level: 3, nx: 0.5, ny: 0.7, on: true }];
+    gOff.layoutDevices();
+    let carrying = 0;
+    for (let i = 0; i < 60 * 12 && !carrying; i++) {
+      gOff.world.step(1 / 60, gOff.tool);
+      carrying = gOff.world.grains.filter((p) => p.arm).length;
+    }
+    gOff.toggleDevice('robot');
+    const stuckOff = gOff.world.grains.filter((p) => p.arm || p.held).length;
+    check('W2j 장치를 끄면 팔이 든 알갱이를 놓는다', carrying > 0 && stuckOff === 0, 'carrying ' + carrying + ' stuck ' + stuckOff);
     check('W2i 서보음은 움직임에 물려 있다',
       /movingArms/.test(physSrc) && /updateRobotAudio/.test(gameSrc) && /servoTick/.test(audioSrc));
 
@@ -2960,10 +2973,10 @@ function streamProbe(matId, opts) {
       /\.upgrade-btn[^{}]*\{[^}]*white-space: nowrap/.test(cssSrc) &&
       /@media \(max-width: 1100px\)/.test(cssSrc));
     const verFiles = ['index.html', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/physics.js', 'src/render.js'];
-    const oldTags = ['?v=' + '20261201r' + '45', '?v=' + '20261201r' + '46'];
+    const oldTags = ['?v=' + '20261201r' + '46', '?v=' + '20261201r' + '47'];
     const oldVer = verFiles.filter((f) => { const t = readFileSync(join(REPO, f), 'utf8'); return oldTags.some((tag) => t.includes(tag)); });
-    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261201r47'));
-    check('W4c 캐시버스터가 r47로 일괄 갱신됐다', oldVer.length === 0 && hasNew, oldVer.join(','));
+    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261201r48'));
+    check('W4c 캐시버스터가 r48로 일괄 갱신됐다', oldVer.length === 0 && hasNew, oldVer.join(','));
   }
 
 }

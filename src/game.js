@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, SKILL, CLUMP, MASTER_RANKS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r47';
-import { World, toolSegments } from './physics.js?v=20261201r47';
+} from './config.js?v=20261201r48';
+import { World, toolSegments } from './physics.js?v=20261201r48';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -1284,6 +1284,8 @@ export class Game {
     const d = this.deviceOf(type);
     if (!d) return null;
     d.on = !d.on;
+    // 꺼진 로봇 팔이 알갱이를 든 채 공중에 멈춰 있지 않도록 바로 내려놓는다
+    if (!d.on && type === 'robot') this.resetRobotArms(d);
     this.applyDeviceAudio();
     const def = DEVICES[type];
     if (def) this.ui.toast(t(this.lang, d.on ? 'deviceOn' : 'deviceOff', { name: def.name[this.lang] }));
