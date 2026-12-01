@@ -9,7 +9,7 @@ import {
   BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
-} from './config.js?v=20261202v14.8';
+} from './config.js?v=20261202v14.9';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -832,8 +832,8 @@ export class Game {
       if (this.renderer && this.renderer.addText) {
         const size = 12 + Math.min(9, Math.log2(1 + a.sum / 12) * 2.4) + Math.min(4, a.n * 0.5) - (a.sum > 1e6 ? 2 : 0);
         this.renderer.addText(
-          a.x + (this.rng() - 0.5) * 132 * this.scale,
-          a.y - (a.crit ? 58 : 30) * this.scale - this.rng() * 34 * this.scale,
+          a.x + (this.rng() - 0.5) * 250 * this.scale,
+          a.y - (a.crit ? 70 : 34) * this.scale - this.rng() * 70 * this.scale,
           (a.crit ? 'CRIT ' : '+') + fmtCompact(a.sum),
           {
             color: a.crit ? '#ffe27a' : (a.gold ? '#ffd75e' : ink),
