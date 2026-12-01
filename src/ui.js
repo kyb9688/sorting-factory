@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v13 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.12';
-import { NodeTreeView } from './tree.js?v=20261202v13.12';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v14.2';
+import { NodeTreeView } from './tree.js?v=20261202v14.2';
 
 const $id = (id) => document.getElementById(id);
 
@@ -31,6 +31,10 @@ export class UI {
       waveFill: $id('waveFill'),
       waveNeed: $id('waveNeed'),
       waveTag: $id('waveTag'),
+      jackpotTag: $id('jackpotTag'),
+      augmentTag: $id('augmentTag'),
+      stAugCards: $id('stAugCards'),
+      stAugment: $id('stAugment'),
       hopperChips: $id('hopperChips'),
       startHint: $id('startHint'),
       shockHint: $id('shockHint'),
@@ -192,6 +196,7 @@ export class UI {
     this.dom.shockHint.classList.toggle('hidden', !g.fx.shockUnlock);
     this.lastWave = 0;
     this.syncAll();
+    this.syncAugmentTag();
     return true;
   }
 
@@ -245,8 +250,8 @@ export class UI {
       ['분류한 알갱이', fmt(summary.collected) + '알'],
       ['최고 콤보', fmt(summary.maxCombo) + ''],
       ['도달 웨이브', 'WAVE ' + summary.waves],
-      ['결정타', fmt(summary.crits) + '회'],
-      ['황금 알갱이', fmt(summary.gold) + '개'],
+      ['잭팟', '×' + (summary.jackpots || 0) + '회'],
+      ['보스 파쇄', fmt(summary.bossKills || 0) + '개'],
       ['원석 파쇄', fmt(summary.giants) + '개']
     ];
     d.stGrid.innerHTML = grid.map(([k, v], i) =>
@@ -255,7 +260,50 @@ export class UI {
     d.stColors.innerHTML = (summary.byColor || []).map((c) =>
       `<div class="st-color"><i style="background:${c.color};color:${c.color}"></i>${c.name}<b>${c.count}</b></div>`
     ).join('');
+    this.renderAugmentCards();
     g.audio && g.audio.settle && g.audio.settle(summary.rank);
+  }
+
+  // ───────────────────────────────────────────── v14: 런 증강 카드
+  renderAugmentCards() {
+    const g = this.game;
+    if (!this.dom.stAugCards) return;
+    const offer = (g.augmentOffer && g.augmentOffer.length ? g.augmentOffer : g.rollAugments(3)) || [];
+    const picked = g.state.augment;
+    this.dom.stAugCards.innerHTML = offer.map((id) => {
+      const a = AUGMENT_BY_ID[id];
+      if (!a) return '';
+      const on = picked === id;
+      return `<button class="sa-card${on ? ' on' : ''}" data-aug="${id}" style="--tone:${a.tone}">
+        <span class="sa-ico">${a.icon}</span>
+        <b>${a.name}</b>
+        <i>${a.desc}</i>
+        <em>${on ? '적용됨' : '선택'}</em>
+      </button>`;
+    }).join('');
+    for (const el of this.dom.stAugCards.querySelectorAll('.sa-card')) {
+      el.addEventListener('click', () => this.pickAugment(el.dataset.aug));
+    }
+  }
+
+  pickAugment(id) {
+    const g = this.game;
+    const res = g.chooseAugment(id);
+    if (!res.ok) return;
+    this.renderAugmentCards();
+    this.toast(`다음 런 증강: ${res.augment.name} — ${res.augment.desc}`, 'gold');
+    this.syncAugmentTag();
+  }
+
+  syncAugmentTag() {
+    const g = this.game;
+    const a = g.fx && g.fx.augment ? g.fx.augment : g.augmentInfo();
+    const el = this.dom.augmentTag;
+    if (!el) return;
+    if (!a) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `<span>${a.icon}</span><b>${a.name}</b><i>${a.desc}</i>`;
+    el.style.setProperty('--tone', a.tone || '#ffd75e');
   }
 
   hideSettlement() {
@@ -440,6 +488,17 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
     d.body.classList.toggle('fever-stage', g.feverTime > 0);
     d.stage.classList.toggle('fever', g.feverTime > 0);
 
+    // v14: 잭팟 배율
+    const jp = g.jackpotInfo ? g.jackpotInfo() : { mult: 1, count: 0 };
+    const jpOn = g.mode === 'run' && (jp.count > 0 || jp.mult > 1);
+    d.jackpotTag.classList.toggle('hidden', !jpOn);
+    if (jpOn) {
+      const txt = 'JACKPOT <b>×' + jp.mult.toFixed(1) + '</b>';
+      if (this.last.jp !== txt) { d.jackpotTag.innerHTML = txt; this.last.jp = txt; }
+      d.jackpotTag.classList.toggle('hot', jp.mult >= 3);
+    }
+    this.syncAugmentTag();
+
     // 별자리 화면이 열려 있으면 패널 갱신
     if (this.treeOpen) {
       this.tree.update(dt);
@@ -457,7 +516,7 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
 
   updateHopperChips() {
     const g = this.game;
-    const key = g.hoppers.map((h) => h.count + ':' + h.color.id).join('|');
+    const key = g.hoppers.map((h) => h.count + ':' + h.goal + ':' + h.level + ':' + h.color.id).join('|');
     if (key === this._hopKey) return;
     this._hopKey = key;
     if (this.hopChips.length !== g.hoppers.length) {
@@ -465,7 +524,7 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
       this.hopChips = g.hoppers.map((h) => {
         const el = document.createElement('div');
         el.className = 'hop-chip';
-        el.innerHTML = `<i class="hop-dot" style="background:${h.color.fill};color:${h.color.fill}"></i><b>0</b><span>${h.color.name}</span>`;
+        el.innerHTML = `<i class="hop-dot" style="background:${h.color.fill};color:${h.color.fill}"></i><b>0</b><small>/0</small><span>${h.color.name}</span>`;
         this.dom.hopperChips.appendChild(el);
         return el;
       });
@@ -474,6 +533,9 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
       const el = this.hopChips[i];
       if (!el) return;
       el.querySelector('b').textContent = fmt(h.count);
+      const sm = el.querySelector('small');
+      if (sm) sm.textContent = '/' + fmt(h.goal || 0);
+      el.classList.toggle('near', h.goal && h.count / h.goal > 0.82);
     });
   }
 

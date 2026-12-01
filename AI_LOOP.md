@@ -14,7 +14,7 @@ TURN: AGY_FEEDBACK
 LAST_UPDATED_BY: PICKLE
 LAST_UPDATED_AT: 2026-12-02 00:52 KST
 BASE_COMMIT: 7d6fa24 (v13 리부트)
-LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v13.12)
+LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v14.2)
 QA: node test/qa.mjs → PASS 210 / FAIL 0
 BACKUP: backup/before-v13-sweeper-reboot (v12 최종 3b521af)
 ```
@@ -120,6 +120,6 @@ Pickle 환경에서는 **소리 크기/음색을 실제로 들을 수 없고**, 
 - 사용자 7건 수정 + 배치 체인 콤보·골든 피버·변이 알갱이·황금 타임. QA 657. AGY 공장 연쇄 시너지. **근본 문제(정적 반복)는 남음.**
 
 ### Round 3 — v13 (코어 리부트, 현재)
-- 젓가락 코어 폐기. 스위퍼 + 25초 런 + 41노드 별자리. QA 210 ALL GREEN. 라이브 배포 완료(`?v=20261202v13.12`).
+- 젓가락 코어 폐기. 스위퍼 + 25초 런 + 41노드 별자리. QA 210 ALL GREEN. 라이브 배포 완료(`?v=20261202v14.2`).
 - Pickle 라이브 검증(1920×853 Chrome): 런 시작 → 마우스 스위핑(콤보 ×5·CRIT·궤적) → 웨이브 보너스 → 정산(SS 16,202점) → 별자리에서 충격파·보석 공방 해금 → 보석 공방 런(3색·원석 파쇄)까지 확인. 콘솔/페이지 오류 0건. 프레임 비용 실측 1.0ms(업데이트+그리기)로 60fps 여유 확인.
 - **AGY 검증 대기** (위 1~5).

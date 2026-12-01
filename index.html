@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>쓱싹 분류대 · 소용돌이 스위퍼 — v13</title>
-<meta name="description" content="커서가 자석 소용돌이가 되어 곡물을 빨아들여 색깔 그릇으로 파파팍 발사하는 25초 타임어택 ASMR 분류 게임. 스팀 인크리멘탈 노드 트리." />
+<title>쓱싹 분류대 · 도파민 오버드라이브 — v14</title>
+<meta name="description" content="커서가 자석 소용돌이가 되어 곡물을 빨아들여 색깔 그릇으로 파파팍 발사하는 타임어택 ASMR 분류 게임. 그릇 잭팟·대왕 결정체·런 증강 카드." />
 <meta name="theme-color" content="#171226" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261202v13.12" />
+<link rel="stylesheet" href="./styles.css?v=20261202v14.2" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23171226'/%3E%3Cpath d='M32 32c0-8 6-13 13-13' stroke='%238fe3ff' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 32c0 8-6 13-13 13' stroke='%23ffd75e' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23fffdf6'/%3E%3Ccircle cx='49' cy='16' r='3' fill='%23ffd75e'/%3E%3Ccircle cx='15' cy='48' r='3' fill='%238fe3ff'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -28,7 +28,7 @@
       </div>
       <div class="brand-text">
         <div class="brand-title">쓱싹 분류대</div>
-        <div class="brand-sub">VORTEX SWEEPER · v13</div>
+        <div class="brand-sub">VORTEX SWEEPER · v14</div>
       </div>
     </div>
 
@@ -88,6 +88,8 @@
   <main id="stage">
     <canvas id="scene" aria-label="분류 작업대"></canvas>
     <div id="feverTint"></div>
+    <div id="jackpotTag" class="jackpot-tag hidden">JACKPOT <b>×1.0</b></div>
+    <div id="augmentTag" class="augment-tag hidden"></div>
     <div id="waveTag" class="wave-tag"></div>
     <div id="startHint" class="start-hint">
       <span class="sh-ico">✧</span>
@@ -135,7 +137,7 @@
         </div>
         <div class="title-footer">
           <span id="titleRecord">아직 기록이 없습니다</span>
-          <span id="titleVersion">v13 · SWEEPER REBOOT</span>
+          <span id="titleVersion">v14 · DOPAMINE OVERDRIVE</span>
         </div>
       </div>
       <div class="title-keys">
@@ -170,6 +172,10 @@
       </div>
       <div class="st-grid" id="stGrid"></div>
       <div class="st-colors" id="stColors"></div>
+      <div class="st-augment" id="stAugment">
+        <div class="sa-head"><b>다음 런 증강</b><span>1장 선택 · 그 런에만 적용</span></div>
+        <div class="sa-cards" id="stAugCards"></div>
+      </div>
       <div class="st-actions">
         <button id="btnSettleTree" class="primary-btn"><span class="pb-main">별자리 정비</span><span class="pb-sub">해금한 마력으로 성장</span></button>
         <button id="btnSettleAgain" class="ghost-btn">한 번 더</button>
@@ -228,12 +234,12 @@
         <span>진행 초기화<small>마력·노드를 모두 지웁니다</small></span>
         <button id="btnReset" class="ghost-btn small">초기화</button>
       </div>
-      <div class="mc-foot">쓱싹 분류대 v13 · 소용돌이 스위퍼 리부트</div>
+      <div class="mc-foot">쓱싹 분류대 v14 · 도파민 오버드라이브</div>
     </div>
   </div>
 
   <div id="fatal" class="hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261202v13.12"></script>
+<script type="module" src="./src/main.js?v=20261202v14.2"></script>
 </body>
 </html>

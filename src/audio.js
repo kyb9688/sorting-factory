@@ -325,8 +325,41 @@ export class AudioEngine {
     this.noise({ freq: 7000, q: 0.9, dur: 0.7, gain: 0.02, rev: 0.8 });
   }
 
-  shatter() {
+  // 그릇 잭팟 — 색이 터지는 환호
+  jackpot() {
     if (!this.ready) return;
+    const seq = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+    seq.forEach((f, i) => this.tone(f, { type: 'sine', dur: 0.5, gain: 0.06, delay: i * 0.045, rev: 0.75 }));
+    this.tone(130.81, { type: 'triangle', dur: 0.5, gain: 0.09, slide: 0.7 });
+    this.noise({ freq: 4200, sweepTo: 9000, q: 0.8, dur: 0.4, gain: 0.035, rev: 0.6 });
+  }
+
+  // 대왕 결정체 강림 — 낮게 깔리는 공명
+  bossSpawn() {
+    if (!this.ready) return;
+    this.tone(55, { type: 'sine', dur: 1.6, gain: 0.14, slide: 1.4 });
+    this.tone(110, { type: 'triangle', dur: 1.4, gain: 0.05, slide: 1.3, rev: 0.7 });
+    this.tone(220, { type: 'sine', dur: 1.2, gain: 0.035, delay: 0.1, rev: 0.8 });
+    this.noise({ freq: 300, sweepTo: 2200, q: 1.2, dur: 1.1, gain: 0.05, rev: 0.6 });
+  }
+
+  // 대왕 결정체 파쇄 — 유리 산산조각 + 대형 코드
+  bossKill() {
+    if (!this.ready) return;
+    this.noise({ freq: 7000, sweepTo: 400, q: 0.6, dur: 0.9, gain: 0.16, rev: 0.5 });
+    [261.63, 392.0, 523.25, 783.99, 1046.5, 1567.98].forEach((f, i) => {
+      this.tone(f, { type: 'sine', dur: 1.1, gain: 0.055, delay: i * 0.055, rev: 0.85 });
+    });
+    this.tone(65.41, { type: 'sine', dur: 1.4, gain: 0.13, slide: 0.6 });
+  }
+
+  augment() {
+    if (!this.ready) return;
+    [392.0, 493.88, 587.33, 783.99].forEach((f, i) => this.tone(f, { type: 'triangle', dur: 0.5, gain: 0.04, delay: i * 0.07, rev: 0.7 }));
+    this.noise({ freq: 6000, q: 1.4, dur: 0.2, gain: 0.02, rev: 0.5 });
+  }
+
+  shatter() {    if (!this.ready) return;
     this.noise({ freq: 5200, sweepTo: 900, q: 0.7, dur: 0.3, gain: 0.11, rev: 0.4 });
     this.tone(150, { type: 'triangle', dur: 0.28, gain: 0.08, slide: 0.5 });
     this.tone(2400, { type: 'sine', dur: 0.4, gain: 0.03, delay: 0.02, rev: 0.6 });

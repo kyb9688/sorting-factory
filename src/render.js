@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.12';
+import { COLORS, STAGES } from './config.js?v=20261202v14.2';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -37,7 +37,10 @@ export class Renderer {
     this.banners = [];
     this.shakeT = 0;
     this.shakeAmp = 0;
-    this.flash = 0;
+    this.flashT = 0;
+    this.flashColor = '255,255,255';
+    this.motes = [];
+    for (let i = 0; i < 46; i++) this.motes.push({ x: Math.random(), y: Math.random(), r: 0.6 + Math.random() * 2.2, s: 0.01 + Math.random() * 0.03, p: Math.random() * 6 });
     this.sprites = new Map();
     this.bg = null;
     this.bgKey = '';
@@ -72,7 +75,34 @@ export class Renderer {
     this.bolts = [];
     this.confetti = [];
     this.banners = [];
-    this.flash = 0;
+    this.flashT = 0;
+  }
+
+  // 잭팟·보스 파쇄 같은 '화면이 뒤집히는' 순간의 섬광
+  flash(amount, color) {
+    this.flashT = Math.max(this.flashT, amount || 0.2);
+    this.flashColor = color || '255,255,255';
+  }
+
+  // 그릇이 넘쳐 알갱이가 fountain처럼 솟는 연출
+  fountain(x, y, color, n) {
+    const count = Math.min(48, n || 20);
+    for (let i = 0; i < count; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.5;
+      const sp = 220 + Math.random() * 430;
+      this.pops.push({
+        x: x + (Math.random() - 0.5) * 40,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        r: 2 + Math.random() * 3.4,
+        color: Math.random() < 0.3 ? '#fff3c4' : color,
+        t: 0,
+        life: 0.7 + Math.random() * 0.6,
+        spin: Math.random() * 6
+      });
+    }
+    if (this.pops.length > 460) this.pops.splice(0, this.pops.length - 460);
   }
 
   shake(amp) {
@@ -331,6 +361,7 @@ export class Renderer {
     this.drawHoppers(ctx, game, s);
     this.drawBeacons(ctx, game, s);
     this.drawGrains(ctx, game, s);
+    this.drawBoss(ctx, game, s);
     this.drawOrbitAndCursor(ctx, game, s);
     this.drawFlights(ctx, game, s);
     this.drawSpirits(ctx, game, s);
@@ -342,6 +373,7 @@ export class Renderer {
     this.drawConfetti(ctx, d);
     this.drawBanners(ctx, d, s);
     this.drawOverlays(ctx, game, s);
+    if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - d * 1.9);
 
     this.stats.grains = game.grains.length;
     this.stats.flights = game.flying.length;
@@ -418,6 +450,24 @@ export class Renderer {
         ctx.globalAlpha = 1;
       }
 
+      // 잭팟 목표 진행 링 — 그릇 입구를 한 바퀴 도는 빛
+      const goal = h.goal || 0;
+      const prog = goal ? Math.min(1, (h.count || 0) / goal) : 0;
+      const ringR = w * 0.4;
+      ctx.beginPath();
+      ctx.ellipse(h.x, y + hh * 0.1, ringR, hh * 0.26, 0, 0, TAU);
+      ctx.strokeStyle = 'rgba(10,8,6,.35)';
+      ctx.lineWidth = 3.4 * s;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(h.x, y + hh * 0.1, ringR, hh * 0.26, 0, -Math.PI / 2, -Math.PI / 2 + TAU * prog);
+      ctx.strokeStyle = prog > 0.82 ? '#fff3c4' : col.light;
+      ctx.lineWidth = (3.4 + (h.jackpotPulse || 0) * 3) * s;
+      ctx.shadowColor = col.glow;
+      ctx.shadowBlur = prog > 0.82 ? 12 : 6;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
       // 라벨 — 그릇 색 밝기에 따라 잉크를 바꾼다
       const lum = luminance(col.fill);
       const ink = lum > 0.6 ? 'rgba(28,20,12,.82)' : 'rgba(255,252,244,.92)';
@@ -431,12 +481,19 @@ export class Renderer {
       ctx.shadowBlur = 4;
       ctx.fillText(String(h.count || 0), h.x, y + hh * 0.88);
       ctx.shadowBlur = 0;
+      // 목표량과 잭팟 레벨
+      if (h.goal) {
+        ctx.font = `600 ${9 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+        ctx.fillStyle = prog > 0.82 ? 'rgba(255,240,180,.95)' : ink;
+        ctx.globalAlpha = 0.75;
+        ctx.fillText('/ ' + h.goal + (h.level ? '  LV' + h.level : ''), h.x, y + hh * 1.04);
+        ctx.globalAlpha = 1;
+      }
       ctx.restore();
     }
   }
 
-  drawGrains(ctx, game, s) {
-    for (const g of game.grains) {
+  drawGrains(ctx, game, s) {    for (const g of game.grains) {
       if (!g.alive) continue;
       const col = COLORS[g.color];
       const sprite = this.grainSprite(col, g.kind);
@@ -477,6 +534,115 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  // ───────────────────────────────────── v14 대왕 결정체
+  drawBoss(ctx, game, s) {
+    const b = game.boss;
+    if (!b || !b.alive) return;
+    const t = this.time;
+    const pct = Math.max(0, b.hp / b.maxHp);
+    const hit = b.hit || 0;
+    const remain = Math.max(0, 1 - b.t / b.life);
+    ctx.save();
+    ctx.translate(b.x, b.y);
+
+    // 흡입 오라
+    const aura = ctx.createRadialGradient(0, 0, b.r * 0.2, 0, 0, b.r * 2.3);
+    aura.addColorStop(0, 'rgba(150,235,255,.30)');
+    aura.addColorStop(0.6, 'rgba(90,180,255,.10)');
+    aura.addColorStop(1, 'rgba(90,180,255,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(0, 0, b.r * 2.3, 0, TAU); ctx.fill();
+
+    // 흡수되는 알갱이 방향 표시 — 회전하는 나선
+    ctx.save();
+    ctx.rotate(t * 0.9);
+    for (let a = 0; a < 3; a++) {
+      ctx.beginPath();
+      for (let k = 0; k <= 18; k++) {
+        const u = k / 18;
+        const rad = b.r * (1.1 + u * 1.1);
+        const ang = (a / 3) * TAU + u * 2.1;
+        const x = Math.cos(ang) * rad;
+        const y = Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(170,240,255,.35)';
+      ctx.lineWidth = 1.6 * s;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 본체 — 거대한 결정
+    ctx.save();
+    ctx.rotate(b.angle);
+    const scale = 1 + hit * 0.06 + Math.sin(t * 3) * 0.012;
+    ctx.scale(scale, scale);
+    const grad = ctx.createLinearGradient(-b.r, -b.r, b.r, b.r);
+    grad.addColorStop(0, '#f4ffff');
+    grad.addColorStop(0.4, '#9fe7ff');
+    grad.addColorStop(1, '#2c6f9e');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI / 2 + (i / 7) * TAU;
+      const ra = b.r * (i % 2 === 0 ? 1 : 0.72);
+      const x = Math.cos(a) * ra;
+      const y = Math.sin(a) * ra;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)';
+    ctx.lineWidth = 2.2 * s;
+    ctx.stroke();
+    // 내부 코어
+    const core = ctx.createRadialGradient(0, 0, 0, 0, 0, b.r * 0.6);
+    core.addColorStop(0, `rgba(255,255,255,${0.55 + 0.25 * Math.sin(t * 5)})`);
+    core.addColorStop(0.5, 'rgba(120,220,255,.35)');
+    core.addColorStop(1, 'rgba(120,220,255,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(0, 0, b.r * 0.6, 0, TAU); ctx.fill();
+    // 금이 간 모양 — HP가 줄수록 많아진다
+    const cracks = Math.min(6, Math.round((1 - pct) * 7));
+    ctx.strokeStyle = 'rgba(255,255,255,.55)';
+    ctx.lineWidth = 1.4 * s;
+    for (let i = 0; i < cracks; i++) {
+      const a = (i / 6) * TAU + b.seed;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * b.r * 0.15, Math.sin(a) * b.r * 0.15);
+      ctx.lineTo(Math.cos(a + 0.25) * b.r * 0.55, Math.sin(a + 0.25) * b.r * 0.55);
+      ctx.lineTo(Math.cos(a - 0.1) * b.r * 0.95, Math.sin(a - 0.1) * b.r * 0.95);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // HP 바 + 이름
+    const w = Math.max(120 * s, b.r * 3.2);
+    const y0 = -b.r - 34 * s;
+    ctx.fillStyle = 'rgba(6,14,24,.72)';
+    roundRect(ctx, -w / 2, y0, w, 13 * s, 6 * s);
+    ctx.fill();
+    const hpGrad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+    hpGrad.addColorStop(0, '#8fe3ff');
+    hpGrad.addColorStop(1, '#b9a6ff');
+    ctx.fillStyle = hpGrad;
+    roundRect(ctx, -w / 2 + 1.5 * s, y0 + 1.5 * s, Math.max(0, (w - 3 * s) * pct), 10 * s, 5 * s);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.font = `700 ${11 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(232,248,255,.95)';
+    ctx.shadowColor = 'rgba(0,0,0,.6)';
+    ctx.shadowBlur = 4;
+    ctx.fillText('대왕 결정체  ' + Math.max(0, Math.ceil(b.hp)) + ' / ' + b.maxHp, 0, y0 - 6 * s);
+    // 남은 시간 얇은 바
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,.18)';
+    ctx.fillRect(-w / 2, y0 + 15 * s, w, 2 * s);
+    ctx.fillStyle = remain < 0.3 ? 'rgba(255,110,90,.9)' : 'rgba(255,240,180,.55)';
+    ctx.fillRect(-w / 2, y0 + 15 * s, w * remain, 2 * s);
+    ctx.restore();
   }
 
   drawOrbitAndCursor(ctx, game, s) {
@@ -891,6 +1057,24 @@ export class Renderer {
   }
 
   drawOverlays(ctx, game, s) {
+    // 떠다니는 먼지 — 테이블에 공기와 깊이를 준다
+    for (const m of this.motes) {
+      const x = ((m.x + this.time * m.s * 0.35) % 1) * this.w;
+      const y = ((m.y + Math.sin(this.time * 0.25 + m.p) * 0.01) % 1) * this.h;
+      ctx.globalAlpha = 0.08 + 0.1 * (0.5 + 0.5 * Math.sin(this.time * 0.8 + m.p));
+      ctx.fillStyle = '#fff6d8';
+      ctx.beginPath();
+      ctx.arc(x, y, m.r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // 잭팟·보스 파쇄 섬광
+    if (this.flashT > 0) {
+      ctx.fillStyle = `rgba(${this.flashColor},${Math.min(0.55, this.flashT * 1.1)})`;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
+
     // 마지막 5초 붉은 맥동
     if (game.mode === 'run' && game.time <= 5 && game.feverTime <= 0) {
       const p = 0.5 + 0.5 * Math.sin(this.time * 9);

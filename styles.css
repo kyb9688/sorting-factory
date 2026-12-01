@@ -1,4 +1,4 @@
-/* 쓱싹 분류대 v13 (20261202v13.12) — 소용돌이 스위퍼 UI
+/* 쓱싹 분류대 v14 (20261202v14.2) — 도파민 오버드라이브 UI
    어두운 우주 + 따뜻한 나무 테이블의 대비. 숫자는 크고 또렷하게. */
 
 :root {
@@ -675,3 +675,80 @@ body.muted .icon-btn .ico-off { display: block; }
   .tree-panel { position: fixed; left: 12px; right: 12px; bottom: 84px; top: auto; width: auto; max-height: 42vh; }
   .tree-legend { display: none; }
 }
+
+/* ─────────────────────────────────────────── v14: 잭팟 · 증강 · 보스 */
+.jackpot-tag {
+  position: absolute; right: 18px; top: 16px;
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 16px; border-radius: 99px;
+  font-size: 10.5px; letter-spacing: 2.4px; font-weight: 700;
+  color: #2a1a05;
+  background: linear-gradient(180deg, #ffe9a8, #ffc247);
+  box-shadow: 0 6px 26px rgba(255, 190, 70, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+  transition: transform 0.15s ease-out;
+}
+.jackpot-tag b { font-size: 15px; letter-spacing: 0; }
+.jackpot-tag.hot { animation: jackpotPulse 0.7s ease-in-out infinite; }
+.jackpot-tag.hot b { color: #a0220a; }
+@keyframes jackpotPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 6px 26px rgba(255, 190, 70, 0.4); }
+  50% { transform: scale(1.07); box-shadow: 0 8px 40px rgba(255, 220, 110, 0.8); }
+}
+
+.augment-tag {
+  position: absolute; left: 18px; bottom: 16px;
+  display: flex; align-items: center; gap: 8px;
+  max-width: 340px;
+  padding: 7px 13px; border-radius: 12px;
+  background: rgba(14, 10, 24, 0.72);
+  border: 1px solid color-mix(in srgb, var(--tone, #ffd75e) 55%, transparent);
+  color: rgba(255, 250, 240, 0.92);
+  font-size: 10.5px;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+.augment-tag span { color: var(--tone, #ffd75e); font-size: 12px; }
+.augment-tag b { color: var(--tone, #ffd75e); font-weight: 700; }
+.augment-tag i { color: rgba(255, 250, 240, 0.6); font-style: normal; }
+
+.hop-chip small { color: var(--ink-dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+.hop-chip.near {
+  border-color: rgba(255, 224, 140, 0.55);
+  background: rgba(255, 210, 100, 0.12);
+  box-shadow: 0 0 16px rgba(255, 200, 80, 0.25);
+}
+.hop-chip.near b { color: #ffe9a8; }
+
+.st-augment { margin-top: 14px; }
+.sa-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.sa-head b { font-size: 12px; color: #ffe9a8; letter-spacing: 0.4px; }
+.sa-head span { font-size: 10px; color: var(--ink-dim); }
+.sa-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sa-card {
+  position: relative;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  padding: 10px 11px 26px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+}
+.sa-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--tone) 60%, transparent); }
+.sa-card .sa-ico { color: var(--tone); font-size: 16px; line-height: 1; }
+.sa-card b { font-size: 12px; color: var(--tone); }
+.sa-card i { font-style: normal; font-size: 10px; line-height: 1.35; color: rgba(255, 248, 240, 0.65); }
+.sa-card em {
+  position: absolute; right: 9px; bottom: 7px;
+  font-style: normal; font-size: 9px; letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.35);
+}
+.sa-card.on {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--tone) 30%, transparent);
+}
+.sa-card.on em { color: var(--tone); font-weight: 700; }

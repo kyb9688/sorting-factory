@@ -3,7 +3,7 @@
 // 리스트형 상점이 아니라, 드래그로 옮기고 휠로 확대되는 별자리 판.
 // 노드는 전제 조건과 연결선으로 이어져 있고, 해금하면 빛이 흐른다.
 
-import { NODES, NODE_BY_ID, LINKS, BRANCHES, canBuy, isUnlocked, fmt } from './config.js?v=20261202v13.12';
+import { NODES, NODE_BY_ID, LINKS, BRANCHES, canBuy, isUnlocked, fmt } from './config.js?v=20261202v14.2';
 
 const BW = 1840;
 const BH = 1020;

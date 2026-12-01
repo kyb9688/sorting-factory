@@ -1,4 +1,4 @@
-// 쓱싹 분류대 v13 QA — 스위퍼 코어 리부트 검증
+// 쓱싹 분류대 v14 QA — 도파민 오버드라이브(잭팟·보스·증강) 검증
 //
 //   node test/qa.mjs
 //
@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v13.12';
+const VER = process.env.SF_VER || '20261202v14.2';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
@@ -34,7 +34,8 @@ const { UI } = await import(modUrl('src/ui.js'));
 const {
   VERSION, NODES, NODE_BY_ID, LINKS, BRANCHES, COLORS, STAGES, STAGE_BY_ID, RUN, VORTEX,
   COMBO, FEVER, SHOCK, SPECIAL, ECHO, computeEffects, canBuy, isUnlocked, comboTier, waveGoal,
-  gradeFor, stageMix, treeBounds, totalTreeCost, fmt, fmtTime
+  gradeFor, stageMix, treeBounds, totalTreeCost, fmt, fmtTime,
+  BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment, stagePar
 } = CFG;
 
 let pass = 0, fail = 0;
@@ -217,11 +218,12 @@ function memStorage() {
 }
 
 function stubs() {
-  const calls = { pops: 0, rings: 0, texts: 0, banners: 0, bolts: 0, confetti: 0, shakes: 0, textLog: [] };
+  const calls = { pops: 0, rings: 0, texts: 0, banners: 0, bolts: 0, confetti: 0, shakes: 0, fountains: 0, flashes: 0, textLog: [] };
   const renderer = {
     addPop() { calls.pops++; }, addRing() { calls.rings++; },
     addText(x, y, text, opts) { calls.texts++; calls.textLog.push({ x, y, text, opts }); },
     addBolt() { calls.bolts++; }, addConfetti() { calls.confetti++; }, banner() { calls.banners++; },
+    fountain() { calls.fountains++; }, flash() { calls.flashes++; },
     shake() { calls.shakes++; }, layout() {}, setSize() {}, clearFX() {}, draw() {}
   };
   const audioCalls = [];
@@ -266,12 +268,12 @@ function buyAll(game) {
 
 // ═════════════════════════════════════════════════════════════ A. 버전/폐기
 {
-  eq('A1 VERSION이 v13이다', VERSION, '20261202v13.12');
+  eq('A1 VERSION이 v14다', VERSION, '20261202v14.2');
   const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js'];
-  check('A2 모든 배포 파일에 ?v=20261202v13.12 캐시버스터', files.every((f) => {
+  check('A2 모든 배포 파일에 ?v=20261202v14.2 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
-    return src.indexOf('20261202v13.12') >= 0;
-  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v13.12') < 0).join(','));
+    return src.indexOf('20261202v14.2') >= 0;
+  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v14.2') < 0).join(','));
   check('A3 옛 태그(20261202v12b)가 남지 않았다', files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v12b') < 0));
   check('A4 index.html이 scene 캔버스를 가진다', readFileSync(join(REPO, 'index.html'), 'utf8').indexOf('id="scene"') >= 0);
   check('A5 index.html이 treeCanvas를 가진다', readFileSync(join(REPO, 'index.html'), 'utf8').indexOf('id="treeCanvas"') >= 0);
@@ -284,7 +286,7 @@ function buyAll(game) {
   check('A9 어떤 파일도 삭제된 모듈을 import하지 않는다', !/from '\.\/(physics|plates|assets)\.js/.test(srcAll));
   check('A10 main.js가 소용돌이 입력(setPointer)을 쓴다', /setPointer/.test(readFileSync(join(REPO, 'src/main.js'), 'utf8')));
   check('A11 game.js가 vortex를 코어로 쓴다', /vortexRadius|applyVortex/.test(readFileSync(join(REPO, 'src/game.js'), 'utf8')));
-  check('A12 타이틀이 v13을 표시한다', /v13/i.test(readFileSync(join(REPO, 'index.html'), 'utf8')));
+  check('A12 타이틀이 v14를 표시한다', /v14/i.test(readFileSync(join(REPO, 'index.html'), 'utf8')) && !/v13/i.test(readFileSync(join(REPO, 'index.html'), 'utf8')));
 }
 
 // ════════════════════════════════════════════════════ B. 별자리 노드 정의
@@ -658,16 +660,18 @@ function buyAll(game) {
   for (let i = 0; i < 180; i++) giant.update(1 / 60);
   check('F4 원석이 갈려 파편이 된다', giant.giantsShattered >= 1 && (giant.grains.some((x) => x.kind === 'shard') || giant.flying.length > 0 || giant.collected > 0), 'giants=' + giant.giantsShattered + ' collected=' + giant.collected);
 
-  // 충격파
+  // 충격파 — v14부터는 첫 런부터 기본 제공, 쿨다운으로만 제한
   const { game: sh } = makeGame(33);
   sh.startRun('wood');
-  eq('F5 충격파는 기본적으로 잠겨 있다', sh.shockwave().ok, false);
+  const r1 = sh.shockwave();
+  check('F5 충격파는 첫 런부터 열려 있다', r1.ok === true && sh.fx.shockUnlock === true);
+  check('F6 충격파가 나가고 원을 남긴다', r1.ok && sh.shocks.length === 1);
+  check('F7 충격파 반경은 소용돌이보다 크다', r1.radius > VORTEX.baseRadius * sh.scale);
+  check('F8 쿨다운 중에는 다시 못 쓴다', !sh.shockwave().ok);
+  const cdBefore = sh.shockCd;
   sh.state.owned.push('shock1');
   sh.fx = computeEffects(sh.state.owned);
-  const r1 = sh.shockwave();
-  check('F6 해금하면 충격파가 나간다', r1.ok && sh.shocks.length === 1);
-  check('F7 충격파 반경은 반경 노드보다 크다', r1.radius > VORTEX.baseRadius);
-  check('F8 쿨다운 중에는 다시 못 쓴다', !sh.shockwave().ok);
+  check('F8b 충격파 강화 노드가 쿨다운을 줄인다', sh.fx.shockCd < cdBefore && sh.fx.shockRadius > SHOCK.radius);
   check('F9 쿨다운이 줄어든다', (() => { const cd = sh.shockCd; sh.update(0.4); return sh.shockCd < cd; })());
   check('F10 대형 원석을 한 방에 부순다', (() => {
     const { game: sg } = makeGame(34);
@@ -710,9 +714,9 @@ function buyAll(game) {
   const { game: spark } = makeGame(37);
   spark.state.owned.push('shock1', 'spark1');
   spark.fx = computeEffects(spark.state.owned);
+  spark.startRun('wood');
   spark.fx.sparkChance = 1;
   spark.fx.sparkChain = 3;
-  spark.startRun('wood');
   spark.rng = () => 0.5;
   const target = spark.grains[0];
   target.color = 0;
@@ -963,6 +967,169 @@ function buyAll(game) {
   }
 }
 
+// ═══════════════════════════════════════ N. v14 잭팟·대왕 결정체·증강
+{
+  check('N1 잭팟/보스/증강 데이터가 로드된다', BOWL.baseGoal > 0 && BOSS.hpBase > 0 && AUGMENTS.length >= 8 && AUGMENT_BY_ID.greed);
+
+  // 그릇 목표
+  const { game: bg } = makeGame(71);
+  bg.startRun('wood');
+  const goal1 = bg.hoppers[0].goal;
+  bg.wave = 4;
+  const goal4 = bg.bowlGoal();
+  check('N2 그릇 목표가 웨이브에 따라 커진다', goal1 > 0 && goal4 > goal1, goal1 + '→' + goal4);
+
+  // 잭팟
+  const { game: jp, calls: jcalls, audioCalls: jaudio } = makeGame(72);
+  jp.startRun('wood');
+  const hop = jp.hoppers[0];
+  hop.goal = 20;
+  hop.count = hop.goal - 1;
+  const launchedBefore = jp.launched;
+  const multBefore = jp.jackpotMult;
+  jp.combo = 0;
+  jp.land({ color: 0, kind: 'grain', x1: 0, y1: 0, hop, origin: { x: 300, y: 300 } });
+  check('N3 그릇이 차면 잭팟이 터진다', jp.jackpotCount === 1 && hop.count === 0 && hop.level === 1, 'count=' + hop.count + ' lv=' + hop.level);
+  check('N4 잭팟 배율이 오른다', jp.jackpotMult > multBefore, 'mult=' + jp.jackpotMult);
+  check('N5 잭팟이 같은 색을 연쇄 발사한다', jp.launched - launchedBefore >= 1, 'launched+' + (jp.launched - launchedBefore));
+  check('N6 잭팟 연출(배너·섬광·분수)이 호출된다', jcalls.banners > 0 && jcalls.fountains > 0 && jcalls.flashes > 0, JSON.stringify({b:jcalls.banners,f:jcalls.fountains,fl:jcalls.flashes}));
+  truthy('N7 잭팟 사운드가 난다', jaudio.some((a) => a[0] === 'jackpot'));
+
+  // 잭팟 배율이 점수에 곱해진다
+  const { game: jm } = makeGame(73);
+  jm.startRun('wood');
+  jm.rng = () => 0.999;
+  jm.combo = 0;
+  jm.hoppers[0].goal = 9999;
+  jm.jackpotMult = 2;
+  const s0 = jm.score;
+  jm.land({ color: 0, kind: 'grain', x1: 0, y1: 0, hop: jm.hoppers[0], origin: { x: 0, y: 0 } });
+  eq('N8 잭팟 배율이 착지 점수에 곱해진다', jm.score - s0, COLORS[0].value * 2);
+
+  // 보스 강림
+  const { game: bs } = makeGame(74);
+  bs.startRun('wood');
+  bs.wave = BOSS.everyWaves - 1;
+  bs.completeWave();
+  check('N9 결정체 웨이브에 대왕 결정체가 강림한다', !!bs.boss && bs.boss.alive && bs.boss.maxHp > 0, 'boss=' + !!bs.boss);
+  check('N10 보스 HP가 웨이브·증강 배율을 따른다', bs.boss.maxHp >= BOSS.hpBase, 'hp=' + (bs.boss && bs.boss.maxHp));
+
+  // 보스 피해·파괴
+  const { game: bk, calls: bkcalls } = makeGame(75);
+  bk.startRun('wood');
+  bk.wave = BOSS.everyWaves - 1;
+  bk.completeWave();
+  const boss = bk.boss;
+  const scoreBefore = bk.score;
+  const timeBefore = bk.time;
+  boss.hp = 1;
+  bk.damageBoss(5, 'test');
+  check('N11 보스 HP가 0이 되면 파쇄된다', !boss.alive && bk.bossKills === 1);
+  check('N12 파쇄 보너스 점수·시간이 들어온다', bk.score > scoreBefore && bk.time > timeBefore);
+  check('N13 파편 폭우가 예약된다', bk.bossRain.length >= BOSS.shards, 'rain=' + bk.bossRain.length);
+  check('N14 파쇄 연출이 호출된다', bkcalls.banners > 0);
+
+  // 보스 흡수·도망
+  const { game: be } = makeGame(76);
+  be.startRun('wood');
+  be.wave = BOSS.everyWaves - 1;
+  be.completeWave();
+  const nGrains = be.grains.length;
+  be.updateBoss(1.0);
+  check('N15 보스가 주변 알갱이를 삼킨다', be.grains.filter((g) => g.alive).length < nGrains || nGrains === 0);
+  be.updateBoss(BOSS.life + 1);
+  check('N16 시간 안에 못 부수면 도망친다', !be.boss.alive);
+
+  // 잭팟이 보스에 피해를 준다
+  const { game: bj } = makeGame(77);
+  bj.startRun('wood');
+  bj.wave = BOSS.everyWaves - 1;
+  bj.completeWave();
+  const hp0 = bj.boss.hp;
+  bj.jackpotCount = 0;
+  bj.hoppers[0].count = bj.hoppers[0].goal - 1;
+  bj.land({ color: 0, kind: 'grain', x1: 0, y1: 0, hop: bj.hoppers[0], origin: { x: 0, y: 0 } });
+  check('N17 잭팟이 보스에 큰 피해를 준다', bj.boss.hp <= hp0 - BOSS.jackpotDamage, 'hp=' + bj.boss.hp);
+
+  // 웨이브 보너스 상한
+  const { game: wb } = makeGame(78);
+  wb.startRun('wood');
+  wb.waveBonuses = RUN.waveBonusMax;
+  const t0 = wb.time;
+  wb.completeWave();
+  check('N18 웨이브 보너스는 상한에서 멈춘다', Math.abs(wb.time - t0) < 1e-9 && wb.waveBonuses === RUN.waveBonusMax);
+
+  // 증강 카드
+  const { game: ag } = makeGame(79);
+  ag.startRun('wood');
+  ag.finishRun();
+  check('N19 정산 후 증강 3장이 나온다', Array.isArray(ag.augmentOffer) && ag.augmentOffer.length === 3);
+  eq('N20 증강 카드는 중복되지 않는다', new Set(ag.augmentOffer).size, 3);
+  check('N21 증강 선택이 저장된다', ag.chooseAugment(ag.augmentOffer[0]).ok === true && ag.state.augment === ag.augmentOffer[0]);
+  const picked = AUGMENT_BY_ID[ag.state.augment];
+  const before = computeEffects(ag.state.owned);
+  ag.startRun('wood');
+  check('N22 선택한 증강이 다음 런에 적용된다', ag.fx.augment && ag.fx.augment.id === picked.id);
+  check('N23 증강 효과가 실제 수치를 바꾼다', (() => {
+    const e = picked.effects;
+    if (e.valueMul) return Math.abs(ag.fx.valueMul - before.valueMul * (1 + e.valueMul)) < 1e-9;
+    if (e.rateAdd) return ag.fx.rate === before.rate + e.rateAdd;
+    if (e.radiusMul) return Math.abs(ag.fx.radiusMul - before.radiusMul * (1 + e.radiusMul)) < 1e-9;
+    if (e.timeAdd) return ag.fx.time === before.time + e.timeAdd;
+    if (e.spirits) return ag.fx.spirits === before.spirits + e.spirits;
+    return true;
+  })());
+  ag.finishRun();
+  check('N24 런이 끝나면 증강은 소멸한다', ag.state.augment === null);
+  check('N25 알 수 없는 증강은 거부된다', ag.chooseAugment('nope').ok === false);
+
+  // 저장/이어받기
+  const store = (() => {
+    const m = new Map();
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), _m: m };
+  })();
+  store.setItem('sssort.v13', JSON.stringify({ v: 13, mana: 4321, owned: ['core_seed', 'radius1'], stage: 'wood', runs: 3, best: { wood: 100 }, totalScore: 100 }));
+  const { game: lg } = makeGame(80, { storage: store });
+  check('N26 v13 저장을 그대로 이어받는다', lg.load() === true && lg.state.mana === 4321 && lg.state.owned.indexOf('radius1') >= 0);
+  lg.state.augment = 'greed';
+  lg.save();
+  const { game: lg2 } = makeGame(81, { storage: store });
+  check('N27 v14 저장에 증강/잭팟 기록이 남는다', lg2.load() === true && lg2.state.augment === 'greed');
+
+  // 등급 컷
+  const gr = gradeFor(7000, STAGES[0]);
+  check('N28 등급 컷이 v13보다 엄격하다', gr.ratio < 0.4 && gr.rank !== 'S' && gr.rank !== 'SS', gr.rank + ' ' + gr.ratio.toFixed(2));
+  const grHi = gradeFor(stagePar(STAGES[0]) * 1.3, STAGES[0]);
+  eq('N29 par 1.3배면 SS', grHi.rank, 'SS');
+
+  // 렌더러: 보스·분수·섬광을 실제로 그린다
+  const canvas2 = makeCanvas(1280, 720);
+  const rd = new Renderer(canvas2);
+  rd.setSize(1280, 720, 1);
+  rd.layout({ stage: () => STAGES[0], table: { x: 20, y: 20, w: 1200, h: 560 } });
+  const { game: rg } = makeGame(82);
+  rg.renderer = rd;
+  rg.startRun('wood');
+  rg.wave = BOSS.everyWaves - 1;
+  rg.completeWave();
+  rg.renderer.fountain(rg.boss.x, rg.boss.y, '#ffd75e', 30);
+  rg.renderer.flash(0.3);
+  throwsNot('N30 보스·분수·섬광을 그린다', () => { for (let i = 0; i < 4; i++) { rg.update(1 / 60); rd.draw(rg, 1 / 60); } });
+  check('N31 섬광이 시간이 지나면 사라진다', rd.flashT >= 0 && rd.flashT < 0.3);
+
+  // UI: 정산 카드
+  const dom2 = makeDom();
+  global.window = dom2.window;
+  global.document = dom2.document;
+  const { game: ug } = makeGame(83);
+  const ui2 = new UI(ug);
+  ug.startRun('wood');
+  ug.finishRun();
+  throwsNot('N32 정산 화면에 증강 카드 렌더', () => ui2.showSettlement(ug.lastSummary));
+  check('N33 증강 카드 3장이 그려진다', (dom2.byId.get('stAugCards').innerHTML.match(/data-aug=/g) || []).length === 3,
+    dom2.byId.get('stAugCards').innerHTML.slice(0, 120));
+}
+
 // ══════════════════════════════════════════════════════ K. 소스 정적 검사
 {
   const src = readFileSync(join(REPO, 'src/game.js'), 'utf8');
@@ -976,13 +1143,13 @@ function buyAll(game) {
   check('K5 별자리 패닝/줌이 구현됐다', /onWheel/.test(treeSrc) && /cam\.zoom/.test(treeSrc));
   check('K6 정산 화면 문구가 있다', /별자리 정비/.test(readFileSync(join(REPO, 'index.html'), 'utf8')));
   check('K7 노드 41개가 데이터에 있다', (cfg.match(/id: '/g) || []).length >= 41);
-  check('K8 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v13.12') >= 0);
+  check('K8 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v14.2') >= 0);
   check('K9 옛 v12 스테이지/장비 데이터가 없다', !/GEAR|BLOWER|UPGRADE_TIERS|PRESTIGE/.test(cfg));
   check('K10 game.js가 config 외 모듈에 의존하지 않는다', !/from '\.\/(render|ui|tree|audio)/.test(src));
 }
 
 // ───────────────────────────────────────────────────────────────── summary
-console.log('\n── 쓱싹 분류대 v13 QA · 스위퍼 코어 리부트 ─────────────');
+console.log('\n── 쓱싹 분류대 v14 QA · 도파민 오버드라이브 ─────────────');
 console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
 if (failures.length) {
   console.log('\n실패:');
