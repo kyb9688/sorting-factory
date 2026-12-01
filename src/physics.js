@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, BLOWER } from './config.js?v=20261201r13';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER } from './config.js?v=20261201r14';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -37,6 +37,8 @@ export class World {
     this.preciseDrops = [];
     this.goldGrabs = [];
     this.zoneTicks = [];
+    this.fxQueue = [];      // hand-feel events: grab / drop / sieve / sweep contact
+    this.lastGrabKind = null;
     // ─── stage gimmicks (v6) + gear effects (v7)
     this.grainScale = 1;        // early batches pour big, chunky grains
     this.barriers = [];         // static rail segments (slots, dividers)
@@ -77,6 +79,7 @@ export class World {
       }
       p.leaving = { t: 0, dur: 0.3, fx: p.x, fy: p.y, tx: s.outX, ty: s.outY, respawn: true };
       p.held = false;
+      p.sievePass = true;   // 체를 통과한 알갱이: 정산 가산점
       this.sieveFx.push({ x: p.x, y: p.y });
       drop++;
     }
@@ -128,6 +131,7 @@ export class World {
     this.preciseDrops.length = 0;
     this.goldGrabs.length = 0;
     this.zoneTicks.length = 0;
+    this.fxQueue.length = 0;
     // devices is the game's own array by reference: detach instead of emptying
     // it, or a stage change would wipe the player's placed devices.
     this.devices = [];
@@ -666,36 +670,57 @@ export class World {
   }
 
   grab(tool) {
-    // Chopsticks pick up what you point at: the pinch always keeps to the kind
-    // of the nearest grain. Mode 2 (magnet) doubles the reach; the Magnet Grip
-    // upgrade widens the radius and the number of grains.
+    // v10: 콕 집기는 '집게가 가리킨 알갱이'만 집는다. 예전에는 커서 중심에서
+    // 반경 2.1배 안의 '가장 가까운 알갱이'의 종류를 골라 그 종류를 몽땅
+    // 끌어당겼기 때문에, 기본 조작에서도 다른 색/종류가 자동으로 딸려 왔다.
+    // 이제 자동 동색 수집은 ① 동색 자석집기 해금·사용 중, ② 자석 계열 장비
+    // (티타늄 fx.magnet, 진공 노즐)에서만 일어난다.
     const magnet = tool.mechMode === 'color_magnet';
     const gearFx = tool.gearFx || {};
     const gearMagnet = gearFx.magnet || 1;
-    const R = (tool.grab || 18) * this.scale * 2.1 * (magnet ? 1.6 : 1) * (tool.gripBoost || 1) * gearMagnet;
+    const autoKind = !!(magnet || gearMagnet > 1);
     const cap = Math.max(1, Math.min(22, (tool.grabCap || 3) + (magnet ? 1 : 0) + (tool.gripExtra || 0) + (gearFx.magnetCap || 0)));
+    const g = toolGeometry(tool);
+    const ax = g.tips[0].x, ay = g.tips[0].y, bx = g.tips[1].x, by = g.tips[1].y;
+    // 집게가 벌어진 폭이 곧 '집을 수 있는 폭'이다 (벌림 %가 실제로 반영된다)
+    const margin = Math.max(2.4, (tool.grab || 15) * this.scale * 0.62) * (autoKind ? 1.9 : 1);
+    const autoR = (tool.grab || 18) * this.scale * 2.1 * (magnet ? 1.6 : 1) * (tool.gripBoost || 1) * gearMagnet;
     const cand = [];
     for (const p of this.grains) {
       if (p.leaving || p.held) continue;
-      const d = Math.hypot(p.x - tool.x, p.y - tool.y);
-      if (d < R + p.r) cand.push({ p: p, d: d });
+      const cp = closestOnSeg(p.x, p.y, ax, ay, bx, by);
+      const dTip = Math.hypot(p.x - cp.x, p.y - cp.y);
+      if (dTip > p.r + margin) {
+        // 자석 계열만 커서 주변 넓은 반경에서도 끌어온다
+        if (!autoKind) continue;
+        const dC = Math.hypot(p.x - tool.x, p.y - tool.y);
+        if (dC > autoR + p.r) continue;
+        cand.push({ p: p, d: dC + 12, dTip: dTip });
+        continue;
+      }
+      const dC = Math.hypot(p.x - tool.x, p.y - tool.y);
+      cand.push({ p: p, d: dTip * 2 + dC * 0.1, dTip: dTip });
     }
+    if (!cand.length) return;
     cand.sort((a, b) => a.d - b.d);
-    const sameColorOnly = true;
-    const targetMat = cand.length ? cand[0].p.matId : null;
+    const targetMat = cand[0].p.matId;
     for (let i = 0; i < cand.length && this.held.length < cap; i++) {
       const p = cand[i].p;
-      if (sameColorOnly && targetMat && p.matId !== targetMat) continue;
+      if (p.matId !== targetMat) continue;   // 집게는 한 종류만 — 자동으로 다른 색을 집지 않는다
       p.held = true;
       p.slot = this.held.length;
-      const d = Math.max(1, cand[i].d);
+      const d = Math.max(1, Math.hypot(tool.x - p.x, tool.y - p.y));
       p.vx = (tool.x - p.x) / d * 460;
       p.vy = (tool.y - p.y) / d * 460;
       p.lift = 1;
       if (p.gold) this.goldGrabs.push({ x: p.x, y: p.y });
       this.held.push(p);
+      this.fxQueue.push({ type: 'grab', x: p.x, y: p.y, matId: p.matId, gold: !!p.gold });
     }
-    if (this.held.length) this.holdFx = 0.35;
+    if (this.held.length) {
+      this.holdFx = 0.35;
+      this.lastGrabKind = targetMat;
+    }
   }
 
   releaseAll() {
@@ -711,6 +736,12 @@ export class World {
       const zi = this.zoneAt(p.x, p.y);
       p.zone = zi;
       const z = this.zones[zi];
+      if (z) {
+        this.fxQueue.push({
+          type: 'drop', x: p.x, y: p.y, matId: p.matId,
+          home: z.mats.indexOf(p.matId) >= 0
+        });
+      }
       if (z && z.mats.indexOf(p.matId) >= 0 && !p.precise) {
         p.precise = true;
         this.preciseDrops.push({ x: p.x, y: p.y, gold: !!p.gold });
@@ -718,6 +749,14 @@ export class World {
     }
     this.held.length = 0;
     this.pinchActive = false;
+  }
+
+  // 드레인: 게임이 한 프레임에 한 번 손맛 이벤트를 가져간다.
+  takeFx() {
+    if (!this.fxQueue.length) return null;
+    const out = this.fxQueue.slice();
+    this.fxQueue.length = 0;
+    return out;
   }
 
   takePreciseDrops() {
@@ -1187,8 +1226,8 @@ export class World {
 
   // Whisk everything inside the zones off the table into the bowls.
   collectZones() {
-    const perZone = this.zones.map(() => ({ ok: 0, bad: 0, value: 0, gold: 0, precise: 0 }));
-    let taken = 0, precise = 0;
+    const perZone = this.zones.map(() => ({ ok: 0, bad: 0, value: 0, gold: 0, precise: 0, sieve: 0 }));
+    let taken = 0, precise = 0, sieve = 0;
     for (const p of this.grains) {
       if (p.leaving) continue;
       const z = p.zone;
@@ -1200,6 +1239,8 @@ export class World {
         let v = p.mat.value * (p.gold ? 6 : 1);
         if (p.cracks) v *= 0.5;
         if (p.precise) { v *= PRECISE_BONUS; perZone[z].precise++; precise++; }
+        // v10: 체를 통과해 이미 걸러진 알갱이는 분류 속도 보너스를 받는다
+        if (p.sievePass) { v *= SIEVE_BONUS; perZone[z].sieve++; sieve++; }
         perZone[z].value += v;
         if (p.gold) perZone[z].gold++;
       }
@@ -1214,7 +1255,7 @@ export class World {
     }
     this.held.length = 0;
     this.pinchActive = false;
-    return { perZone: perZone, taken: taken, precise: precise };
+    return { perZone: perZone, taken: taken, precise: precise, sieve: sieve };
   }
 
   // Sweep the leftover unsorted grains away without value (used by "clear" tools).
@@ -1263,7 +1304,7 @@ export function toolSegments(tool) {
 
 export function toolGeometry(tool) {
   const gap = tool.gap;
-  const d = tool.dir || { x: 0.46, y: 0.888 };
+  const d = tool.dir || { x: 0, y: 1 };
   const px = -d.y, py = d.x;
   const tips = [
     { x: tool.x + px * gap * 0.5, y: tool.y + py * gap * 0.5 },

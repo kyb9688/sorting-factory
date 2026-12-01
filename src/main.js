@@ -1,11 +1,11 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r13';
-import { AudioEngine } from './audio.js?v=20261201r13';
-import { Game } from './game.js?v=20261201r13';
-import { UI } from './ui.js?v=20261201r13';
-import { t } from './config.js?v=20261201r13';
-import { preloadAll } from './assets.js?v=20261201r13';
+import { Renderer } from './render.js?v=20261201r14';
+import { AudioEngine } from './audio.js?v=20261201r14';
+import { Game } from './game.js?v=20261201r14';
+import { UI } from './ui.js?v=20261201r14';
+import { t } from './config.js?v=20261201r14';
+import { preloadAll } from './assets.js?v=20261201r14';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -118,6 +118,28 @@ function startPinch(l) {
   tool.pinching = true;
   audio.pinch(true);
 }
+
+// ─── v10: 입력 상태 머신 — pointerup/blur/wheel/모달/툴 전환 어느 경로로 빠져나가도
+// 여기 하나로 돌아와 젓가락이 '집은 채 멈춰' 있는 일이 없게 한다.
+function resetInputState() {
+  clearTimeout(touchTimer);
+  sweepDown = false;
+  dragDev = null;
+  touchMode = null;
+  tapStart = 0;
+  if (!tool) return;
+  const wasHolding = tool.pinching;
+  tool.pinching = false;
+  tool.sweeping = false;
+  tool.wide = false;
+  tool.grounded = false;
+  tool.vx = 0;
+  tool.vy = 0;
+  if (wasHolding && game.world && game.world.releaseAll) {
+    try { game.world.releaseAll(); } catch (e) { /* no world yet */ }
+  }
+}
+game.resetInput = resetInputState;
 
 function onPointerDown(e) {
   audio.resume();
@@ -238,13 +260,23 @@ canvas.addEventListener('pointerleave', () => { tool.vx *= 0.3; tool.vy *= 0.3; 
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  // 끌고 있는 송풍기는 휠로 각도를 돌린다 (15°씩)
+  // 끌고 있는 송풍기는 휠로 각도를 돌린다 (15°씩) — 도구 각도와 충돌하지 않게 먼저 분기
   if (dragDev && dragDev.type === 'blower') {
     game.rotateDevice(dragDev, (e.deltaY > 0 ? 1 : -1) * Math.PI / 12);
     return;
   }
-  tool.spread = Math.max(-0.35, Math.min(1.4, tool.spread - e.deltaY * 0.0012));
-  tool.spreadHint = 1.7;
+  if (ui.$modalOpen) return;
+  if (e.shiftKey) {
+    // Shift+휠 = 벌림(집게 폭). 0~100%가 실제로 집히는 폭에 반영된다.
+    tool.spread = Math.max(-0.35, Math.min(1.4, tool.spread - e.deltaY * 0.0016));
+    tool.spreadHint = 1.8;
+    return;
+  }
+  // 휠 = 자루 각도. 기본은 수직(0°)이고, 돌리는 방향으로 부드럽게 꺾인다.
+  const step = (e.deltaY > 0 ? 1 : -1) * Math.PI / 36;   // ~5°
+  const lim = Math.PI * 0.44;
+  tool.angleTarget = Math.max(-lim, Math.min(lim, (tool.angleTarget == null ? (tool.angle || 0) : tool.angleTarget) + step));
+  tool.angleHint = 1.8;
 }, { passive: false });
 
 // ---------------------------------------------------------------- keyboard
@@ -287,8 +319,15 @@ window.addEventListener('keydown', (e) => {
   if (k === 'Tab') {
     e.preventDefault();
     audio.resume();
-    if (ui.$modalOpen) ui.closeModal();
-    ui.togglePanel();
+    // Tab은 언제나 '토글' — 업그레이드 창이 열려 있으면 반드시 닫힌다
+    // (포커스가 모달 내부 버튼에 있어도 window 키다운으로 여기까지 온다)
+    if (ui.modalKind === 'upgrades') {
+      ui.closeModal();
+    } else {
+      if (ui.$modalOpen) ui.closeModal();
+      resetInputState();
+      ui.togglePanel(true);
+    }
     return;
   }
   if (ui.$modalOpen) return; // the open modal owns the rest of the keyboard
@@ -351,12 +390,12 @@ window.addEventListener('keyup', (e) => {
   if (e.key === 'Shift') tool.wide = false;
 });
 window.addEventListener('blur', () => {
-  tool.wide = false;
-  tool.pinching = false;
-  sweepDown = false;
-  if (dragDev) dragDev._dragging = false;
-  dragDev = null;
+  resetInputState();
 });
+// 창을 떠나거나 포인터 이벤트를 놓치면 집기/쓸기 상태를 반드시 풀어 준다
+window.addEventListener('pointercancel', () => resetInputState());
+window.addEventListener('contextmenu', () => { if (tool.pinching) resetInputState(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) resetInputState(); });
 
 // --------------------------------------------------------------- main loop
 let prev = performance.now();

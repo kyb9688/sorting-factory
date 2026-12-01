@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r13';
-import { fmtClock } from './game.js?v=20261201r13';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r13';
+} from './config.js?v=20261201r14';
+import { fmtClock } from './game.js?v=20261201r14';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r14';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -100,6 +100,7 @@ export class UI {
       btnSound: el('btnSound'),
       btnSettings: el('btnSettings'),
       btnStage: el('stageChip'),
+      newGame: el('btnNewGame'),
       seed: el('seedLabel'),
       cashGap: el('cashGap'),
       fps: el('fps'),
@@ -113,6 +114,7 @@ export class UI {
     const $ = this.$;
     $.startBtn.addEventListener('click', () => this.startFromTitle());
     $.contBtn.addEventListener('click', () => this.startFromTitle());
+    if ($.newGame) $.newGame.addEventListener('click', () => this.newGameFromTitle());
     $.btnPanel.addEventListener('click', () => this.togglePanel());
     $.btnSound.addEventListener('click', () => {
       g.state.muted = !g.state.muted;
@@ -139,7 +141,33 @@ export class UI {
     setTimeout(() => title.classList.add('hidden'), 620);
     this.$.startBtn.blur();
     this.$.contBtn.blur();
+    if (this.$.newGame) this.$.newGame.blur();
     this.syncAll();
+  }
+
+  // v10: '새 게임' — 세이브를 지우고 Stage 1부터 새로 시작한다.
+  newGameFromTitle() {
+    const st = this.game.state;
+    const run = () => {
+      this.audioResume();
+      this.game.newGame();
+      const title = this.$.title;
+      title.classList.add('gone');
+      setTimeout(() => title.classList.add('hidden'), 620);
+      this.$.startBtn.blur();
+      this.$.contBtn.blur();
+      if (this.$.newGame) this.$.newGame.blur();
+      this.syncAll();
+      this.toast(t(this.lang, 'newGameOn'));
+    };
+    const hasSave = !!(st && ((st.total || 0) > 0 || (st.batches || 0) > 0));
+    if (!hasSave) { run(); return; }
+    const L = this.lang;
+    const host = this.popup(t(L, 'newGameTitle'),
+      [t(L, 'newGameBody'), '<span class="pm-k">' + t(L, 'newGameKeep') + '</span>'],
+      { icon: '↺', tone: 'warn', okLabel: t(L, 'newGameYes') });
+    const ok = host.querySelector('.sf-popup-ok');
+    ok.addEventListener('click', run, { once: false });
   }
 
   // ------------------------------------------------------ upgrade window
@@ -164,9 +192,12 @@ export class UI {
       '<div class="win-head">' +
       '<div><div class="win-eyebrow">' + t(L, 'winSub') + '</div>' +
       '<h2>' + t(L, 'winTitle') + '</h2></div>' +
-      '<button class="icon-btn win-close modal-close" aria-label="' + t(L, 'close') + '">' +
+      '<div class="win-head-right">' +
+      '<div class="win-money" id="winMoneyBox" title="' + t(L, 'money') + '">' +
+      '<span>' + t(L, 'money') + '</span><b id="winMoney">₩ ' + fmt(this.game.state.money) + '</b></div>' +
+      '<button class="icon-btn win-close modal-close" aria-label="' + t(L, 'close') + '" title="Tab">' +
       '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
-      '</button></div>' +
+      '</button></div></div>' +
       '<div class="win-tabs">' + tabs.map((tb) =>
         '<button class="win-tab' + (this.upTab === tb.id ? ' on' : '') + '" data-tab="' + tb.id + '">' +
         '<i>' + tb.glyph + '</i><span>' + tb.label + '</span>' +
@@ -203,7 +234,7 @@ export class UI {
       else if (needPrev) price = t(L, 'tipLockedPrev', { prev: prev.short[L] });
       else price = '₩ ' + fmt(tool.cost);
       tiles += '<div class="tile gear-tile tier-' + tool.tier +
-        (using ? ' active' : '') + (owned ? ' owned' : needPrev ? ' locked' : ' buyable') + '"' +
+        (using ? ' active' : '') + (owned ? ' owned' : needPrev ? ' locked' : (st.money >= tool.cost ? ' buyable afford' : ' buyable poor')) + '"' +
         ' data-gear="' + tool.id + '" data-tip-kind="gear" data-tip-id="' + tool.id + '"' +
         ' role="button" tabindex="0" aria-label="' + tool.name[L] + '">' +
         '<span class="t-tier">' + tool.tier + '</span>' +
@@ -258,7 +289,8 @@ export class UI {
       if (locked) priceTxt = t(L, 'deviceLockedStage', { n: def.unlockStage });
       else if (cost == null) priceTxt = t(L, 'max');
       else priceTxt = '₩ ' + fmt(cost);
-      tiles += '<div class="tile dev-tile ' + key + (locked ? ' locked' : '') + (d && d.on ? ' on' : '') + '"' +
+      tiles += '<div class="tile dev-tile ' + key + (locked ? ' locked' : '') + (d && d.on ? ' on' : '') +
+        (!locked && cost != null ? (st.money >= cost ? ' afford' : ' poor') : '') + '"' +
         ' data-dev="' + key + '" data-tip-kind="dev" data-tip-id="' + key + '">' +
         tileArt(DEVICE_SRC[key], ICON_GLYPH[def.icon] || '⊞') +
         '<span class="t-key">' + def.hotkey + '</span>' +
@@ -279,11 +311,13 @@ export class UI {
   }
 
   // ---- [강화] : icon tiles, revealed one tier at a time
+  // v10: 타일은 세 상태로 한눈에 갈린다 — ①지금 구매 가능(초록 강조) ②돈 부족
+  // (금액만 붉게 강조) ③아직 단계 미도달(잠금 표시). 레벨은 숫자 대신 원(●○).
   upgradeTab() {
     const g = this.game;
     const st = g.state;
     const L = this.lang;
-    const { list, reveal, done, total } = g.upgradeReveal();
+    const { list, reveal } = g.upgradeReveal();
     let nowRows = '';
     let teaserRows = '';
     for (let tier = 1; tier <= reveal; tier++) {
@@ -296,18 +330,21 @@ export class UI {
         const cost = g.upgradeCost(u.id);
         const afford = cost != null && st.money >= cost;
         if (teaser) {
-          group += '<div class="tile up-tile teaser" data-tip-kind="up" data-tip-id="' + u.id + '">' +
+          group += '<div class="tile up-tile teaser locked" data-tip-kind="up" data-tip-id="' + u.id + '">' +
+            '<span class="t-lock" aria-hidden="true">🔒</span>' +
             tileArt(ICON_SRC[u.icon], ICON_GLYPH[u.icon] || '✦') +
             '<span class="t-label">' + shortName(u, L) + '</span>' +
-            '<span class="t-state">Lv ' + lv + '/' + u.max + '</span></div>';
+            pips(lv, u.max) + '</div>';
         } else {
-          group += '<div class="tile up-tile' + (cost == null ? ' maxed' : '') + (afford ? ' afford' : '') + '"' +
-            ' data-up="' + u.id + '" data-tip-kind="up" data-tip-id="' + u.id + '" role="button" tabindex="0">' +
-            '<span class="t-lv">' + lv + '/' + u.max + '</span>' +
+          const cls = cost == null ? ' maxed' : afford ? ' afford' : ' poor';
+          group += '<div class="tile up-tile' + cls + '"' +
+            ' data-up="' + u.id + '" data-tip-kind="up" data-tip-id="' + u.id + '" role="button" tabindex="0" aria-label="' + u.name[L] + '">' +
             tileArt(ICON_SRC[u.icon], ICON_GLYPH[u.icon] || '✦') +
             '<span class="t-label">' + shortName(u, L) + '</span>' +
             pips(lv, u.max) +
-            '<span class="t-price">' + (cost == null ? t(L, 'max') : '₩ ' + fmt(cost)) + '</span></div>';
+            '<span class="t-price">' + (cost == null ? t(L, 'max') : '₩ ' + fmt(cost)) + '</span>' +
+            (cost == null ? '' : '<span class="t-flag">' + (afford ? t(L, 'tileCanBuy') : t(L, 'tileShort')) + '</span>') +
+            '</div>';
         }
       });
       const head = '<div class="up-tier-head"><b>' + t(L, 'upTier', { n: tier }) + '</b>' +
@@ -315,13 +352,13 @@ export class UI {
       if (teaser) teaserRows += '<div class="up-group teaser">' + head + '<div class="tile-grid up-grid">' + group + '</div></div>';
       else nowRows += '<div class="up-group">' + head + '<div class="tile-grid up-grid">' + group + '</div></div>';
     }
-    const note = '<div class="up-note">' +
-      '<b>' + t(L, 'upProgress', { done: done, total: total }) + '</b>' +
-      '<span>' + (reveal >= UPGRADE_TIERS ? t(L, 'upAllSeen') : t(L, 'tileHint')) + '</span></div>';
-    return '<section class="win-sec">' + note +
-      '<div class="sec-head"><h3>' + t(L, 'upSectionNow') + '</h3></div>' + nowRows +
+    return '<section class="win-sec">' +
+      '<div class="sec-head"><h3>' + t(L, 'upSectionNow') + '</h3><span>' + t(L, 'tileHint') + '</span></div>' + nowRows +
       (teaserRows ? '<div class="teaser-wrap"><div class="sec-head"><h3>' + t(L, 'upSectionTeaser') + '</h3></div>' +
         teaserRows + '</div>' : '') +
+      '<p class="tile-note">' + (L === 'kr'
+        ? '초록 테두리 = 지금 바로 구매 가능 · 붉은 금액 = 자금 부족 · 자물쇠 = 앞 단계 강화를 사면 열립니다. 원(●○)은 현재/최대 강화 횟수입니다.'
+        : 'Green = buy now · red price = not enough money · lock = buy the previous tier first. The dots are current/max levels.') + '</p>' +
       '</section>';
   }
 
@@ -406,6 +443,9 @@ export class UI {
       $.money.classList.add('bump');
     }
     $.money.textContent = '₩ ' + fmt(st.money);
+    // 업그레이드 창의 헤더 금액도 항상 최신으로
+    const wm = document.getElementById('winMoney');
+    if (wm) wm.textContent = '₩ ' + fmt(st.money);
 
     const stage = g.stage;
     $.stageNum.textContent = String(stage.id).padStart(2, '0');
@@ -511,9 +551,65 @@ export class UI {
     m.classList.remove('hidden');
     this.$modalOpen = true;
     this.modalKind = kind || '';
+    // 모달이 열리는 순간 젓가락/쓸기 입력을 반드시 놓아 준다 (검게 멈추는 버그 방지)
+    if (this.game && this.game.resetInput) this.game.resetInput();
     m.addEventListener('click', (e) => { if (e.target === m) this.closeModal(); }, { once: true });
     this.bindModal(m);
     return m.firstElementChild;
+  }
+
+  // ─── 가운데 팝업 (돈 부족 안내 등) — 업그레이드 창은 닫지 않고 그 위에 뜬다
+  popup(title, lines, opts) {
+    const o = opts || {};
+    this.closePopup();
+    const host = document.createElement('div');
+    host.className = 'sf-popup';
+    host.innerHTML =
+      '<div class="sf-popup-card ' + (o.tone || '') + '" role="dialog" aria-modal="true" aria-label="' + title + '">' +
+      '<div class="sf-popup-ico">' + (o.icon || '₩') + '</div>' +
+      '<h3>' + title + '</h3>' +
+      '<div class="sf-popup-body">' + lines.map((l) => '<p>' + l + '</p>').join('') + '</div>' +
+      '<button class="primary-btn wide sf-popup-ok">' + (o.okLabel || t(this.lang, 'close')) + '</button>' +
+      '</div>';
+    document.body.appendChild(host);
+    this.$popup = host;
+    const close = () => this.closePopup();
+    host.addEventListener('click', (e) => { if (e.target === host) close(); });
+    const ok = host.querySelector('.sf-popup-ok');
+    ok.addEventListener('click', close);
+    const onKey = (e) => {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    host._onKey = onKey;
+    setTimeout(() => { if (ok.focus) ok.focus(); }, 20);
+    return host;
+  }
+
+  closePopup() {
+    const p = this.$popup;
+    if (!p) return;
+    if (p._onKey) window.removeEventListener('keydown', p._onKey, true);
+    if (p.parentNode) p.parentNode.removeChild(p);
+    this.$popup = null;
+  }
+
+  // 돈 부족: 필요 금액 / 보유 금액 / 부족 금액을 한 화면에
+  moneyAlert(need, have) {
+    const L = this.lang;
+    const short = Math.max(0, need - have);
+    const lines = L === 'kr'
+      ? ['<span class="pm-k">필요 금액</span><b>₩ ' + fmt(need) + '</b>',
+         '<span class="pm-k">보유 자금</span><b>₩ ' + fmt(have) + '</b>',
+         '<span class="pm-k">부족 금액</span><b class="short">₩ ' + fmt(short) + '</b>']
+      : ['<span class="pm-k">Needed</span><b>₩ ' + fmt(need) + '</b>',
+         '<span class="pm-k">Balance</span><b>₩ ' + fmt(have) + '</b>',
+         '<span class="pm-k">Short by</span><b class="short">₩ ' + fmt(short) + '</b>'];
+    return this.popup(t(L, 'needMoneyTitle'), lines, { icon: '₩', tone: 'warn' });
   }
 
   // Clicks inside a freshly rendered window: closes, gear, styles, upgrades.
@@ -521,7 +617,13 @@ export class UI {
     m.querySelectorAll('.modal-close').forEach((b) => b.addEventListener('click', () => this.closeModal()));
     const g = this.game;
     m.querySelectorAll('[data-gear]').forEach((b) => {
-      b.addEventListener('click', () => { g.buyTool(b.dataset.gear); this.buildUpgradeWindow(); });
+      b.addEventListener('click', () => {
+        const id = b.dataset.gear;
+        const cost = g.gearCost(id);
+        if (cost != null && g.state.money < cost) { g.audio.deny(); this.moneyAlert(cost, g.state.money); return; }
+        g.buyTool(id);
+        this.buildUpgradeWindow();
+      });
     });
     m.querySelectorAll('[data-mode]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -529,6 +631,9 @@ export class UI {
         if (id === '__basic') { g.setMechMode(null); this.buildUpgradeWindow(); return; }
         const unlock = b.dataset.unlock;
         if (unlock && (g.state.up[unlock] || 0) === 0) {
+          const u = UPGRADES.find((x) => x.id === unlock);
+          const cost = g.upgradeCost(unlock);
+          if (u && cost != null && g.state.money < cost) { g.audio.deny(); this.moneyAlert(cost, g.state.money); return; }
           g.buyUpgrade(unlock);
           if ((g.state.up[unlock] || 0) > 0) g.setMechMode(id);
         } else {
@@ -539,12 +644,31 @@ export class UI {
     });
     m.querySelectorAll('.up-tile[data-up]').forEach((card) => {
       const id = card.dataset.up;
-      card.addEventListener('click', () => { g.buyUpgrade(id); this.buildUpgradeWindow(); });
+      card.addEventListener('click', () => {
+        const cost = g.upgradeCost(id);
+        if (cost != null && g.state.money < cost) {
+          // v10: 돈이 모자라면 가운데 팝업으로 정확한 필요/부족 금액을 알려 준다
+          g.audio.deny();
+          this.moneyAlert(cost, g.state.money);
+          return;
+        }
+        g.buyUpgrade(id);
+        this.buildUpgradeWindow();
+      });
     });
     m.querySelectorAll('.dev-tile .mini.buy').forEach((btn) => {
       const row = btn.closest('.dev-tile');
       const key = row ? row.dataset.dev : null;
-      btn.addEventListener('click', (e) => { e.stopPropagation(); if (key) { g.buyDevice(key); this.buildUpgradeWindow(); } });
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!key) return;
+        const def = DEVICES[key];
+        if (def && g.state.stageMax < def.unlockStage) { g.audio.deny(); this.toast(t(this.lang, 'deviceLockedStage', { n: def.unlockStage })); return; }
+        const cost = g.deviceCost(key);
+        if (cost != null && g.state.money < cost) { g.audio.deny(); this.moneyAlert(cost, g.state.money); return; }
+        g.buyDevice(key);
+        this.buildUpgradeWindow();
+      });
     });
     m.querySelectorAll('.dev-tile .mini.toggle').forEach((btn) => {
       const row = btn.closest('.dev-tile');
@@ -732,11 +856,13 @@ export class UI {
 
   closeModal() {
     this.hideTip();
+    this.closePopup();
     this.$.modal.classList.add('hidden');
     this.$.modal.innerHTML = '';
     this.$modalOpen = false;
     this.modalKind = '';
     this.panelOpen = false;
+    if (this.game && this.game.resetInput) this.game.resetInput();
   }
 
   openHelp() {
@@ -746,6 +872,8 @@ export class UI {
       ['좌클릭', '집기 — 가리킨 알갱이를 집어 옮깁니다'],
       ['우클릭 드래그', '쓸기 — 이동 방향으로 밀어냅니다'],
       ['Shift + 우클릭', 'V자로 넓게 밀기'],
+      ['휠', '자루 각도 — 돌리는 방향으로 부드럽게 꺾입니다'],
+      ['Shift + 휠', '벌림 — 집게 폭이 넓어져 한 번에 더 넓게 집습니다'],
       ['Space', '테이블 톡 · 체 흔들기 · 정전기 충전'],
       ['Enter', '정산 (등급 조건은 정산 버튼 위에서 확인)'],
       ['1 ~ 6', '보유한 장비 교체'],
@@ -758,6 +886,8 @@ export class UI {
       ['left click', 'pick up the grain you point at'],
       ['right drag', 'sweep — the tips push with your drag'],
       ['Shift + right', 'wide V-plow'],
+      ['wheel', 'shaft angle — bends smoothly with the wheel'],
+      ['Shift + wheel', 'spread — a wider pinch/tips span'],
       ['Space', 'table tap · sieve shake · static charge'],
       ['Enter', 'cash in (grade gates sit above the button)'],
       ['1 ~ 6', 'swap the gear you own'],

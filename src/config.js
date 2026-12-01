@@ -142,8 +142,21 @@ export const PURITY = {
 export const DEFECT_WEIGHT = 2.4;
 // Reward for flicking a defect grain into the disposal bin.
 export const DEFECT_BONUS = 120;
+// Stage 3: a grain that went *through* the sieve and landed in its own tray is
+// pre-separated by the tool itself, so it pays a little more and counts as a
+// quick-sort. This is what makes the sieve a real sorting method, not decor.
+export const SIEVE_BONUS = 1.22;
 // Grains carried in by pinch and set down in the right bay earn a premium.
 export const PRECISE_BONUS = 1.12;
+
+// 연속(콤보) 정산 — v10: 게이지가 영원히 붙어 있지 않게 '유지 시간'을 둔다.
+// A등급 이상 정산으로 연속이 오르면 hold초의 유지 시간이 붙고, 그 안에 다시
+// A등급 정산을 못 하면 시간이 다 되는 순간 콤보가 스스로 식어 0으로 돌아간다.
+export const COMBO = {
+  hold: 45,          // seconds a streak stays alive after a qualifying cash-in
+  warnAt: 8,         // last seconds: the meter flashes
+  minStreak: 2       // the multiplier (and the meter) only shows from 2 in a row
+};
 
 export const FEVER = {
   duration: 15,          // seconds of Golden Fever
@@ -411,18 +424,46 @@ export const UPGRADE_TIERS = 7;
 export const UPGRADES = [
   // ── 1단계: 손맛의 기본 ───────────────────────────────────────────────
   {
-    id: 'reach', max: 4, costs: [1200, 6000, 26000, 110000], tier: 1,
+    id: 'reach1', group: 'reach', max: 2, costs: [1200, 6000], tier: 1,
     cat: 'mech', icon: 'hand',
-    name: { kr: '줍기 반경 강화', en: 'Pickup Reach' },
-    desc: { kr: '도구 끝과 집게가 닿는 반경이 넓어집니다', en: 'The tips and the pinch reach further' },
-    values: [1, 1.1, 1.2, 1.32, 1.45]
+    name: { kr: '줍기 반경 강화 1', en: 'Pickup Reach 1' },
+    desc: { kr: '도구 끝과 집게가 닿는 반경이 넓어집니다 (1단계)', en: 'The tips and the pinch reach further (tier 1)' },
+    values: [1, 1.08, 1.16]
   },
   {
-    id: 'pinchCap', max: 5, costs: [1400, 6200, 24000, 95000, 380000], tier: 1,
+    id: 'reach2', group: 'reach', max: 2, costs: [26000, 110000], tier: 3,
+    cat: 'mech', icon: 'hand',
+    name: { kr: '줍기 반경 강화 2', en: 'Pickup Reach 2' },
+    desc: { kr: '한참 뒤에도 계속 넓힐 수 있는 줍기 반경 (2단계)', en: 'Keep widening the reach later on (tier 2)' },
+    values: [1, 1.08, 1.16]
+  },
+  {
+    id: 'reach3', group: 'reach', max: 2, costs: [480000, 2200000], tier: 5,
+    cat: 'mech', icon: 'hand',
+    name: { kr: '줍기 반경 강화 3', en: 'Pickup Reach 3' },
+    desc: { kr: '최종 구간에서도 계속 커지는 줍기 반경 (3단계)', en: 'The last few reaches of the pickup radius (tier 3)' },
+    values: [1, 1.08, 1.16]
+  },
+  {
+    id: 'pinchCap1', group: 'pinchCap', add: true, max: 2, costs: [1400, 6200], tier: 1,
     cat: 'mech', icon: 'grab',
-    name: { kr: '집기 개수 강화', en: 'Grains per Pinch' },
-    desc: { kr: '한 번에 집는 알갱이 수가 늘어납니다 (기본 1알)', en: 'Pinch more grains at once (base 1)' },
-    values: [1, 3, 5, 8, 12, 16]
+    name: { kr: '집기 개수 강화 1', en: 'Grains per Pinch 1' },
+    desc: { kr: '한 번에 집는 알갱이 수가 늘어납니다 (기본 1알 · 1단계)', en: 'Pinch more grains at once (base 1 · tier 1)' },
+    values: [0, 2, 3]
+  },
+  {
+    id: 'pinchCap2', group: 'pinchCap', add: true, max: 2, costs: [24000, 95000], tier: 4,
+    cat: 'mech', icon: 'grab',
+    name: { kr: '집기 개수 강화 2', en: 'Grains per Pinch 2' },
+    desc: { kr: '중반에도 계속 늘릴 수 있는 집기 개수 (2단계)', en: 'Keep adding grains per pinch (tier 2)' },
+    values: [0, 3, 5]
+  },
+  {
+    id: 'pinchCap3', group: 'pinchCap', add: true, max: 2, costs: [380000, 1400000], tier: 6,
+    cat: 'mech', icon: 'grab',
+    name: { kr: '집기 개수 강화 3', en: 'Grains per Pinch 3' },
+    desc: { kr: '마지막까지 계속 늘릴 수 있는 집기 개수 (3단계)', en: 'The last grains per pinch (tier 3)' },
+    values: [0, 4, 6]
   },
   {
     id: 'sweepWidth', max: 4, costs: [1600, 7200, 28000, 120000], tier: 1,
@@ -485,11 +526,25 @@ export const UPGRADES = [
 
   // ── 3단계: 물량과 수익 ──────────────────────────────────────────────
   {
-    id: 'batch', max: 8, costs: [750, 2800, 9500, 32000, 110000, 380000, 1400000, 5500000], tier: 3,
+    id: 'batch1', group: 'batch', max: 3, costs: [750, 2800, 9500], tier: 3,
     cat: 'volume', icon: 'batch',
-    name: { kr: '배치 물량 강화', en: 'Batch Size' },
-    desc: { kr: '한 배치에 쏟아지는 알갱이 수가 늘어납니다', en: 'More grains per batch' },
-    values: [1, 1.8, 3.0, 4.6, 6.6, 9.0, 12, 15.5, 19.5]
+    name: { kr: '배치 물량 강화 1', en: 'Batch Size 1' },
+    desc: { kr: '한 배치에 쏟아지는 알갱이 수가 늘어납니다 (1단계)', en: 'More grains per batch (tier 1)' },
+    values: [1, 1.7, 2.6, 3.6]
+  },
+  {
+    id: 'batch2', group: 'batch', max: 3, costs: [32000, 110000, 380000], tier: 5,
+    cat: 'volume', icon: 'batch',
+    name: { kr: '배치 물량 강화 2', en: 'Batch Size 2' },
+    desc: { kr: '중반 이후에도 계속 커지는 배치 물량 (2단계)', en: 'Keep growing the batch later on (tier 2)' },
+    values: [1, 1.5, 2.1, 2.8]
+  },
+  {
+    id: 'batch3', group: 'batch', max: 2, costs: [1400000, 5500000], tier: 7,
+    cat: 'volume', icon: 'batch',
+    name: { kr: '배치 물량 강화 3', en: 'Batch Size 3' },
+    desc: { kr: '마지막 구간의 대량 배치 (3단계)', en: 'The big late-game batches (tier 3)' },
+    values: [1, 1.4, 1.9]
   },
   {
     id: 'gold', max: 5, costs: [3600, 16000, 64000, 260000, 1100000], tier: 3,
@@ -895,7 +950,7 @@ export const STR = {
     prestigeBody: '테이블을 비우고 명인 인장을 받습니다. 자금과 설비는 초기화되지만, 인장마다 모든 정산이 영구히 +15% 오릅니다.',
     prestigeDo: '인장 받기', prestigeNeed: '누적 {n} 이상 필요',
     wave: '톡', pinch: '집기', wide: 'V자',
-    hintStrip: '좌클릭: 집기   ·   우클릭 드래그: 쓸기',
+    hintStrip: '좌클릭 집기 · 우클릭 쓸기 · 휠 각도',
     binLabel: '불량 폐기', binSub: '탄 알갱이 · 돌멩이를 여기로',
     contaminated: '오염됨 · 불순물 제거',
     cashContaminated: '혼합 폐기 정산 · 순도 {p}%',
@@ -994,6 +1049,19 @@ export const STR = {
     deviceNotOwned: '{name} — 장치 탭에서 먼저 구매하세요',
     deviceMovedTip: '드래그로 옮기고 휠로 돌려 보세요',
     blowerTurned: '송풍기 각도 {n}°',
+    // --- v10 (19개 수정)
+    tileCanBuy: '지금 구매', tileShort: '자금 부족',
+    needMoneyTitle: '돈이 부족합니다',
+    newGame: '새 게임',
+    newGameTitle: '새 게임을 시작할까요?',
+    newGameBody: '지금 세이브와 인게임 상태를 모두 지우고 STAGE 01부터 새로 시작합니다.',
+    newGameKeep: '되돌릴 수 없습니다 — 기록과 보유 자금도 함께 지워집니다.',
+    newGameYes: '새로 시작',
+    newGameOn: '새 게임 — STAGE 01부터 시작합니다',
+    comboExpired: '연속 끊김 — 시간이 지나 콤보가 식었습니다',
+    comboWarning: '연속 유지 {s}초 남음',
+    sieveBonusText: '체 통과 {n}알 · 정산 +{p}%',
+    spreadLabel: '벌림 {p}%', angleLabel: '각도 {d}°',
   },
   en: {
     brand: 'Calm Grain Table',
@@ -1029,7 +1097,7 @@ export const STR = {
     prestigeBody: 'Clear the table and take a seal. Money and gear reset, but every seal raises all payouts by +15% permanently.',
     prestigeDo: 'Take seal', prestigeNeed: 'Needs {n} earned',
     wave: 'Tap', pinch: 'Pinch', wide: 'V-plow',
-    hintStrip: 'Left-click: pick   ·   Right-drag: sweep',
+    hintStrip: 'L: pick · R-drag: sweep · wheel: angle',
     binLabel: 'DEFECT BIN', binSub: 'burnt grains & pebbles',
     contaminated: 'Contaminated · clear it out',
     cashContaminated: 'Mixed scrap · {p}%',
@@ -1128,6 +1196,19 @@ export const STR = {
     deviceNotOwned: '{name} — buy it in the Devices tab first',
     deviceMovedTip: 'Drag to move, wheel to turn',
     blowerTurned: 'Blower angle {n}°',
+    // --- v10 (19 fixes)
+    tileCanBuy: 'BUY NOW', tileShort: 'NEED CASH',
+    needMoneyTitle: 'Not enough money',
+    newGame: 'New game',
+    newGameTitle: 'Start a new game?',
+    newGameBody: 'This wipes the current save and in-game state and starts again from STAGE 01.',
+    newGameKeep: 'This cannot be undone — records and money go with it.',
+    newGameYes: 'Start over',
+    newGameOn: 'New game — starting from STAGE 01',
+    comboExpired: 'Combo expired — the streak cooled down',
+    comboWarning: 'Combo {s}s left',
+    sieveBonusText: 'Sieve x{n} · cash +{p}%',
+    spreadLabel: 'Spread {p}%', angleLabel: 'Angle {d}°',
   }
 };
 

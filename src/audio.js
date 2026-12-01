@@ -383,6 +383,45 @@ export class AudioEngine {
     this.burst(3200, 0.7, 0.5, 0.03, 'bandpass', 0.5, this.sfxGain);
   }
 
+  // ─── v10 손맛 사운드 ─────────────────────────────────────────────────
+  // 집을 때: 장비 재질에 맞는 짧은 '톡' 스냅
+  snapGrab(gear) {
+    if (!this.ctx || this.muted) return;
+    const wood = gear === 'wood' || gear === 'bamboo' || !gear;
+    if (wood) {
+      this.burst(2200, 2.4, 0.035, 0.028, 'bandpass', 1.3, this.sfxGain);
+      this.note(620, 0.05, 0.02, 'triangle');
+    } else if (gear === 'metal') {
+      this.burst(3600, 3.2, 0.03, 0.03, 'bandpass', 1.6, this.sfxGain);
+      this.note(1180, 0.06, 0.018, 'sine');
+    } else {
+      this.burst(1500, 1.9, 0.045, 0.024, 'bandpass', 1.0, this.sfxGain);
+      this.note(520, 0.07, 0.018, 'sine');
+    }
+  }
+
+  // 내려놓을 때: 곡물이 트레이에 착지하는 둔탁한 바운스 (제 베이면 조금 더 밝게)
+  dropThud(home) {
+    if (!this.ctx || this.muted) return;
+    this.burst(420, 0.9, 0.09, 0.032, 'lowpass', 0.8, this.sfxGain);
+    this.note(home ? 392 : 320, 0.10, 0.026, 'sine');
+    if (home) this.note(587.33, 0.12, 0.014, 'triangle', 0.03);
+  }
+
+  // 스테이지 정산 클리어: 등급이 높을수록 화음이 두터운 팡파르
+  stageClear(gradeKey) {
+    if (!this.ctx || this.muted) return;
+    const rank = { X: 0, D: 1, C: 2, B: 3, A: 4, S: 5, SS: 6, SSS: 7 }[gradeKey] || 3;
+    if (rank < 3) return;
+    const base = 523.25;
+    const steps = rank >= 6 ? [0, 4, 7, 12, 16, 19] : rank >= 5 ? [0, 4, 7, 12, 16] : [0, 4, 7, 12];
+    steps.forEach((s, i) => {
+      this.bell(base * Math.pow(2, s / 12), 0.055 + rank * 0.004, 0.05 + i * 0.035);
+    });
+    this.burst(2600, 0.9, 0.5, 0.032, 'bandpass', 0.55, this.sfxGain);
+    if (rank >= 5) this.note(base / 2, 0.5, 0.028, 'sine', 0.02);
+  }
+
   achievement() {
     if (!this.ctx || this.muted) return;
     [0, 7, 12, 19].forEach((s, i) => {

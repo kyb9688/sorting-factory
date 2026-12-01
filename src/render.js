@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r13';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r13';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r13';
+import { toolGeometry } from './physics.js?v=20261201r14';
+import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r14';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r14';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -13,52 +13,52 @@ const THEMES = {
   // v8: 밝은 원목·리넨·스톤 — A Little to the Left / Unpacking 쪽의 산뜻한 톤.
   // `ink` 계열은 슬래브 위에 얹히는 글자·테두리용 어두운 잉크색이다.
   slate: {
-    base: '#e0c5a4', base2: '#cdae88', rim: '#bb9268', rimDark: '#98714a',
+    base: '#dcbf9c', base2: '#c9a983', rim: '#bb9268', rimDark: '#98714a',
     zone: '255,250,238', glow: 'rgba(255,214,150,0.16)',
     speck: '#c39d74', speck2: '#f6e8d2', label: 'rgba(72,50,30,0.82)',
     ink: 'rgba(70,48,28,0.88)', inkSoft: 'rgba(70,48,28,0.52)'
   },
   walnut: {
-    base: '#d7b48e', base2: '#c29a72', rim: '#ad8259', rimDark: '#8a6440',
+    base: '#bd9268', base2: '#a97f57', rim: '#9a7349', rimDark: '#775537',
     zone: '255,250,238', glow: 'rgba(255,196,120,0.16)',
-    speck: '#b4875c', speck2: '#f4e3ca', label: 'rgba(68,44,24,0.84)',
-    ink: 'rgba(66,42,22,0.88)', inkSoft: 'rgba(66,42,22,0.52)'
+    speck: '#a87b52', speck2: '#f0dfc4', label: 'rgba(68,44,24,0.84)',
+    ink: 'rgba(60,38,20,0.90)', inkSoft: 'rgba(66,42,22,0.52)'
   },
   steel: {
-    base: '#dbdbd4', base2: '#c8c8c0', rim: '#b3b3aa', rimDark: '#8f8f86',
+    base: '#b8bbb4', base2: '#a6a9a2', rim: '#989b93', rimDark: '#767a72',
     zone: '250,253,255', glow: 'rgba(180,214,240,0.18)',
-    speck: '#b9b9b0', speck2: '#f4f4ee', label: 'rgba(58,64,70,0.84)',
-    ink: 'rgba(54,60,66,0.88)', inkSoft: 'rgba(54,60,66,0.50)'
+    speck: '#9b9e96', speck2: '#eeeee8', label: 'rgba(56,62,68,0.86)',
+    ink: 'rgba(48,54,60,0.90)', inkSoft: 'rgba(54,60,66,0.52)'
   },
   velvet: {
-    base: '#ecd2c2', base2: '#dcbcab', rim: '#c9a492', rimDark: '#a37f6e',
+    base: '#dcbaa4', base2: '#cba791', rim: '#bd9885', rimDark: '#977460',
     zone: '255,250,244', glow: 'rgba(255,190,170,0.18)',
-    speck: '#cfa794', speck2: '#fbeee6', label: 'rgba(88,54,40,0.84)',
-    ink: 'rgba(84,50,36,0.88)', inkSoft: 'rgba(84,50,36,0.50)'
+    speck: '#c39c89', speck2: '#f8eae0', label: 'rgba(84,50,38,0.86)',
+    ink: 'rgba(78,46,32,0.90)', inkSoft: 'rgba(84,50,36,0.52)'
   },
   craft: {
-    base: '#ece1c9', base2: '#dccfb4', rim: '#c8b795', rimDark: '#a2926f',
+    base: '#dcccab', base2: '#cbbb98', rim: '#b9a583', rimDark: '#94825f',
     zone: '255,253,246', glow: 'rgba(210,230,190,0.18)',
-    speck: '#cdbd9c', speck2: '#fbf5e6', label: 'rgba(70,60,40,0.84)',
-    ink: 'rgba(66,56,36,0.88)', inkSoft: 'rgba(66,56,36,0.50)'
+    speck: '#bfad8a', speck2: '#f8f2e2', label: 'rgba(66,56,36,0.86)',
+    ink: 'rgba(60,50,32,0.90)', inkSoft: 'rgba(66,56,36,0.52)'
   },
   bamboo_tea: {
-    base: '#e3ddbc', base2: '#d2caa5', rim: '#b8b085', rimDark: '#93895f',
+    base: '#dbd4b0', base2: '#c8c09a', rim: '#aeA67c', rimDark: '#8a8058',
     zone: '253,255,244', glow: 'rgba(190,224,150,0.20)',
-    speck: '#c3b98f', speck2: '#f7f5e0', label: 'rgba(64,66,38,0.84)',
-    ink: 'rgba(60,62,34,0.88)', inkSoft: 'rgba(60,62,34,0.50)'
+    speck: '#b5ab82', speck2: '#f4f2dc', label: 'rgba(60,62,34,0.86)',
+    ink: 'rgba(54,56,30,0.90)', inkSoft: 'rgba(60,62,34,0.52)'
   },
   velvet_jewel: {
-    base: '#ded5ea', base2: '#cbc0dc', rim: '#b3a6c8', rimDark: '#8e82a6',
+    base: '#cbc0dc', base2: '#b7abca', rim: '#a294b8', rimDark: '#80749a',
     zone: '253,251,255', glow: 'rgba(196,186,255,0.20)',
-    speck: '#bcb0d2', speck2: '#f6f2fd', label: 'rgba(58,50,78,0.84)',
-    ink: 'rgba(54,46,74,0.88)', inkSoft: 'rgba(54,46,74,0.50)'
+    speck: '#a89bc0', speck2: '#f0ecfa', label: 'rgba(54,46,74,0.86)',
+    ink: 'rgba(50,42,70,0.90)', inkSoft: 'rgba(54,46,74,0.52)'
   },
   cleanroom: {
-    base: '#e2eef1', base2: '#d0e0e6', rim: '#b6cdd6', rimDark: '#8ea9b4',
+    base: '#d3e3e9', base2: '#c0d2da', rim: '#a9c0ca', rimDark: '#829daa',
     zone: '250,255,255', glow: 'rgba(150,220,240,0.20)',
-    speck: '#bfd4da', speck2: '#f7fdff', label: 'rgba(46,64,72,0.84)',
-    ink: 'rgba(42,60,68,0.88)', inkSoft: 'rgba(42,60,68,0.50)'
+    speck: '#aec5cc', speck2: '#f4fcff', label: 'rgba(44,62,70,0.86)',
+    ink: 'rgba(40,58,66,0.90)', inkSoft: 'rgba(42,60,68,0.52)'
   }
 };
 export class Renderer {
@@ -75,6 +75,11 @@ export class Renderer {
     this.spriteCache = new Map();
     this.texts = [];
     this.sparkles = [];
+    this.rings = [];
+    this.pops = [];
+    this.debris = [];
+    this.confetti = [];
+    this.scratches = [];
     this.time = 0;
     this.bowlPulse = {};
     this.q = { particles: 1, shadows: 2 };
@@ -273,6 +278,7 @@ export class Renderer {
     this.drawZoneLabels(ctx, world);
     this.drawPulse(ctx, world);
     if (!state || state.started) this.drawTool(ctx, tool, world);
+    this.drawJuice(ctx, dt);
     this.drawTexts(ctx, dt);
     this.drawSparkles(ctx, dt);
     if (state && state.started && !state.zen && this.q.particles > 0) this.drawFeverRim(ctx, state);
@@ -589,6 +595,7 @@ export class Renderer {
     const streak = state.streak || 0;
     const charge = Math.max(0, Math.min(1, state.feverCharge || 0));
     const feverT = state.feverT || 0;
+    const comboT = state.comboT || 0;
     const showStreak = streak >= 2;
     const showMeter = charge > 0.02 || feverT > 0 || showStreak;
     if (!showMeter) return;
@@ -606,7 +613,9 @@ export class Renderer {
 
     const label = feverT > 0
       ? '골든 피버 ' + Math.ceil(feverT) + '초'
-      : (showStreak ? '연속 ×' + (streak >= 6 ? '2.0' : streak >= 4 ? '1.5' : '1.2') + '  ·  ' + streak : '피버 충전');
+      : (showStreak
+        ? '연속 ×' + (streak >= 6 ? '2.0' : streak >= 4 ? '1.5' : '1.2') + '  ·  ' + streak + '  ·  ' + Math.ceil(comboT) + '초'
+        : '피버 충전');
     ctx.font = '600 11.5px "IBM Plex Sans KR", system-ui, sans-serif';
     ctx.fillStyle = feverT > 0 ? 'rgba(150,104,16,0.98)' : 'rgba(70,50,30,0.88)';
     ctx.fillText(label, cx, showStreak ? y - 7 : y);
@@ -617,8 +626,14 @@ export class Renderer {
       ctx.fillStyle = 'rgba(124,96,62,0.22)';
       roundRect(ctx, cx - bw / 2, by, bw, 3.4, 1.7);
       ctx.fill();
-      const k = feverT > 0 ? Math.max(0, feverT / 15) : charge;
-      ctx.fillStyle = feverT > 0 ? 'rgba(206,150,44,0.98)' : 'rgba(84,142,92,0.90)';
+      // v10: 연속 게이지는 '남은 유지 시간'을 보여 주고, 얼마 안 남으면 붉게 떨린다
+      const k = feverT > 0 ? Math.max(0, feverT / 15)
+        : (comboT > 0 ? Math.min(1, comboT / COMBO.hold) : charge);
+      const low = feverT <= 0 && comboT > 0 && comboT <= COMBO.warnAt;
+      const blink = low ? 0.55 + 0.45 * Math.sin(this.time * 9) : 1;
+      ctx.fillStyle = feverT > 0 ? 'rgba(206,150,44,0.98)'
+        : low ? 'rgba(198,84,58,' + (0.55 + 0.4 * blink) + ')'
+        : 'rgba(84,142,92,0.90)';
       roundRect(ctx, cx - bw / 2, by, Math.max(2, bw * k), 3.4, 1.7);
       ctx.fill();
     }
@@ -684,6 +699,20 @@ export class Renderer {
 
   drawGrains(ctx, world) {
     const grains = world.grains;
+    // v10: 대비·가시성 — 모든 스테이지에서 알개이 윤곽이 읽히도록
+    // ① 알개이마다 얇은 접촉 그림자 ② 테이블 대비에 맞춘 윤곽선을 그린다.
+    if (this.q.shadows > 0 && grains.length) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(58,40,22,0.16)';
+      for (let i = 0; i < grains.length; i++) {
+        const p = grains[i];
+        if (p.leaving) continue;
+        ctx.beginPath();
+        ctx.ellipse(p.x + 1.6, p.y + 2.2, p.r * 0.98, p.r * 0.62, 0, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     for (let i = 0; i < grains.length; i++) {
       const p = grains[i];
       let rot = 0;
@@ -786,6 +815,26 @@ export class Renderer {
       for (const p of world.held) {
         ctx.beginPath();
         ctx.arc(p.x, p.y - 3.5, p.r + 4, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // v10: 윤곽선 패스 — 테이블이 밝으면 진한 테두리, 어두우면 밝은 테두리
+    if (grains.length) {
+      const tableLum = hexLum(this.theme.base);
+      ctx.save();
+      ctx.lineWidth = 1.15;
+      for (let i = 0; i < grains.length; i++) {
+        const p = grains[i];
+        if (p.leaving) continue;
+        const gl = hexLum(p.mat.pal.mid);
+        const dark = tableLum - gl > 0.22;
+        ctx.strokeStyle = dark ? 'rgba(255,250,236,0.52)' : 'rgba(54,36,18,0.40)';
+        const shp = p.mat.shape;
+        ctx.beginPath();
+        if (shp === 'rice') ctx.ellipse(p.x, p.y, p.r * 1.72, p.r * 0.70, p.ang || 0, 0, TAU);
+        else if (shp === 'bean') ctx.ellipse(p.x, p.y, p.r * 1.02, p.r * 0.82, p.ang || 0, 0, TAU);
+        else ctx.arc(p.x, p.y, p.r * 0.96, 0, TAU);
         ctx.stroke();
       }
       ctx.restore();
@@ -1374,6 +1423,46 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------- chopsticks
+  // 집히는 범위 링 — 커서 주변에 항상 옅게 떠 있고, 집는 동안에는 또렷하게
+  // 커진다. 링을 따라가는 알갱이가 없어도 '어디까지 집히는지' 바로 보인다.
+  drawPickupRing(ctx, tool, world) {
+    if (!tool || !tool.active) return;
+    const s = (world && world.scale) || 1;
+    const g = toolGeometry(tool);
+    const grabbing = !!tool.pinching;
+    const gapHalf = tool.gap * 0.5;
+    const grabR = Math.max(8, (tool.grab || 15) * s * (tool.blade ? 1.6 : 1.05));
+    const rx = gapHalf + grabR;
+    const ry = Math.max(7, grabR * (tool.blade ? 0.42 : 0.86));
+    const ang = Math.atan2(g.perp.y, g.perp.x);
+    // 벌림 %가 곧 잡히는 폭: 가운데 대비 얼마나 넓은지 보여 준다
+    const sweep = grabR + gapHalf;
+    ctx.save();
+    const baseA = grabbing ? 0.95 : (tool.sweeping ? 0.8 : 0.66);
+    const pulse = grabbing ? 0.5 + 0.5 * Math.sin(this.time * 14) : 0;
+    ctx.globalAlpha = baseA * (0.72 + pulse * 0.28);
+    // 두 겹: 밝은 테이블에도 어두운 테이블에도 읽히게 어두운 받침 + 밝은 선
+    ctx.strokeStyle = 'rgba(58,42,26,0.30)';
+    ctx.lineWidth = grabbing ? 3.4 : 3.0;
+    ctx.setLineDash(grabbing ? [] : [6, 6]);
+    ctx.beginPath();
+    ctx.ellipse(tool.x, tool.y, rx, ry, ang, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = grabbing ? 'rgba(255,226,150,0.98)' : 'rgba(255,253,244,0.96)';
+    ctx.lineWidth = grabbing ? 2.2 : 1.5;
+    ctx.setLineDash(grabbing ? [] : [6, 6]);
+    ctx.beginPath();
+    ctx.ellipse(tool.x, tool.y, rx, ry, ang, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // 접점의 작은 점: 집게가 닿는 중심
+    ctx.globalAlpha = grabbing ? 1 : 0.8;
+    ctx.fillStyle = grabbing ? 'rgba(255,238,190,0.95)' : 'rgba(255,250,232,0.9)';
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, grabbing ? 2.8 : 2.0, 0, TAU); ctx.fill();
+    ctx.restore();
+    return sweep;
+  }
+
   drawTool(ctx, tool, world) {
     if (!tool || !tool.active) return;
     const g = toolGeometry(tool);
@@ -1410,8 +1499,9 @@ export class Renderer {
 
     const touching = !!(tool.sweeping || tool.pinching || tool.wide);
     const hoverLift = touching ? 0 : 8;
+    this.drawPickupRing(ctx, tool, world);
     // contact shadow, clipped to the slab so it never paints on the frame
-    if (this.q.shadows > 0) {
+    if (this.q.shadows > 0 && !tool.grounded) {
     ctx.save();
     roundRect(ctx, t.x, t.y, t.w, t.h, t.r);
     ctx.clip();
@@ -1442,6 +1532,31 @@ export class Renderer {
     ctx.filter = 'none';
     ctx.restore();
     ctx.restore();
+    }
+
+    // ─── v10: 접지(쓸어 밀기) — 그림자 대신 테이블에 딱 붙은 접촉면을 그린다
+    if (tool.grounded) {
+      ctx.save();
+      const gg = ctx.createLinearGradient(g.tips[0].x, g.tips[0].y, g.tips[1].x, g.tips[1].y);
+      gg.addColorStop(0, 'rgba(96,68,40,0.26)');
+      gg.addColorStop(0.5, 'rgba(96,68,40,0.34)');
+      gg.addColorStop(1, 'rgba(96,68,40,0.26)');
+      ctx.strokeStyle = gg;
+      ctx.lineWidth = tool.thick * (tool.blade ? 4.4 : 3.4);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(g.tips[0].x, g.tips[0].y + 1.5);
+      ctx.lineTo(g.tips[1].x, g.tips[1].y + 1.5);
+      ctx.stroke();
+      // 접지 이펙트: 작업면 앞쪽에 밀려나는 미세한 먼지 띠
+      ctx.globalAlpha = 0.32;
+      ctx.strokeStyle = 'rgba(255,250,232,0.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(g.tips[0].x - g.d.x * 2, g.tips[0].y - g.d.y * 2);
+      ctx.lineTo(g.tips[1].x - g.d.x * 2, g.tips[1].y - g.d.y * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // ─── v7: the silhouette follows the equipped tier
@@ -1632,7 +1747,8 @@ export class Renderer {
         ctx.stroke();
       }
       const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2;
-      const txt = '벌림 ' + Math.round((tool.gap / tool.baseGap) * 100) + '%';
+      const pct = Math.round((tool.spreadPct == null ? clamp((tool.spread + 0.35) / 1.75, 0, 1) : tool.spreadPct) * 100);
+      const txt = '벌림 ' + pct + '%' + (Math.abs(tool.angle || 0) > 0.02 ? ' · 각도 ' + Math.round((tool.angle || 0) * 180 / Math.PI) + '°' : '');
       ctx.globalAlpha = 0.9 * a;
       ctx.font = '600 11px "IBM Plex Sans KR", system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -1676,6 +1792,145 @@ export class Renderer {
         t: 0, life: 0.5 + Math.random() * 0.5, color: color || 'rgba(214,156,66,'
       });
     }
+  }
+
+  // ─── v10 손맛(Juice) 이펙트 ────────────────────────────────────────
+  // 집을 때: 짧고 또롯한 스냅 + 팝 / 내려놓을 때: 착지 링 + 바운스
+  addPop(x, y, color) {
+    if (!this.q.particles) return;
+    this.pops.push({ x: x, y: y, t: 0, life: 0.24, color: color || 'rgba(255,238,196,' });
+  }
+
+  addRing(x, y, color, R) {
+    this.rings.push({ x: x, y: y, t: 0, life: 0.46, R: R || 34, color: color || 'rgba(255,226,168,' });
+  }
+
+  addDebris(x, y, n, dirx, diry, tint) {
+    if (!this.q.particles) return;
+    const count = Math.max(1, Math.round(n * this.q.particles));
+    for (let i = 0; i < count; i++) {
+      const spread = (Math.random() - 0.5) * 1.5;
+      const sp = 40 + Math.random() * 120;
+      this.debris.push({
+        x: x + (Math.random() - 0.5) * 6, y: y + (Math.random() - 0.5) * 6,
+        vx: (dirx * 0.5 + spread) * sp, vy: (diry * 0.5 + spread * 0.6) * sp - 20,
+        r: 0.8 + Math.random() * 1.7, t: 0, life: 0.3 + Math.random() * 0.35,
+        tint: tint || 'rgba(150,120,86,'
+      });
+    }
+  }
+
+  addScratch(x, y, ang) {
+    this.scratches.push({ x: x, y: y, ang: ang, t: 0, life: 0.5 });
+    if (this.scratches.length > 40) this.scratches.shift();
+  }
+
+  addConfetti(x, y, n) {
+    if (!this.q.particles) return;
+    const cols = ['#e9b949', '#d9734a', '#79a86b', '#6a9ac9', '#c07fb0', '#f2e2b8'];
+    const count = Math.max(2, Math.round(n * this.q.particles));
+    for (let i = 0; i < count; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+      const sp = 160 + Math.random() * 320;
+      this.confetti.push({
+        x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        r: 2 + Math.random() * 3.2, rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 9,
+        t: 0, life: 1.1 + Math.random() * 0.9,
+        col: cols[(Math.random() * cols.length) | 0]
+      });
+    }
+  }
+
+  clearJuice() {
+    this.rings.length = 0;
+    this.pops.length = 0;
+    this.debris.length = 0;
+    this.confetti.length = 0;
+    this.scratches.length = 0;
+  }
+
+  drawJuice(ctx, dt) {
+    ctx.save();
+    // 짧은 스크래치 궤적 — 쓸기 자국
+    for (let i = this.scratches.length - 1; i >= 0; i--) {
+      const s = this.scratches[i];
+      s.t += dt;
+      if (s.t > s.life) { this.scratches.splice(i, 1); continue; }
+      const k = 1 - s.t / s.life;
+      ctx.globalAlpha = 0.20 * k;
+      ctx.strokeStyle = 'rgba(126,98,66,1)';
+      ctx.lineWidth = 1.1;
+      ctx.lineCap = 'round';
+      const L = 9 + (1 - k) * 7;
+      ctx.beginPath();
+      ctx.moveTo(s.x - Math.cos(s.ang) * L, s.y - Math.sin(s.ang) * L);
+      ctx.lineTo(s.x + Math.cos(s.ang) * L, s.y + Math.sin(s.ang) * L);
+      ctx.stroke();
+    }
+    // 먼지·부스러기
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i];
+      d.t += dt;
+      if (d.t > d.life) { this.debris.splice(i, 1); continue; }
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      d.vx *= 0.90; d.vy *= 0.90; d.vy += 120 * dt;
+      const k = 1 - d.t / d.life;
+      ctx.globalAlpha = 0.55 * k;
+      ctx.fillStyle = d.tint + (0.8 * k) + ')';
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (0.5 + k * 0.7), 0, TAU); ctx.fill();
+    }
+    // 집기 스냅 팝
+    for (let i = this.pops.length - 1; i >= 0; i--) {
+      const p = this.pops[i];
+      p.t += dt;
+      if (p.t > p.life) { this.pops.splice(i, 1); continue; }
+      const k = p.t / p.life;
+      ctx.globalAlpha = (1 - k) * 0.9;
+      ctx.strokeStyle = p.color + '1)';
+      ctx.lineWidth = 2.2 * (1 - k) + 0.6;
+      ctx.lineCap = 'round';
+      for (let a = 0; a < 6; a++) {
+        const ang = (a / 6) * TAU + k * 0.5;
+        const r0 = 5 + k * 13, r1 = r0 + 6 * (1 - k);
+        ctx.beginPath();
+        ctx.moveTo(p.x + Math.cos(ang) * r0, p.y + Math.sin(ang) * r0);
+        ctx.lineTo(p.x + Math.cos(ang) * r1, p.y + Math.sin(ang) * r1);
+        ctx.stroke();
+      }
+    }
+    // 착지 링
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.t += dt;
+      if (r.t > r.life) { this.rings.splice(i, 1); continue; }
+      const k = r.t / r.life;
+      const e = 1 - Math.pow(1 - k, 2);
+      ctx.globalAlpha = (1 - k) * 0.7;
+      ctx.strokeStyle = r.color + '1)';
+      ctx.lineWidth = 2.6 * (1 - k) + 0.5;
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y + 1, r.R * e, r.R * e * 0.62, 0, 0, TAU);
+      ctx.stroke();
+    }
+    // 정산 축하 색종이
+    for (let i = this.confetti.length - 1; i >= 0; i--) {
+      const c = this.confetti[i];
+      c.t += dt;
+      if (c.t > c.life) { this.confetti.splice(i, 1); continue; }
+      c.x += c.vx * dt; c.y += c.vy * dt;
+      c.vx *= 0.985; c.vy = c.vy * 0.985 + 260 * dt;
+      c.rot += c.vr * dt;
+      const k = 1 - c.t / c.life;
+      ctx.globalAlpha = Math.min(1, k * 1.8) * 0.92;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.fillStyle = c.col;
+      ctx.fillRect(-c.r * 0.5, -c.r * 0.28, c.r, c.r * 0.56);
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   drawTexts(ctx, dt) {
@@ -1727,6 +1982,7 @@ export class Renderer {
   clearFX() {
     this.texts.length = 0;
     this.sparkles.length = 0;
+    this.clearJuice();
   }
 }
 
@@ -1976,4 +2232,14 @@ function hexNum(s) {
   if (s[0] === '#') s = s.slice(1);
   if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
   return parseInt(s, 16);
+}
+
+// #rrggbb 또는 #rgb → 0..1 밝기 (대비 판단용)
+function hexLum(s) {
+  if (typeof s !== 'string') return 0.5;
+  const n = hexNum(s);
+  const r = ((n >> 16) & 255) / 255;
+  const g2 = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  return 0.2126 * r + 0.7152 * g2 + 0.0722 * b;
 }
