@@ -5,10 +5,10 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, BLOWER, MATERIALS,
   PRESTIGE, PRESTIGE_PERKS, MASTER_RANKS, SKILL, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r40';
-import { fmtClock } from './game.js?v=20261201r40';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r40';
-import { drawMiniPlate } from './plates.js?v=20261201r40';
+} from './config.js?v=20261201r41';
+import { fmtClock } from './game.js?v=20261201r41';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r41';
+import { drawMiniPlate } from './plates.js?v=20261201r41';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -807,7 +807,8 @@ export class UI {
         '<span class="t-label">' + (SHORT_DEV[key] ? SHORT_DEV[key][L] : def.name[L]) + '</span>' +
         '<span class="t-role">' + (def.role ? def.role[L] : '') + '</span>' +
         pips(lv, def.maxLevel) +
-        (key === 'magnet' && d ? '<span class="dev-kind">' + t(L, 'tipNow') + ' · ' + (MATERIALS[d.pick] ? MATERIALS[d.pick].name[L] : t(L, 'autoNone')) + '</span>' : '') +
+        (key === 'magnet' && d ? '<span class="dev-kind">' + t(L, 'tipNow') + ' · ' +
+          (MATERIALS[d.pick || d._kind] ? MATERIALS[d.pick || d._kind].name[L] : (L === 'kr' ? '종류 자동 선택' : 'auto kind')) + '</span>' : '') +
         '<span class="t-state">' + (d ? (d.on ? 'ON' : 'OFF') : (L === 'kr' ? '미설치' : 'OFF')) + '</span>' +
         '<span class="t-acts">' +
         '<button class="mini buy" ' + (locked || cost == null ? 'disabled' : '') + '>' + priceTxt + '</button>' +
