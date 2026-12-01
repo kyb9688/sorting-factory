@@ -9,7 +9,7 @@ import {
   BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
-} from './config.js?v=20261202v14.3';
+} from './config.js?v=20261202v14.4';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -284,8 +284,8 @@ export class Game {
     while (poured < left && guard++ < 400) {
       const cx = t.x + margin + this.rng() * Math.max(20, t.w - margin * 2);
       const cy = t.y + margin + this.rng() * Math.max(20, t.h - margin * 2 - hopperClear);
-      const pileN = Math.min(left - poured, 5 + Math.floor(this.rng() * 12));
-      const spread = (18 + this.rng() * 46) * s;
+      const pileN = Math.min(left - poured, 8 + Math.floor(this.rng() * 12));
+      const spread = (15 + this.rng() * 28) * s;
       for (let k = 0; k < pileN; k++) {
         if (this.grains.length >= 1500) break;
         const a = this.rng() * TAU;
@@ -314,7 +314,7 @@ export class Game {
     else if (roll < goldChance) kind = 'gold';
 
     const col = COLORS[color];
-    let r = col.radius * s * (0.88 + this.rng() * 0.26);
+    let r = col.radius * s * (0.94 + this.rng() * 0.24);
     if (kind === 'giant') r = SPECIAL.giantRadius * s;
     if (kind === 'resonance') r = 9.2 * s;
     if (kind === 'gold') r *= 0.92;
