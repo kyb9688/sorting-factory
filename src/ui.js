@@ -5,10 +5,10 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, BLOWER, MATERIALS,
   PRESTIGE, PRESTIGE_PERKS, MASTER_RANKS, SKILL, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r42';
-import { fmtClock } from './game.js?v=20261201r42';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r42';
-import { drawMiniPlate } from './plates.js?v=20261201r42';
+} from './config.js?v=20261201r43';
+import { fmtClock } from './game.js?v=20261201r43';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r43';
+import { drawMiniPlate } from './plates.js?v=20261201r43';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -551,8 +551,8 @@ const INTRO_PAGES = {
       line: '휠로 자루 각도를 돌리고, Shift+휠로 집게를 벌려 집기 반경을 맞춥니다.' },
     { demo: 'bin', key: '불량 알갱이', title: '까맣게 탄 알갱이는 폐기함으로',
       line: '가운데 아래 폐기함에 버리면 오분류 없이 정산되어 보너스가 붙습니다.' },
-    { demo: 'cash', key: 'Enter · Tab', title: '정산하고 업그레이드',
-      line: 'Enter로 분류를 마치고 정산하고, Tab으로 업그레이드 창을 엽니다.' }
+    { demo: 'cash', key: 'Space · Enter · Tab', title: '파동으로 정리하고 정산하기',
+      line: 'Space 진공 정렬 파동이 알갱이를 각자의 접시 쪽으로 밀어 줍니다. Enter로 정산, Tab으로 업그레이드 창.' }
   ],
   en: [
     { demo: 'pick', key: 'Left click', title: 'Pick and place',
@@ -563,8 +563,8 @@ const INTRO_PAGES = {
       line: 'The wheel turns the stem; Shift+wheel opens the jaws to set the pickup radius.' },
     { demo: 'bin', key: 'Defects', title: 'Bin the burnt grains',
       line: 'Drop burnt grains in the bin below the table for a clean cash-in bonus.' },
-    { demo: 'cash', key: 'Enter · Tab', title: 'Cash in and upgrade',
-      line: 'Enter cashes in the sorted batch; Tab opens the upgrade window.' }
+    { demo: 'cash', key: 'Space · Enter · Tab', title: 'Wave, cash in, upgrade',
+      line: 'Space fires the sort wave that pushes every grain toward its tray. Enter cashes in; Tab opens the upgrade window.' }
   ]
 };
 
@@ -1615,29 +1615,25 @@ export class UI {
     const rows = L === 'kr' ? [
       ['좌클릭', '집기 — 가리킨 알갱이를 집어 옮깁니다'],
       ['우클릭 드래그', '쓸기 — 이동 방향으로 밀어냅니다'],
-      ['Shift + 우클릭', 'V자로 넓게 밀기'],
       ['휠', '자루 각도 — 돌리는 방향으로 부드럽게 꺾입니다'],
       ['Shift + 휠', '벌림 — 집게 폭이 넓어져 한 번에 더 넓게 집습니다'],
-      ['Space', '테이블 톡 · 체 흔들기 · 정전기 충전'],
+      ['Space', '진공 정렬 파동 — 제 접시로 몰아 주고 피버 충전 (쿨타임)'],
       ['Enter', '정산 (등급 조건은 정산 버튼 위에서 확인)'],
-      ['1 ~ 6', '보유한 장비 교체'],
-      ['Shift + 1~4', '테이블 위 장치 ON/OFF (송풍기 · 진동 · 자석 · 로봇)'],
-      ['Q', '해금한 분류 방식 전환'],
-      ['Tab', '업그레이드 창 (장비 · 장치 · 강화)'],
+      ['1 ~ 6', '보유한 장비 교체 (6단계 진화)'],
+      ['Shift + 1~4', '테이블 위 장치 ON/OFF (송풍 · 진동 레일 · 정전기 · 로봇 팔)'],
+      ['Tab', '업그레이드 창 (장비 · 장치 · 강화 · 명인)'],
       ['H', '젠 모드 (HUD 숨김)'],
       ['F3 · Esc', 'FPS 표시 · 설정/일시정지']
     ] : [
       ['left click', 'pick up the grain you point at'],
       ['right drag', 'sweep — the tips push with your drag'],
-      ['Shift + right', 'wide V-plow'],
       ['wheel', 'shaft angle — bends smoothly with the wheel'],
       ['Shift + wheel', 'spread — a wider pinch/tips span'],
-      ['Space', 'table tap · sieve shake · static charge'],
+      ['Space', 'sort wave — drives grains to their trays, charges fever'],
       ['Enter', 'cash in (grade gates sit above the button)'],
-      ['1 ~ 6', 'swap the gear you own'],
-      ['Shift + 1~4', 'toggle the table devices (blower · vibrator · magnet · robot)'],
-      ['Q', 'cycle the sorting styles you unlocked'],
-      ['Tab', 'upgrade window (gear · devices · upgrades)'],
+      ['1 ~ 6', 'swap the gear you own (6-tier evolution)'],
+      ['Shift + 1~4', 'toggle the devices (blower · rail · static · robot arm)'],
+      ['Tab', 'upgrade window (gear · devices · upgrades · master)'],
       ['H', 'zen mode'],
       ['F3 · Esc', 'FPS counter · settings / pause']
     ];

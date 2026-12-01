@@ -8,6 +8,39 @@ devices, and evolve that tool from a plain wooden chopstick into a prism sonic a
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
+## v11 — 13개 지시 전면 개편 (ASMR · 입력 · 자동화 · 환생)
+
+실플레이 지적 13가지를 같은 빌드에서 전부 다시 만들었다.
+
+1. **진짜 ASMR 사운드** — 모든 소리를 `낮은 몸통 + 마찰 노이즈 + 공기 상단` 3겹으로
+   합성하고(`grainVoice`), 재질별 공명표·룸 리버브·피치/볼륨/좌우 랜덤을 넣었다.
+   도자기 접시 착지음은 비화성 배음(2.71f·5.13f), 핀셋은 맑은 틱, 쏟아짐은 0.5~1.7초
+   연쇄 충돌('차르르륵')이다.
+2. **젓가락 먹통 근본 수정** — ①설정 창을 Esc로 닫으면 `paused`가 풀리지 않아 전 입력이
+   죽던 버그 ②pointerup을 놓쳤을 때(`pinching`/`dragDev`가 굳음) → 포인터 캡처 +
+   캡처 단계 리스너 + `e.buttons` 워치독 + pointerdown 청소.
+3. **다른 종류 콩알이 안 집히던 문제** — '집게 조각에 가장 가까운 알갱이'의 종류만 집던
+   판정을 '조준점 중심 거리'로 바꿔, 조준한 알갱이는 종류와 무관하게 반드시 집힌다.
+4. **Space 진공 정렬 파동** — 쿨타임 2.6초(강화로 1.35초), 반경 안의 알갱이를 각자의
+   접시 쪽으로 크게 밀고 피버를 충전한다. 체·정전기 위에서는 기믹도 함께 발동.
+5. **묵직한 쏟아짐** — 화면 위 280~560px에서 시차를 두고 쏟아져 착지 때 튀어 퍼진다.
+6. **집기 개수 표시 = 실제** — `pickupCap()` 하나로 툴팁·타일·HUD·물리가 같은 값을 쓴다.
+7. **진동 선별 레일** — 쇠구슬 막대를 없애고 테이블을 가로지르는 컨베이어 레일로:
+   뭉침을 풀고, 작은 알갱이일수록 빠르게 제 접시로 실어 보낸다.
+8. **장비 6단계 밸런스** — 집기·힘·폭·사거리가 단계마다 줄지 않고, 처리량 지표가
+   1.6 → 32.4로 단조 증가. 스크래퍼는 '모아 담기(gather)'로 핀셋의 상위 호환.
+9. **환생(명인) 복구** — 업그레이드 창 [명인] 탭 + 상단 HUD 칩. 인장마다 +15%,
+   등급(장인→명인→대명인→분류의 신→테이블의 주인)마다 시작 자동화가 붙는다.
+10. **장치 4종 재설계** — 송풍(질량 게이트·불량 부스트), 진동 레일(컨베이어),
+    정전기 선별기(고른 종류를 제 접시로), 로봇 팔(실제로 집어 옮김, 레벨마다 팔·속도).
+11. **강화 가격 곡선** — 같은 단계 안 시작 가격은 1.3~2.0배, 한 강화의 레벨 곡선은 ≤19배.
+12. **장비탭 구조 개편** — 의미 없는 분류 방식 5종(자유 브러시·V자·회오리·튕기기·동색
+    자석집기) 해금을 삭제. 조작은 좌클릭 집기 / 우클릭 쓸기 둘, 성장은 6단계 진화뿐.
+13. **반복 지루함** — 자동 처리 비율 HUD, 뭉친 덩어리(파동·빠른 쓸기로 분쇄 + 보너스),
+    배치 의뢰·황금 알갱이·골든 피버.
+
+QA: `node test/qa.mjs` — 558 검사(기존 + v11 13항목 회귀) 전부 통과.
+
 ## v8 — 밝은 테이블, 세 탭, 점진 공개 (UI 전면 개편)
 
 The whole interface was rebuilt around one idea: **the table is the game**. Nothing floats
@@ -187,7 +220,7 @@ by Lv.8), so the table fills back up as you invest.
 |---|---|
 | **left click** | 콕 집기 — the tips close on the grain you point at and carry it |
 | **right drag** | 쓸어 밀기 — the pair glides across the stone and shoves the pile |
-| **Shift + right** | V자로 넓게 밀기 |
+| **Space** | 진공 정렬 파동 — 제 접시로 몰아 주기 (쿨타임) |
 
 The browser context menu is blocked on the table and its frame, so a right-drag is never
 interrupted. The title screen, the bottom hint strip, the in-game 조작 screen and the
@@ -277,29 +310,28 @@ Payout multiplier per grade: X ×0.06 · D ×0.55 · C ×0.85 · B ×1.15 · A �
 - **Procedural audio** (`src/audio.js`) — dry granular ASMR noise rustles that follow real
   collision energy, wooden scrape, pour, air stream, magnet hum, FM-bell cash chimes.
 
-## Sorting styles (bought in 장비 → 분류 방식)
+## Gear evolution (장비 → 6단계 진화)
 
-A new table runs on **기본 조작** — left click picks, right drag sweeps, and the tips turn
-partly with your stroke. The five special styles are purchased, not given:
+v11부터 '분류 방식' 해금은 없다. 조작은 좌클릭 집기 / 우클릭 쓸기 둘뿐이고, 장비
+6단계가 그 둘을 각자 다른 손맛으로 확장한다. 모든 단계는 이전 단계의 상위 호환이다.
 
-| style | unlock | what it does |
-|---|---|---|
-| 자유 브러시 | ₩1,800 | the tips turn fully with your drag, +15 % contact width |
-| 동색 자석집기 | ₩5,200 | 1.6× pinch reach, +1 grain per grab, still same-kind only |
-| V자 가르기 | ₩16,000 | pushes grains left and right of the cursor apart |
-| 회오리 집결 | ₩46,000 | swirls nearby grains into one clump you can carry off |
-| 스냅 튕기기 | ₩120,000 | flicks a cluster along the swipe vector |
+| 단계 | 이름 | 집기 | 더해 주는 것 | 가격 |
+|---|---|---|---|---|
+| 1 | 나무 젓가락 | 1알 | 기준 손맛 (집기·쓸기) | 무료 |
+| 2 | 옻칠 대나무 | 2알 | 넓은 쓸기 (+18%) | ₩900 |
+| 3 | 정밀 티타늄 핀셋 | 3알 | 가장 빠른 집게 · 동종 흡착 | ₩6,500 |
+| 4 | 실리콘 스크래퍼 | 4알 | 무더기 쓸기 · 모아 담기 | ₩24,000 |
+| 5 | 공압 진공 노즐 | 6알 | 동종 흡입 · 흡입 반경 | ₩110,000 |
+| 6 | 프리즘 정렬기 | 8알 | 음파 분리(제 접시로) · 최대 사거리 | ₩520,000 |
 
-Only unlocked styles appear as chips on the bottom bar; `Q` cycles between 기본 조작 and the
-styles you own. Pinching always keeps to the kind you point at, and the **동색 자석집기**
-unlock also widens the pinch (+50 % reach, +4 grains).
+집기 개수는 **[장비 탭]에 표시된 숫자 = 실제 집히는 숫자**다 (집기 개수 강화 합산 포함).
 
 ## Stages
 
 | | table | grains (Lv.0) | gimmick | opens at |
 |---|---|---|---|---|
 | 01 | light oak | 렌틸콩 · 백미 (18) | — | — |
-| 02 | honey walnut | 커피 원두 · 좁쌀 (30) | 진동 분리 바 | ₩12,000 |
+| 02 | honey walnut | 커피 원두 · 좁쌀 (30) | 진동 선별 레일 | ₩12,000 |
 | 03 | brushed steel | 검은 모래 · 쇠구슬 (40) | 체 거르기 · 자석 바 · 로봇 | ₩77,000 |
 | 04 | blush felt | 자갈 · 원석 · 금 (41) | 좁은 슬롯 트레이 | ₩300,000 |
 | 05 | craft paper | 4색 공예 비즈 (48) | 경사 홈 | ₩1,500,000 |
@@ -320,7 +352,7 @@ the volume level you reach by then (a focused run is still about two hours).
 | mouse move | aim the tips (hovering never pushes) |
 | **left click** | 콕 집기 — pick up the grain you point at |
 | **right drag** | 쓸어 밀기 (sweep) |
-| **Shift + right** | V자 (wide plow) |
+| **Space** | sort wave — push grains to their trays (cooldown) |
 | wheel | shaft angle (smooth, ±80°) |
 | `Shift` + wheel | 벌림 — spreads the tips (0-100%, changes reach & sweep width) |
 | `Q` | cycle 기본 조작 + the styles you unlocked |
