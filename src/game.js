@@ -55,7 +55,7 @@ export class Game {
     this.gimmick = null;
     this.gimmickFx = { slotT: 0, sieveT: 0 };
     this.cashFx = null;
-    this.fx = { serve: null, stamp: null };   // v10.5 정산 연출(접시 서빙·도장)
+    this.fx = { serve: null, stamp: null, set: null };   // v10.5 정산 연출(접시 서빙·도장)
     this.stageFlash = 0;
     this.bonus = 0;
     this.msgTimer = 0;
@@ -244,7 +244,7 @@ export class Game {
     this.layout();
     this.world.clear();
     this.renderer.clearFX();
-    if (this.fx) { this.fx.serve = null; this.fx.stamp = null; }
+    if (this.fx) { this.fx.serve = null; this.fx.stamp = null; this.fx.set = null; }
     this.applyTool();
     this.restoreDevices();
     this.batch = { total: 0, poured: 0, grains: 0, cashable: false };
@@ -982,8 +982,7 @@ export class Game {
       this.renderer.addText(cx, cy, t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }), '#b0522f', 26);
       this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.72, gi.grade.key + '  ' + Math.round(gi.purity * 100) + '%', gi.grade.color, 22);
     } else {
-      // v10.5: 등급은 도장이 크게 찍으므로 글자로 또 쓰지 않는다 — 금액만 아래에
-      this.renderer.addText(cx, cy + this.tableRect.h * 0.30, '+' + '₩ ' + fmt(total), '#8a5a17', 21);
+      // v10.5: 등급은 도장이, 금액은 우측 자금 카운트업이 맡는다 — 글자를 겹치지 않는다
       this.renderer.addSparkle(cx, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(230,170,70,');
       // v10: 정산 축하 — 등급이 높을수록 색종이가 훑어진다
       this.renderer.addConfetti(cx, this.tableRect.y + this.tableRect.h * 0.40, gi.grade.rank >= 5 ? 34 : gi.grade.rank >= 4 ? 22 : 10);
@@ -1055,7 +1054,11 @@ export class Game {
     const f = this.fx;
     if (f.serve) {
       f.serve.t += dt;
-      if (f.serve.t >= f.serve.dur) f.serve = null;
+      if (f.serve.t >= f.serve.dur) { f.serve = null; f.set = { t: 0, dur: 0.26 }; }
+    }
+    if (f.set) {
+      f.set.t += dt;
+      if (f.set.t >= f.set.dur) f.set = null;
     }
     if (f.stamp) {
       const prev = f.stamp.t;

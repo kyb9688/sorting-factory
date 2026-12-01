@@ -460,8 +460,12 @@ export class Renderer {
   drawZones(ctx, world, state, fx) {
     const zones = world.zones;
     const serve = fx && fx.serve;
+    const setIn = fx && fx.set;
     const prog = serve ? Math.min(1, serve.t / serve.dur) : 0;
     const ease = prog * prog;
+    // 새 접시가 세팅되는 0.26초 — 살짝 작게 시작해 톡 내려앉는다
+    let setK = 0;
+    if (setIn) setK = 1 - Math.min(1, setIn.t / setIn.dur);
     for (let i = 0; i < zones.length; i++) {
       const z = zones[i];
       const st = world.stats.zones[i] || { ok: 0, bad: 0 };
@@ -473,7 +477,14 @@ export class Renderer {
       const offy = d ? d.y * d.dist * ease : 0;
       const spr = this.plateFor(i, z, state);
       ctx.save();
-      ctx.globalAlpha = serve ? Math.max(0, 1 - prog * 0.9) : 1;
+      ctx.globalAlpha = serve ? Math.max(0, 1 - prog * 0.9) : (setIn ? 1 - setK * 0.7 : 1);
+      if (setIn) {
+        const cxz = z.x + z.w * 0.5, cyz = z.y + z.h * 0.5;
+        const scz = 0.90 + 0.10 * (1 - setK);
+        ctx.translate(cxz, cyz);
+        ctx.scale(scz, scz);
+        ctx.translate(-cxz, -cyz);
+      }
       ctx.translate(offx, offy);
       // 접시 본체 (캐시)
       ctx.drawImage(spr.canvas, spr.x, spr.y, spr.w, spr.h);
@@ -484,7 +495,7 @@ export class Renderer {
     // v10.5 서빙: 접시 위에 남아 있던 알갱이(유령)를 접시와 함께 밀어내며 지운다
     if (serve && serve.ghosts.length) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - prog * 1.25);
+      ctx.globalAlpha = Math.max(0, 1 - prog * 1.9);
       for (const gh of serve.ghosts) {
         const d = serve.dirs[gh.zi] || { x: 1, y: 0, dist: 0 };
         const gx = gh.x + d.x * d.dist * ease;

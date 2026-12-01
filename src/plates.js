@@ -356,9 +356,21 @@ export function drawPlate(g, box, style, opts) {
   rg.addColorStop(1, style.rim[2]);
   g.fillStyle = rg;
   g.fill();
-  g.strokeStyle = style.edge;
-  g.lineWidth = 1.6;
+  // 바깥 실루엣: 왼쪽 위는 빛을 받고 오른쪽 아래는 그늘 — 접시가 떠 보이지 않게
+  const eg = g.createLinearGradient(ox, oy, ox + ow, oy + oh);
+  eg.addColorStop(0, 'rgba(255,255,255,0.55)');
+  eg.addColorStop(0.45, style.edge);
+  eg.addColorStop(1, 'rgba(30,20,10,0.42)');
+  g.strokeStyle = eg;
+  g.lineWidth = 1.8;
   g.stroke();
+  // 림 안쪽 모서리의 밝은 선 (도자기 두께의 하이라이트)
+  g.save();
+  platePath(g, style, ox + 1.6, oy + 1.6, ow - 3.2, oh - 3.2);
+  g.strokeStyle = 'rgba(255,255,255,0.28)';
+  g.lineWidth = 1.1;
+  g.stroke();
+  g.restore();
   g.restore();
 
   // 3) 안쪽 벽 — 림 안쪽으로 한 겹 어두운 그늘 (그릇의 두께)
