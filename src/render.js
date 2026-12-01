@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r46';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r46';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r46';
-import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r46';
+import { toolGeometry } from './physics.js?v=20261201r47';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r47';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r47';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r47';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1166,15 +1166,14 @@ export class Renderer {
     for (const d of world.devices) {
       ctx.save();
       const art = deviceImage(d.type);
+      // R1: 로봇 팔은 몸통보다 먼저 그린다 — 팔 뿌리가 몸통 뒤로 들어가 기계처럼 보인다
+      if (d.type === 'robot' && art) this.drawRobotArms(ctx, d, world);
       const painted = art ? this.drawDeviceArt(ctx, d, art) : false;
       if (!painted) {
         if (d.type === 'blower') this.drawBlower(ctx, d, world);
         else if (d.type === 'vibrator') this.drawVibrator(ctx, d, world);
         else if (d.type === 'magnet') this.drawMagnet(ctx, d, world);
         else if (d.type === 'robot') this.drawRobot(ctx, d, world);
-      } else if (d.type === 'robot') {
-        // R1: 스프라이트 몸통 하나 + 레벨만큼 늘어난 2·3번 팔
-        this.drawRobotArms(ctx, d, world);
       }
       ctx.restore();
       const gp = gripPos(d);

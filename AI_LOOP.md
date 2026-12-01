@@ -101,7 +101,7 @@ BASE_COMMIT: fbbc11a
      진행률·자금·명인·업그레이드 라벨) + `#topbar` 자식 `flex: 0 0 auto`로 고정하고,
      `@media (max-width:1240px)`(부제·목표·kbd·인장 글자 접기) → `1100px`(브랜드 글자·
      진행률 라벨·명인 글자 접기) 순으로 축약해 1055px에서 단어 중간 줄바꿈이 없다.
-  6. **캐시버스터** `?v=20261201r46` — `index.html` + `src/*.js` import 전부, `test/qa.mjs`
+  6. **캐시버스터** `?v=20261201r47` — `index.html` + `src/*.js` import 전부, `test/qa.mjs`
      기본 VER까지 일괄 갱신.
 - **QA / 라이브 검증:**
   - `node test/qa.mjs` → **PASS 587 / FAIL 0 (ALL GREEN)**. 기존 558 검사 전부 유지 +

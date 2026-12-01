@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r46';
+const VER = process.env.SF_VER || '20261201r47';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const { Game } = await import(modUrl('src/game.js'));
@@ -2960,10 +2960,10 @@ function streamProbe(matId, opts) {
       /\.upgrade-btn[^{}]*\{[^}]*white-space: nowrap/.test(cssSrc) &&
       /@media \(max-width: 1100px\)/.test(cssSrc));
     const verFiles = ['index.html', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/physics.js', 'src/render.js'];
-    const oldTags = ['?v=' + '20261201r' + '44', '?v=' + '20261201r' + '45'];
+    const oldTags = ['?v=' + '20261201r' + '45', '?v=' + '20261201r' + '46'];
     const oldVer = verFiles.filter((f) => { const t = readFileSync(join(REPO, f), 'utf8'); return oldTags.some((tag) => t.includes(tag)); });
-    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261201r46'));
-    check('W4c 캐시버스터가 r46으로 일괄 갱신됐다', oldVer.length === 0 && hasNew, oldVer.join(','));
+    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261201r47'));
+    check('W4c 캐시버스터가 r47로 일괄 갱신됐다', oldVer.length === 0 && hasNew, oldVer.join(','));
   }
 
 }

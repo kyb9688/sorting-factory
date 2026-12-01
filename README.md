@@ -65,7 +65,7 @@ QA: `node test/qa.mjs` — 586 검사(기존 + v11 13항목 + R1 28항목 회귀
    겹치지 않게 하고 폭/줄바꿈을 제한. 상단 헤더 라벨(`보유 자금`·`업그레이드`)에
    `white-space: nowrap`을 걸고 1240px·1100px 구간에서 부제·진행률 라벨·명인 글자를
    차례로 접어 1055px에서는 단어 중간에서 끊기지 않는다.
-6. **캐시버스터** `?v=20261201r46` 일괄 갱신.
+6. **캐시버스터** `?v=20261201r47` 일괄 갱신.
 
 
 ## v8 — 밝은 테이블, 세 탭, 점진 공개 (UI 전면 개편)
@@ -418,7 +418,7 @@ node test/qa.mjs   # 586 checks
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
 script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The current tag is
-`20261201r46` (v11 R1).
+`20261201r47` (v11 R1).
 
 ### Desktop / Steam packaging
 
