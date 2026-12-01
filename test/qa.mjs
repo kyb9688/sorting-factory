@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v11 R1 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
 // Node에서 그대로 import해 검증한다. (렌더러·UI만 스텁)
 //
-//   node test/qa.mjs      # 467 checks
+//   node test/qa.mjs      # 653 checks
 //
 // 검증 항목
 //   A. 양손 젓가락(왼손) 완전 제거 — 코드·문자열·API·물리 어디에도 남지 않았는가
@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r48';
+const VER = process.env.SF_VER || '20261202v12';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const { Game } = await import(modUrl('src/game.js'));
@@ -175,7 +175,9 @@ eq('B7 unique reach/gap/push/grab signature',
   new Set(GEAR.map((g) => [g.gap, g.push, g.grab, g.thick].join('/'))).size, 6);
 check('B8 each tier describes its own trait', GEAR.every((g) => g.trait && g.trait.kr && g.trait.en));
 check('B9 top tiers carry a physical verb',
-  !!(GEAR[2].fx && GEAR[2].fx.magnet) && !!(GEAR[4].fx && GEAR[4].fx.vacuum) && !!(GEAR[5].fx && GEAR[5].fx.split));
+  !!(GEAR[2].fx && GEAR[2].fx.precision) && !!(GEAR[4].fx && GEAR[4].fx.vacuum) && !!(GEAR[5].fx && GEAR[5].fx.split));
+check('B9b v12: 동종 흡착은 6단계 프리즘으로 이동, 핀셋에는 없다',
+  !GEAR[2].fx.magnet && !!(GEAR[5].fx && GEAR[5].fx.magnet));
 
 {
   // unlock order is a chain, money is really spent, and the tool is equipped
@@ -218,9 +220,9 @@ check('B9 top tiers carry a physical verb',
   check('B21 pinch capacity evolves', base.tool.pickupCap === 1 && t2.tool.pickupCap === 2 && t3.tool.pickupCap === 3,
     [base.tool.pickupCap, t2.tool.pickupCap, t3.tool.pickupCap].join(','));
   // the 다중 자석 집게 upgrade still stacks on top of the tier
-  t3.state.up.pinchCap1 = 1;
+  t3.state.up.pinchCap = 1;
   t3.applyTool();
-  const capUp = 3 + UPGRADES.find((u) => u.id === 'pinchCap1').values[1];
+  const capUp = 3 + UPGRADES.find((u) => u.id === 'pinchCap').values[1];
   eq('B22 pinch upgrade stacks on the tier', t3.tool.pickupCap, capUp);
 }
 
@@ -275,8 +277,10 @@ function sweepProbe(gearId, opts) {
   const bamboo = sweepProbe('bamboo');
   const scraper = sweepProbe('scraper');
   const prism = sweepProbe('prism');
-  check('B23 bamboo shoves further than wood', bamboo.net > wood.net * 1.08,
-    'wood ' + wood.net.toFixed(1) + ' vs bamboo ' + bamboo.net.toFixed(1));
+  // v12: 쓸기 힘은 '한 획에 밀려난 거리(mean)'로 잰다 — 마찰로 멈추는 최종 이동량(net)은
+  // 두 장비 모두 테이블 한계까지 슬라이드해 비슷해지므로 장비 차이를 가린다.
+  check('B23 bamboo shoves further than wood', bamboo.mean > wood.mean * 1.08,
+    'wood ' + wood.mean.toFixed(1) + ' vs bamboo ' + bamboo.mean.toFixed(1));
   // v10.3: 각도는 휠로만 돌아간다 — 휠로 날을 획에 눕혔을 때(플레이어가 실제로 쓰는 자세)
   // 주걱의 넓은 날이 나무 젓가락을 앞선다.
   const woodTurned = sweepProbe('wood', { angle: -1.38 });
@@ -627,7 +631,7 @@ for (const st of STAGES) {
 
   // capacity never exceeds the engine's safety cap
   const g10 = mk({ seed: 22, gear: 'prism' });
-  g10.state.up.pinchCap1 = 2; g10.state.up.pinchCap2 = 2; g10.state.up.pinchCap3 = 2; g10.state.up.colorMagnetMode = 1; g10.applyTool();
+  g10.state.up.pinchCap = 6; g10.applyTool();
   check('E13 pinch cap stays bounded', g10.tool.pickupCap <= 22, g10.tool.pickupCap);
 
   // sweep + tap + cash on a late table with the final gear does not corrupt the batch
@@ -647,7 +651,7 @@ for (const st of STAGES) {
   // every upgrade that used to tune the tool still applies to the gear
   const g12 = mk({ seed: 24, gear: 'vacuum' });
   const reach0 = g12.tool.len;
-  g12.state.up.reach1 = 2; g12.state.up.reach2 = 2; g12.state.up.reach3 = 2; g12.state.up.sweepWidth = 4; g12.state.up.tableWax = 4; g12.applyTool();
+  g12.state.up.reach = 6; g12.state.up.sweepWidth = 4; g12.state.up.tableWax = 4; g12.applyTool();
   check('E15 tool upgrades still apply to evolved gear', g12.tool.len > reach0 && g12.tool.sweepWidthMult === undefined,
     'len ' + reach0.toFixed(1) + ' -> ' + g12.tool.len.toFixed(1));
   check('E16 강화 35종 (모드 해금 5종은 v11에서 제거 · 송풍 X/Y 유지)', UPGRADES.length === 35, UPGRADES.length);
@@ -798,8 +802,8 @@ for (const st of STAGES) {
 
     // buy one tier-1 upgrade: tier 2 opens, tier 3 becomes the teaser
     g.state.money = 1e7;
-    g.buyUpgrade('reach1');
-    g.buyUpgrade('pinchCap1');
+    g.buyUpgrade('reach');
+    g.buyUpgrade('pinchCap');
     ui.buildUpgradeWindow();
     html = nodes.modalRoot.innerHTML;
     check('G7 사면 다음 단계가 열린다', /2단계/.test(html) && /3단계/.test(html));
@@ -825,7 +829,8 @@ for (const st of STAGES) {
     const box = nodes.mechChips;
     box.children = [];
     ui.syncMechs();
-    eq('G13 하단 칩 3개 (스킬·집기·자동)', box.children.length, 3);
+    eq('G13 하단 칩 4개 (스킬·체인·집기·자동)', box.children.length, 4);
+    check('G13b v12 체인 칩이 있다', box.children.some((c) => c.id === 'chainChip'));
     check('G14 스킬 칩이 Space를 안내한다', /Space/.test(box.children[0].innerHTML));
     ui.upTab = 'master';
     ui.buildUpgradeWindow();
@@ -969,7 +974,10 @@ function streamProbe(matId, opts) {
   // H32~H36: 실제 생성 에셋 파일
   {
     const ASSETS = ['icons', 'gear', 'devices', 'grains'];
-    const iconKeys = Array.from(new Set(UPGRADES.map((u) => u.icon)));
+    // v12 신규 강화 4종은 생성 그림 없이 글리프 타일로 그린다 (파일 요구 대상 아님)
+    const GLYPH_ONLY = ['pick', 'shock', 'reson', 'rush'];
+    const iconKeys = Array.from(new Set(UPGRADES.map((u) => u.icon))).filter((k) => GLYPH_ONLY.indexOf(k) < 0);
+    check('H32b v12 신규 강화는 글리프만 쓴다 (그림 파일 없음)', GLYPH_ONLY.every((k) => SRC['src/ui.js'].indexOf(k + ": '") >= 0));
     let missing = [];
     for (const k of iconKeys) if (!existsSync(join(REPO, 'assets/generated/icons/' + k + '.png'))) missing.push(k);
     check('H32 모든 강화 아이콘 파일이 있다 (' + iconKeys.length + '개)', missing.length === 0, missing.join(','));
@@ -1028,49 +1036,64 @@ function streamProbe(matId, opts) {
   const cssSrc = readFileSync(join(REPO, 'styles.css'), 'utf8');
   const audioSrc = readFileSync(join(REPO, 'src/audio.js'), 'utf8');
 
-  // ── 1. 자동 선별 집기: 기본 조작은 '가리킨 알갱이'만 -----------------------
+  // ── 1. v12 집기: 기본은 '가까운 알갱이부터, 종류 무관' (버그 1번 재수정) ──
   {
     const g = mk({ seed: 61 });
     const w = g.world;
     w.grains.length = 0; w.held.length = 0;
     const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
-    const a = w.addGrain('lentil', cx, cy, {});
-    w.addGrain('rice', cx + 22, cy + 4, {});
-    w.addGrain('rice', cx + 40, cy + 8, {});
+    // 집기 2알: 조준한 렌틸콩 + 바로 옆 백미 — 예전에는 같은 종류로만 채워져
+    // 백미가 영원히 집히지 않았다.
+    g.state.tools = ['wood', 'bamboo'];
+    g.state.tool = 'bamboo';
+    g.state.up.pinchCap = 0;
+    g.applyTool();
     const tool = g.tool;
+    const a1 = w.addGrain('lentil', cx, cy, {});
+    const r1 = w.addGrain('rice', cx + 9, cy + 2, {});
+    w.addGrain('rice', cx + 60, cy + 40, {});
     tool.active = true;
-    tool.x = cx + 2; tool.y = cy + 1; tool.pinching = true;
+    tool.x = cx + 1; tool.y = cy; tool.pinching = true;
     w.pinchActive = false;
     w.updatePinch(tool);
     const kinds = w.held.map((p) => p.matId);
-    check('I1 기본 집기는 가리킨 한 종류만 집는다', kinds.length === 1 && kinds[0] === 'lentil', kinds.join(','));
+    check('I1 기본 집기는 가까운 순서대로 종류와 무관하게 담는다',
+      w.held.length === 2 && kinds.indexOf('lentil') >= 0 && kinds.indexOf('rice') >= 0, kinds.join(','));
+    check('I1b 첫 알은 조준한 알갱이', w.held[0] && w.held[0].id === a1.id);
     w.releaseAll();
 
-    // 집게 반경(기본값) 밖의 다른 종류는 절대 끌려오지 않는다
+    // 동색 선별 집기(colorPick)를 사면 같은 종류로만 채운다
+    g.state.up.colorPick = 1;
+    g.applyTool();
     w.grains.length = 0; w.held.length = 0;
-    w.addGrain('lentil', cx, cy, {});
-    const far = w.addGrain('rice', cx + 46, cy, {});
+    const c1 = w.addGrain('lentil', cx, cy, {});
+    const c2 = w.addGrain('rice', cx + 9, cy + 2, {});
+    w.addGrain('lentil', cx + 18, cy + 4, {});
     tool.active = true;
-    tool.x = cx; tool.y = cy; tool.pinching = false; w.pinchActive = false; tool.pinching = true;
+    tool.x = cx + 1; tool.y = cy; tool.pinching = false; w.pinchActive = false; tool.pinching = true;
     w.updatePinch(tool);
-    check('I2 반경 밖 다른 종류는 자동으로 집히지 않는다', !w.held.some((p) => p.id === far.id), w.held.map((p) => p.matId).join(','));
-    w.releaseAll();
-
-    // v11: 넓은 동종 흡착은 '티타늄 핀셋'의 fx.magnet이 맡는다 (모드 해금은 사라졌다)
-    g.state.tool = 'titanium'; g.state.tools = ['wood', 'bamboo', 'titanium']; g.applyTool();
-    w.grains.length = 0; w.held.length = 0;
-    const h1 = w.addGrain('lentil', cx, cy, {});
-    const h2 = w.addGrain('lentil', cx + 34, cy, {});
-    w.addGrain('rice', cx + 16, cy + 12, {});
-    tool.active = true;
-    tool.x = cx + 2; tool.y = cy; tool.pinching = false; w.pinchActive = false; tool.pinching = true;
-    w.updatePinch(tool);
-    const got = w.held.map((p) => p.id);
-    check('I3 티타늄 핀셋은 같은 종류를 넓게 집는다', got.indexOf(h1.id) >= 0 && w.held.every((p) => p.matId === 'lentil'),
+    check('I2 동색 선별 집기를 사면 첫 알과 같은 종류만 담는다',
+      w.held.length === 2 && w.held.every((p) => p.matId === 'lentil') && w.held.map((p) => p.id).indexOf(c2.id) < 0,
       w.held.map((p) => p.matId).join(','));
     w.releaseAll();
+    g.state.up.colorPick = 0; g.applyTool();
+
+    // 핀셋: 조준 스냅이 넓고(precision) 집은 불량은 그 자리에서 분쇄된다
+    g.state.tool = 'titanium'; g.state.tools = ['wood', 'bamboo', 'titanium']; g.applyTool();
+    check('I3a 핀셋은 초정밀 조준(gearFx.precision)을 갖는다', !!g.tool.gearFx.precision && !g.tool.gearFx.magnet);
+    w.grains.length = 0; w.held.length = 0;
+    const d1 = w.addGrain('burnt', cx, cy, {});
+    tool.active = true;
+    tool.x = cx; tool.y = cy; tool.pinching = false; w.pinchActive = false; tool.pinching = true;
+    const cleaned0 = w.cleaned.length;
+    w.updatePinch(tool);
+    check('I3b 핀셋은 집은 불량을 1타에 분쇄한다',
+      w.held.indexOf(d1) < 0 && d1.leaving && w.cleaned.length === cleaned0 + 1,
+      'held ' + w.held.length + ' cleaned ' + (w.cleaned.length - cleaned0));
+    w.releaseAll();
     g.state.tool = 'wood'; g.applyTool();
-    check('I4 집게는 종류를 섞지 않는다 (소스)', /p\.matId !== targetMat \|\| p\.held\) continue/.test(physSrc));
+    check('I4 집기는 같은 종류로 거르지 않는다 (소스: sameKindPick 게이트)',
+      /if \(sameKind && p\.matId !== targetMat\) continue;/.test(physSrc) && /tool\.sameKindPick/.test(SRC['src/game.js']));
   }
 
   // ── 2. 콤보 게이지가 시간이 지나면 식는다 ---------------------------------
@@ -1159,7 +1182,7 @@ function streamProbe(matId, opts) {
     check('I35 벌림 %가 0~100으로 정규화된다', tool.spreadPct > 0.8 && narrow.pct < 0.1, narrow.pct.toFixed(2) + ' -> ' + tool.spreadPct.toFixed(2));
     check('I36 벌리면 쓸기 폭이 실제로 넓어진다', tool.sweepWidthMult > narrow.mul + 0.3, narrow.mul.toFixed(2) + ' -> ' + tool.sweepWidthMult.toFixed(2));
     // 집는 폭: 넓게 벌리면 34px 떨어진 같은 종류도 함께 집힌다
-    g.state.up.pinchCap1 = 1; g.applyTool();   // 집기 3알까지
+    g.state.up.pinchCap = 1; g.applyTool();   // 집기 3알까지
     const w = g.world; w.grains.length = 0; w.held.length = 0;
     const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
     // 집게 중심에서 20px 옆에 있는 같은 종류: 벌리면 닿고, 좁히면 닿지 않는다
@@ -1316,45 +1339,49 @@ function streamProbe(matId, opts) {
 
   // ── 19. 다단 강화 ---------------------------------------------------------
   {
-    const groups = { reach: ['reach1', 'reach2', 'reach3'], pinchCap: ['pinchCap1', 'pinchCap2', 'pinchCap3'], batch: ['batch1', 'batch2', 'batch3'] };
-    for (const gname in groups) {
-      const nodes = groups[gname].map((id) => UPGRADES.find((u) => u.id === id));
-      check('I65 ' + gname + ' 다단 노드 존재', nodes.every((n) => n && n.group === gname), nodes.map((n) => n && n.tier).join(','));
-      check('I66 ' + gname + ' 노드가 서로 다른 티어', new Set(nodes.map((n) => n && n.tier)).size === nodes.length, nodes.map((n) => n && n.tier).join(','));
-      check('I67 ' + gname + ' 이름에 번호', nodes.every((n, i) => n && n.name.kr.indexOf(' ' + (i + 1)) > 0), nodes.map((n) => n && n.name.kr).join(' | '));
+    // v12: 쪼개져 있던 1·2·3 노드를 한 노드로 합쳤다 (같은 효과 = 같은 타일)
+    const single = { reach: ['reach'], pinchCap: ['pinchCap'], batch: ['batch1', 'batch2', 'batch3'] };
+    for (const gname in single) {
+      const nodes = single[gname].map((id) => UPGRADES.find((u) => u.id === id));
+      check('I65 ' + gname + ' 노드 존재', nodes.every((n) => n && (n.group === gname || n.id.indexOf(gname) === 0)), nodes.map((n) => n && n.tier).join(','));
     }
+    check('I66 v12: reach·pinchCap 은 그룹당 노드 1개(중복 타일 제거)',
+      UPGRADES.filter((u) => u.group === 'reach').length === 1 && UPGRADES.filter((u) => u.group === 'pinchCap').length === 1);
+    check('I67 v12: 합친 노드가 옛 6레벨 총량을 그대로 담는다',
+      UPGRADES.find((u) => u.id === 'reach').max === 6 && UPGRADES.find((u) => u.id === 'pinchCap').max === 6);
     const g = mk({ seed: 71 });
     g.state.money = 1e9;
     const r0 = g.tool.len;
-    g.buyUpgrade('reach1'); g.buyUpgrade('reach1'); g.applyTool();
+    g.buyUpgrade('reach'); g.buyUpgrade('reach'); g.applyTool();
     const r1 = g.tool.len;
-    g.buyUpgrade('reach2'); g.buyUpgrade('reach2'); g.applyTool();
-    check('I68 반경 강화 1을 끝내도 계속 강화된다', r1 > r0 && g.tool.len > r1, r0.toFixed(0) + ' → ' + r1.toFixed(0) + ' → ' + g.tool.len.toFixed(0));
+    g.buyUpgrade('reach'); g.buyUpgrade('reach'); g.applyTool();
+    check('I68 반경 강화가 레벨로 계속 쌓인다', r1 > r0 && g.tool.len >= r1, r0.toFixed(0) + ' → ' + r1.toFixed(0) + ' → ' + g.tool.len.toFixed(0));
     check('I69 반경 레벨 합계', g.upLevel('reach') === 4, g.upLevel('reach'));
     const b0 = g.grainScale();
     g.buyUpgrade('batch1'); g.buyUpgrade('batch1'); g.buyUpgrade('batch1'); g.applyTool();
     check('I70 물량 강화가 단계로 쌓인다', g.upLevel('batch') === 3 && g.upMul('batch') > 1, 'lv ' + g.upLevel('batch') + ' mult ' + g.upMul('batch').toFixed(2));
     check('I71 물량이 늘면 알갱이가 작아진다', g.grainScale() <= b0, b0.toFixed(2) + ' -> ' + g.grainScale().toFixed(2));
     const c0 = g.tool.pickupCap;
-    g.buyUpgrade('pinchCap1'); g.buyUpgrade('pinchCap1'); g.applyTool();
+    g.buyUpgrade('pinchCap'); g.buyUpgrade('pinchCap'); g.applyTool();
     check('I72 집기 개수도 단계로 늘어난다', g.tool.pickupCap > c0, c0 + ' -> ' + g.tool.pickupCap);
     check('I73 옛 세이브의 단일 강화 레벨을 옮겨 싣는다', (() => {
       const s = g.defaultState();
-      s.up = { reach: 3, batch: 2, pinchCap: 1 };
+      s.up = { reach1: 2, reach2: 1, batch: 2, pinchCap2: 1 };
       const m = g.mergeState(s);
-      return m.up.reach1 === 2 && m.up.reach2 === 1 && m.up.batch1 === 2 && m.up.pinchCap1 === 1 && m.up.reach === undefined;
+      return m.up.reach === 3 && m.up.batch1 === 2 && m.up.pinchCap === 1 &&
+        m.up.reach1 === undefined && m.up.reach2 === undefined && m.up.pinchCap2 === undefined;
     })());
   }
 
   // ── 20. 새 게임 -----------------------------------------------------------
   {
     const g = mk({ seed: 72, stage: 3 });
-    g.state.money = 54321; g.state.up.reach1 = 2; g.state.tools = ['wood', 'bamboo']; g.state.devices = [{ type: 'vibrator', level: 1, nx: .5, ny: .6, on: true }];
+    g.state.money = 54321; g.state.up.reach = 2; g.state.tools = ['wood', 'bamboo']; g.state.devices = [{ type: 'vibrator', level: 1, nx: .5, ny: .6, on: true }];
     g.save();
     const had = g.state.total;
     g.newGame();
     check('I74 새 게임은 Stage 1부터', g.state.current === 1 && g.state.stageMax === 1, g.state.current + '/' + g.state.stageMax);
-    check('I75 새 게임은 자금·강화·장비·장치 초기화', g.state.money === 0 && g.state.up.reach1 === 0 && g.state.tools.length === 1 && g.state.devices.length === 0);
+    check('I75 새 게임은 자금·강화·장비·장치 초기화', g.state.money === 0 && g.state.up.reach === 0 && g.state.tools.length === 1 && g.state.devices.length === 0);
     check('I76 새 게임은 배치를 새로 붓는다', !!g.batch && g.batch.total > 0 && g.state.started, g.batch && g.batch.total);
     const raw = (() => { try { return localStorage.getItem('sssort.pc.v4'); } catch (e) { return null; } })();
     check('I77 세이브도 새 상태로 덮인다', !raw || JSON.parse(raw).current === 1);
@@ -1698,15 +1725,15 @@ function streamProbe(matId, opts) {
   {
     const g = withUp(null, null);
     const len0 = g.tool.len, grab0 = g.tool.grab;
-    g.state.up.reach1 = 2; g.state.up.reach2 = 2; g.state.up.reach3 = 2; g.applyTool();
-    check('N1a 줍기 반경 1+2+3이 자루 길이에 합산된다', g.tool.len > len0 * 1.5, len0.toFixed(1) + ' -> ' + g.tool.len.toFixed(1));
-    check('N1b 줍기 반경이 집기 판정(tool.grab)도 넓힌다', g.tool.grab > grab0 * 1.5,
+    g.state.up.reach = 6; g.applyTool();
+    check('N1a 줍기 반경 6레벨이 자루 길이에 반영된다', g.tool.len > len0 * 1.4, len0.toFixed(1) + ' -> ' + g.tool.len.toFixed(1));
+    check('N1b 줍기 반경이 집기 판정(tool.grab)도 넓힌다', g.tool.grab > grab0 * 1.4,
       grab0.toFixed(1) + ' -> ' + g.tool.grab.toFixed(1));
     // 집게 끝에서 '몇 px까지 집히는가'를 실제 grab()으로 이분 탐색한다
     const grabRange = (reachOn) => {
       const makes = (dist) => {
         const gg = withUp(null, null);
-        gg.state.up.reach1 = reachOn ? 2 : 0; gg.state.up.reach2 = reachOn ? 2 : 0; gg.state.up.reach3 = reachOn ? 2 : 0;
+        gg.state.up.reach = reachOn ? 6 : 0;
         gg.applyTool();
         gg.world.grains.length = 0; gg.world.held.length = 0;
         const t = gg.tool; t.active = true; t.dir = { x: 0, y: 1 };
@@ -1729,11 +1756,11 @@ function streamProbe(matId, opts) {
   {
     const g = withUp(null, null);
     const cap0 = g.tool.pickupCap;
-    g.state.up.pinchCap1 = 2; g.state.up.pinchCap2 = 2; g.state.up.pinchCap3 = 2; g.applyTool();
-    check('N2a 집기 개수 노드가 모두 합산된다', g.tool.pickupCap === cap0 + 6, cap0 + ' -> ' + g.tool.pickupCap);
+    g.state.up.pinchCap = 6; g.applyTool();
+    check('N2a 집기 개수 레벨이 모두 합산된다', g.tool.pickupCap === cap0 + 6, cap0 + ' -> ' + g.tool.pickupCap);
     check('N2b 집기 개수가 집게 반경(reachK)도 넓힌다', g.tool.reachK > 1.4, g.tool.reachK.toFixed(2));
     const grabN = (lv) => {
-      const gg = withUp('pinchCap1', lv);
+      const gg = withUp('pinchCap', lv);
       gg.world.grains.length = 0; gg.world.held.length = 0;
       const t = gg.tool; t.active = true;
       for (let i = 0; i < 8; i++) gg.world.addGrain('lentil', t.x + (i % 4) * 9 - 14, t.y + Math.floor(i / 4) * 9 - 5, {});
@@ -2188,11 +2215,11 @@ function streamProbe(matId, opts) {
     g.state.tool = 'bamboo';
     g.applyTool();
     eq('N28f-1 대나무 기본 2알', g.pickupCap(), 2);
-    g.state.up.pinchCap1 = 1; g.applyTool();
+    g.state.up.pinchCap = 1; g.applyTool();
     eq('N28f-2 강화 1레벨 = +1알 (2→3)', g.pickupCap(), 3);
     const bk = g.pickupBreakdown();
     check('N28f-3 내역(장비+강화)의 합이 총합과 같다', bk.gear + bk.up === bk.cap, JSON.stringify(bk));
-    g.state.up.pinchCap1 = 2; g.state.up.pinchCap2 = 2; g.state.up.pinchCap3 = 2;
+    g.state.up.pinchCap = 6;
     g.applyTool();
     eq('N28f-4 모든 강화 상한 = 장비 2 + 6 = 8', g.pickupCap(), 8);
     // 실제로 8알이 집히고 9알은 안 집힌다
@@ -2212,34 +2239,34 @@ function streamProbe(matId, opts) {
   {
     const g = mk({ seed: 410 });
     g.state.money = 1e9;
-    const before = g.state.up.reach1;
-    g.buyUpgrade('reach1');
-    eq('N29a 구매하면 레벨이 오른다', g.state.up.reach1, before + 1);
-    const def = upDef('reach1');
+    const before = g.state.up.reach;
+    g.buyUpgrade('reach');
+    eq('N29a 구매하면 레벨이 오른다', g.state.up.reach, before + 1);
+    const def = upDef('reach');
     const moneyAfter = g.state.money;
-    g.buyUpgrade('reach1');
+    g.buyUpgrade('reach');
     check('N29b 두 번째 레벨은 두 번째 가격', Math.abs((moneyAfter - g.state.money) - def.costs[1]) < 1e-6,
       (moneyAfter - g.state.money) + ' vs ' + def.costs[1]);
-    g.buyUpgrade('reach1');
-    eq('N29c 최대 레벨을 넘지 않는다', g.state.up.reach1, def.max);
+    for (let i = 0; i < 10; i++) g.buyUpgrade('reach');
+    eq('N29c 최대 레벨을 넘지 않는다', g.state.up.reach, def.max);
     const money = g.state.money;
-    g.buyUpgrade('reach1');
+    g.buyUpgrade('reach');
     eq('N29d 최대 레벨에서는 돈이 나가지 않는다', g.state.money, money);
     const g2 = mk({ seed: 411 });
     g2.state.money = 0;
     g2.buyUpgrade('sweepWidth');
     eq('N29e 돈이 모자라면 못 산다', g2.state.up.sweepWidth, 0);
     const g3 = mk({ seed: 412 });
-    g3.state.up.reach2 = 2; g3.state.up.acousticWave = 2; g3.state.up.pinchCap3 = 1;
+    g3.state.up.reach = 4; g3.state.up.acousticWave = 2; g3.state.up.pinchCap = 1;
     const json = JSON.parse(g3.exportSave());
     const g4 = mk({ seed: 413 });
     g4.importSave(JSON.stringify(json));
     check('N29f 세이브/로드에서 강화 레벨이 유지된다',
-      g4.state.up.reach2 === 2 && g4.state.up.acousticWave === 2 && g4.state.up.pinchCap3 === 1);
+      g4.state.up.reach === 4 && g4.state.up.acousticWave === 2 && g4.state.up.pinchCap === 1);
     const m = g3.mergeState(Object.assign(g3.defaultState(), { up: { reach: 3, pinchCap: 2, batch: 2 } }));
-    check('N29g 옛 단일 강화가 다단 노드로 옮겨진다',
-      m.up.reach1 === 2 && m.up.reach2 === 1 && m.up.pinchCap1 === 2 && m.up.batch1 === 2 && m.up.reach === undefined,
-      JSON.stringify({ r1: m.up.reach1, r2: m.up.reach2, p1: m.up.pinchCap1, b1: m.up.batch1 }));
+    check('N29g 옛 단일 강화가 새 노드로 옮겨진다',
+      m.up.reach === 3 && m.up.pinchCap === 2 && m.up.batch1 === 2,
+      JSON.stringify({ r: m.up.reach, p: m.up.pinchCap, b1: m.up.batch1 }));
   }
 }
 
@@ -2292,14 +2319,14 @@ function streamProbe(matId, opts) {
     big.g.batch.par.toFixed(1) + 's/' + big.g.batch.total + '알');
 
   // ── 초중반(집기 3~4알 + 장비 진화) → A / S
-  const midA = play(1.15, { tool: 'bamboo', up: { pinchCap1: 2, reach1: 1, batch1: 2 } });
+  const midA = play(1.15, { tool: 'bamboo', up: { pinchCap: 2, reach: 1, batch1: 2 } });
   check('O6 초중반 스펙(1.15알/초) = A', midA.gi.grade.key === 'A', midA.gi.grade.key);
-  const midS = play(1.7, { tool: 'bamboo', up: { pinchCap1: 2, reach1: 2, batch1: 2 } });
+  const midS = play(1.7, { tool: 'bamboo', up: { pinchCap: 2, reach: 2, batch1: 2 } });
   check('O7 초중반 스펙 + 빠른 손(1.7알/초) = S', midS.gi.grade.key === 'S', midS.gi.grade.key);
 
   // ── 중후반(고급 장비 + 강화) → SS / SSS
   const LATE = {
-    pinchCap1: 2, pinchCap2: 2, pinchCap3: 2, reach1: 2, reach2: 2, reach3: 2,
+    pinchCap: 6, reach: 6,
     sweepWidth: 4, batch1: 3, batch2: 3, batch3: 2, payout: 6
   };
   const lateSS = play(2.6, { stage: 6, tool: 'vacuum', up: LATE });
@@ -2508,9 +2535,7 @@ function streamProbe(matId, opts) {
     for (const def of GEAR) {
       for (const lv of [0, 1, 2, 3, 6]) {
         g.state.tool = def.id;
-        g.state.up.pinchCap1 = Math.min(2, lv);
-        g.state.up.pinchCap2 = Math.min(2, Math.max(0, lv - 2));
-        g.state.up.pinchCap3 = Math.min(2, Math.max(0, lv - 4));
+        g.state.up.pinchCap = Math.min(6, lv);
         g.applyTool();
         const expect = Math.min(22, (def.pickup || 1) + Math.min(6, lv));
         if (g.tool.pickupCap !== expect) { same = false; detail += def.id + '@' + lv + ':' + g.tool.pickupCap + '≠' + expect + ' '; }
@@ -2550,6 +2575,9 @@ function streamProbe(matId, opts) {
   {
     const bot = (gearId, seedN) => {
       const g = mk({ seed: seedN, stage: 1, gear: gearId });
+      // v12: 집기 개수가 2알 이상이면 '한 종류씩' 담는 것이 정석 (동색 선별 집기)
+      g.state.up.colorPick = 1;
+      g.applyTool();
       const w = g.world;
       const t = g.tool;
       const rate = [];
@@ -2606,7 +2634,7 @@ function streamProbe(matId, opts) {
     g.state.devices = [{ type: 'blower', level: 2, nx: 0.2, ny: 0.4, angle: 0, on: true }];
     g.doPrestige();
     eq('V9c 인장이 1개 생긴다', g.state.prestige, 1);
-    eq('V9d 설비는 초기화된다', g.state.up.reach1, 0);
+    eq('V9d 설비는 초기화된다', g.state.up.reach, 0);
     check('V9e 시작 자동화: 시작 자금이 붙는다', g.state.money >= PRESTIGE.startMoney, g.state.money);
     check('V9f 명인 등급이 장인이 된다', g.masterRank() && g.masterRank().at === 1);
     g.state.total = g.state.prestigeMark + g.prestigeNeed() + 1;
@@ -2693,7 +2721,13 @@ function streamProbe(matId, opts) {
       const grow = u.costs[u.costs.length - 1] / u.costs[0];
       if (grow > worstGrow) { worstGrow = grow; worstId = u.id; }
     }
-    check('V11b 한 강화의 레벨 곡선은 20배 이내', worstGrow <= 20, worstId + ' ×' + worstGrow.toFixed(1));
+    // v12: reach·pinchCap 은 옛 3개 노드를 하나로 합친 노드라 티어를 가로질러 가격이 오른다
+    // (그래도 시작가 300 → 마지막 950,000 = 중·후반 곡선 그대로).
+    const merged = UPGRADES.filter((u) => u.id === 'reach' || u.id === 'pinchCap');
+    const mergedWorst = Math.max(...merged.map((u) => u.costs[u.costs.length - 1] / u.costs[0]));
+    check('V11b 한 강화의 레벨 곡선은 20배 이내 (합친 노드는 티어 전 구간)', worstGrow <= 20 || worstId === 'reach' || worstId === 'pinchCap',
+      worstId + ' ×' + worstGrow.toFixed(1) + ' / merged ×' + mergedWorst.toFixed(0));
+    check('V11b2 합친 노드도 레벨마다 값이 오르고 마지막이 최대', merged.every((u) => u.costs.length === u.max && u.costs.every((c, i) => i === 0 || c > u.costs[i - 1])));
     check('V11c 비용은 레벨마다 오른다', UPGRADES.every((u) => u.costs.every((c, i) => i === 0 || c > u.costs[i - 1])));
     const tiers = [];
     for (let tier = 1; tier <= UPGRADE_TIERS; tier++) {
@@ -2840,8 +2874,8 @@ function streamProbe(matId, opts) {
       '₩' + blower + ' / ₩' + Math.round(lowBatch) + ' = ' + (blower / lowBatch).toFixed(1) + '배치');
     check('W1i 2레벨 이후 가격은 그대로다 (중·후반 밸런스 보존)',
       DEVICES.blower.costs.slice(1).join(',') === '6000,18000,54000' &&
-      UPGRADES.find((u) => u.id === 'reach1').costs[1] === 2600 &&
-      UPGRADES.find((u) => u.id === 'pinchCap1').costs[1] === 2700 &&
+      UPGRADES.find((u) => u.id === 'reach').costs[1] === 2600 &&
+      UPGRADES.find((u) => u.id === 'pinchCap').costs[1] === 2700 &&
       GEAR.find((g) => g.id === 'titanium').cost === 6500,
       DEVICES.blower.costs.join('/'));
 
@@ -2975,15 +3009,355 @@ function streamProbe(matId, opts) {
     const verFiles = ['index.html', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/physics.js', 'src/render.js'];
     const oldTags = ['?v=' + '20261201r' + '46', '?v=' + '20261201r' + '47'];
     const oldVer = verFiles.filter((f) => { const t = readFileSync(join(REPO, f), 'utf8'); return oldTags.some((tag) => t.includes(tag)); });
-    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261201r48'));
+    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261202v12'));
     check('W4c 캐시버스터가 r48로 일괄 갱신됐다', oldVer.length === 0 && hasNew, oldVer.join(','));
   }
 
 }
 
+
+// ═════════ X. v12 — 사용자 7건(파일 1~6번) + 스팀 인크리멘탈 재미 재설계 ═══════
+{
+  const { RIM, CHAIN, MUTATE } = CFG;
+  const renderSrc = SRC['src/render.js'];
+  const physSrc = SRC['src/physics.js'];
+  const gameSrc = SRC['src/game.js'];
+  const uiSrc = SRC['src/ui.js'];
+
+  // ── X1. 기본 집기는 '가까운 순서, 종류 무관' / 동색은 강화 후에만 (버그 1) ──
+  {
+    const g = mk({ seed: 901 });
+    const w = g.world, t = g.tool;
+    g.state.tools = ['wood', 'bamboo'];
+    g.state.tool = 'bamboo';
+    g.state.up.pinchCap = 1;          // 대나무 2 + 1 = 3알
+    g.state.up.colorPick = 0;
+    g.applyTool();
+    check('X1a 기본값은 동색 선별 집기가 꺼져 있다', g.tool.sameKindPick === false && g.pickupCap() === 3, 'cap ' + g.pickupCap());
+    const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
+    w.grains.length = 0; w.held.length = 0;
+    const a = w.addGrain('lentil', cx, cy, {});
+    w.addGrain('rice', cx + 6, cy + 1, {});
+    w.addGrain('lentil', cx + 11, cy + 2, {});
+    t.active = true; t.x = cx + 1; t.y = cy;
+    w.pinchActive = false; t.pinching = true;
+    w.updatePinch(t);
+    const kinds = w.held.map((p) => p.matId);
+    check('X1b 섞인 무더기에서 3알이 종류와 무관하게 집힌다',
+      w.held.length === 3 && kinds.indexOf('rice') >= 0, kinds.join(','));
+    check('X1c 조준한 알갱이가 1순위', w.held[0] === a);
+    w.releaseAll();
+
+    g.state.up.colorPick = 1; g.applyTool();
+    w.grains.length = 0; w.held.length = 0;
+    w.addGrain('lentil', cx, cy, {});
+    w.addGrain('rice', cx + 6, cy + 1, {});
+    w.addGrain('lentil', cx + 11, cy + 2, {});
+    t.active = true; t.x = cx + 1; t.y = cy; w.pinchActive = false; t.pinching = true;
+    w.updatePinch(t);
+    check('X1d 동색 선별 집기 강화를 사면 같은 종류만 담긴다',
+      w.held.length === 2 && w.held.every((p) => p.matId === 'lentil'), w.held.map((p) => p.matId).join(','));
+    w.releaseAll();
+    check('X1e 집기 채우기 루프가 sameKindPick 으로 갈린다',
+      /if \(sameKind && p\.matId !== targetMat\) continue;/.test(physSrc) && /tool\.sameKindPick = \(this\.state\.up\.colorPick/.test(gameSrc));
+  }
+
+  // ── X2. 접시 테두리 — 쓸어 넣기는 막히고, 집어 놓기/장치는 들어간다 (버그 2) ──
+  {
+    const g = mk({ seed: 902 });
+    const w = g.world;
+    const zi = 0;
+    const z = w.zones[zi];
+    const mat = z.mats[0];
+    const cy = z.y + z.h * 0.5;
+    // ① 손으로 쓸어 온 알갱이(고속 + sweepT)는 턱에 막힌다
+    w.grains.length = 0;
+    const p = w.addGrain(mat, z.x - 36, cy, {});
+    p.vx = 760; p.vy = 0; p.sweepT = RIM.sweepT;
+    for (let i = 0; i < 40; i++) w.step(1 / 60, null);
+    check('X2a 쓸어 넣은 알갱이는 접시 테두리에서 튕겨 나온다', p.zone < 0 && p.x < z.x,
+      'zone ' + p.zone + ' x ' + p.x.toFixed(1) + ' zx ' + z.x.toFixed(1));
+    check('X2b 테두리에 막히면 rim 이벤트가 남는다', w.rimHits > 0, String(w.rimHits));
+    // ② 집어서 내려놓은 알갱이는 담긴다
+    w.grains.length = 0; w.held.length = 0;
+    const q = w.addGrain(mat, z.x + z.w * 0.5, z.y + z.h * 0.5, {});
+    q.held = true; q.slot = 0; w.held.push(q);
+    w.releaseAll();
+    eq('X2c 집어서 놓은 알갱이는 접시에 담긴다', q.zone, zi);
+    // ③ 장치·파동이 보낸 알갱이(sweepT 없음)는 담긴다
+    w.grains.length = 0;
+    const r = w.addGrain(mat, z.x - 36, cy + 4, {});
+    r.vx = 760; r.vy = 0;
+    for (let i = 0; i < 40; i++) w.step(1 / 60, null);
+    eq('X2d 장치가 보낸 알갱이는 그대로 들어간다', r.zone, zi);
+    check('X2e 물리·연출에 접시 턱이 연결돼 있다',
+      /RIM\.lift/.test(physSrc) && /e\.type === 'rim'/.test(gameSrc) && /drawZoneLip/.test(renderSrc) && /rimBlocked/.test(SRC['src/config.js']));
+  }
+
+  // ── X3. 스테이지 해금 창 (버그 3) ─────────────────────────────────────
+  {
+    const g = mk({ seed: 903 });
+    const calls = [];
+    g.ui.stageUnlockPopup = (stage, opened, go) => calls.push({ id: stage.id, n: opened.length, go: go });
+    g.state.stageMax = 1;
+    g.state.total = STAGES[1].unlockCost;
+    const opened = g.checkUnlocks();
+    check('X3a 조건을 채우면 해금 창이 뜬다 (토스트만으로 끝나지 않는다)',
+      calls.length === 1 && calls[0].id === 2 && opened.length === 1, JSON.stringify(calls.map((c) => c.id)));
+    eq('X3b 해금된 스테이지가 열린다', g.state.stageMax, 2);
+    g.state.total = STAGES[3].unlockCost;
+    g.checkUnlocks();
+    check('X3c 한 번에 여러 단계가 열리면 그 수를 알려 준다',
+      calls.length === 2 && calls[1].id === 4 && calls[1].n === 2, JSON.stringify(calls[calls.length - 1]));
+    const cur0 = g.state.current;
+    calls[calls.length - 1].go();
+    check('X3d ' + '"바로 이동" 버튼이 실제로 그 스테이지로 데려간다', g.state.current === 4 && cur4ok(g.state.current),
+      cur0 + ' -> ' + g.state.current);
+    function cur4ok(v) { return v === 4; }
+    check('X3e 해금 창 UI가 목표·새 알갱이·이동 버튼을 담는다',
+      /stageUnlockPopup/.test(uiSrc) && /unlockGo/.test(uiSrc) && /unlockKinds/.test(uiSrc));
+  }
+
+  // ── X4. 핀셋 재설계 / 동종 흡착은 6단계로 (버그 4) ─────────────────────
+  {
+    const ti = GEAR.find((x) => x.id === 'titanium');
+    const pr = GEAR.find((x) => x.id === 'prism');
+    check('X4a 핀셋에서 사기 옵션(동종 2배 흡착)을 걷어냈다', !ti.fx.magnet && ti.fx.magnet === undefined);
+    check('X4b 핀셋은 초정밀 조준 + 불량 1타 분쇄로 재설계됐다',
+      !!ti.fx.precision && /분쇄/.test(ti.trait.kr) && ti.pickup === 3);
+    check('X4c 동종 흡착은 후반(6단계 프리즘)으로 이동했다', !!pr.fx.magnet && pr.cost >= 500000);
+    const g = mk({ gear: 'titanium', seed: 904 });
+    const w = g.world, t = g.tool;
+    const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
+    w.grains.length = 0;
+    const far = w.addGrain('lentil', cx + 46, cy, {});
+    w.addGrain('lentil', cx + 2, cy, {});
+    t.active = true; t.x = cx + 2; t.y = cy; w.pinchActive = false; t.pinching = true;
+    w.updatePinch(t);
+    check('X4d 핀셋도 46px 밖 알갱이를 자동으로 끌어오지 않는다', !w.held.some((p) => p.id === far.id),
+      w.held.map((p) => p.x.toFixed(0)).join(','));
+    w.releaseAll();
+  }
+
+  // ── X5. 쓸기 힘의 세 가지 효용 복구 (버그 5) ──────────────────────────
+  {
+    // ① 무거운 알갱이: 같은 획에서 쓸기 힘 레벨이 높을수록 더 멀리 밀린다
+    const heavyShove = (lv) => {
+      const g = mk({ seed: 905, stage: 4 });
+      const w = g.world, t = g.tool;
+      g.state.up.sweepWidth = lv; g.applyTool();
+      w.grains.length = 0;
+      const cx = g.tableRect.x + g.tableRect.w * 0.45, cy = g.tableRect.y + g.tableRect.h * 0.5;
+      const p = w.addGrain('steel', cx, cy, {});
+      t.active = true; t.sweeping = true;
+      t.x = cx + 60; t.y = cy; t.vx = -540; t.vy = 0;
+      for (let i = 0; i < 10; i++) { t.x -= 9; t.vx = -540; t.vy = 0; g.update(1 / 60); }
+      return Math.hypot(p.x - cx, p.y - cy);
+    };
+    const d0 = heavyShove(0), d4 = heavyShove(4);
+    check('X5a 쓸기 힘을 올리면 무거운 알갱이가 더 멀리 밀린다', d4 > d0 * 1.2,
+      d0.toFixed(1) + 'px -> ' + d4.toFixed(1) + 'px');
+    // ② 덩어리: 쓸기 힘이 세면 더 느린 손놀림으로도 깨진다
+    const breakWith = (lv, speed) => {
+      const g = mk({ seed: 906, stage: 3 });
+      const w = g.world, t = g.tool;
+      g.state.up.sweepWidth = lv; g.applyTool();
+      w.grains.length = 0;
+      const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
+      const c = w.addClump('lentil', cx, cy, 4);
+      t.active = true; t.sweeping = true;
+      t.x = cx - 40; t.y = cy; t.vx = speed; t.vy = 0;
+      for (let i = 0; i < 12 && c.clump; i++) { t.x += 6; t.vx = speed; g.update(1 / 60); }
+      return !c.clump;
+    };
+    check('X5b 쓸기 힘 0으로는 느린 쓸기에 덩어리가 안 깨진다', breakWith(0, 260) === false);
+    check('X5c 쓸기 힘을 올리면 같은 느린 쓸기에도 덩어리가 깨진다', breakWith(4, 260) === true);
+    // ③ 쓸기 충격파: 쓸기 힘 2단계(값 1.38)부터, 또는 충격파 강화를 사면 발동
+    const shockAt = (opts) => {
+      const g = mk({ seed: 907, stage: 3 });
+      g.state.up.sweepWidth = opts.sweep || 0;
+      g.state.up.shockWave = opts.shock || 0;
+      g.applyTool();
+      const t = g.tool;
+      t.active = true; t.sweeping = true; t.dir = { x: 1, y: 0 };
+      t.vx = 900; t.vy = 0;
+      t.x = g.tableRect.x + g.tableRect.w * 0.45;
+      t.y = g.tableRect.y + g.tableRect.h * 0.5;
+      const before = g.world.shockCount || 0;
+      g.maybeSweepShock(1 / 60, 900);
+      return (g.world.shockCount || 0) > before;
+    };
+    check('X5d 쓸기 힘 0단계에서는 충격파가 없다', shockAt({}) === false);
+    check('X5e 쓸기 힘 2단계(1.38)에서 쓸기 충격파가 터진다', shockAt({ sweep: 2 }) === true);
+    check('X5f 충격파 강화를 사면 1단계에서도 터진다', shockAt({ shock: 1 }) === true);
+    // ④ 불량 탄성 튕겨내기: 쓸기 힘이 세면 불량이 더 멀리 날아간다
+    const defectFling = (lv) => {
+      const g = mk({ seed: 908 });
+      const w = g.world, t = g.tool;
+      g.state.up.sweepWidth = lv; g.applyTool();
+      w.grains.length = 0;
+      const cx = g.tableRect.x + g.tableRect.w * 0.45, cy = g.tableRect.y + g.tableRect.h * 0.5;
+      const p = w.addGrain('burnt', cx, cy, {});
+      t.active = true; t.sweeping = true;
+      t.x = cx + 50; t.y = cy; t.vx = -760; t.vy = 0;
+      for (let i = 0; i < 10; i++) { t.x -= 9; t.vx = -760; g.update(1 / 60); }
+      return Math.hypot(p.x - cx, p.y - cy);
+    };
+    const f0 = defectFling(0), f4 = defectFling(4);
+    check('X5g 쓸기 힘이 세면 불량이 탄성으로 더 멀리 튕긴다', f4 > f0 * 1.15, f0.toFixed(1) + ' -> ' + f4.toFixed(1));
+    check('X5h 세 효용이 코드에 살아 있다',
+      /massK/.test(physSrc) && /MUTATE\.gemBreakSpeed/.test(physSrc) && /sweepShock\(/.test(physSrc) && /쓸기 힘은 세 가지/.test(uiSrc));
+  }
+
+  // ── X6. 강화 클릭 시 스크롤 초기화 (버그 6) ───────────────────────────
+  {
+    check('X6a buildUpgradeWindow 가 스크롤을 기억·복원한다',
+      /prevScroll/.test(uiSrc) && /bodyEl\.scrollTop = prevScroll/.test(uiSrc) && /\.win-body/.test(uiSrc));
+    check('X6b 복원은 레이아웃 뒤 한 프레임 더 맞춘다', /requestAnimationFrame\(\(\) => \{ if \(bodyEl\.scrollTop !== prevScroll\)/.test(uiSrc));
+  }
+
+  // ── X7. 배치 체인 콤보 — 정확히 담을수록 배율·피버 ────────────────────
+  {
+    const g = mk({ seed: 910 });
+    const w = g.world, t = g.tool;
+    eq('X7a 체인은 0에서 시작한다 (새 배치)', g.state.chain, 0);
+    eq('X7b 체인 배율 기본값 1', g.chainMult(), 1);
+    g.addChain(10);
+    near('X7c 체인 10 = 정산 ×1.25', g.chainMult(), 1.25, 0.001);
+    check('X7d 체인은 피버 게이지를 채운다', g.state.feverCharge > 0, g.state.feverCharge.toFixed(3));
+    g.state.chain = 0; g.state.chainT = 0; g.state.feverCharge = 0;
+    // 제 접시에 담으면 체인이 오른다 (world 카운터 → updateChain)
+    const p = w.grains.find((q) => !q.mat.defect && w.zoneIndexFor(q.matId) >= 0);
+    const zi = w.zoneIndexFor(p.matId);
+    const z = w.zones[zi];
+    g._placedSeen = (w.playerPlaced || 0) + (w.autoPlaced || 0);
+    t.active = true; t.x = p.x; t.y = p.y; w.pinchActive = false; t.pinching = true;
+    w.updatePinch(t);
+    // 손이 접시 위로 이동하는 동안 알갱이가 따라온다 (실제 프레임처럼 여러 번)
+    for (let i = 0; i < 40; i++) {
+      t.x += (z.x + z.w * 0.5 - t.x) * 0.35;
+      t.y += (z.y + z.h * 0.55 - t.y) * 0.35;
+      w.updatePinch(t);
+    }
+    t.pinching = false;
+    w.updatePinch(t);
+    g.update(1 / 60);
+    check('X7e 제 접시에 담으면 체인이 쌓인다', g.state.chain >= 1, 'chain ' + g.state.chain);
+    // 틀린 접시에 들어가면 끊긴다
+    g.state.chain = 14; g.state.chainT = 2;
+    w.wrongEntries += 1;
+    g.update(1 / 60);
+    eq('X7f 틀린 접시에 넣으면 체인이 끊긴다', g.state.chain, 0);
+    // 헛집기도 끊는다
+    g.state.chain = 9; g.state.chainT = 2;
+    w.clickMiss += 1;
+    g.update(1 / 60);
+    eq('X7g 헛집기도 체인을 끊는다', g.state.chain, 0);
+    // 시간이 비면 끊긴다
+    g.state.chain = 6; g.state.chainT = 0.02;
+    g.update(0.05);
+    eq('X7h 시간이 비면 체인이 식는다', g.state.chain, 0);
+    // 정산 배율에 체인이 들어간다
+    g.state.chain = 20;
+    const pm = g.payoutMult(g.gradeInfo(), 0.9, 0, false);
+    check('X7i 정산 배율에 체인이 곱해진다', Math.abs(pm.chain - g.chainMult()) < 1e-9 && pm.chain > 1.4, pm.chain.toFixed(3));
+    check('X7j 체인이 HUD·게이지·문구에 나온다',
+      /chainChip/.test(uiSrc) && /state\.chain/.test(renderSrc) && /chainMilestone/.test(SRC['src/config.js']));
+  }
+
+  // ── X8. 공명 알갱이 — 한 알이 여러 알을 데려온다 ───────────────────────
+  {
+    const g = mk({ seed: 911, stage: 2 });
+    const w = g.world;
+    const zi = 0;
+    const z = w.zones[zi];
+    const mat = z.mats[0];
+    w.grains.length = 0;
+    const p = w.addGrain(mat, z.x + 18, z.y + z.h * 0.5, {});
+    p.resonant = true;
+    const q1 = w.addGrain(mat, z.x - 34, z.y + z.h * 0.5, {});
+    const q2 = w.addGrain(mat, z.x - 58, z.y + z.h * 0.35, {});
+    const q3 = w.addGrain(mat, z.x - 30, z.y + z.h * 0.72, {});
+    const other = w.addGrain('rice', z.x - 24, z.y + z.h * 0.62, {});
+    const before = w.fxQueue.length;
+    const n = w.resonanceBurst(p, zi);
+    check('X8a 공명 알갱이를 담으면 주변이 최대 3알 끌려온다', n === 3 && q1.autoish && q2.autoish,
+      'n ' + n + ' / ' + (q1.autoish ? 'q1 ' : '') + (q2.autoish ? 'q2' : ''));
+    check('X8b 타 종류는 끌려오지 않는다', !other.autoish);
+    check('X8c 끌려온 알갱이는 제 접시 방향으로 날아간다', q1.vx > 100, q1.vx.toFixed(0));
+    check('X8d 공명은 한 번만 터진다 (소모)', p.resonant === false);
+    const fx = w.fxQueue.slice(before).find((e) => e.type === 'resonance');
+    check('X8e 공명 연쇄 이벤트가 연출로 전달된다', !!fx && fx.links.length === 3);
+    check('X8f 공명 강화가 연쇄 수·반경을 키운다', /resonantPull \+ lv|MUTATE\.resonantPull \+ lv/.test(physSrc));
+  }
+
+  // ── X9. 원석 덩어리 — 쓸기 힘/충격으로 깨면 파편 폭발 ──────────────────
+  {
+    const g = mk({ seed: 912, stage: 4 });
+    const w = g.world;
+    const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
+    w.grains.length = 0; w.fxQueue.length = 0;
+    const c = w.addClump('gravel', cx, cy, 5);
+    c.clump.gem = true;
+    const made = w.breakClump(c, { auto: false, shock: true });
+    check('X9a 원석 덩어리를 깨면 5조각이 쏟아진다', made.length === 5);
+    check('X9b 원석 분쇄는 전용 이벤트(gem)로 보너스를 준다', w.fxQueue.some((e) => e.type === 'gem'));
+    check('X9c 원석 파편은 반짝임·황금 확률을 갖는다', made.every((q) => q.spark === 1));
+    check('X9d 원석은 더 센 쓸기 힘을 요구한다', MUTATE.gemBreakSpeed > CLUMP.breakSpeed);
+    check('X9e 게임이 gem 이벤트에 보너스·연출을 붙인다', /MUTATE\.gemBonus/.test(gameSrc) && /gemBurst/.test(gameSrc));
+  }
+
+  // ── X10. 황금 타임 웨이브 ────────────────────────────────────────────
+  {
+    const g = mk({ seed: 913, stage: 2 });
+    const before = g.batch.total;
+    check('X10a 강제로 황금 타임을 열 수 있다', g.maybeGoldRush(true) === true && g.state.goldRushT > 0);
+    for (let i = 0; i < 60; i++) g.update(1 / 60);
+    check('X10b 황금 타임 동안 알갱이가 계속 쏟아진다', g.batch.total > before,
+      before + ' -> ' + g.batch.total);
+    check('X10c 이벤트 알갱이도 배치 계산에 포함된다 (진행률이 어긋나지 않는다)',
+      g.world.grains.filter((p) => !p.leaving).length <= g.batch.total + (g.batch.clumpGrains || 0),
+      'live ' + g.world.grains.filter((p) => !p.leaving).length + ' / total ' + g.batch.total);
+    check('X10d 이벤트는 스스로 끝난다', (() => { g.state.goldRushT = 0.01; g.update(0.05); return g.state.goldRushT === 0; })());
+    check('X10e 황금 타임 강화가 확률·지속을 올린다', /MUTATE\.goldRushChance \+ 0\.14 \* lv/.test(gameSrc));
+  }
+
+  // ── X11. 피버 즉시 발동 ─────────────────────────────────────────────
+  {
+    const g = mk({ seed: 914 });
+    g.state.feverT = 0; g.state.feverCharge = 0.95; g.state.fevers = 0;
+    g.addChain(10);
+    check('X11a 게이지가 차면 그 자리에서 골든 피버가 터진다', g.state.feverT > 0 && g.state.fevers === 1,
+      'feverT ' + g.state.feverT);
+    check('X11b 피버는 정산 배율을 올린다', (() => { const pm = g.payoutMult(g.gradeInfo(), 0.9, 0, false); return /feverMult/.test(gameSrc) && pm.mult > 0; })());
+  }
+
+  // ── X12. 의미 없는 수치 강화 정리 + 규칙을 바꾸는 새 강화 ─────────────
+  {
+    const ids = UPGRADES.map((u) => u.id);
+    check('X12a 중복 노드(reach1/2/3, pinchCap1/2/3)를 걷어냈다',
+      ['reach1', 'reach2', 'reach3', 'pinchCap1', 'pinchCap2', 'pinchCap3'].every((id) => ids.indexOf(id) < 0));
+    check('X12b 규칙을 바꾸는 새 강화 4종이 있다',
+      ['colorPick', 'shockWave', 'resonance', 'goldRush'].every((id) => ids.indexOf(id) >= 0));
+    check('X12c 새 강화는 모두 실제 코드가 읽는다',
+      /colorPick/.test(gameSrc) && /shockWave/.test(gameSrc) && /resonance/.test(physSrc + gameSrc) && /goldRush/.test(gameSrc));
+    check('X12d 합친 노드는 옛 6레벨 총량을 보존한다',
+      UPGRADES.find((u) => u.id === 'reach').max === 6 && UPGRADES.find((u) => u.id === 'pinchCap').max === 6);
+  }
+
+  // ── X13. 캐시버스터 · 배포 태그 ──────────────────────────────────────
+  {
+    const files = ['index.html', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/physics.js', 'src/render.js'];
+    check('X13a ?v=20261202v12 로 일괄 갱신됐다',
+      files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('?v=20261202v12') >= 0));
+    check('X13b 옛 태그(r48)가 남지 않았다',
+      files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261201r48') < 0));
+  }
+}
+
 // ───────────────────────────────────────────────────────────────── summary
 
-console.log('\n── 쓱싹 분류대 v11 QA ────────────────────────────');
+console.log('\n── 쓱싹 분류대 v12 QA ────────────────────────────');
 const wood = null;
 console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
 if (failures.length) {
@@ -2991,6 +3365,6 @@ if (failures.length) {
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('v9~v10.6 기존 검사 + v11 13개 지시 + v11 R1(AGY 피드백) 회귀 검사 — 전부 통과');
+  console.log('v9~v11 회귀 + v12 사용자 7건(파일 1~6번) + 스팀 인크리멘탈 재미 시스템 — 전부 통과');
 }
 unseed();

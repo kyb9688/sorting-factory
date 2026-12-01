@@ -4,11 +4,11 @@
 
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, BLOWER, MATERIALS,
-  PRESTIGE, PRESTIGE_PERKS, MASTER_RANKS, SKILL, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r48';
-import { fmtClock } from './game.js?v=20261201r48';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r48';
-import { drawMiniPlate } from './plates.js?v=20261201r48';
+  PRESTIGE, PRESTIGE_PERKS, MASTER_RANKS, SKILL, ACHIEVEMENTS, CHAIN, fmt, t
+} from './config.js?v=20261202v12';
+import { fmtClock } from './game.js?v=20261202v12';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261202v12';
+import { drawMiniPlate } from './plates.js?v=20261202v12';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -28,7 +28,9 @@ const ICON_GLYPH = {
   hand: '✋', grab: '✌', sweep: '⌒',
   // v9 송풍기 강화
   breeze: '≋', xdist: '→', ywidth: '⋁', move: '✥',
-  brush: '⌇', magnet: '⊚', wedge: '∨', vortex: '◎', flick: '↯', wind: '≈', robot: '⚙'
+  brush: '⌇', magnet: '⊚', wedge: '∨', vortex: '◎', flick: '↯', wind: '≈', robot: '⚙',
+  // v12 규칙을 바꾸는 강화 — 그림 없이 글리프로만
+  pick: '◍', shock: '⌁', reson: '◎', rush: '☀'
 };
 
 const SHORT_DEV = { blower: { kr: '송풍', en: 'AIR' }, vibrator: { kr: '진동', en: 'VIBE' }, magnet: { kr: '자석', en: 'MAG' }, robot: { kr: '로봇', en: 'BOT' } };
@@ -543,26 +545,30 @@ function drawIntroDemo(g, key, t) {
 
 const INTRO_PAGES = {
   kr: [
-    { demo: 'pick', key: '좌클릭', title: '집어서 트레이에 놓기',
-      line: '좌클릭으로 알갱이를 집어 왼쪽 렌틸콩 · 오른쪽 백미 트레이에 놓습니다.' },
-    { demo: 'sweep', key: '우클릭 드래그', title: '쓱 밀어서 한 번에 옮기기',
-      line: '우클릭으로 드래그하면 젓가락이 바닥을 쓸어 무더기를 통째로 밀어 줍니다.' },
+    { demo: 'pick', key: '좌클릭', title: '집어서 접시에 놓기',
+      line: '좌클릭으로 알갱이를 집어 왼쪽 렌틸콩 · 오른쪽 백미 접시에 놓습니다. 여러 알이 집히면 가까운 것부터 담깁니다.' },
+    { demo: 'sweep', key: '우클릭 드래그', title: '쓸어서 정리하기',
+      line: '우클릭 드래그는 테이블을 쓸어 무더기를 몰고 다닙니다. 접시에는 테두리 턱이 있어 쓸어 넣을 수는 없습니다 — 담을 때는 반드시 집어서.' },
     { demo: 'angle', key: '휠 · Shift+휠', title: '각도와 벌림 맞추기',
       line: '휠로 자루 각도를 돌리고, Shift+휠로 집게를 벌려 집기 반경을 맞춥니다.' },
     { demo: 'bin', key: '불량 알갱이', title: '까맣게 탄 알갱이는 폐기함으로',
-      line: '가운데 아래 폐기함에 버리면 오분류 없이 정산되어 보너스가 붙습니다.' },
+      line: '가운데 아래 폐기함에 버리면 오분류 없이 정산되어 보너스가 붙습니다. 핀셋은 집기만 해도 분쇄합니다.' },
+    { demo: 'cash', key: '콤보 · 변이 알갱이', title: '정확히 담으면 체인이 쌓인다',
+      line: '제 접시에 정확히 담을 때마다 체인이 쌓여 정산 배율이 오르고 피버가 찹니다. 공명 알갱이(청록)는 주변 같은 종류를 끌어오고, 원석 덩어리(금테)는 쓸기 힘으로 깨면 파편이 터집니다.' },
     { demo: 'cash', key: 'Space · Enter · Tab', title: '파동으로 정리하고 정산하기',
-      line: 'Space 진공 정렬 파동이 알갱이를 각자의 접시 쪽으로 밀어 줍니다. Enter로 정산, Tab으로 업그레이드 창.' }
+      line: 'Space 진공 정렬 파동은 알갱이를 각자의 접시로 밀어 넣습니다. Enter로 정산, Tab으로 업그레이드 창.' }
   ],
   en: [
     { demo: 'pick', key: 'Left click', title: 'Pick and place',
-      line: 'Left-click pinches a grain and drops it in the lentil or rice tray.' },
-    { demo: 'sweep', key: 'Right-drag', title: 'Sweep the pile over',
-      line: 'Right-drag slides the chopsticks across the table and shoves the pile along.' },
+      line: 'Left-click pinches grains into the lentil or rice tray; a multi-grain pinch takes the nearest ones first.' },
+    { demo: 'sweep', key: 'Right-drag', title: 'Sweep to tidy up',
+      line: 'Right-drag shoves piles around the table. Trays have a raised lip, so you cannot sweep grains in — pinch and place them.' },
     { demo: 'angle', key: 'Wheel · Shift+wheel', title: 'Set the angle and spread',
       line: 'The wheel turns the stem; Shift+wheel opens the jaws to set the pickup radius.' },
     { demo: 'bin', key: 'Defects', title: 'Bin the burnt grains',
-      line: 'Drop burnt grains in the bin below the table for a clean cash-in bonus.' },
+      line: 'Drop burnt grains in the bin for a clean cash-in bonus. Tweezers crush them on a single pinch.' },
+    { demo: 'cash', key: 'Chain · Mutants', title: 'Accurate drops build a chain',
+      line: 'Every correct placement extends the chain for a bigger payout and fever charge. A resonant grain (teal) drags its neighbours in; a gem cluster (gold rim) bursts when hit with enough sweep force.' },
     { demo: 'cash', key: 'Space · Enter · Tab', title: 'Wave, cash in, upgrade',
       line: 'Space fires the sort wave that pushes every grain toward its tray. Enter cashes in; Tab opens the upgrade window.' }
   ]
@@ -688,6 +694,12 @@ export class UI {
   buildUpgradeWindow() {
     const L = this.lang;
     this.hideTip();
+    // ─── v12 버그 6번: 강화 타일을 누를 때마다 창이 새로 그려지며 스크롤이
+    // 맨 위로 튀었다. 지금 보고 있는 스크롤 위치(본문·모달)를 기억했다가
+    // 새로 그린 뒤 그대로 되돌린다 — 사려던 항목이 손가락 밑에 그대로 남는다.
+    const prev = this.$.modal && this.$.modal.querySelector ? this.$.modal.querySelector('.win-body') : null;
+    const prevScroll = prev ? prev.scrollTop : 0;
+    const prevModal = this.$.modal ? (this.$.modal.scrollTop || 0) : 0;
     const tabs = [
       { id: 'gear', label: t(L, 'tabGear'), glyph: '✌' },
       { id: 'device', label: t(L, 'tabDevice'), glyph: '⊞' },
@@ -714,6 +726,15 @@ export class UI {
     else if (this.upTab === 'master') body = this.masterTab();
     else body = this.upgradeTab();
     const m = this.openModal(head + '<div class="win-body">' + body + '</div>', 'upgrades', 'upgrades');
+    // 스크롤 복원 (레이아웃이 확정된 다음 프레임에 한 번 더 맞춘다)
+    const bodyEl = m.querySelector ? m.querySelector('.win-body') : null;
+    if (bodyEl && prevScroll > 0) {
+      bodyEl.scrollTop = prevScroll;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => { if (bodyEl.scrollTop !== prevScroll) bodyEl.scrollTop = prevScroll; });
+      }
+    }
+    if (this.$.modal && prevModal > 0) this.$.modal.scrollTop = prevModal;
     m.querySelectorAll('.win-tab').forEach((b) => {
       b.addEventListener('click', () => {
         if (this.upTab === b.dataset.tab) return;
@@ -774,8 +795,16 @@ export class UI {
       stat(t(L, 'gearPickup'), t(L, 'gearPickupVal', { n: bk.cap })) +
       stat(t(L, 'gearSweepW'), '×' + (cur.sweepW || 1)) +
       stat(L === 'kr' ? '사거리' : 'reach', Math.round(cur.len) + 'px') +
-      stat(L === 'kr' ? '쓸기 힘' : 'sweep force', '×' + cur.push) +
+      stat(L === 'kr' ? '쓸기 힘' : 'sweep force', '×' + cur.push + ((g.upVal('sweepWidth') || 1) > 1 ? ' · 강화 ×' + (g.upVal('sweepWidth') || 1).toFixed(2) : '')) +
+      stat(L === 'kr' ? '쓸기 충격파' : 'sweep shockwave',
+        (g.state.up.shockWave || 0) > 0 ? 'Lv.' + (g.state.up.shockWave || 0)
+          : (g.upVal('sweepWidth') || 1) >= 1.3 ? (L === 'kr' ? '기본 해금' : 'basic')
+            : (L === 'kr' ? '쓸기 힘 2단계' : 'sweep Lv.2')) +
       '</div>' +
+      '<p class="tile-note">' + (L === 'kr'
+        ? '쓸기 힘은 세 가지로 체감됩니다 — 무거운 알갱이 밀기 · 빠른 쓸기로 덩어리 부수기 · 쓸기 충격파(쓸기 힘 2단계부터).'
+        : 'Sweep force shows up three ways: shoving heavy grains, cracking clumps with fast strokes, and the shockwave (from sweep Lv.2).') +
+      '</p>' +
       '<p class="tile-note">' + (haveNext
         ? (L === 'kr' ? '다음 진화 · <b>' + next.name[L] + '</b> (' + next.verbs[L] + ') — ₩ ' + fmt(next.cost)
           : 'Next tier · <b>' + next.name[L] + '</b> (' + next.verbs[L] + ') — ₩ ' + fmt(next.cost))
@@ -969,6 +998,10 @@ export class UI {
     pc.className = 'hud-chip pick-chip';
     pc.id = 'pickChip';
     box.appendChild(pc);
+    const ch = document.createElement('span');
+    ch.className = 'hud-chip chain-chip off';
+    ch.id = 'chainChip';
+    box.appendChild(ch);
     const ac = document.createElement('span');
     ac.className = 'hud-chip auto-chip';
     ac.id = 'autoChip';
@@ -995,6 +1028,18 @@ export class UI {
     }
     const pc = document.getElementById('pickChip');
     if (pc) pc.textContent = t(L, 'pickupChip', { n: g.pickupCap ? g.pickupCap() : 1 });
+    const ch = document.getElementById('chainChip');
+    if (ch) {
+      const chain = g.state.chain || 0;
+      const rush = g.state.goldRushT || 0;
+      const on = chain >= 2 || rush > 0;
+      ch.classList.toggle('off', !on);
+      ch.classList.toggle('hot', chain >= CHAIN.milestone[0]);
+      ch.classList.toggle('rush', rush > 0);
+      if (rush > 0 && chain < 2) ch.textContent = '황금 타임 ' + Math.ceil(rush) + '초';
+      else if (chain >= 2) ch.textContent = t(L, 'chainChip', { n: chain }) + ' · ×' + g.chainMult().toFixed(2) + (rush > 0 ? ' · 황금' : '');
+      else ch.textContent = t(L, 'chainChip', { n: 0 });
+    }
     const ac = document.getElementById('autoChip');
     if (ac) {
       const has = (g.state.devices || []).some((d) => d.level > 0);
@@ -1043,7 +1088,7 @@ export class UI {
     if (this.panelOpen && this.modalKind === 'upgrades') this.buildUpgradeWindow();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'PC EDITION v11 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.seed.textContent = 'PC EDITION v12 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
     this.$.auto.checked = !!st.auto;
   }
 
@@ -1343,6 +1388,65 @@ export class UI {
     window.addEventListener('keydown', onKey, true);
     host._onKey = onKey;
     setTimeout(() => { if (ok.focus) ok.focus(); }, 20);
+    return host;
+  }
+
+  // ─── v12: 스테이지 해금 창 (버그 3번) ──────────────────────────────────
+  // 해금 조건을 처음 채우는 순간, 플레이어가 스테이지 창을 눌러 보지 않아도
+  // 바로 알 수 있게 '무엇이 열렸고 어디로 갈 수 있는지'를 한 창으로 보여 준다.
+  stageUnlockPopup(stage, opened, onGo) {
+    if (!stage || typeof document === 'undefined' || !document.body) return null;
+    const L = this.lang;
+    this.closePopup();
+    const list = Array.isArray(opened) && opened.length ? opened : [stage];
+    const kinds = [];
+    for (const z of stage.zones) {
+      if (!z.mat || !MATERIALS[z.mat]) continue;
+      if (kinds.indexOf(z.mat) < 0) kinds.push(z.mat);
+    }
+    const kindTxt = kinds.map((m) => MATERIALS[m].name[L]).join(' · ');
+    const num = String(stage.id).padStart(2, '0');
+    const host = document.createElement('div');
+    host.className = 'sf-popup unlock';
+    host.innerHTML =
+      '<div class="sf-popup-card unlock-card" role="dialog" aria-modal="true" aria-label="' + t(L, 'unlockTitle') + '">' +
+      '<div class="sf-popup-ico">✦</div>' +
+      '<h3>' + t(L, 'unlockTitle') + '</h3>' +
+      '<div class="sf-popup-body">' +
+      '<p class="unlock-stage">STAGE ' + num + ' · ' + stage.name[L] + '</p>' +
+      (list.length > 1 ? '<p class="unlock-many">' + t(L, 'unlockMany', { n: list.length }) + '</p>' : '') +
+      '<p class="unlock-goal">' + t(L, 'unlockGoal', { goal: stage.goal[L] }) + '</p>' +
+      '<p class="unlock-kinds">' + t(L, 'unlockKinds', { kinds: kindTxt }) + '</p>' +
+      '</div>' +
+      '<div class="unlock-acts">' +
+      '<button class="ghost-btn sf-popup-later">' + t(L, 'unlockStay') + '</button>' +
+      '<button class="primary-btn sf-popup-go">' + t(L, 'unlockGo') + '</button>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(host);
+    this.$popup = host;
+    this.unlockInfo = { id: stage.id, count: list.length };
+    const close = () => this.closePopup();
+    host.addEventListener('click', (e) => { if (e.target === host) close(); });
+    const go = host.querySelector('.sf-popup-go');
+    if (go) go.addEventListener('click', () => {
+      close();
+      if (typeof onGo === 'function') onGo();
+    });
+    const later = host.querySelector('.sf-popup-later');
+    if (later) later.addEventListener('click', close);
+    const onKey = (e) => {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Enter' && typeof onGo === 'function') { close(); onGo(); return; }
+        close();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    host._onKey = onKey;
+    if (this.audioResume) this.audioResume();
+    setTimeout(() => { if (go && go.focus) { try { go.focus(); } catch (e) {} } }, 20);
     return host;
   }
 

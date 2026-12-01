@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r48';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r48';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r48';
-import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r48';
+import { toolGeometry } from './physics.js?v=20261202v12';
+import { PURITY, DEFECT_WEIGHT, COMBO, CHAIN, MATERIALS, t } from './config.js?v=20261202v12';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261202v12';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261202v12';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -84,6 +84,7 @@ export class Renderer {
     this.time = 0;
     this.bowlPulse = {};
     this.flows = [];
+    this.links = [];
     this.fx = null;
     this.q = { particles: 1, shadows: 2 };
     this.lang = 'kr';
@@ -298,6 +299,7 @@ export class Renderer {
     this.drawGimmick(ctx, world, state);
     this.drawDevices(ctx, world);
     this.drawGrains(ctx, world);
+    this.drawLinks(ctx, dt);
     this.drawZoneLabels(ctx, world, state);
     this.drawPulse(ctx, world);
     this.drawSkillFx(ctx, world);
@@ -308,6 +310,7 @@ export class Renderer {
     this.drawFlows(ctx, dt);
     if (state && state.started && !state.zen && this.q.particles > 0) this.drawFeverRim(ctx, state);
     if (state && state.started) this.drawStatus(ctx, state);
+    if (state && state.started && !state.zen) this.drawRushBanner(ctx, state);
     if (state && state.started && state.hintT > 0 && state.current === 1) this.drawHintStrip(ctx, state);
     if (state && state.pouring) this.drawPourHint(ctx, world);
     if (this.fx && this.fx.stamp) this.drawCashStamp(ctx, this.fx.stamp);
@@ -491,6 +494,9 @@ export class Renderer {
       ctx.drawImage(spr.canvas, spr.x, spr.y, spr.w, spr.h);
       // 순도 테 — A등급이면 금빛, 오염이면 붉은 김
       if (!serve) drawPlateTint(ctx, z, spr.style, tint, purity, this.time);
+      // v12: 접시 턱(lip) — 이 선을 넘어 '쓸어서' 들어갈 수는 없다는 물리적 표시.
+      // 집어서 내려놓은 알갱이만 이 턱을 넘는다. 얇은 양각/음각 두 줄로 표현한다.
+      if (!serve) this.drawZoneLip(ctx, z);
       ctx.restore();
     }
     // v10.5 서빙: 접시 위에 남아 있던 알갱이(유령)를 접시와 함께 밀어내며 지운다
@@ -512,6 +518,27 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  // v12: 접시의 물리적 턱 — 접시 안쪽 테두리 위에 얇은 하이라이트/그림자 두 줄.
+  drawZoneLip(ctx, z) {
+    const r = Math.min(14, Math.min(z.w, z.h) * 0.16);
+    ctx.save();
+    roundRect(ctx, z.x + 1.2, z.y + 1.2, z.w - 2.4, z.h - 2.4, r);
+    ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+    roundRect(ctx, z.x + 4.2, z.y + 4.2, z.w - 8.4, z.h - 8.4, Math.max(6, r - 2));
+    ctx.strokeStyle = 'rgba(64,42,20,0.26)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // 안쪽으로 살짝 떨어지는 그늘 — '접시 턱'이 도드라져 보이게
+    ctx.globalAlpha = 0.5;
+    roundRect(ctx, z.x + 6.4, z.y + 6.4, z.w - 12.8, z.h - 12.8, Math.max(5, r - 3));
+    ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // ── 정산 도장: 화면 중앙에 등급이 쾅 찍힌다 (0.66초)
@@ -772,56 +799,108 @@ export class Renderer {
     ctx.restore();
   }
 
-  // Streak + fever meter, pinned to the free band at the top of the table.
+  // v12: 체인 · 피버 · 연속 · 황금 타임을 한 줄로 — '지금 무엇이 걸려 있는가'.
+  // 우선순위: 황금 타임 > 골든 피버 > 배치 체인 > 연속 정산 > 피버 충전.
   drawStatus(ctx, state) {
     const t = this.table;
     const cx = t.x + t.w * 0.5;
     const y = t.y + t.h * 0.052;
     const streak = state.streak || 0;
+    const chain = state.chain || 0;
     const charge = Math.max(0, Math.min(1, state.feverCharge || 0));
     const feverT = state.feverT || 0;
     const comboT = state.comboT || 0;
+    const rushT = state.goldRushT || 0;
+    const chainT = state.chainT || 0;
     const showStreak = streak >= 2;
-    const showMeter = charge > 0.02 || feverT > 0 || showStreak;
-    if (!showMeter) return;
+    const showChain = chain >= 2;
+    const active = feverT > 0 || rushT > 0 || showChain || showStreak || charge > 0.02;
+    if (!active) return;
 
-    const w = 232, h = showStreak ? 44 : 30;
+    const w = 250, h = (showStreak || showChain) ? 44 : 30;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     roundRect(ctx, cx - w / 2, y - h / 2, w, h, h / 2);
-    ctx.fillStyle = feverT > 0 ? 'rgba(255,246,226,0.94)' : 'rgba(255,252,244,0.86)';
+    ctx.fillStyle = rushT > 0 ? 'rgba(255,248,226,0.95)' : feverT > 0 ? 'rgba(255,246,226,0.94)' : 'rgba(255,252,244,0.86)';
     ctx.fill();
-    ctx.strokeStyle = feverT > 0 ? 'rgba(198,146,54,0.85)' : 'rgba(198,170,130,0.60)';
+    ctx.strokeStyle = (rushT > 0 || feverT > 0) ? 'rgba(198,146,54,0.85)' : showChain ? 'rgba(120,180,140,0.70)' : 'rgba(198,170,130,0.60)';
     ctx.lineWidth = 1.1;
     ctx.stroke();
 
-    const label = feverT > 0
-      ? '골든 피버 ' + Math.ceil(feverT) + '초'
-      : (showStreak
-        ? '연속 ×' + (streak >= 6 ? '2.0' : streak >= 4 ? '1.5' : '1.2') + '  ·  ' + streak + '  ·  ' + Math.ceil(comboT) + '초'
-        : '피버 충전');
+    let label;
+    let barK = charge;
+    let barColor = 'rgba(84,142,92,0.90)';
+    if (rushT > 0 && feverT <= 0) {
+      label = '황금 타임 ' + Math.ceil(rushT) + '초 · ×6 금';
+      barK = Math.min(1, rushT / 9);
+      barColor = 'rgba(214,160,44,0.98)';
+    } else if (feverT > 0) {
+      label = '골든 피버 ' + Math.ceil(feverT) + '초';
+      barK = Math.max(0, feverT / 15);
+      barColor = 'rgba(206,150,44,0.98)';
+    } else if (showChain) {
+      const cUp = (state.up && state.up.comboKeep) || 0;
+      const cMult = Math.min(CHAIN.maxMult + 0.2 * cUp, 1 + chain * CHAIN.multPer * (1 + 0.15 * cUp));
+      label = '체인 ' + chain + ' · 정산 ×' + cMult.toFixed(2);
+      barK = Math.min(1, chainT / 2.6);
+      barColor = chain >= 20 ? 'rgba(192,132,36,0.95)' : 'rgba(70,142,96,0.92)';
+    } else if (showStreak) {
+      label = '연속 ×' + (streak >= 6 ? '2.0' : streak >= 4 ? '1.5' : '1.2') + '  ·  ' + streak + '  ·  ' + Math.ceil(comboT) + '초';
+      barK = comboT > 0 ? Math.min(1, comboT / COMBO.hold) : charge;
+      barColor = comboT > 0 && comboT <= 8 ? 'rgba(198,84,58,0.85)' : 'rgba(84,142,92,0.90)';
+    } else {
+      label = '피버 충전';
+    }
     ctx.font = '600 11.5px "IBM Plex Sans KR", system-ui, sans-serif';
-    ctx.fillStyle = feverT > 0 ? 'rgba(150,104,16,0.98)' : 'rgba(70,50,30,0.88)';
-    ctx.fillText(label, cx, showStreak ? y - 7 : y);
+    ctx.fillStyle = (rushT > 0 || feverT > 0) ? 'rgba(150,104,16,0.98)' : 'rgba(70,50,30,0.88)';
+    ctx.fillText(label, cx, (showStreak || showChain || rushT > 0) ? y - 7 : y);
 
-    if (showStreak) {
+    if (showStreak || showChain || rushT > 0) {
       const bw = w - 44;
       const by = y + 8;
       ctx.fillStyle = 'rgba(124,96,62,0.22)';
       roundRect(ctx, cx - bw / 2, by, bw, 3.4, 1.7);
       ctx.fill();
-      // v10: 연속 게이지는 '남은 유지 시간'을 보여 주고, 얼마 안 남으면 붉게 떨린다
-      const k = feverT > 0 ? Math.max(0, feverT / 15)
-        : (comboT > 0 ? Math.min(1, comboT / COMBO.hold) : charge);
-      const low = feverT <= 0 && comboT > 0 && comboT <= COMBO.warnAt;
-      const blink = low ? 0.55 + 0.45 * Math.sin(this.time * 9) : 1;
-      ctx.fillStyle = feverT > 0 ? 'rgba(206,150,44,0.98)'
-        : low ? 'rgba(198,84,58,' + (0.55 + 0.4 * blink) + ')'
-        : 'rgba(84,142,92,0.90)';
-      roundRect(ctx, cx - bw / 2, by, Math.max(2, bw * k), 3.4, 1.7);
+      ctx.fillStyle = barColor;
+      roundRect(ctx, cx - bw / 2, by, Math.max(2, bw * Math.max(0, Math.min(1, barK))), 3.4, 1.7);
       ctx.fill();
+      // 체인은 다음 한 알까지의 여유를 점으로 보여 준다
+      if (showChain && rushT <= 0) {
+        const dots = Math.min(8, Math.floor(chain / 5));
+        for (let i = 0; i < dots; i++) {
+          ctx.beginPath();
+          ctx.arc(cx - bw / 2 + 6 + i * 9, by + 9.5, 1.7, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(70,142,96,0.75)';
+          ctx.fill();
+        }
+      }
     }
+    ctx.restore();
+  }
+
+  // v12: 황금 타임 동안 테이블 위쪽에 반짝이는 띠 (이벤트가 '지금'이라는 신호)
+  drawRushBanner(ctx, state) {
+    const rt = state.goldRushT || 0;
+    if (rt <= 0) return;
+    const t = this.table;
+    const cx = t.x + t.w * 0.5;
+    const y = t.y + t.h * 0.115;
+    const tw = 0.5 + 0.5 * Math.sin(this.time * 5);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const txt = 'GOLD RUSH · ' + Math.ceil(rt) + 's';
+    ctx.font = '700 13px "IBM Plex Sans KR", system-ui, sans-serif';
+    const twd = ctx.measureText(txt).width;
+    roundRect(ctx, cx - twd / 2 - 20, y - 14, twd + 40, 28, 14);
+    ctx.fillStyle = 'rgba(255,244,214,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(214,160,44,' + (0.5 + tw * 0.4) + ')';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(146,100,14,0.98)';
+    ctx.fillText(txt, cx, y);
     ctx.restore();
   }
 
@@ -1038,6 +1117,28 @@ export class Renderer {
         ctx.restore();
       }
     }
+    // v12: 공명 알갱이 — 은은하게 숨 쉬는 청록 후광 (한 알이 여러 알이 된다는 신호)
+    for (let i = 0; i < grains.length; i++) {
+      const p = grains[i];
+      if (!p.resonant || p.leaving) continue;
+      const tw = 0.5 + 0.5 * Math.sin(this.time * 2.6 + p.seed * 7);
+      const rr = p.r * (2.0 + tw * 0.28);
+      ctx.save();
+      const g2 = ctx.createRadialGradient(p.x, p.y, p.r * 0.6, p.x, p.y, rr);
+      g2.addColorStop(0, 'rgba(150,236,218,' + (0.30 + tw * 0.16) + ')');
+      g2.addColorStop(1, 'rgba(150,236,218,0)');
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(96,206,188,' + (0.35 + tw * 0.3) + ')';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 3.5 + tw * 1.6, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // held grains get a soft highlight ring
     if (world.held.length) {
       ctx.save();
@@ -1139,6 +1240,28 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(p.x - r * 0.28, p.y - r * 0.34, r * 0.3, r * 0.19, -0.5, 0, TAU);
     ctx.fill();
+    // v12: 원석 덩어리 — 금 간 면이 반짝이고 황금 테가 감돈다 (더 센 쓸기 힘 필요)
+    if (p.clump && p.clump.gem) {
+      const tw = 0.5 + 0.5 * Math.sin(this.time * 3.4 + p.seed * 8);
+      ctx.globalAlpha = 0.55 + tw * 0.35;
+      ctx.strokeStyle = 'rgba(235,196,104,0.95)';
+      ctx.lineWidth = Math.max(1.4, r * 0.07);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 1.02, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = 'rgba(255,250,226,0.9)';
+      for (let i = 0; i < 3; i++) {
+        const a = p.seed * 6 + i * 2.1 + this.time * 0.6;
+        const d = r * 0.52;
+        ctx.beginPath();
+        ctx.moveTo(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d - r * 0.1);
+        ctx.lineTo(p.x + Math.cos(a) * d + r * 0.14, p.y + Math.sin(a) * d + r * 0.1);
+        ctx.lineTo(p.x + Math.cos(a) * d - r * 0.1, p.y + Math.sin(a) * d + r * 0.16);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
     ctx.restore();
   }
 
@@ -2284,6 +2407,38 @@ export class Renderer {
     this.rings.push({ x: x, y: y, t: 0, life: 0.46, R: R || 34, color: color || 'rgba(255,226,168,' });
   }
 
+  // v12: 공명 연쇄 — 담긴 알갱이에서 끌려오는 알갱이들로 빛줄기가 뻗는다
+  addResonance(x, y, links, matId) {
+    this.links.push({ x: x, y: y, links: (links || []).slice(0, 6), matId: matId, t: 0, life: 0.6 });
+    if (this.links.length > 12) this.links.shift();
+  }
+
+  drawLinks(ctx, dt) {
+    if (!this.links.length) return;
+    for (let i = this.links.length - 1; i >= 0; i--) {
+      const L = this.links[i];
+      L.t += dt;
+      if (L.t > L.life) { this.links.splice(i, 1); continue; }
+      const k = L.t / L.life;
+      const a = Math.sin(Math.PI * Math.min(1, k)) * 0.85;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(120,226,208,' + (a * 0.85) + ')';
+      ctx.lineWidth = 2.2 * (1 - k * 0.5);
+      ctx.shadowColor = 'rgba(120,226,208,' + a + ')';
+      ctx.shadowBlur = 10;
+      for (const q of L.links) {
+        ctx.beginPath();
+        ctx.moveTo(L.x, L.y);
+        const mx = (L.x + q.x) * 0.5 + (Math.random() - 0.5) * 6;
+        const my = (L.y + q.y) * 0.5 + (Math.random() - 0.5) * 6;
+        ctx.quadraticCurveTo(mx, my, q.x, q.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   addDebris(x, y, n, dirx, diry, tint) {
     if (!this.q.particles) return;
     const count = Math.max(1, Math.round(n * this.q.particles));
@@ -2459,6 +2614,7 @@ export class Renderer {
   }
 
   clearFX() {
+    this.links.length = 0;
     this.texts.length = 0;
     this.sparkles.length = 0;
     this.flows.length = 0;

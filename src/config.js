@@ -292,7 +292,8 @@ export const STAGES = [
 //   ① 매 단계가 '이전 단계의 완전한 상위 호환'이다 — 집기 개수(pickup)는 절대
 //      줄지 않고, 쓸기 힘(push)·쓸기 폭(sweepW)·집게 사거리(grab)도 줄지 않는다.
 //   ② 단계마다 새 동작(verb)이 하나씩 붙어 손맛이 달라진다.
-//      fx.magnet : 같은 종류를 커서 쪽으로 끌어당기는 배율 (핀셋)
+//      fx.magnet : 같은 종류를 커서 쪽으로 끌어당기는 배율 (프리즘 — v12에서 핀셋→6단계로 이동)
+//      fx.precision : 초정밀 조준(집기 스냅 확대) + 집은 불량 1타 분쇄 (핀셋)
 //      fx.heavy  : 블레이드가 알갱이를 싣고 가는 시간 (스크래퍼)
 //      fx.gather : 쓸 때 앞쪽 무리를 한데 모으는 반경(px) — 스크래퍼의 '모아 담기'
 //      fx.vacuum : 커서 주변 동종 알갱이를 빨아들이는 반경(px)
@@ -323,12 +324,15 @@ export const GEAR = [
     id: 'titanium', tier: 3, cost: 6500,
     name: { kr: '정밀 티타늄 핀셋', en: 'Precision Titanium Tweezers' },
     short: { kr: '핀셋', en: 'TWEEZERS' },
-    desc: { kr: '날렵한 메탈 핀셋 — 세 알을 한 번에, 집는 순간이 가장 빠르고 같은 종류가 살짝 따라온다', en: 'Sharp metal tweezers: three grains, the fastest pinch, and a soft same-kind pull' },
-    trait: { kr: '집기 3알 · 집게 속도 최고 · 동종 흡착', en: '3 grains · fastest pinch · same-kind pull' },
+    desc: { kr: '날렵한 메탈 핀셋 — 세 알을 한 번에, 집는 순간이 가장 빠르고, 집은 불량은 그 자리에서 으깨진다', en: 'Sharp metal tweezers: three grains, the fastest pinch, and defects crushed on the spot' },
+    trait: { kr: '집기 3알 · 집게 속도 최고 · 초정밀 조준 · 불량 1타 분쇄', en: '3 grains · fastest pinch · pinpoint aim · one-tap defect crush' },
     look: 'titanium', sound: 'metal',
-    len: 196, gap: 10, thick: 1.9, push: 1.28, grab: 26, pickup: 3, sweepW: 1.20, pinchSpeed: 32, blade: 0,
-    fx: { magnet: 1.45, magnetCap: 1 },
-    verbs: { kr: '빠른 3알 집기 · 동종 흡착', en: 'fast 3-grain pinch · same-kind pull' }
+    len: 196, gap: 10, thick: 1.9, push: 1.28, grab: 26, pickup: 3, sweepW: 1.20, pinchSpeed: 34, blade: 0,
+    // v12: 예전 핀셋의 '같은 종류를 2배 반경에서 자동 흡착'(fx.magnet 1.45)은
+    // 사실상 자동 수거라 초중반 밸런스를 무너뜨렸다 — 그 옵션은 6단계 프리즘으로
+    // 옮기고, 핀셋 자리에는 '초정밀 조준 + 불량 1타 분쇄'를 넣었다.
+    fx: { precision: 1 },
+    verbs: { kr: '빠른 3알 집기 · 초정밀 조준 · 불량 분쇄', en: 'fast 3-grain pinch · pinpoint aim · defect crush' }
   },
   {
     id: 'scraper', tier: 4, cost: 24000,
@@ -360,7 +364,9 @@ export const GEAR = [
     trait: { kr: '집기 8알 · 음파 분리 · 자동 정렬', en: '8 grains · sonic split · auto alignment' },
     look: 'prism', sound: 'prism',
     len: 210, gap: 32, thick: 3.8, push: 2.10, grab: 30, pickup: 8, sweepW: 1.50, blade: 0,
-    fx: { split: 168, splitPush: 540, magnet: 1.2 },
+    // v12: 핀셋에서 걷어낸 '동종 흡착'은 여기(6단계, ₩520,000)에서 돌아온다 —
+    // 후반 장비의 넓은 흡착은 밸런스를 깨지 않고 '판을 정리하는 손맛'이 된다.
+    fx: { split: 168, splitPush: 540, magnet: 1.22 },
     verbs: { kr: '음파 분리 · 8알 집기', en: 'sonic split · 8-grain pinch' }
   }
 ];
@@ -456,53 +462,32 @@ export const TIER_LABEL = {
 
 export const UPGRADES = [
   // ── 1단계: 손맛의 기본 ───────────────────────────────────────────────
+  // v12: 예전에는 같은 효과를 '1·2·3' 노드로 쪼개 놓아 타일만 늘고 선택은
+  // 없었다(의미 없는 수치 강화). 이제 그룹마다 노드 하나에 레벨만 쌓는다 —
+  // 총량은 그대로, 화면에는 '무엇이 달라지는가'만 남는다.
   {
-    id: 'reach1', group: 'reach', max: 2, costs: [300, 2600], tier: 1,
+    id: 'reach', group: 'reach', max: 6, costs: [300, 2600, 8000, 21000, 95000, 250000], tier: 1,
     cat: 'mech', icon: 'hand',
-    name: { kr: '줍기 반경 강화 1', en: 'Pickup Reach 1' },
-    desc: { kr: '도구 끝과 집게가 닿는 반경이 넓어집니다 (1단계)', en: 'The tips and the pinch reach further (tier 1)' },
-    values: [1, 1.08, 1.16]
+    name: { kr: '줍기 반경 강화', en: 'Pickup Reach' },
+    desc: { kr: '도구 끝·집게가 닿는 반경이 넓어집니다 — 조준 원 안이면 종류와 관계없이 집힙니다', en: 'Wider tips and pinch reach — anything inside the aim ring gets picked' },
+    values: [1, 1.08, 1.16, 1.24, 1.32, 1.40, 1.48]
   },
   {
-    id: 'reach2', group: 'reach', max: 2, costs: [8000, 21000], tier: 3,
-    cat: 'mech', icon: 'hand',
-    name: { kr: '줍기 반경 강화 2', en: 'Pickup Reach 2' },
-    desc: { kr: '한참 뒤에도 계속 넓힐 수 있는 줍기 반경 (2단계)', en: 'Keep widening the reach later on (tier 2)' },
-    values: [1, 1.08, 1.16]
-  },
-  {
-    id: 'reach3', group: 'reach', max: 2, costs: [95000, 250000], tier: 5,
-    cat: 'mech', icon: 'hand',
-    name: { kr: '줍기 반경 강화 3', en: 'Pickup Reach 3' },
-    desc: { kr: '최종 구간에서도 계속 커지는 줍기 반경 (3단계)', en: 'The last few reaches of the pickup radius (tier 3)' },
-    values: [1, 1.08, 1.16]
-  },
-  {
-    id: 'pinchCap1', group: 'pinchCap', add: true, max: 2, costs: [300, 2700], tier: 1,
+    id: 'pinchCap', group: 'pinchCap', add: true, max: 6, costs: [300, 2700, 28000, 74000, 360000, 950000], tier: 1,
     cat: 'mech', icon: 'grab',
-    name: { kr: '집기 개수 강화 1', en: 'Grains per Pinch 1' },
+    name: { kr: '집기 개수 강화', en: 'Grains per Pinch' },
     desc: { kr: '한 번에 집는 알갱이가 +1알 늘어납니다 (장비 표시 개수에 그대로 더해집니다)', en: '+1 grain per pinch (added to the gear number you see)' },
-    values: [0, 1, 2]
+    values: [0, 1, 2, 3, 4, 5, 6]
   },
-  {
-    id: 'pinchCap2', group: 'pinchCap', add: true, max: 2, costs: [28000, 74000], tier: 4,
-    cat: 'mech', icon: 'grab',
-    name: { kr: '집기 개수 강화 2', en: 'Grains per Pinch 2' },
-    desc: { kr: '중반에도 계속 +1알씩 늘리는 집기 개수', en: 'Keep adding +1 grain per pinch' },
-    values: [0, 1, 2]
-  },
-  {
-    id: 'pinchCap3', group: 'pinchCap', add: true, max: 2, costs: [360000, 950000], tier: 6,
-    cat: 'mech', icon: 'grab',
-    name: { kr: '집기 개수 강화 3', en: 'Grains per Pinch 3' },
-    desc: { kr: '마지막까지 +1알씩 늘리는 집기 개수', en: 'The last +1 grain steps' },
-    values: [0, 1, 2]
-  },
+  // v12 「쓸기 힘」은 이제 수치가 아니라 세 가지 물리로 체감된다:
+  //   ① 무거운 고티어 알갱이(쇠구슬·원석·자갈)를 밀어내는 힘
+  //   ② 빠른 쓸기가 뭉친 덩어리를 깨는 문턱
+  //   ③ 2레벨부터 붙는 '쓸기 충격파' — 앞쪽 덩어리를 한 번에 깨고 불량을 탄성 튕겨낸다
   {
     id: 'sweepWidth', max: 4, costs: [1000, 3000, 8200, 19000], tier: 1,
     cat: 'mech', icon: 'sweep',
     name: { kr: '쓸기 힘 강화', en: 'Sweep Force' },
-    desc: { kr: '쓸어 밀 때의 폭과 힘이 함께 강해집니다', en: 'Wider, stronger sweeps' },
+    desc: { kr: '무거운 알갱이를 더 세게 밀고, 빠른 쓸기가 덩어리를 부수며, 2단계부터는 쓸기 충격파가 불량을 튕겨냅니다', en: 'Shoves heavy grains, fast strokes crack clumps, and from Lv.2 a sweep shockwave flicks defects away' },
     values: [1, 1.18, 1.38, 1.62, 1.9]
   },
 
@@ -542,6 +527,15 @@ export const UPGRADES = [
     desc: { kr: '테이블 마찰이 줄어 알갱이가 더 매끄럽게 흐릅니다', en: 'Grains glide more smoothly' },
     values: [1, 0.84, 0.70, 0.58, 0.46]
   },
+  // v12: 집기는 기본적으로 '가장 가까운 알갱이부터, 종류 무관'이다.
+  // 동색만 골라 집는 것은 이 강화를 산 뒤의 선택지다 (버그 1번 수정).
+  {
+    id: 'colorPick', max: 1, costs: [2600], tier: 2,
+    cat: 'mech', icon: 'pick',
+    name: { kr: '동색 선별 집기 강화', en: 'Same-Colour Pinch' },
+    desc: { kr: '집게가 첫 알갱이와 같은 종류만 골라 담습니다 — 섞인 무더기에서 한 종류만 빠르게 걷어낼 때', en: 'The pinch keeps only the first grain\'s kind — sweep one kind out of a mixed heap' },
+    values: [0, 1]
+  },
 
   // ── 3단계: 물량과 수익 ──────────────────────────────────────────────
   {
@@ -557,6 +551,14 @@ export const UPGRADES = [
     name: { kr: '송풍기 Y축 폭 강화', en: 'Blower Width (Y)' },
     desc: { kr: '바람 부채가 옆으로 넓게 퍼져 한 번에 더 많은 알갱이를 밀어냅니다', en: 'The air fan spreads wider across the table' },
     values: [1, 1.35, 1.75, 2.2]
+  },
+  // v12: 쓸기 힘의 3번째 효용을 강화로 키운다 — 빠른 쓸기가 앞쪽에 충격파를 터뜨린다.
+  {
+    id: 'shockWave', max: 2, costs: [14000, 38000], tier: 3,
+    cat: 'mech', icon: 'shock',
+    name: { kr: '쓸기 충격파 강화', en: 'Sweep Shockwave' },
+    desc: { kr: '빠르게 쓸면 앞쪽에 충격파가 터져 덩어리를 한 번에 깨고 불량을 탄성으로 튕겨냅니다 (반경·위력 증가)', en: 'A fast stroke fires a shockwave: cracks whole clumps and flicks defects away' },
+    values: [0, 1, 2]
   },
   {
     id: 'batch1', group: 'batch', max: 3, costs: [6500, 17000, 44000], tier: 3,
@@ -615,6 +617,21 @@ export const UPGRADES = [
     name: { kr: '피버 충전 강화', en: 'Fever Charge' },
     desc: { kr: '골든 피버 게이지가 더 빨리 찹니다', en: 'Golden Fever charges faster' },
     values: [1, 1.35, 1.75, 2.2]
+  },
+  // v12 변이 알갱이 — 판에 변수를 주는 두 가지 이벤트를 강화로 키운다.
+  {
+    id: 'resonance', max: 2, costs: [26000, 68000], tier: 4,
+    cat: 'special', icon: 'reson',
+    name: { kr: '공명 코팅 강화', en: 'Resonance Coating' },
+    desc: { kr: '공명 알갱이가 더 자주 나오고, 제 접시에 담는 순간 주변 같은 종류를 더 많이(3→5알) 끌어당깁니다', en: 'More resonance grains, and each one drags 3→5 same-kind neighbours into its tray' },
+    values: [0, 1, 2]
+  },
+  {
+    id: 'goldRush', max: 2, costs: [32000, 84000], tier: 4,
+    cat: 'special', icon: 'rush',
+    name: { kr: '황금 타임 강화', en: 'Gold Rush' },
+    desc: { kr: '배치마다 황금 타임(9초)이 열릴 확률이 오르고, 그동안 황금·공명 알갱이가 쏟아집니다', en: 'More frequent 9-second Gold Rushes that rain golden and resonant grains' },
+    values: [0, 1, 2]
   },
 
   // ── 5단계: 자동화의 시작 ────────────────────────────────────────────
@@ -837,6 +854,53 @@ export const CLUMP = {
   breakSpeed: 320         // 쓸기로 깨는 도구 속도 문턱
 };
 
+// ─── v12 접시 테두리(rim) ──────────────────────────────────────────────
+// 버그 2번: 접시는 그동안 '바닥에 그린 사각형'일 뿐이라, 한쪽만 손으로 채우고
+// 나머지를 우클릭으로 밀어 넣으면 극초반에도 A가 나왔다. 이제 접시에는 실제
+// 물리 턱이 있다 — 손으로 쓸어 온 알갱이는 테두리에서 튕겨 나오고, 집어서
+// 내려놓은 알갱이(집게·로봇 팔)와 장치가 보낸 알갱이만 담긴다.
+export const RIM = {
+  sweepT: 0.6,        // 쓸기에 닿은 뒤 이 시간(초) 동안은 테두리를 넘지 못한다
+  restitution: 0.30,  // 부딪힐 때 남는 속도 비율
+  lift: 3.2,          // 테두리에서 밀려나는 거리(px)
+  minSpeed: 12        // 이보다 느리면 그냥 굴러 들어간다 (손으로 굴린 알갱이)
+};
+
+// ─── v12 배치 콤보(체인) ───────────────────────────────────────────────
+// 정산 사이의 '연속 A등급'과는 별개로, 한 배치 안에서 '제 접시에 정확히 담은'
+// 알갱이가 이어지면 체인이 쌓인다. 체인은 정산 배율을 올리고 피버를 채운다.
+// 틀린 접시·헛집기·불량이 접시에 들어가면 끊긴다 — 손이 곧 보상이 된다.
+export const CHAIN = {
+  window: 2.6,        // 다음 정확 분류까지 허용되는 시간(초)
+  multPer: 0.025,     // 체인 1당 정산 +2.5%
+  maxMult: 1.8,       // 체인 배율 상한
+  charge: 0.014,      // 정확 분류 1알당 피버 충전
+  feverAt: 0,         // (0 = 제한 없음) 체인만으로도 피버가 터진다
+  milestone: [10, 20, 35, 50]
+};
+
+// ─── v12 변이 알갱이 · 황금 타임 ───────────────────────────────────────
+// 단순 반복을 끊는 '판의 변수'. 모두 손으로 만질 수 있는 보상이다.
+//   resonant : 제 접시에 담으면 주변 같은 종류를 줄줄이 끌어온다 (연쇄)
+//   gemClump : 쓸기 힘/충격으로 깨면 값나가는 알갱이가 우르르 (원석 덩어리)
+//   goldRush : 9초 동안 황금·공명이 쏟아지는 이벤트 웨이브
+export const MUTATE = {
+  resonantChance: 0.018,   // 배치 알갱이당 공명 알갱이 확률
+  resonantR: 150,          // 연쇄 반경(px)
+  resonantPull: 3,         // 기본 연쇄 수
+  resonantSpeed: 620,
+  gemStage: 4,             // 4단계부터 원석 덩어리
+  gemChance: 0.34,
+  gemCount: [4, 7],
+  gemBonus: 220,           // 깰 때 알갱이당 보너스
+  gemBreakSpeed: 620,      // 깨려면 쓸기 힘 × 도구 속도가 이 문턱을 넘어야 한다
+  goldRushChance: 0.22,    // 배치마다 황금 타임이 열릴 확률 (강화로 증가)
+  goldRushDur: 9,          // 지속(초)
+  goldRushGold: 0.5,       // 황금 타임 동안 황금 발생률
+  goldRushSpawn: 0.85,     // 황금 타임 동안 추가 알갱이 생성 간격(초)
+  goldRushResonant: 0.30   // 황금 타임 동안 공명 알갱이 확률
+};
+
 // Prestige Perks: game-changing traits unlocked with Master Seals instead of flat % buffs.
 export const PRESTIGE_PERKS = [
   {
@@ -1009,7 +1073,7 @@ export const STR = {
     unlockStage: '해금',
     stageNow: '현재',
     help: '조작', helpTitle: '조작 방법',
-    helpBody: '좌클릭을 누르면 도구 끝이 가리킨 알갱이를 콕 집어 손으로 옮기듯 담습니다 — 표시된 집기 개수만큼 한 번에 집힙니다.\n우클릭으로 드래그하면 두 짝(또는 날)이 미끄러지며 무리를 쓸어 밀어냅니다. 조작은 이 둘뿐이고, 장비 6단계가 각자 다른 손맛으로 확장합니다.\nSpace는 진공 정렬 파동 — 쿨타임마다 주변 알갱이를 각자의 접시 쪽으로 크게 밀어 주고 피버 게이지를 채웁니다. 체·정전기 위에서 누르면 기믹도 함께 발동합니다.\n1~6 숫자키로 보유한 장비를 즉시 바꾸고, Shift+1~4로 테이블 위 장치(송풍기·진동 레일·정전기·로봇 팔)를 켜고 끕니다. 송풍기는 위치 이동 강화를 사면 몸통을 끌어 옮기고, 끄는 동안 휠로 각도를 돌립니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스. 뭉친 덩어리는 파동이나 빠른 쓸기로 깨면 보너스가 붙습니다.\nTab은 업그레이드 창(장비·장치·강화·명인)을 엽니다. 명인 승급으로 인장을 모으면 다음 회차가 영구히 빨라집니다.',
+    helpBody: '좌클릭을 누르면 도구 끝이 가리킨 알갱이를 콕 집어 담습니다 — 표시된 집기 개수만큼, 가까운 알갱이부터 종류와 무관하게 집힙니다. 같은 종류만 골라 담고 싶으면 [강화] 탭의 동색 선별 집기 강화를 사면 됩니다.\n우클릭으로 드래그하면 무리를 쓸어 밀어냅니다. 접시에는 테두리 턱이 있어 쓸어 넣을 수 없습니다 — 담는 것은 언제나 집어서. 쓸기는 정리·몰기·불량 튕겨내기용입니다.\n제 접시에 정확히 담을 때마다 체인이 쌓여 정산 배율이 오르고 피버가 찹니다. 피버가 차면 골든 피버로 정산이 커집니다.\nSpace는 진공 정렬 파동 — 주변 알갱이를 각자의 접시로 밀어 넣고 피버를 채웁니다. 체·정전기 위에서 누르면 기믹도 발동합니다.\n변이 알갱이: 청록으로 빛나는 공명 알갱이는 담는 순간 주변 같은 종류를 끌어오고, 금테 원석 덩어리는 쓸기 힘으로 깨면 값나가는 파편이 터집니다. 황금 타임에는 황금·공명이 쏟아집니다.\n1~6 숫자키로 장비를 바꾸고, Shift+1~4로 테이블 위 장치(송풍기·진동 레일·정전기·로봇 팔)를 켜고 끕니다. 쓸기 힘은 무거운 알갱이 밀기·빠른 쓸기로 덩어리 깨기·쓸기 충격파(2단계부터)로 체감됩니다.\nTab은 업그레이드 창(장비·장치·강화·명인)을 엽니다. 명인 승급으로 인장을 모으면 다음 회차가 영구히 빨라집니다.',
     close: '닫기',
     reset: '초기화', resetConfirm: '모든 진행을 지우고 처음부터 시작할까요?',
     resetDone: '새 테이블을 차렸습니다',
@@ -1168,6 +1232,33 @@ export const STR = {
     gearChain: '장비 진화 순서',
     gearChainNote: '1~6 숫자키로 보유 장비를 바로 바꿉니다',
     pickupChip: '집기 {n}알',
+    // --- v12: 체인·변이 알갱이·해금 창·접시 테두리
+    chainChip: '체인 {n}',
+    chainMult: '체인 ×{m}',
+    chainStart: '체인 시작 — 정확히 담을수록 배율이 오릅니다',
+    chainMilestone: '체인 {n}! 정산 배율 ×{m}',
+    chainBroken: '체인 끊김 — {why}',
+    chainWhyWrong: '틀린 접시', chainWhyMiss: '헛집기', chainWhyDefect: '불량이 접시에', chainWhyTime: '시간 초과',
+    rimBlocked: '접시에는 쓸어 넣을 수 없습니다 — 집어서 담으세요',
+    rimBounce: '턱!',
+    resonanceOn: '공명 알갱이! 주변 같은 종류를 끌어옵니다',
+    resonanceBurst: '공명 연쇄 +{n}알',
+    gemBurst: '원석 덩어리 분쇄! +{m}',
+    gemNeedForce: '원석 덩어리는 쓸기 힘이 더 세야 깨집니다',
+    goldRushOn: '황금 타임! {s}초 — 황금·공명이 쏟아집니다',
+    goldRushEnd: '황금 타임 종료',
+    shockOn: '쓸기 충격파!',
+    shockRail: '진동 레일 과충전! {s}초',
+    unlockTitle: '새 스테이지 해금',
+    unlockBody: '누적 정산 ₩{n} 달성 — STAGE {id} · {name}',
+    unlockGoal: '목표 · {goal}',
+    unlockKinds: '새 알갱이 · {kinds}',
+    unlockGo: '지금 바로 이동',
+    unlockStay: '나중에 (스테이지 창에서)',
+    unlockMany: '한 번에 {n}개 스테이지가 열렸습니다',
+    colorPickOn: '동색 선별 집기 — 이제 같은 종류만 담깁니다',
+    colorPickOff: '동색 선별 집기 꺼짐 — 가장 가까운 알갱이부터 담습니다',
+    sweepForceChip: '쓸기 힘 ×{m}',
   },
   en: {
     brand: 'Calm Grain Table',
@@ -1354,6 +1445,33 @@ export const STR = {
     gearChain: 'Evolution chain',
     gearChainNote: 'Press 1~6 to swap the gear you own',
     pickupChip: '{n} per pinch',
+    // --- v12
+    chainChip: 'Chain {n}',
+    chainMult: 'Chain x{m}',
+    chainStart: 'Chain started — keep placing into the right tray',
+    chainMilestone: 'Chain {n}! Payout x{m}',
+    chainBroken: 'Chain broken — {why}',
+    chainWhyWrong: 'wrong tray', chainWhyMiss: 'empty click', chainWhyDefect: 'defect in a tray', chainWhyTime: 'too slow',
+    rimBlocked: 'You cannot sweep grains into a tray — pinch and place them',
+    rimBounce: 'clink',
+    resonanceOn: 'Resonance grain! Drags same-kind neighbours in',
+    resonanceBurst: 'Resonance chain +{n}',
+    gemBurst: 'Gem cluster crushed! +{m}',
+    gemNeedForce: 'Gem clusters need a stronger sweep force',
+    goldRushOn: 'Gold Rush! {s}s — golden and resonant grains rain',
+    goldRushEnd: 'Gold Rush over',
+    shockOn: 'Sweep shockwave!',
+    shockRail: 'Sort rail overcharged! {s}s',
+    unlockTitle: 'New stage unlocked',
+    unlockBody: 'Total earnings reached {n} — STAGE {id} · {name}',
+    unlockGoal: 'Goal · {goal}',
+    unlockKinds: 'New grains · {kinds}',
+    unlockGo: 'Go there now',
+    unlockStay: 'Later (Stage window)',
+    unlockMany: '{n} stages opened at once',
+    colorPickOn: 'Same-colour pinch — only the first kind is carried',
+    colorPickOff: 'Same-colour pinch off — nearest grains first',
+    sweepForceChip: 'Sweep force x{m}',
   }
 };
 

@@ -4,9 +4,9 @@
 import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
-  TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, SKILL, CLUMP, MASTER_RANKS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r48';
-import { World, toolSegments } from './physics.js?v=20261201r48';
+  TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, SKILL, CLUMP, MASTER_RANKS, CHAIN, MUTATE, RIM, gradeFor, gradeRank, t, fmt
+} from './config.js?v=20261202v12';
+import { World, toolSegments, closestOnSeg } from './physics.js?v=20261202v12';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -85,6 +85,8 @@ export class Game {
       auto: false, muted: false, lang: 'kr',
       started: false,
       streak: 0, bestStreak: 0, comboT: 0, feverCharge: 0, feverT: 0, fevers: 0, hintT: 0,
+      // v12: 한 배치 안의 '정확 분류 체인' + 황금 타임 웨이브
+      chain: 0, chainBest: 0, chainT: 0, goldRushT: 0, rushes: 0,
       flags: { hintDone: false },
       settings: Object.assign({}, SETTINGS_DEFAULT),
       ach: {},
@@ -95,12 +97,21 @@ export class Game {
   // v10: 예전에는 하나였던 강화를 여러 티어 노드로 나눴다. 옛 세이브의
   // up.reach / up.pinchCap / up.batch 레벨은 순서대로 새 노드에 옮겨 싣는다.
   migrateLegacyUp(up) {
-    const legacy = { reach: ['reach1', 'reach2', 'reach3'], pinchCap: ['pinchCap1', 'pinchCap2', 'pinchCap3'], batch: ['batch1', 'batch2', 'batch3'] };
-    for (const old in legacy) {
+    // v12: 같은 효과를 쪼개 놓았던 노드(reach1/2/3, pinchCap1/2/3)를 하나로 합쳤다.
+    // 옛 세이브의 레벨은 새 노드 레벨로 그대로 더해진다 (총량 보존).
+    const fold = { reach: ['reach1', 'reach2', 'reach3', 'reach'], pinchCap: ['pinchCap1', 'pinchCap2', 'pinchCap3', 'pinchCap'] };
+    for (const id in fold) {
+      let sum = 0;
+      for (const old of fold[id]) { sum += up[old] || 0; delete up[old]; }
+      const def = UPGRADES.find((u) => u.id === id);
+      if (def) up[id] = Math.min(def.max, sum);
+    }
+    const legacyBatch = { batch: ['batch1', 'batch2', 'batch3'] };
+    for (const old in legacyBatch) {
       let lv = up[old] || 0;
       if (!lv) continue;
       delete up[old];
-      for (const id of legacy[old]) {
+      for (const id of legacyBatch[old]) {
         if (lv <= 0) break;
         const def = UPGRADES.find((u) => u.id === id);
         if (!def) continue;
@@ -135,6 +146,11 @@ export class Game {
     if (typeof out.feverCharge !== 'number') out.feverCharge = 0;
     if (typeof out.feverT !== 'number') out.feverT = 0;
     if (typeof out.fevers !== 'number') out.fevers = 0;
+    if (typeof out.chain !== 'number') out.chain = 0;
+    if (typeof out.chainBest !== 'number') out.chainBest = 0;
+    if (typeof out.chainT !== 'number') out.chainT = 0;
+    if (typeof out.goldRushT !== 'number') out.goldRushT = 0;
+    if (typeof out.rushes !== 'number') out.rushes = 0;
     if (!out.meta.stages || typeof out.meta.stages !== 'object') out.meta.stages = {};
     out.ach = Object.assign({}, (s && s.ach) || {});
     out.devices = Array.isArray(s && s.devices) ? s.devices : [];
@@ -607,6 +623,8 @@ export class Game {
     tool.glide = def.glide || 1;
     tool.heavy = def.fx && def.fx.heavy ? def.fx.heavy : 0;
     tool.vacuumCap = tool.pickupCap + 4;
+    // v12: '동색 선별 집기'를 샀을 때만 같은 종류로 채운다 (기본은 종류 무관)
+    tool.sameKindPick = (this.state.up.colorPick || 0) > 0;
     // 집기 개수가 늘면 '집게가 닿는 반경'도 같이 넓어진다 (화면 링도 같은 값)
     tool.reachK = 1 + 0.10 * Math.max(0, tool.pickupCap - 1);
     tool.targetGap = tool.baseGap;
@@ -624,7 +642,9 @@ export class Game {
       chain: this.state.up.chainCleanse || 0,
       acoustic: this.state.up.acousticWave || 0,
       gemSafe: this.state.up.timeSlowPinch || 0,
-      gemBonus: (this.state.up.timeSlowPinch || 0) > 0 ? 1.3 : 1
+      gemBonus: (this.state.up.timeSlowPinch || 0) > 0 ? 1.3 : 1,
+      // v12 변이 알갱이 강화
+      resonance: this.state.up.resonance || 0
     });
   }
 
@@ -701,14 +721,8 @@ export class Game {
   }
 
   pourBatch(first) {
-    // A full fever meter ignites on the next pour.
-    if (this.state.feverCharge >= 1 && this.state.feverT <= 0) {
-      this.state.feverT = FEVER.duration;
-      this.state.feverCharge = 0;
-      this.state.fevers = (this.state.fevers || 0) + 1;
-      this.ui.toast(t(this.lang, 'feverOn', { s: FEVER.duration }));
-      this.audio.fever();
-    }
+    // A full fever meter ignites on the next pour (v12: 즉시 발동도 가능).
+    if (this.state.feverCharge >= 1) this.startFever('pour');
     const spec = this.batchSpec();
     // v10.6 보너스 물량 강화: 배치를 부을 때 15%씩 보너스 알갱이가 더 쏟아진다
     const dd = this.state.up.doubleDrop || 0;
@@ -731,10 +745,11 @@ export class Game {
     if (nStone) spec.push(['stone', nStone]);
 
     const feverOn = this.state.feverT > 0;
+    const rushOn = (this.state.goldRushT || 0) > 0;
     const goldBoostFever = feverOn ? FEVER.goldBoost * (this.state.up.goldenHour ? 2 : 1) : 1;
     const goldDef = UPGRADES.find((u) => u.id === 'gold');
     const goldBase = GOLD_VARIANT.chance * (goldDef.values[clamp(this.state.up.gold || 0, 0, goldDef.max)] || 1)
-      * goldBoostFever;
+      * goldBoostFever * (rushOn ? 6 : 1);
     const pa = this.pourArea();
     this.world.grainScale = this.grainScale();
     // v11 변주: 뭉친 덩어리 — 파동이나 빠른 쓸기로 깨야 속이 나온다
@@ -750,12 +765,39 @@ export class Game {
         if (this.world.addClump(mat, cx, cy, cnt)) clumps.push(cnt);
       }
     }
+    // v12 「원석 덩어리」: 4단계부터 가끔 값나가는 알갱이가 뭉친 결정 덩어리가
+    // 쏟아진다. 쓸기 힘(또는 Space 파동)으로 깨면 파편이 우르르 — 쓸기 힘을
+    // 올릴 이유를 손맛으로 만들어 준다.
+    if (this.stage.id >= MUTATE.gemStage && Math.random() < MUTATE.gemChance) {
+      const gemMats = spec.filter((it) => it[0] !== 'burnt' && it[0] !== 'stone');
+      const pick = gemMats.length ? gemMats[Math.floor(Math.random() * gemMats.length)][0] : 'gravel';
+      const cnt = MUTATE.gemCount[0] + Math.floor(Math.random() * (MUTATE.gemCount[1] - MUTATE.gemCount[0] + 1));
+      const cx = pa.cx + (Math.random() - 0.5) * pa.rx * 1.4;
+      const cy = pa.cy + (Math.random() - 0.5) * pa.ry * 1.3;
+      // 원석 덩어리는 눈에 띄게 크다 (작은 좁쌀 테이블에서도 '저건 다르다'가 보이게)
+      const gc = this.world.addClump(pick, cx, cy, cnt, { grow: 1.7 });
+      if (gc) {
+        gc.clump.gem = true;
+        gc.tough = true;
+        clumps.push(cnt);
+        this._gemClump = true;
+      }
+    }
     const n = this.world.pourBatch(spec, {
       goldChance: goldBase, goldMult: 1,
       cx: (pa.cx - this.tableRect.x) / this.tableRect.w,
       cy: (pa.cy - this.tableRect.y) / this.tableRect.h,
       rx: pa.rx, ry: pa.ry
     });
+    // v12 「공명 알갱이」: 배치의 일부 알갱이가 은은하게 빛난다. 제 접시에 담으면
+    // 주변 같은 종류를 줄줄이 끌어온다 — 한 알이 여러 알이 되는 연쇄.
+    const resLv = this.state.up.resonance || 0;
+    const resChance = MUTATE.resonantChance * (1 + 0.7 * resLv) * (rushOn ? 4 : 1);
+    this._resonantN = 0;
+    for (const p of this.world.grains) {
+      if (p.mat.defect || p.clump || p.leaving) continue;
+      if (Math.random() < resChance) { p.resonant = true; this._resonantN++; }
+    }
     if (this.state.perks && this.state.perks.alchemyGold && (this.state.batches % 2 === 1)) {
       const m0 = spec[0] ? spec[0][0] : 'lentil';
       for (let g = 0; g < 3; g++) {
@@ -772,6 +814,14 @@ export class Game {
     this.batch.par = this.parSeconds();
     this.sinceCash = 0;
     this.autoTimer = 0;
+    // v12: 새 배치는 체인을 새로 시작한다 (배치가 넘어가면 체인도 넘어간다)
+    this.state.chain = 0;
+    this.state.chainT = 0;
+    this._placedSeen = 0;
+    this._wrongSeen = 0;
+    this._missSeen = 0;
+    // v12 「황금 타임」 웨이브 — 배치를 부을 때 확률로 열린다 (강화로 확률·지속↑)
+    if (!first) this.maybeGoldRush();
     // the one-time control hint rides on the first stage-1 table
     if (this.state.current === 1 && (!this.state.flags.hintDone || (this.state.batches || 0) < 3) && this.state.batches < 3) this.state.hintT = 15;
     if (!first) this.audio.pour(n + clumpGrains);
@@ -1059,6 +1109,8 @@ export class Game {
     this.state.money += total;
     this.state.total += total;
     this.state.batches += 1;
+    // v12: 체인은 이번 정산의 배율로 이미 값을 했으니 새 배치에서 다시 시작한다
+    if ((this.state.chain || 0) > 0) this.breakChain(null, true);
     this.state.best = compareGrade(this.state.best, gi.grade.key);
     this.bonus = pm.bonus;
 
@@ -1191,15 +1243,32 @@ export class Game {
     this.pourBatch(false);
   }
 
+  // ─── v12: 스테이지 해금 알림 (버그 3번) ────────────────────────────────
+  // 예전에는 해금돼도 토스트 한 줄이 전부라, 플레이어가 스테이지 창을 눌러 보기
+  // 전에는 열렸는지조차 알 수 없었다. 이제 처음 조건을 채우는 순간 '해금 창'이
+  // 떠서 새 테이블·목표·새 알갱이를 보여 주고, 바로 이동 버튼을 제공한다.
   checkUnlocks() {
-    const next = STAGES[this.state.stageMax];
-    if (!next) return;
-    if (this.state.total >= next.unlockCost) {
+    const opened = [];
+    let guard = 0;
+    while (guard++ < STAGES.length) {
+      const next = STAGES[this.state.stageMax];
+      if (!next) break;
+      if (this.state.total < next.unlockCost) break;
       this.state.stageMax = next.id;
-      this.ui.syncAll();
-      this.ui.toast(t(this.lang, 'unlockStage') + ' · STAGE ' + String(next.id).padStart(2, '0'));
-      this.checkAchievements();
+      opened.push(next);
     }
+    if (!opened.length) return opened;
+    this.ui.syncAll();
+    const last = opened[opened.length - 1];
+    if (this.ui.stageUnlockPopup) {
+      this.ui.stageUnlockPopup(last, opened, () => this.toStage(last.id));
+    } else {
+      this.ui.toast(t(this.lang, 'unlockStage') + ' · STAGE ' + String(last.id).padStart(2, '0'));
+    }
+    this.audio.unlock && this.audio.unlock();
+    this.checkAchievements();
+    this.save();
+    return opened;
   }
 
   toStage(id) {
@@ -1579,9 +1648,10 @@ export class Game {
     if (ord && orderHit) { orderTipMult += ord.tipMult; orderFlatBonus = ord.bonus || 0; }
     const cleanSweepMult = (this.state.perks && this.state.perks.cleanSweep && complete >= 0.95) ? 1.25 : 1;
     const bonus = complete >= 0.85 ? 0.25 : complete >= 0.6 ? 0.1 : 0;
+    const chain = this.chainMult();
     return {
-      mult: gi.grade.mult * (1 + bonus) * (streak * comboAmp) * feverMult * goldMult * trayMult * inspMult * payMult * orderTipMult * cleanSweepMult,
-      bonus: bonus, streak: streak, flat: orderFlatBonus
+      mult: gi.grade.mult * (1 + bonus) * (streak * comboAmp) * feverMult * goldMult * trayMult * inspMult * payMult * orderTipMult * cleanSweepMult * chain,
+      bonus: bonus, streak: streak, chain: chain, flat: orderFlatBonus
     };
   }
 
@@ -1731,6 +1801,201 @@ export class Game {
     this.ui.syncHud();
     this.save();
     return true;
+  }
+
+  // ─── v12: 배치 콤보(체인) — '정확히 담기'가 곧 보상 ────────────────────
+  // 정산 사이의 연속(streak)과 별개로, 한 배치 안에서 제 접시에 정확히 담은
+  // 알갱이가 이어지면 체인이 쌓인다. 체인은 정산 배율을 올리고 피버를 채우며,
+  // 틀린 접시·헛집기·불량이 접시에 들어가거나 2.6초가 비면 끊긴다.
+  chainMult() {
+    const n = Math.max(0, this.state.chain || 0);
+    const lv = this.state.up.comboKeep || 0;
+    return Math.min(CHAIN.maxMult + 0.2 * lv, 1 + n * CHAIN.multPer * (1 + 0.15 * lv));
+  }
+
+  addChain(n) {
+    if (!n || n < 0) return;
+    const st = this.state;
+    const before = st.chain || 0;
+    st.chain = Math.min(999, before + n);
+    st.chainBest = Math.max(st.chainBest || 0, st.chain);
+    st.chainT = CHAIN.window;
+    const gain = CHAIN.charge * n * (st.feverT > 0 ? 0.4 : 1) * (this.upVal('feverCharge') || 1);
+    const prevCharge = st.feverCharge || 0;
+    st.feverCharge = Math.min(1, prevCharge + gain);
+    if (st.feverCharge >= 1 && prevCharge < 1) this.startFever('chain');
+    for (const ms of CHAIN.milestone) {
+      if (st.chain >= ms && before < ms) {
+        const m = this.chainMult().toFixed(2);
+        this.ui.toast(t(this.lang, 'chainMilestone', { n: ms, m: m }));
+        this.renderer.addText(this.tool.x, this.tool.y - 34, '체인 ' + ms + ' · ×' + m, '#9a6c12', 17);
+        this.renderer.addSparkle(this.tool.x, this.tool.y - 20, 8, 'rgba(255,226,150,');
+        if (this.audio.plink) this.audio.plink(7, 0.03);
+      }
+    }
+    this.ui.syncHud && this.ui.syncHud();
+  }
+
+  breakChain(whyKey, silent) {
+    const had = this.state.chain || 0;
+    if (had <= 0) { this.state.chainT = 0; return; }
+    this.state.chain = 0;
+    this.state.chainT = 0;
+    if (!silent && had >= 5) {
+      this.ui.toast(t(this.lang, 'chainBroken', { why: t(this.lang, whyKey || 'chainWhyTime') }));
+      if (this.audio.deny) this.audio.deny();
+    }
+    this.ui.syncHud && this.ui.syncHud();
+  }
+
+  // 배치가 진행되는 동안 체인을 갱신한다 — world가 센 '제 접시에 담긴 수'의
+  // 증가분이 체인이 되고, 실수 카운터가 늘면 즉시 끊긴다.
+  updateChain(dt) {
+    const w = this.world;
+    const placed = (w.playerPlaced || 0) + (w.autoPlaced || 0);
+    if (this._placedSeen == null) this._placedSeen = placed;
+    if (placed > this._placedSeen) {
+      const gained = placed - this._placedSeen;
+      this._placedSeen = placed;
+      this.addChain(gained);
+    } else if (placed < this._placedSeen) {
+      this._placedSeen = placed;    // 배치 리셋
+    }
+    const wrong = w.wrongEntries || 0;
+    if (this._wrongSeen == null) this._wrongSeen = wrong;
+    if (wrong > this._wrongSeen) { this._wrongSeen = wrong; this.breakChain('chainWhyWrong'); }
+    const miss = w.clickMiss || 0;
+    if (this._missSeen == null) this._missSeen = miss;
+    if (miss > this._missSeen) { this._missSeen = miss; this.breakChain('chainWhyMiss'); }
+    if ((this.state.chain || 0) > 0) {
+      this.state.chainT = Math.max(0, (this.state.chainT || 0) - dt);
+      if (this.state.chainT === 0) this.breakChain('chainWhyTime', (this.state.chain || 0) < 8);
+    }
+  }
+
+  startFever(src) {
+    if (this.state.feverT > 0) return false;
+    this.state.feverT = FEVER.duration;
+    this.state.feverCharge = 0;
+    this.state.fevers = (this.state.fevers || 0) + 1;
+    this.ui.toast(t(this.lang, 'feverOn', { s: FEVER.duration }));
+    if (this.audio.fever) this.audio.fever();
+    const cx = this.tableRect ? this.tableRect.x + this.tableRect.w * 0.5 : 0;
+    const cy = this.tableRect ? this.tableRect.y + this.tableRect.h * 0.5 : 0;
+    if (this.renderer.addRing) this.renderer.addRing(cx, cy, 'rgba(255,206,110,', (this.tableRect ? this.tableRect.w * 0.3 : 200));
+    if (this.renderer.addConfetti) this.renderer.addConfetti(cx, cy, 18);
+    this.checkAchievements();
+    return true;
+  }
+
+  // ─── v12: 황금 타임 웨이브 ─────────────────────────────────────────────
+  // 배치마다 확률로 9초짜리 이벤트가 열린다. 그동안 황금·공명 알갱이가
+  // 화면에 계속 쏟아져 '지금 테이블을 훑어야 한다'는 목표가 생긴다.
+  maybeGoldRush(force) {
+    if ((this.state.goldRushT || 0) > 0) return false;
+    const lv = this.state.up.goldRush || 0;
+    const chance = MUTATE.goldRushChance + 0.14 * lv;
+    if (!force && Math.random() > chance) return false;
+    this.state.goldRushT = MUTATE.goldRushDur + 1.5 * lv;
+    this.state.rushes = (this.state.rushes || 0) + 1;
+    this.rushSpawnT = 0;
+    this.ui.toast(t(this.lang, 'goldRushOn', { s: Math.round(this.state.goldRushT) }));
+    if (this.audio.fever) this.audio.fever();
+    if (this.tableRect && this.renderer.addConfetti) {
+      this.renderer.addConfetti(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.4, 20);
+    }
+    this.ui.syncHud && this.ui.syncHud();
+    return true;
+  }
+
+  updateGoldRush(dt) {
+    if ((this.state.goldRushT || 0) <= 0) return;
+    this.state.goldRushT = Math.max(0, this.state.goldRushT - dt);
+    this.rushSpawnT = (this.rushSpawnT || 0) - dt;
+    if (this.rushSpawnT <= 0) {
+      this.rushSpawnT = MUTATE.goldRushSpawn;
+      const pa = this.pourArea();
+      const mats = [];
+      for (const z of this.world.zones) for (const m of z.mats) if (MATERIALS[m] && !MATERIALS[m].defect) mats.push(m);
+      if (mats.length) {
+        const mat = mats[Math.floor(Math.random() * mats.length)];
+        const x = pa.cx + (Math.random() - 0.5) * pa.rx * 1.7;
+        const y = pa.cy + (Math.random() - 0.5) * pa.ry * 1.6;
+        const p = this.world.addGrain(mat, x, y, { gold: true, appear: 0.001 });
+        if (p) {
+          p.rush = true;
+          p.fall = { t: 0, delay: 0, dur: 0.5, h: 260 + Math.random() * 120, bx: (Math.random() - 0.5) * 120, by: (Math.random() - 0.5) * 120 };
+          // 이벤트로 쏟아진 알갱이도 이번 배치의 일부다 (진행률·등급 계산이 어긋나지 않게)
+          if (this.batch) { this.batch.total += 1; this.batch.poured += 1; }
+        }
+        if (Math.random() < MUTATE.goldRushResonant) {
+          const q = this.world.addGrain(mat, x + 14, y + 8, { appear: 0.001 });
+          if (q) {
+            q.resonant = true;
+            q.fall = { t: 0, delay: 0.1, dur: 0.5, h: 240, bx: 40, by: 20 };
+            if (this.batch) { this.batch.total += 1; this.batch.poured += 1; }
+          }
+        }
+        if (this.renderer.addSparkle) this.renderer.addSparkle(x, y - 40, 8, 'rgba(255,226,150,');
+      }
+    }
+    if (this.state.goldRushT === 0) {
+      this.ui.toast(t(this.lang, 'goldRushEnd'));
+      this.ui.syncHud && this.ui.syncHud();
+    }
+  }
+
+  // ─── v12: 쓸기 충격파 ─────────────────────────────────────────────────
+  // 쓸기 힘 1단계(값 1.3+) 또는 '쓸기 충격파 강화'를 사면, 빠른 쓸기가 앞쪽에
+  // 충격파를 터뜨린다. 덩어리를 한 번에 깨고 불량을 탄성으로 튕겨내며,
+  // 진동 레일 위에서 터지면 레일이 4초간 과충전된다 (장치-장비 시너지).
+  sweepShockLevel() {
+    return this.state.up.shockWave || 0;
+  }
+
+  maybeSweepShock(dt, speed) {
+    this._shockCd = Math.max(0, (this._shockCd || 0) - dt);
+    if (this._shockCd > 0 || !this.tool.sweeping || this.paused) return null;
+    const lv = this.sweepShockLevel();
+    const sweepVal = this.upVal('sweepWidth') || 1;
+    const unlocked = lv > 0 || sweepVal >= 1.3;
+    if (!unlocked) return null;
+    const need = lv > 0 ? 470 : 660;
+    if (speed < need) return null;
+    this._shockCd = Math.max(0.34, 0.68 - 0.14 * lv);
+    const s = this.world.scale || 1;
+    const R = (96 + 52 * lv + 60 * Math.max(0, sweepVal - 1)) * s;
+    const power = (lv > 0 ? 680 : 560) * (0.85 + 0.2 * lv);
+    const dir = this.tool.dir || { x: 0, y: 1 };
+    const ox = this.tool.x + dir.x * R * 0.3;
+    const oy = this.tool.y + dir.y * R * 0.3;
+    const res = this.world.sweepShock(ox, oy, dir.x, dir.y, R, power);
+    if (this.renderer.addRing) this.renderer.addRing(ox, oy, 'rgba(246,226,182,', R * 0.7);
+    if (this.audio.tapWave) this.audio.tapWave();
+    if (res.broken && this.audio.clumpBreak) this.audio.clumpBreak(res.broken * 3);
+    // 장치 시너지: 레일 위에서 터지면 과충전
+    const d = this.deviceOf('vibrator');
+    if (d && d.on && this.world.rails && this.world.rails.length) {
+      let near = false;
+      for (const rail of this.world.rails) {
+        const cp = closestOnSeg(ox, oy, rail.ax, rail.ay, rail.bx, rail.by);
+        if (Math.hypot(ox - cp.x, oy - cp.y) < 190 * s) { near = true; break; }
+      }
+      if (near) {
+        this.world.railBoost = 2.2;
+        this.railBoostT = 4;
+        this.ui.toast(t(this.lang, 'shockRail', { s: 4 }));
+        if (this.audio.plink) this.audio.plink(6, 0.05);
+        if (this.renderer.addSparkle) this.renderer.addSparkle(ox, oy, 12, 'rgba(190,232,255,');
+      }
+    }
+    return res;
+  }
+
+  updateRailBoost(dt) {
+    if ((this.railBoostT || 0) <= 0) return;
+    this.railBoostT = Math.max(0, this.railBoostT - dt);
+    if (this.railBoostT === 0 && this.world) this.world.railBoost = 1;
   }
 
   // -------------------------------------------------------------- settings
@@ -1917,6 +2182,11 @@ export class Game {
     }
     if (this.batch) this.batch.elapsed = (this.batch.elapsed || 0) + dt;
     this.world.step(dt, tool);
+    // v12 재미 시스템 — 체인 · 쓸기 충격파 · 황금 타임 · 레일 과충전
+    this.updateChain(dt);
+    this.maybeSweepShock(dt, speed);
+    this.updateGoldRush(dt);
+    this.updateRailBoost(dt);
 
     // play time & zen timer
     this.state.meta.playMs = (this.state.meta.playMs || 0) + dt * 1000;
@@ -2030,6 +2300,42 @@ export class Game {
         } else if (e.type === 'robotPick') {
           // R1: 로봇 팔이 알갱이를 집는 순간의 짧은 기계 클릭 (ASMR의 '톡')
           if (this.audio.servoTick) this.audio.servoTick(0.7);
+        } else if (e.type === 'rim') {
+          // v12: 접시 턱에 막혔다 — '턱!' 소리와 작은 링 (쓸어 넣기가 안 된다는 손맛)
+          this.renderer.addRing(e.x, e.y, e.wrong ? 'rgba(228,150,110,' : 'rgba(226,210,176,', 12);
+          if (this.audio.plink) this.audio.plink(e.wrong ? 3 : 5, 0.02);
+          if (this.audio.rimThud) this.audio.rimThud();
+          if ((this._rimHintT || 0) <= 0) {
+            this._rimHintT = 8;
+            this.ui.toast(t(this.lang, 'rimBlocked'));
+          }
+        } else if (e.type === 'resonance') {
+          // 공명 연쇄: 담긴 알갱이에서 주변으로 빛줄기가 뻗는다
+          if (this.renderer.addResonance) this.renderer.addResonance(e.x, e.y, e.links || [], e.matId);
+          if (this.renderer.addRing) this.renderer.addRing(e.x, e.y, 'rgba(150,226,214,', 34);
+          if (e.n > 0) this.renderer.addText(e.x, e.y - 22, t(this.lang, 'resonanceBurst', { n: e.n }), '#2f7f76', 15);
+          if (this.audio.resonance) this.audio.resonance(e.n);
+          else if (this.audio.plink) this.audio.plink(8, 0.04);
+          if (this.state.feverT <= 0) this.addChain(e.n);
+        } else if (e.type === 'fling') {
+          // 쓸기 힘으로 불량이 튕겨 날아갈 때: 작은 비산 먼지
+          if (this.renderer.addDebris) this.renderer.addDebris(e.x, e.y, 2, 0.4, -0.5, 'rgba(150,120,94,');
+        } else if (e.type === 'shock') {
+          if (this.renderer.addRing) this.renderer.addRing(e.x, e.y, 'rgba(246,232,200,', e.R * 0.75);
+          if (this.renderer.addSparkle) this.renderer.addSparkle(e.x, e.y, 10, 'rgba(255,244,214,');
+          if (this.audio.shock) this.audio.shock(e.broken); else if (this.audio.tapWave) this.audio.tapWave();
+        } else if (e.type === 'gem') {
+          // 원석 덩어리: 알갱이가 우르르 + 두 배 보너스
+          this.renderer.addRing(e.x, e.y, 'rgba(236,206,150,', 52);
+          if (this.renderer.addConfetti) this.renderer.addConfetti(e.x, e.y, 16);
+          if (this.audio.clumpBreak) this.audio.clumpBreak(e.n);
+          const bonus = Math.round(MUTATE.gemBonus * e.n * (1 + (this.state.prestige || 0) * PRESTIGE.bonusPerToken));
+          this.state.money += bonus;
+          this.state.total += bonus;
+          this.renderer.addText(e.x, e.y - 20, t(this.lang, 'gemBurst', { m: '₩ ' + fmt(bonus) }), '#8a5c1e', 18);
+          this.ui.toast(t(this.lang, 'gemBurst', { m: '₩ ' + fmt(bonus) }));
+          this.ui.syncHud();
+          this.checkUnlocks();
         } else if (e.type === 'clump') {
           // 덩어리가 깨질 때: 알갱이가 우르르 풀리는 소리 + 보너스
           this.renderer.addRing(e.x, e.y, 'rgba(236,206,150,', 42);

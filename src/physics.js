@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER, SKILL, CLUMP } from './config.js?v=20261201r48';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER, SKILL, CLUMP, RIM, CHAIN, MUTATE } from './config.js?v=20261202v12';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -71,6 +71,10 @@ export class World {
     this.skillFx = [];       // 정렬 파동 링(연출 전용)
     this.skillPulse = 0;     // 시전 직후 진동 세기(오디오/연출)
     this.clumpCount = 0;     // 테이블 위에 남은 덩어리 수
+    // v12: 쓸기 힘의 3번째 효용 — 빠른 쓸기의 충격파/테두리 턱/공명 연쇄
+    this.shockCount = 0;     // 이번 프레임에 터진 충격파 수 (game이 오디오·이펙트로 받는다)
+    this.rimHits = 0;        // 이번 프레임에 접시 테두리가 막은 횟수
+    this.railBoost = 0;      // 진동 레일 과충전 배율 (1 = 평소)
   }
 
   // ─── v6 gimmick plumbing ──────────────────────────────────────────────
@@ -194,22 +198,28 @@ export class World {
       // v11: 덩어리·로봇 팔·자동 분류 계측
       clump: o.clump || null,   // { n, matId } — 깨질 때까지 한 덩어리
       arm: null,                // 로봇 팔이 들고 있으면 그 장치
-      autoish: false            // 장치가 건드린 알갱이 = 자동 처리 후보
+      autoish: false,           // 장치가 건드린 알갱이 = 자동 처리 후보
+      // v12 변이/물리 상태
+      resonant: !!o.resonant,   // 공명 알갱이 — 제 접시에 담으면 연쇄
+      sweepT: 0,                // 쓸기에 닿은 직후 남은 시간 (접시 테두리가 막는다)
+      rush: !!o.rush            // 황금 타임에 쏟아진 알갱이 (연출용)
     };
     this.grains.push(p);
     return p;
   }
 
   // ─── v11: 뭉친 덩어리 — 손으로 집으면 무겁게 붙어 있고, 파동/빠른 쓸기로 깨진다.
-  addClump(matId, x, y, n) {
+  addClump(matId, x, y, n, opts) {
     const mat = MATERIALS[matId];
     if (!mat) return null;
     const gs = this.grainScale || 1;
+    const grow = (opts && opts.grow) || 1;
     const p = this.addGrain(matId, x, y, { appear: 0.001 });
     if (!p) return null;
     p.clump = { n: Math.max(2, n | 0), matId: matId };
-    p.r = mat.r * this.scale * 1.55 * gs;   // 덩어리는 눈에 띄게 크고 무겁다
-    p.mass = mat.mass * 3.2;
+    p.r0 = p.r0 * 1.55 * grow;
+    p.r = mat.r * this.scale * 1.55 * gs * grow;   // 덩어리는 눈에 띄게 크고 무겁다
+    p.mass = mat.mass * 3.2 * grow;
     p.sleep = 0;
     p.fall = { t: 0, delay: Math.random() * 0.22, dur: 0.42 + Math.random() * 0.16, h: 150 + Math.random() * 90 };
     this.clumpCount = (this.clumpCount || 0) + 1;
@@ -221,6 +231,7 @@ export class World {
     if (!p || !p.clump) return null;
     const n = p.clump.n;
     const matId = p.clump.matId;
+    const gem = !!p.clump.gem;
     p.clump = null;
     p.dead = true;
     p.leaving = { t: 0, dur: 0.001, fx: p.x, fy: p.y, tx: p.x, ty: p.y };
@@ -235,9 +246,17 @@ export class World {
         vy: Math.sin(a) * (120 + Math.random() * 130),
         gold: Math.random() < 0.05
       });
-      if (q) { q.autoish = !!cause && cause.auto; made.push(q); }
+      if (q) {
+        q.autoish = !!cause && cause.auto;
+        if (gem) { q.gold = Math.random() < 0.35; q.spark = 1; }
+        made.push(q);
+      }
     }
-    this.fxQueue.push({ type: 'clump', x: p.x, y: p.y, n: n, matId: matId, auto: !!(cause && cause.auto) });
+    // v12: 원석 덩어리는 '금 간 자리에서 값나가는 알갱이가 우르르' — 보너스가 두 배
+    this.fxQueue.push({
+      type: gem ? 'gem' : 'clump', x: p.x, y: p.y, n: n, matId: matId,
+      auto: !!(cause && cause.auto), shock: !!(cause && cause.shock)
+    });
     return made;
   }
 
@@ -396,7 +415,13 @@ export class World {
       this._prevToolY = tool ? tool.y : null;
       return;
     }
-    const push = (tool.push || 1) * (tool.sweepWidthMult || 1);
+    // v12 쓸기 힘: 장비 고유 힘(push) × 강화·벌림(sweepWidthMult)을 나눠 두고,
+    // 알갱이 질량에 따라 '무거운 것일수록 강화 효과가 크게' 들어가게 한다.
+    // (예전에는 가벼운 알갱이만 강화 혜택을 봐서, 쓸기 힘을 올려도 쇠구슬·원석은
+    //  그대로여서 '아예 쓸모없는 강화'로 느껴졌다)
+    const gearPush = tool.push || 1;
+    const sweepK = tool.sweepWidthMult || 1;
+    const push = gearPush * sweepK;
     const tvx = tool.vx || 0, tvy = tool.vy || 0;
     const speed = Math.hypot(tvx, tvy);
     const grains = this.grains;
@@ -448,7 +473,9 @@ export class World {
           // bring the grain up to the speed the shaft is moving at along the
           // contact normal (rather than adding every frame, which would rocket
           // a grain that stays in contact for several frames)
-          const target = Math.min(vn * 1.0 * push * this.lightK(p.mat), 1500);
+          // 무거운 알갱이일수록 쓸기 힘 강화를 더 크게 받는다
+          const massK = 1 + (sweepK - 1) * (0.30 + 0.70 * clamp((p.mat.mass || 1) / 1.2, 0.3, 1.9));
+          const target = Math.min(vn * 1.0 * gearPush * sweepK * massK * this.lightK(p.mat), 1600);
           const cur = p.vx * nx + p.vy * ny;
           if (target > cur) {
             const add = target - cur;
@@ -461,6 +488,16 @@ export class World {
           // shaft friction drags grains along the sweep direction
           p.vx += tvx * 0.06; p.vy += tvy * 0.06;
           p.spin += (tvx * ny - tvy * nx) * 0.0009;
+          // v12: 손으로 쓸어 온 알갱이는 접시 테두리를 넘지 못한다 (버그 2번)
+          p.sweepT = RIM.sweepT;
+          // 쓸기 힘이 세면 불량을 탄성으로 튕겨낸다 — 폐기 존을 향해 날아간다
+          if (p.mat.defect && sweepK >= 1.18 && speed > 300) {
+            const fling = 520 * (sweepK - 1) * Math.min(2.2, speed / 700);
+            p.vx += nx * fling + tvx * 0.10;
+            p.vy += ny * fling + tvy * 0.10;
+            p.slick = Math.max(p.slick || 0, 0.22);
+            if (this.fxQueue.length < 110) this.fxQueue.push({ type: 'fling', x: p.x, y: p.y, matId: p.matId });
+          }
         } else if (vn > -30) {
           p.vx += nx * 10; p.vy += ny * 10;
         }
@@ -469,10 +506,14 @@ export class World {
           hits++;
           if (speed > 260 && Math.random() < 0.02) this.counter += 2;
         }
-        // v11: 빠른 쓸기는 뭉친 덩어리를 깨뜨린다
-        if (p.clump && speed > CLUMP.breakSpeed) {
-          this.breakClump(p, { auto: false });
-          continue;
+        // v12: 빠른 쓸기는 뭉친 덩어리를 깨뜨린다 — 쓸기 힘이 세면 더 느린
+        // 손놀림으로도 깨지고, 원석 덩어리는 더 센 쓸기 힘을 요구한다.
+        if (p.clump) {
+          const need = p.clump.gem ? MUTATE.gemBreakSpeed : CLUMP.breakSpeed;
+          if (speed * sweepK > need) {
+            this.breakClump(p, { auto: false, shock: false });
+            continue;
+          }
         }
       }
     }
@@ -667,8 +708,10 @@ export class World {
         // 제 색 홈만 실어 간다 (다른 색은 홈 위를 그냥 지나간다)
         if (rail.mats && rail.mats.indexOf(p.matId) < 0) continue;
         const inK = 1 - Math.pow(off / half, 2);
-        p.vx += ux * rail.g * inK * dt;
-        p.vy += uy * rail.g * inK * dt;
+        // v12: 쓸기 충격파가 레일 위에서 터지면 레일이 과충전되어 훨씬 빨리 싣는다
+        const boost = this.railBoost || 1;
+        p.vx += ux * rail.g * boost * inK * dt;
+        p.vy += uy * rail.g * boost * inK * dt;
         // stay in the groove
         const lat = offx * -uy + offy * ux;
         p.vx += -lat * 7 * dt * -uy;
@@ -676,7 +719,8 @@ export class World {
         p.slick = Math.max(p.slick || 0, 0.05);
         p.sleep = 0;
         const sp = Math.hypot(p.vx, p.vy);
-        if (sp > 720) { p.vx = (p.vx / sp) * 720; p.vy = (p.vy / sp) * 720; }
+        const cap = 720 * (this.railBoost || 1);
+        if (sp > cap) { p.vx = (p.vx / sp) * cap; p.vy = (p.vy / sp) * cap; }
         if (sp > 110) hot++;
         break;
       }
@@ -745,6 +789,28 @@ export class World {
     }
     if (!this.pinchActive) return;
     const holdX = tool.x, holdY = tool.y;
+    // v12: 공명 알갱이를 집고 있으면 주변 같은 종류가 손끝으로 딸려 온다
+    // (담는 순간의 연쇄를 '미리 보여 주는' 손맛 — 강화 없이도 2알까지).
+    let reson = null;
+    for (let i = 0; i < this.held.length; i++) if (this.held[i].resonant) { reson = this.held[i]; break; }
+    if (reson) {
+      const R = 96 * this.scale;
+      let pulled = 0;
+      for (let i = 0; i < this.grains.length && pulled < 4; i++) {
+        const q = this.grains[i];
+        if (q === reson || q.leaving || q.held || q.arm || q.matId !== reson.matId) continue;
+        const dx = tool.x - q.x, dy = tool.y - q.y;
+        const d = Math.hypot(dx, dy);
+        if (d > R || d < 2) continue;
+        const f = (1 - d / R) * 620;
+        q.vx += (dx / d) * f * dt;
+        q.vy += (dy / d) * f * dt;
+        q.slick = Math.max(q.slick || 0, 0.12);
+        q.sleep = 0;
+        pulled++;
+      }
+      this.resonNoise = pulled;
+    }
     const alpha = 1 - Math.exp(-28 * dt);
     let n = 0;
     for (let i = 0; i < this.held.length; i++) {
@@ -763,15 +829,17 @@ export class World {
   }
 
   grab(tool) {
-    // ─── v11 집기 판정 (버그 3번 수정) ────────────────────────────────────
-    // 예전에는 '집게 조각에 가장 가까운 알갱이'의 종류를 골라 그 종류만 집었다.
-    // 그래서 ① 다른 알갱이에 일부 가려진 알갱이는 영원히 후보 1등이 될 수 없고
-    //        ② 조준한 알갱이의 옆에 다른 종류가 붙어 있으면 그 종류가 대신 집혀
-    //           "이 콩알은 집히지 않는다"가 되었다.
-    // 이제는 커서(조준점)와 '알갱이 중심'의 거리로 고른다 — 화면에서 커서 밑에
-    // 보이는 그 알갱이가 1순위이고, 그 종류로 나머지를 채운다. 조준한 알갱이는
-    // 무슨 종류든 반드시 집힌다.
+    // ─── v12 집기 판정 (버그 1번 재수정) ──────────────────────────────────
+    // v11은 커서와 가까운 알갱이를 1순위로 집었지만, 남는 자리는 '같은 종류'로만
+    // 채웠다. 그래서 집기 개수를 올리면(나무 젓가락 2~3알) 섞인 무더기에서 늘
+    // 같은 색만 담기고 다른 색은 집히지 않았다 — 사용자가 다시 지적한 그 버그.
+    // v12 원칙:
+    //   ① 기본은 종류와 무관하게 '커서에서 가까운 알갱이부터' 담는다.
+    //   ② 동색만 골라 담는 것은 '동색 선별 집기' 강화(colorPick)를 산 뒤의 선택이다.
+    //   ③ 핀셋(precision)은 조준 스냅이 넓고, 집은 불량은 그 자리에서 분쇄한다.
     const gearFx = tool.gearFx || {};
+    const sameKind = !!tool.sameKindPick;
+    const precision = !!gearFx.precision;
     const magnetPull = gearFx.magnet || 1;
     const cap = Math.max(1, Math.min(22, tool.pickupCap || tool.grabCap || 1));
     const g = toolGeometry(tool);
@@ -784,7 +852,8 @@ export class World {
     // 집힌다. 예전에는 팁과의 거리만 봐서, 원이 알갱이에 걸쳐 있어도 '클릭
     // 실수'가 쌓였다. 접시 안은 오입된 알갱이를 꺼내는 자리라 여유를 더 준다.
     const aimZone = this.zoneAt(aimX, aimY);
-    const snapR = Math.max(7, (tool.grab || 16) * this.scale * 0.9 * reachK);
+    // 핀셋의 초정밀 조준: 조준 원 스냅이 1.55배 넓어 한 알도 놓치지 않는다
+    const snapR = Math.max(7, (tool.grab || 16) * this.scale * 0.9 * reachK * (precision ? 1.55 : 1));
     const snapLimit = aimZone >= 0 ? snapR * 1.75 : snapR;
     const cand = [];
     for (const p of this.grains) {
@@ -828,6 +897,16 @@ export class World {
     cand.sort((a, b) => a.score - b.score);
     const aim = cand[0].p;
     const targetMat = aim.matId;
+    // 핀셋: 집은 불량은 담지 않고 그 자리에서 분쇄한다 (폐기 보너스 + 순도 보호).
+    // 불량을 '집어서 버리는' 손 두 번을 한 번으로 줄이는 것이 이 장비의 정체성.
+    if (precision && aim.mat.defect && !aim.clump) {
+      aim.leaving = { t: 0, dur: 0.26, fx: aim.x, fy: aim.y, tx: aim.x, ty: aim.y - 18 };
+      aim.held = false;
+      this.cleaned.push({ matId: aim.matId, x: aim.x, y: aim.y });
+      this.fxQueue.push({ type: 'zap', x: aim.x, y: aim.y, matId: aim.matId });
+      this.holdFx = 0.35;
+      return;
+    }
     const attach = (p) => {
       p.held = true;
       p.autoish = false;              // 손으로 집었으니 자동 처리로 세지 않는다
@@ -842,14 +921,89 @@ export class World {
     };
     // ① 조준한 알갱이는 종류와 무관하게 반드시 집힌다
     attach(aim);
-    // ② 남는 자리는 같은 종류의 가장 가까운 알갱이로 채운다 (한 집게 = 한 종류)
+    // ② 남는 자리는 '가까운 순서대로' 채운다 — 기본은 종류 무관,
+    //    '동색 선별 집기'를 샀을 때만 첫 알갱이의 종류로 거른다.
     for (let i = 1; i < cand.length && this.held.length < cap; i++) {
       const p = cand[i].p;
-      if (p.matId !== targetMat || p.held) continue;
+      if (p.held) continue;
+      if (sameKind && p.matId !== targetMat) continue;
       attach(p);
     }
     this.holdFx = 0.35;
     this.lastGrabKind = targetMat;
+  }
+
+  // ─── v12: 공명 연쇄 — 제 접시에 담긴 공명 알갱이가 주변 같은 종류를 끌어온다.
+  // 한 알을 담았는데 세 알이 따라 들어오는 순간이 이 게임의 '연쇄 자동화' 맛이다.
+  resonanceBurst(p, zi) {
+    const z = this.zones[zi];
+    if (!z || !p.resonant) return null;
+    p.resonant = false;
+    const lv = (this.mods && this.mods.resonance) || 0;
+    const R = (MUTATE.resonantR + 45 * lv) * this.scale;
+    const want = MUTATE.resonantPull + lv;
+    const cx = z.bx != null ? z.bx : z.x + z.w * 0.5;
+    const cy = z.by != null ? z.by : z.y + z.h * 0.6;
+    const cand = [];
+    for (const q of this.grains) {
+      if (q === p || q.leaving || q.held || q.arm || q.matId !== p.matId) continue;
+      if (q.zone === zi) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d > R) continue;
+      cand.push({ q: q, d: d });
+    }
+    cand.sort((a, b) => a.d - b.d);
+    const links = [];
+    for (let i = 0; i < cand.length && i < want; i++) {
+      const q = cand[i].q;
+      const dx = cx - q.x, dy = cy - q.y;
+      const dl = Math.max(1, Math.hypot(dx, dy));
+      const sp = MUTATE.resonantSpeed * (0.55 + 0.45 * (1 - cand[i].d / R));
+      q.vx += (dx / dl) * sp;
+      q.vy += (dy / dl) * sp;
+      q.slick = Math.max(q.slick || 0, 0.3);
+      q.sleep = 0;
+      q.autoish = true;
+      links.push({ x: q.x, y: q.y });
+    }
+    this.fxQueue.push({ type: 'resonance', x: p.x, y: p.y, n: links.length, links: links, matId: p.matId, zi: zi });
+    return links.length;
+  }
+
+  // ─── v12: 쓸기 충격파 — 쓸기 힘 2단계부터, 빠른 쓸기가 앞쪽에 한 번에 터뜨린다.
+  sweepShock(x, y, dirx, diry, R, power) {
+    const grains = this.grains;
+    let broken = 0, pushed = 0, defects = 0;
+    const len = Math.max(1, Math.hypot(dirx, diry));
+    const ux = dirx / len, uy = diry / len;
+    for (let i = 0; i < grains.length; i++) {
+      const p = grains[i];
+      if (p.leaving || p.held || p.arm) continue;
+      const dx = p.x - x, dy = p.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d > R) continue;
+      // 진행 방향 앞쪽 절반만 (뒤로 밀려나는 느낌 방지)
+      const dot = (dx * ux + dy * uy) / Math.max(1, d);
+      if (dot < -0.28) continue;
+      const k = 1 - d / R;
+      if (p.clump) {
+        const need = p.clump.gem ? MUTATE.gemBreakSpeed : CLUMP.breakSpeed;
+        // 충격파는 쓸기 힘과 무관하게 덩어리를 깬다 (원석은 위력이 더 필요)
+        if (power >= (p.clump.gem ? need * 0.85 : 120)) { this.breakClump(p, { auto: false, shock: true }); broken++; }
+        continue;
+      }
+      const f = power * (0.45 + 0.55 * k);
+      p.vx += ux * f + (dx / Math.max(1, d)) * f * 0.35;
+      p.vy += uy * f + (dy / Math.max(1, d)) * f * 0.35;
+      if (p.mat.defect) { p.vx *= 1.25; p.vy *= 1.25; defects++; }
+      p.slick = Math.max(p.slick || 0, 0.2);
+      p.sleep = 0;
+      p.sweepT = 0;   // 충격파로 날아간 알갱이는 '쓸어 온' 것이 아니다 — 담겨도 된다
+      pushed++;
+    }
+    this.shockCount = (this.shockCount || 0) + 1;
+    if (this.fxQueue.length < 120) this.fxQueue.push({ type: 'shock', x: x, y: y, R: R, broken: broken, pushed: pushed, defects: defects });
+    return { broken: broken, pushed: pushed, defects: defects };
   }
 
   releaseAll() {
@@ -871,6 +1025,13 @@ export class World {
       // deliberate placement — worth a little extra at cash-in
       p.zone = zi;
       if (z) {
+        // v12: 손으로 담은 '제 접시' 알갱이를 실제 분류 수로 센다 — 체인 콤보와
+        // 자동화 비율이 이 카운터를 읽는다 (예전엔 장치가 옮긴 것만 세어,
+        // 손으로 담아도 자동화 100%로 보이는 구멍이 있었다).
+        if (z.mats.indexOf(p.matId) >= 0 && !p.mat.defect && !p.counted) {
+          p.counted = true;
+          this.playerPlaced++;
+        }
         this.fxQueue.push({
           type: 'drop', x: p.x, y: p.y, matId: p.matId,
           home: z.mats.indexOf(p.matId) >= 0
@@ -881,6 +1042,8 @@ export class World {
           p.counted = true;
           this.playerPlaced++;
         }
+        // v12: 손으로 담아도 공명은 터진다 (제 접시에 놓았을 때)
+        if (p.resonant && z.mats.indexOf(p.matId) >= 0) this.resonanceBurst(p, zi);
       }
       if (z && z.mats.indexOf(p.matId) >= 0 && !p.precise) {
         p.precise = true;
@@ -1436,6 +1599,7 @@ export class World {
         }
       }
       if (p.slick > 0) p.slick = Math.max(0, p.slick - dt);
+      if (p.sweepT > 0) p.sweepT = Math.max(0, p.sweepT - dt);
       const speed = Math.hypot(p.vx, p.vy);
       if (speed < 3.2) {
         p.sleep += dt;
@@ -1449,6 +1613,7 @@ export class World {
         const k = Math.max(0, 1 - (decel / Math.max(1, speed)) * dt);
         p.vx *= k; p.vy *= k;
       }
+      const px0 = p.x, py0 = p.y;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.ang += p.spin * dt * 6;
@@ -1460,10 +1625,38 @@ export class World {
       if (p.y < b.y + r) { p.y = b.y + r; p.vy = Math.abs(p.vy) * 0.25; }
       else if (p.y > b.y + b.h - r) { p.y = b.y + b.h - r; p.vy = -Math.abs(p.vy) * 0.25; }
       const zPrev = p.zone;
-      p.zone = this.zoneAt(p.x, p.y);
+      const zNew = this.zoneAt(p.x, p.y);
+      // ─── v12 접시 테두리 (버그 2번) ─────────────────────────────────
+      // 손으로 쓸어 온 알갱이는 접시 턱에 막혀 튕겨 나온다. 집어서 내려놓은
+      // 알갱이(집게·로봇 팔)와 장치·파동이 보낸 알갱이는 그대로 담긴다.
+      // → '한쪽만 손으로 채우고 나머지는 밀어 넣기'로 극초반 A를 받는 치즈 차단.
+      if (zNew >= 0 && zNew !== zPrev && (p.sweepT || 0) > 0 && !p.held && !p.arm) {
+        const z = this.zones[zNew];
+        if (z) {
+          let bx = p.x, by = p.y;
+          if (py0 <= z.y || py0 >= z.y + z.h) {
+            by = py0 <= z.y ? z.y - p.r - RIM.lift : z.y + z.h + p.r + RIM.lift;
+            p.vy = -p.vy * RIM.restitution;
+          } else {
+            bx = px0 <= z.x ? z.x - p.r - RIM.lift : z.x + z.w + p.r + RIM.lift;
+            p.vx = -p.vx * RIM.restitution;
+          }
+          p.x = bx; p.y = by;
+          p.sleep = 0;
+          p.zone = this.zoneAt(p.x, p.y);
+          this.rimHits = (this.rimHits || 0) + 1;
+          if (this.fxQueue.length < 110) {
+            this.fxQueue.push({ type: 'rim', x: px0, y: py0, matId: p.matId, wrong: z.mats.indexOf(p.matId) < 0 });
+          }
+          continue;
+        }
+      }
+      p.zone = zNew;
       if (p.zone !== zPrev && p.zone >= 0) {
         const zz = this.zones[p.zone];
         const good = zz && zz.mats.indexOf(p.matId) >= 0;
+        // v12: 공명 알갱이가 제 접시에 닿으면 주변 같은 종류를 줄줄이 끌어온다
+        if (good && p.resonant) this.resonanceBurst(p, p.zone);
         // v10.5 등급: 반대 칸에 '한 번이라도' 들어갔으면 센다 (넣었다 빼도 유지)
         // v11: 장치가 밀어 넣은 알갱이는 '오입'으로 세지 않는다 —
         // 플레이어가 한 번도 건드리지 않은 일로 등급을 깎지 않는다.

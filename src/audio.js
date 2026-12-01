@@ -689,6 +689,39 @@ export class AudioEngine {
     }
   }
 
+  // ─── v12: 접시 턱 · 쓸기 충격파 · 공명 연쇄 · 새 해금 ────────────────
+  // 접시 테두리에 알갱이가 막히는 소리 — 도자기 턱에 살짝 부딪는 '톡'
+  rimThud() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastRim || 0) < 0.06) return;
+    this._lastRim = now;
+    this.ceramicClink && this.ceramicClink(0.7);
+    this.note(196, 0.09, 0.016, 'triangle', 0, { pan: (Math.random() - 0.5) * 0.6, pitchDrop: 1.08 });
+  }
+
+  // 쓸기 충격파 — 낮게 깔리는 '움찔' + 공기 터짐
+  shock(broken) {
+    if (!this.ctx || this.muted) return;
+    this.burst(240, 0.55, 0.5, 0.06, 'lowpass', 0.4, this.sfxGain);
+    this.note(64, 0.24, 0.045, 'sine');
+    if (broken) this.crack();
+  }
+
+  // 공명 연쇄 — 맑은 아르페지오가 알 수만큼 이어진다
+  resonance(n) {
+    if (!this.ctx || this.muted) return;
+    const c = Math.max(1, Math.min(6, n || 1));
+    for (let i = 0; i < c; i++) this.bell(659.25 * Math.pow(2, (i * 3) / 12), 0.02, i * 0.055);
+    this.burst(3200, 1.4, 0.12, 0.012, 'bandpass', 0.7, this.asmrGain);
+  }
+
+  // 새 스테이지 해금 — 성취의 화음
+  unlock() {
+    if (!this.ctx || this.muted) return;
+    [0, 4, 7, 12, 16].forEach((s, i) => this.bell(392 * Math.pow(2, s / 12), 0.05, i * 0.075));
+  }
+
   // 장치 앰비언스 — 진동 레일 웅웅 / 로봇 서보
   setVibrator(on, level) {
     if (!this.vibHum || !this.ctx) return;
