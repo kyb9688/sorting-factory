@@ -118,13 +118,13 @@ export class Renderer {
     g.fillRect(0, 0, W, H);
 
     // large soft mottling
-    const blobs = Math.round((W * H) / 42000) + 8;
+    const blobs = Math.round((W * H) / 120000) + 4;
     for (let i = 0; i < blobs; i++) {
       const x = Math.random() * W, y = Math.random() * H;
       const r = 40 + Math.random() * Math.min(W, H) * 0.35;
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
       const dark = Math.random() < 0.55;
-      gr.addColorStop(0, dark ? 'rgba(126,92,56,0.10)' : 'rgba(255,255,250,0.20)');
+      gr.addColorStop(0, dark ? 'rgba(126,92,56,0.055)' : 'rgba(255,255,250,0.12)');
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr;
       g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
@@ -285,8 +285,8 @@ export class Renderer {
     if (tot > 0 && purity < PURITY.contaminated) return { key: 'cont', rgb: '198,86,52', a: 0.56 };
     if (purity >= PURITY.pure) return { key: 'pure', rgb: '70,148,102', a: 0.62 };
     if (purity >= PURITY.clean) return { key: 'clean', rgb: '192,138,52', a: 0.58 };
-    if (tot > 0) return { key: 'ok', rgb: '124,98,66', a: 0.38 };
-    return { key: 'empty', rgb: '124,98,66', a: 0.30 };
+    if (tot > 0) return { key: 'ok', rgb: '110,86,56', a: 0.46 };
+    return { key: 'empty', rgb: '110,86,56', a: 0.40 };
   }
 
   drawBackdrop(ctx) {
@@ -402,8 +402,8 @@ export class Renderer {
       ctx.save();
       roundRect(ctx, z.x, z.y, z.w, z.h, 22);
       const g = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
-      g.addColorStop(0, warm ? 'rgba(' + tint.rgb + ',0.14)' : cont ? 'rgba(' + tint.rgb + ',0.12)' : 'rgba(255,255,255,0.40)');
-      g.addColorStop(1, warm ? 'rgba(' + tint.rgb + ',0.05)' : cont ? 'rgba(' + tint.rgb + ',0.05)' : 'rgba(255,255,255,0.18)');
+      g.addColorStop(0, warm ? 'rgba(' + tint.rgb + ',0.20)' : cont ? 'rgba(' + tint.rgb + ',0.16)' : 'rgba(255,252,245,0.58)');
+      g.addColorStop(1, warm ? 'rgba(' + tint.rgb + ',0.07)' : cont ? 'rgba(' + tint.rgb + ',0.06)' : 'rgba(255,252,245,0.24)');
       ctx.fillStyle = g;
       ctx.fill();
 
@@ -464,8 +464,8 @@ export class Renderer {
       ctx.save();
       roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, bandH, 20);
       const scrim = ctx.createLinearGradient(0, z.y, 0, z.y + bandH + 6);
-      scrim.addColorStop(0, 'rgba(255,252,244,0.82)');
-      scrim.addColorStop(0.72, 'rgba(255,252,244,0.46)');
+      scrim.addColorStop(0, 'rgba(255,252,244,0.66)');
+      scrim.addColorStop(0.72, 'rgba(255,252,244,0.26)');
       scrim.addColorStop(1, 'rgba(255,252,244,0)');
       ctx.fillStyle = scrim;
       ctx.fill();
@@ -1352,8 +1352,8 @@ export class Renderer {
       const pal = look === 'bamboo'
         ? ['#8a5a2e', '#4e2f18', '#241207', '#140a04']
         : look === 'titanium'
-          ? ['#f2f7fb', '#c3ced9', '#7d8b98', '#46505b']
-          : ['#f4e2b6', '#cfa76a', '#a07c47', '#6a4f2c'];
+          ? ['#f2f7fb', '#b7c4d1', '#6f7d8a', '#3b4550']
+          : ['#e9cf9c', '#bd8c52', '#8a5f33', '#4b3218'];
       for (let i = 0; i < 2; i++) {
         const tip = g.tips[i];
         const halo = 1 + (tool.spreadT || 0) * 0.04;
@@ -1364,6 +1364,13 @@ export class Renderer {
         grad.addColorStop(0.16, pal[1]);
         grad.addColorStop(0.55, pal[2]);
         grad.addColorStop(1, pal[3]);
+        // a soft dark edge first so a pale wooden pair still reads on oak
+        ctx.strokeStyle = 'rgba(74,52,32,0.30)';
+        ctx.lineWidth = tool.thick * 2.55 * halo * (look === 'titanium' ? 0.78 : 1) + 2.2;
+        ctx.beginPath();
+        ctx.moveTo(tip.x, tip.y);
+        ctx.lineTo(g.base.x, g.base.y);
+        ctx.stroke();
         ctx.strokeStyle = grad;
         ctx.lineWidth = tool.thick * 2.55 * halo * (look === 'titanium' ? 0.78 : 1);
         ctx.beginPath();
@@ -1371,7 +1378,7 @@ export class Renderer {
         ctx.lineTo(g.base.x, g.base.y);
         ctx.stroke();
         // highlight
-        ctx.strokeStyle = look === 'titanium' ? 'rgba(255,255,255,0.85)' : look === 'bamboo' ? 'rgba(255,214,150,0.42)' : 'rgba(255,247,222,0.46)';
+        ctx.strokeStyle = look === 'titanium' ? 'rgba(255,255,255,0.85)' : look === 'bamboo' ? 'rgba(255,214,150,0.42)' : 'rgba(255,248,228,0.72)';
         ctx.lineWidth = Math.max(0.9, tool.thick * 0.42);
         ctx.beginPath();
         ctx.moveTo(tip.x + 1.2, tip.y + 0.8);
