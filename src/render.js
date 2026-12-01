@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v14.2';
+import { COLORS, STAGES } from './config.js?v=20261202v14.3';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1053,16 +1053,20 @@ export class Renderer {
 
   drawBanners(ctx, d, s) {
     this.banners = this.banners.filter((b) => (b.t += d) < b.life);
-    for (const b of this.banners) {
+    const n = this.banners.length;
+    // 동시에 뜬 배너는 겹치지 않게 위아래로 나눠 그린다.
+    for (let bi = 0; bi < n; bi++) {
+      const b = this.banners[bi];
       const k = b.t / b.life;
       const inK = Math.min(1, b.t / 0.18);
       const outK = k > 0.78 ? (1 - k) / 0.22 : 1;
-      const alpha = Math.min(inK, outK);
-      const cy = this.h * 0.3 - k * 16 * s;
+      const alpha = Math.min(inK, outK) * (n > 2 && bi < n - 2 ? 0.35 : 1);
+      const cy = this.h * 0.3 - k * 16 * s + (bi - (n - 1)) * 62 * s;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';
-      ctx.font = `700 ${34 * s}px "Gowun Batang", "IBM Plex Sans KR", serif`;
+      const fs = n > 1 ? 27 : 34;
+      ctx.font = `700 ${fs * s}px "Gowun Batang", "IBM Plex Sans KR", serif`;
       ctx.lineWidth = 6 * s;
       ctx.strokeStyle = 'rgba(20,12,6,.35)';
       ctx.strokeText(b.text, this.w / 2, cy);
@@ -1075,7 +1079,7 @@ export class Renderer {
       ctx.fillText(b.text, this.w / 2, cy);
       if (b.sub) {
         ctx.shadowBlur = 0;
-        ctx.font = `600 ${14 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+        ctx.font = `600 ${12 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
         ctx.fillStyle = 'rgba(255,252,240,.92)';
         ctx.fillText(b.sub, this.w / 2, cy + 24 * s);
       }

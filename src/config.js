@@ -7,7 +7,7 @@
 // 이 파일은 게임의 모든 '숫자와 데이터'를 담는다. game.js(시뮬레이션),
 // render.js(그리기), ui.js(화면), tree.js(노드 별자리)가 여기서만 값을 읽는다.
 
-export const VERSION = '20261202v14.2';
+export const VERSION = '20261202v14.3';
 export const VERSION_LABEL = 'v14 · DOPAMINE OVERDRIVE';
 
 // ────────────────────────────────────────────────────────────────── 런 규칙
@@ -685,6 +685,19 @@ export function gradeFor(score, stage) {
 export function fmt(n) {
   const v = Math.round(Number(n) || 0);
   return v.toLocaleString('en-US');
+}
+
+// 폭주하는 숫자를 화면에서 읽히게 — 1만/1억 단위로 줄인다.
+export function fmtCompact(n) {
+  const v = Math.round(Number(n) || 0);
+  const a = Math.abs(v);
+  if (a < 10000) return String(v);
+  if (a < 1e8) {
+    const m = v / 1e4;
+    return (Math.abs(m) >= 100 ? Math.round(m) : m.toFixed(1).replace(/\.0$/, '')) + '만';
+  }
+  const e = v / 1e8;
+  return (Math.abs(e) >= 100 ? Math.round(e) : e.toFixed(1).replace(/\.0$/, '')) + '억';
 }
 
 export function fmtTime(sec) {

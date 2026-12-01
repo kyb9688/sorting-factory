@@ -8,8 +8,8 @@ import {
   VERSION, RUN, VORTEX, COMBO, FEVER, SHOCK, SPARK, ECHO, SPIRIT, BEACON, SPECIAL,
   BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
-  computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt
-} from './config.js?v=20261202v14.2';
+  computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
+} from './config.js?v=20261202v14.3';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -830,11 +830,11 @@ export class Game {
       const col = COLORS[key];
       const ink = stage.idx === 1 ? col.dark : col.light;
       if (this.renderer && this.renderer.addText) {
-        const size = 12 + Math.min(9, Math.log2(1 + a.sum / 12) * 2.4) + Math.min(4, a.n * 0.5);
+        const size = 12 + Math.min(9, Math.log2(1 + a.sum / 12) * 2.4) + Math.min(4, a.n * 0.5) - (a.sum > 1e6 ? 2 : 0);
         this.renderer.addText(
           a.x + (this.rng() - 0.5) * 132 * this.scale,
           a.y - (a.crit ? 58 : 30) * this.scale - this.rng() * 34 * this.scale,
-          (a.crit ? 'CRIT ' : '+') + fmt(a.sum),
+          (a.crit ? 'CRIT ' : '+') + fmtCompact(a.sum),
           {
             color: a.crit ? '#ffe27a' : (a.gold ? '#ffd75e' : ink),
             size: a.crit ? size * 1.25 : size,

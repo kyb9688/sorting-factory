@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v14.2';
+const VER = process.env.SF_VER || '20261202v14.3';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
@@ -35,7 +35,7 @@ const {
   VERSION, NODES, NODE_BY_ID, LINKS, BRANCHES, COLORS, STAGES, STAGE_BY_ID, RUN, VORTEX,
   COMBO, FEVER, SHOCK, SPECIAL, ECHO, computeEffects, canBuy, isUnlocked, comboTier, waveGoal,
   gradeFor, stageMix, treeBounds, totalTreeCost, fmt, fmtTime,
-  BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment, stagePar
+  BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment, stagePar, fmtCompact
 } = CFG;
 
 let pass = 0, fail = 0;
@@ -268,12 +268,12 @@ function buyAll(game) {
 
 // ═════════════════════════════════════════════════════════════ A. 버전/폐기
 {
-  eq('A1 VERSION이 v14다', VERSION, '20261202v14.2');
+  eq('A1 VERSION이 v14다', VERSION, '20261202v14.3');
   const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js'];
-  check('A2 모든 배포 파일에 ?v=20261202v14.2 캐시버스터', files.every((f) => {
+  check('A2 모든 배포 파일에 ?v=20261202v14.3 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
-    return src.indexOf('20261202v14.2') >= 0;
-  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v14.2') < 0).join(','));
+    return src.indexOf('20261202v14.3') >= 0;
+  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v14.3') < 0).join(','));
   check('A3 옛 태그(20261202v12b)가 남지 않았다', files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v12b') < 0));
   check('A4 index.html이 scene 캔버스를 가진다', readFileSync(join(REPO, 'index.html'), 'utf8').indexOf('id="scene"') >= 0);
   check('A5 index.html이 treeCanvas를 가진다', readFileSync(join(REPO, 'index.html'), 'utf8').indexOf('id="treeCanvas"') >= 0);
@@ -1117,6 +1117,9 @@ function buyAll(game) {
   throwsNot('N30 보스·분수·섬광을 그린다', () => { for (let i = 0; i < 4; i++) { rg.update(1 / 60); rd.draw(rg, 1 / 60); } });
   check('N31 섬광이 시간이 지나면 사라진다', rd.flashT >= 0 && rd.flashT < 0.3);
 
+  // 폭주 숫자 표기
+  check('N34 큰 숫자를 만/억으로 줄인다', fmtCompact(9876) === '9876' && fmtCompact(12345) === '1.2만' && fmtCompact(784000) === '78.4만' && fmtCompact(120000000) === '1.2억', [fmtCompact(12345), fmtCompact(784000), fmtCompact(120000000)].join(','));
+
   // UI: 정산 카드
   const dom2 = makeDom();
   global.window = dom2.window;
@@ -1143,7 +1146,7 @@ function buyAll(game) {
   check('K5 별자리 패닝/줌이 구현됐다', /onWheel/.test(treeSrc) && /cam\.zoom/.test(treeSrc));
   check('K6 정산 화면 문구가 있다', /별자리 정비/.test(readFileSync(join(REPO, 'index.html'), 'utf8')));
   check('K7 노드 41개가 데이터에 있다', (cfg.match(/id: '/g) || []).length >= 41);
-  check('K8 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v14.2') >= 0);
+  check('K8 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v14.3') >= 0);
   check('K9 옛 v12 스테이지/장비 데이터가 없다', !/GEAR|BLOWER|UPGRADE_TIERS|PRESTIGE/.test(cfg));
   check('K10 game.js가 config 외 모듈에 의존하지 않는다', !/from '\.\/(render|ui|tree|audio)/.test(src));
 }

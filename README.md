@@ -2,17 +2,55 @@
 
 A top-down tabletop **sweeper** game for **desktop 16:9 / Steam**. Your cursor *is* a magnetic
 vortex: sweep it across the table and the grains spiral in, then fire out along glowing parabolic
-trails into their color-coded bowls — *papapapak*. Every run is a **25-second time attack**; the
-score becomes **마력 (mana)**, which you spend on a **41-node constellation skill tree**, and the
-next run plays visibly differently. One run ≈ one minute.
+trails into their color-coded bowls — *papapapak*. Every run is a **time attack**; the score becomes
+**마력 (mana)**, which you spend on a **41-node constellation skill tree**, and the next run plays
+visibly differently. **v14** adds bowl **JACKPOT overflows**, a **Great Crystal boss**, and a
+**run augment card** between runs. One run ≈ one minute.
 
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
 ```bash
-node test/qa.mjs      # PASS 210 / FAIL 0
+node test/qa.mjs      # PASS 245 / FAIL 0
 npm run serve         # http://localhost:8080
 ```
+
+---
+
+## v14 — 도파민 오버드라이브 (잭팟 · 대왕 결정체 · 증강)
+
+v13의 소용돌이 코어는 손맛이 있었지만 **"화면이 뒤집히는 순간"이 없었다**. 점수는 선형으로만
+올랐고, 콤보는 자동 연사 덕에 20초 만에 상한(×7)에 닿았고, 웨이브 보너스가 항상 달성돼
+25초 런이 50~60초로 늘어졌다. v14는 그 위에 **사건(event)** 을 얹었다.
+
+### 1. 그릇 잭팟 (Bowl Jackpot)
+- 그릇마다 **목표량**(46알부터, 웨이브·레벨마다 증가)이 있고, 입구에 진행 링이 돌아간다.
+- 가득 차면 **그 색이 테이블에서 연쇄 분출**: 같은 색 최대 30알이 한꺼번에 날아가고,
+  **JACKPOT ×1.25…×3.0** 전역 배율이 영구히 쌓이며, 분수 파티클·섬광·배너·전용 사운드가 터진다.
+- 연쇄 분출은 그릇을 다시 채우지 않아 **무한 잭팟 루프**를 막는다.
+- 좌하단 그릇 칩과 그릇 입구 링이 `78 / 80` 처럼 목표를 보여줘 "하나만 더"를 만든다.
+
+### 2. 대왕 결정체 (Great Crystal Boss)
+- 4웨이브마다(런당 최대 2회) 화면에 **거대 결정체**가 강림. HP 바와 남은 시간 바가 붙는다.
+- 착지 1알 = 1피해, 충격파 = 10피해, 잭팟 = 10피해. HP가 줄면 **금이 간다**.
+- 16초 안에 못 부수면 도망가고, 부수면 **+4초 · 보너스 점수 · 결정 파편 26개 + 황금 10개 폭우**,
+  섬광·화면 흔들림·전용 파쇄음이 터진다.
+- 결정체는 주변 알갱이를 초당 5알씩 삼켜 방치하면 테이블이 마른다(긴장).
+
+### 3. 런 증강 카드 (Augment)
+- 정산 화면에서 **3장 중 1장**을 골라 **다음 런에만** 적용한다(10종).
+  탐욕의 손(+45% 가치) · 넓은 손아귀(+35% 반경) · 연사 폭주(+6/초) · 잭팟 세공(목표 −30%) ·
+  충격 전하(쿨다운 −45%) · 결정 파괴자(보스 HP −35%) · 금가루 폭풍 · 시간 도둑 · 정령 계약 · 콤보 연금.
+- 런 HUD 좌상단에 이번 런의 증강이 표시된다.
+
+### 4. 손맛·밸런스·성능
+- **충격파를 첫 런부터 기본 제공**(클릭/Space, 4.2초 쿨다운). `충격파 강화 I/II` 노드는 반경·쿨다운 강화로 변경.
+- 콤보 컷을 ×3.5 늘려(20/45/85/150/260/420) **×7이 후반의 사건**이 되게 함.
+- 웨이브 목표를 지수 성장(34 × 1.34^w)으로 바꿔 런이 무한히 늘지 않게 함. 보너스 +4초×3, 피버 런당 2회.
+- 웨이브·보스 시간 보너스는 `timeMax + 20초`에서 상한. **3분 하드 캡**.
+- 별자리 후반 노드 가격을 크게 올려(특이점 80만) 성장 곡선을 5런 이상으로 늘림. 등급 par도 재계산.
+- 폭주 숫자는 `1.2만 / 78.4만 / 1.2억`으로 압축, 배너는 겹치지 않게 적층.
+- 성능: 비행 꼬리 14→8(분주하면 3), 300개 초과 시 **가벼운 점 렌더**, 파티클/링/텍스트 상한 축소.
 
 ---
 
@@ -87,7 +125,7 @@ test/qa.mjs         210 checks (Node에서 실제 모듈 실행, 캔버스/DOM�
 ```
 
 ## 배포
-`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v14.2`을
+`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v14.3`을
 `index.html`·`src/*.js`·`test/qa.mjs`에서 일괄 갱신한다.
 
 ## AI 루프
