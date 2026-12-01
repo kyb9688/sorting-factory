@@ -8,7 +8,7 @@ import {
   VERSION, RUN, VORTEX, COMBO, FEVER, SHOCK, SPARK, ECHO, SPIRIT, BEACON, SPECIAL,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt
-} from './config.js?v=20261202v13.5';
+} from './config.js?v=20261202v13.6';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -200,6 +200,7 @@ export class Game {
     this.maxOnTableSeen = 0;
     this.dropped = 0;
     this.shockCd = 0;
+    this.textAcc = {};
     this.lastSummary = null;
     this.comboTierIdx = 0;
   }
@@ -448,6 +449,8 @@ export class Game {
     }
 
     this.maxOnTableSeen = Math.max(this.maxOnTableSeen, live);
+
+    this.flushTexts(dt);
 
     // ── 알갱이 적분(힘 → 속도 → 위치)
     this.stepGrains(dt);
@@ -700,14 +703,8 @@ export class Game {
 
     // 숫자 · 파티클 · 소리
     const tier = comboTier(this.combo, this.fx.comboCap);
+    this.accrueText(f, value, crit, stage);
     if (this.renderer) {
-      const size = 13 + Math.min(18, Math.log2(1 + value / 12) * 4);
-      const ink = stage.idx === 1 ? col.dark : col.light;
-      this.renderer.addText && this.renderer.addText(
-        f.x1 + (this.rng() - 0.5) * 54 * this.scale,
-        f.y1 - 16 * this.scale - this.rng() * 12 * this.scale,
-        (crit ? 'CRIT ' : '') + '+' + fmt(value),
-        { color: crit ? '#ffe27a' : ink, size: crit ? size * 1.5 : size, crit, gold: f.kind === 'gold', vx: (this.rng() - 0.5) * 34 });
       this.renderer.addPop && this.renderer.addPop(f.x1, f.y1 - 4, col.fill, crit ? 18 : 8, crit ? 240 : 130);
       this.renderer.addRing && this.renderer.addRing(f.x1, f.y1 - 2, col.glow, { r0: 4, r1: crit ? 46 : 24, life: 0.4, width: crit ? 4 : 2 });
       if (tier.idx !== this.comboTierIdx) {
@@ -728,6 +725,53 @@ export class Game {
     // 웨이브
     if (this.waveCollected >= this.waveGoalValue) this.completeWave();
     void g;
+  }
+
+  // 같은 그릇에 연달아 꽂히는 숫자를 0.16초 단위로 묶어 '따라락' 한 덩어리로 띄운다.
+  accrueText(f, value, crit, stage) {
+    const key = f.color;
+    let a = this.textAcc[key];
+    if (!a) {
+      a = this.textAcc[key] = { sum: 0, n: 0, crit: false, gold: false, x: f.x1, y: f.y1, t: 0 };
+    }
+    a.sum += value;
+    a.n++;
+    a.crit = a.crit || crit;
+    a.gold = a.gold || f.kind === 'gold';
+    // 위치는 최근 착지 쪽으로 조금씩 이동
+    a.x += (f.x1 - a.x) * 0.35;
+    a.y += (f.y1 - a.y) * 0.35;
+    a.t = 0;
+    void stage;
+  }
+
+  flushTexts(dt) {
+    const keys = Object.keys(this.textAcc);
+    if (keys.length === 0) return;
+    const stage = this.stage();
+    for (const key of keys) {
+      const a = this.textAcc[key];
+      a.t += dt;
+      if (a.t < 0.16 && a.n < 7) continue;
+      const col = COLORS[key];
+      const ink = stage.idx === 1 ? col.dark : col.light;
+      if (this.renderer && this.renderer.addText) {
+        const size = 13 + Math.min(17, Math.log2(1 + a.sum / 9) * 4) + Math.min(7, a.n * 0.9);
+        this.renderer.addText(
+          a.x + (this.rng() - 0.5) * 62 * this.scale,
+          a.y - 18 * this.scale - this.rng() * 10 * this.scale,
+          (a.crit ? 'CRIT ' : '+') + fmt(a.sum),
+          {
+            color: a.crit ? '#ffe27a' : (a.gold ? '#ffd75e' : ink),
+            size: a.crit ? size * 1.45 : size,
+            crit: a.crit,
+            gold: a.gold,
+            vx: (this.rng() - 0.5) * 30
+          }
+        );
+      }
+      delete this.textAcc[key];
+    }
   }
 
   breakCombo() {
@@ -1058,6 +1102,7 @@ export class Game {
     this.state.totalScore += this.score;
     this.state.totalCollected += this.collected;
     this.lastSummary = summary;
+    this.flushTexts(1);
     this.audio && this.audio.settle && this.audio.settle(summary.rank);
     this.save();
     if (this.ui && this.ui.showSettlement) this.ui.showSettlement(summary);

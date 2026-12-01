@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v13 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.5';
-import { NodeTreeView } from './tree.js?v=20261202v13.5';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.6';
+import { NodeTreeView } from './tree.js?v=20261202v13.6';
 
 const $id = (id) => document.getElementById(id);
 
@@ -419,7 +419,7 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
 
     // 시작 힌트
     if (g.mode === 'run') {
-      if (g.collected > 6) d.startHint.classList.add('gone');
+      if (g.collected > 0 || g.runTime > 1.2) d.startHint.classList.add('gone');
     } else {
       d.startHint.classList.remove('gone');
     }

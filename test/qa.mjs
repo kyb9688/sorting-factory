@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v13.5';
+const VER = process.env.SF_VER || '20261202v13.6';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
@@ -217,9 +217,10 @@ function memStorage() {
 }
 
 function stubs() {
-  const calls = { pops: 0, rings: 0, texts: 0, banners: 0, bolts: 0, confetti: 0, shakes: 0 };
+  const calls = { pops: 0, rings: 0, texts: 0, banners: 0, bolts: 0, confetti: 0, shakes: 0, textLog: [] };
   const renderer = {
-    addPop() { calls.pops++; }, addRing() { calls.rings++; }, addText() { calls.texts++; },
+    addPop() { calls.pops++; }, addRing() { calls.rings++; },
+    addText(x, y, text, opts) { calls.texts++; calls.textLog.push({ x, y, text, opts }); },
     addBolt() { calls.bolts++; }, addConfetti() { calls.confetti++; }, banner() { calls.banners++; },
     shake() { calls.shakes++; }, layout() {}, setSize() {}, clearFX() {}, draw() {}
   };
@@ -265,12 +266,12 @@ function buyAll(game) {
 
 // ═════════════════════════════════════════════════════════════ A. 버전/폐기
 {
-  eq('A1 VERSION이 v13이다', VERSION, '20261202v13.5');
+  eq('A1 VERSION이 v13이다', VERSION, '20261202v13.6');
   const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js'];
-  check('A2 모든 배포 파일에 ?v=20261202v13.5 캐시버스터', files.every((f) => {
+  check('A2 모든 배포 파일에 ?v=20261202v13.6 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
-    return src.indexOf('20261202v13.5') >= 0;
-  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v13.5') < 0).join(','));
+    return src.indexOf('20261202v13.6') >= 0;
+  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v13.6') < 0).join(','));
   check('A3 옛 태그(20261202v12b)가 남지 않았다', files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v12b') < 0));
   check('A4 index.html이 scene 캔버스를 가진다', readFileSync(join(REPO, 'index.html'), 'utf8').indexOf('id="scene"') >= 0);
   check('A5 index.html이 treeCanvas를 가진다', readFileSync(join(REPO, 'index.html'), 'utf8').indexOf('id="treeCanvas"') >= 0);
@@ -610,6 +611,19 @@ function buyAll(game) {
   for (let i = 0; i < 60; i++) rg.update(1 / 60);
   check('E17 초당 발사 수가 rate를 크게 넘지 않는다', rg.launched <= rg.launchRate() * 2.2 + 10, 'launched=' + rg.launched + ' rate=' + rg.launchRate());
   check('E18 궤도 상한이 있다', VORTEX.orbitCap > 0 && rg.orbiting.length <= VORTEX.orbitCap);
+
+  // 착지 숫자 배칭 — 빠른 연사에서 숫자가 뭉개지지 않는다
+  const { game: bg, calls: bcalls } = makeGame(26);
+  bg.startRun('wood');
+  bg.rng = () => 0.999;
+  bg.combo = 0;
+  for (let i = 0; i < 12; i++) {
+    bg.land({ color: 0, kind: 'grain', x1: 100, y1: 100, hop: bg.hoppers[0], origin: { x: 100, y: 100 } });
+  }
+  check('E21 연속 착지 숫자가 한 덩어리로 묶인다', bcalls.textLog.length <= 2, 'texts=' + bcalls.textLog.length);
+  bg.update(0.2);
+  check('E22 묶인 숫자가 +금액으로 뜬다', bcalls.textLog.some((t) => /^\+\d/.test(t.text)));
+  check('E23 +0 숫자는 뜨지 않는다', !bcalls.textLog.some((t) => t.text === '+0'));
 
   // 고콤보 배율 상한
   check('E19 콤보 105에서 특이점 배율', comboTier(105, 6).mult === 7 && comboTier(105, 5).mult === 5);
@@ -962,7 +976,7 @@ function buyAll(game) {
   check('K5 별자리 패닝/줌이 구현됐다', /onWheel/.test(treeSrc) && /cam\.zoom/.test(treeSrc));
   check('K6 정산 화면 문구가 있다', /별자리 정비/.test(readFileSync(join(REPO, 'index.html'), 'utf8')));
   check('K7 노드 41개가 데이터에 있다', (cfg.match(/id: '/g) || []).length >= 41);
-  check('K8 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v13.5') >= 0);
+  check('K8 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v13.6') >= 0);
   check('K9 옛 v12 스테이지/장비 데이터가 없다', !/GEAR|BLOWER|UPGRADE_TIERS|PRESTIGE/.test(cfg));
   check('K10 game.js가 config 외 모듈에 의존하지 않는다', !/from '\.\/(render|ui|tree|audio)/.test(src));
 }
