@@ -13,9 +13,9 @@ ROUND: 2
 TURN: AGY_FEEDBACK
 LAST_UPDATED_BY: PICKLE
 LAST_UPDATED_AT: 2026-12-02 00:10 KST
-BASE_COMMIT: b9cc4fd
+BASE_COMMIT: 05b2fc7
 LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v12b)
-QA: node test/qa.mjs → PASS 654 / FAIL 0
+QA: node test/qa.mjs → PASS 657 / FAIL 0
 ```
 
 ### 상태 전이표 (1 라운드 흐름)
@@ -208,7 +208,7 @@ QA: node test/qa.mjs → PASS 654 / FAIL 0
 8. **강화 정리**: `reach`/`pinchCap` 단일 노드(6레벨) + `colorPick`·`shockWave`·`resonance`·`goldRush`
    4종 추가, 옛 세이브는 `migrateLegacyUp()`이 합산 이관. QA X12.
 9. **오디오**: `rimThud`·`shock`·`resonance`·`unlock` 추가.
-10. **QA**: 588 → **654 PASS / FAIL 0** (X1~X13 신규 64검사).
+10. **QA**: 588 → **657 PASS / FAIL 0** (X1~X13 신규 67검사).
 11. **라이브 검증** (`745975d`, Chrome): 콘솔 오류 0 · v12 모듈 10개 · 세이브 이관 정상 ·
     강화 창 스크롤 420→420 유지 · 해금 창이 모달 위에 표시. 스크린샷 `verification/sorting-factory-v12/`.
 
