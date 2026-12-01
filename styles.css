@@ -272,9 +272,17 @@ body.zen .panel-btn { opacity: 0; }
 .row-i { width: 26px; height: 26px; border-radius: 8px; flex: 0 0 auto; position: relative; background: rgba(255,255,255,0.05); }
 .row-i::after { content: ""; position: absolute; inset: 6px; border-radius: 4px; background: rgba(255,240,214,0.28); }
 .tool-i.wood::after { inset: 7px 3px; border-radius: 3px; transform: rotate(-42deg); background: linear-gradient(180deg,#e6cf9f,#9d7c48); }
-.tool-i.bamboo::after { inset: 6px 2px; border-radius: 4px; transform: rotate(-42deg); background: linear-gradient(180deg,#f0d9a8,#8a6a3c); }
-.tool-i.scraper::after { inset: 5px 4px; border-radius: 2px 2px 5px 5px; background: linear-gradient(180deg,#d9cfc0,#6e747c); }
-.tool-i.brush::after { inset: 5px 4px; border-radius: 3px; background: linear-gradient(180deg,#9fc4e8,#3a5c7a); }
+.tool-i.bamboo::after { inset: 6px 3px; border-radius: 4px; transform: rotate(-42deg); background: linear-gradient(180deg,#c8925a,#3b2113); }
+.tool-i.titanium::after { inset: 6px 8px; border-radius: 2px; transform: rotate(-42deg); background: linear-gradient(180deg,#f4f9ff,#7d8b98 55%,#46505b); }
+.tool-i.scraper::after { inset: 5px 4px; border-radius: 2px 2px 5px 5px; background: linear-gradient(180deg,#eef3f7,#6e747c); }
+.tool-i.vacuum::after { inset: 5px; border-radius: 50%; background: radial-gradient(circle at 50% 50%, rgba(120,190,230,0.12) 40%, #d5e2ec 62%, #6f8b9c 100%); }
+.tool-i.prism::after { inset: 3px; border-radius: 3px; background: conic-gradient(from 200deg, #ff8fb4, #ffe08c, #8cf5cd, #96beff, #ff8fb4); opacity: 0.9; }
+.gear-tier { position: absolute; right: -3px; bottom: -3px; font-style: normal; font-size: 8px; font-weight: 700; line-height: 1; padding: 2px 3px; border-radius: 5px; background: rgba(12,14,17,0.9); color: #f0d7a4; border: 1px solid rgba(240,215,164,0.32); }
+.gear-trait { display: block; margin-top: 2px; font-size: 10px; font-style: normal; text-decoration: none; color: rgba(198,232,184,0.86); }
+.gear-row.tier-3 .gear-trait, .gear-row.tier-5 .gear-trait, .gear-row.tier-6 .gear-trait { color: rgba(150,210,255,0.9); }
+.gear-row.locked { opacity: 0.55; }
+.tool-chip.tier-5, .tool-chip.tier-6 { border-color: rgba(150,205,240,0.28); }
+.tool-chip.tier-6.active { border-color: rgba(190,225,255,0.6); box-shadow: 0 0 0 1px rgba(190,225,255,0.18) inset; }
 .dev-i.blower::after { inset: 8px 4px; border-radius: 5px; background: linear-gradient(90deg,#8e9aa4,#2b3238); }
 .dev-i.vibrator::after { inset: 11px 3px; border-radius: 3px; background: linear-gradient(90deg,#c8b28a,#917a52); }
 .dev-i.magnet::after { inset: 4px 9px; border-radius: 4px; background: linear-gradient(180deg,#e7dfd2,#7e6a5c); }

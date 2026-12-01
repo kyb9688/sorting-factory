@@ -2,11 +2,11 @@
 // Game state, economy, batch loop, stage flow, settings, achievements and records.
 
 import {
-  MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
+  MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r6d';
-import { World } from './physics.js?v=20261201r6d';
+} from './config.js?v=20261201r7a';
+import { World } from './physics.js?v=20261201r7a';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -47,17 +47,10 @@ export class Game {
       gap: 17, targetGap: 17, spread: 0, active: false,
       pinching: false, wide: false, len: 168, thick: 2.9, push: 1, grab: 15,
       blade: 0, attract: 0, dir: { x: 0.46, y: 0.888 }, spreadT: 0, spreadHint: 0,
-      baseGap: 17
+      baseGap: 17, look: 'wood', sound: 'wood', gearFx: null,
+      pinchSpeed: 16, glide: 1, heavy: 0, vacuumCap: 3
     };
     this.tap = { t: 0, max: 0.24, moved: false, x: 0, y: 0 };
-    // ─── v6: the left hand holds the second pair of chopsticks
-    this.hand = {
-      x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0,
-      gap: 20, len: 168, thick: 2.9, baseGap: 20,
-      active: true, manual: false, fixed: false, holdT: 0,
-      dir: { x: -0.62, y: 0.78 }, pushNoise: 0
-    };
-    this.handInput = { x: 0, y: 0 };
     this.gimmick = null;
     this.gimmickFx = { slotT: 0, sieveT: 0 };
     this.cashFx = null;
@@ -124,7 +117,11 @@ export class Game {
     if (!out.meta.stages || typeof out.meta.stages !== 'object') out.meta.stages = {};
     out.ach = Object.assign({}, (s && s.ach) || {});
     out.devices = Array.isArray(s && s.devices) ? s.devices : [];
-    out.tools = Array.isArray(s && s.tools) && s.tools.length ? s.tools : ['wood'];
+    // gear ids from older builds (e.g. 'brush') are dropped; wood is free and
+    // always owned, so a migrated save keeps a usable tool
+    const owned = Array.isArray(s && s.tools) ? s.tools.filter((id) => GEAR.some((x) => x.id === id)) : [];
+    if (owned.indexOf(GEAR[0].id) < 0) owned.unshift(GEAR[0].id);
+    out.tools = owned;
     if (out.tools.indexOf(out.tool) < 0) out.tool = out.tools[0];
     out.current = clamp(out.current || 1, 1, STAGES.length);
     out.stageMax = clamp(out.stageMax || 1, 1, STAGES.length);
@@ -188,11 +185,10 @@ export class Game {
     // old animation drops a second batch on top of the new table
     this.cashFx = null;
     this.autoTimer = 0;
-    // a new table: the left hand drops its pin and takes its guard post again
-    this.hand.fixed = false;
-    this.hand.manual = false;
-    this.hand.holdT = 0;
-    this.hand.init = false;
+    // a new table resets any temporary sweep state
+    this.tool.pinching = false;
+    this.tool.sweeping = false;
+    this.tool.wide = false;
     this.layout();
     this.world.clear();
     this.renderer.clearFX();
@@ -234,26 +230,6 @@ export class Game {
     }
     this.layoutDevices();
     this.buildGimmick(rect);
-    this.layoutHand(rect);
-  }
-
-  // ─── v6: left-hand chopsticks layout
-  layoutHand(rect) {
-    const h = this.hand;
-    const k = clamp(Math.min(rect.w, rect.h) / 860, 0.78, 1.5);
-    h.len = 176 * k;
-    h.thick = 2.9 * clamp(k, 0.82, 1.2);
-    h.baseGap = 21 * clamp(k, 0.8, 1.18);
-    h.gap = h.baseGap;
-    if (!h.init) {
-      h.x = h.tx = rect.x + rect.w * 0.33;
-      h.y = h.ty = rect.y + rect.h * 0.62;
-      h.init = true;
-    } else {
-      h.x = h.tx = clamp(h.x, rect.x + 24, rect.x + rect.w - 24);
-      h.y = h.ty = clamp(h.y, rect.y + 24, rect.y + rect.h - 24);
-    }
-    this.world.setHand(h);
   }
 
   // ─── v6: one physical sorting gimmick per stage
@@ -433,12 +409,40 @@ export class Game {
   }
 
   // ------------------------------------------------------------------- tool
+  gearDef(id) {
+    return GEAR.find((x) => x.id === id) || GEAR[0];
+  }
+
+  // Is this tier owned? Wood is always in hand.
+  hasGear(id) {
+    return id === GEAR[0].id || this.state.tools.indexOf(id) >= 0;
+  }
+
+  // The tier right before this one must be owned to evolve into it.
+  gearPrev(def) {
+    const i = GEAR.indexOf(def);
+    return i > 0 ? GEAR[i - 1] : null;
+  }
+
+  gearCost(id) {
+    const def = GEAR.find((x) => x.id === id);
+    if (!def) return null;
+    if (this.hasGear(id)) return null;
+    const prev = this.gearPrev(def);
+    if (prev && !this.hasGear(prev.id)) return null;   // not unlocked yet
+    return def.cost;
+  }
+
   applyTool() {
-    const def = TOOLS.find((x) => x.id === this.state.tool) || TOOLS[0];
+    const def = this.gearDef(this.state.tool);
     const reach = UPGRADES.find((u) => u.id === 'reach').values[this.state.up.reach || 0] || 1;
     const tool = this.tool;
     const rect = this.tableRect || { w: 1200, h: 700 };
     const k = clamp(Math.min(rect.w, rect.h) / 860, 0.78, 1.5);
+    tool.gearId = def.id;
+    tool.look = def.look;
+    tool.sound = def.sound;
+    tool.gearFx = def.fx || null;
     tool.len = def.len * k * reach;
     tool.thick = def.thick * clamp(k, 0.82, 1.2);
     const pinchCap = UPGRADES.find((u) => u.id === 'pinchCap').values[this.state.up.pinchCap || 0];
@@ -447,41 +451,52 @@ export class Game {
     tool.baseGap = def.gap * clamp(k, 0.8, 1.18);
     tool.push = def.push;
     tool.grab = def.grab;
-    tool.grabCap = Math.max(1, pinchCap || 1);
+    // tier capacity + the 다중 자석 집게 upgrade (Lv.0 keeps the tier's own cap)
+    tool.grabCap = Math.max(1, 1 + (def.extraCap || 0) + Math.max(0, (pinchCap || 1) - 1));
     // Magnet Grip (colorMagnetMode) widens the pinch instead of unlocking it
     const grip = this.state.up.colorMagnetMode || 0;
     tool.gripBoost = grip > 0 ? 1.5 : 1;
     tool.gripExtra = grip > 0 ? 4 : 0;
     tool.blade = def.blade;
     tool.attract = def.attract || 0;
+    tool.pinchSpeed = def.pinchSpeed || 16;
+    tool.glide = def.glide || 1;
+    tool.heavy = def.fx && def.fx.heavy ? def.fx.heavy : 0;
+    tool.vacuumCap = tool.grabCap + 4;
     tool.targetGap = tool.baseGap;
     tool.gap = tool.baseGap;
     this.world.setMods({ wax: wax, edgePull: edgePull, perks: this.state.perks || {} });
   }
 
   setTool(id, quiet) {
-    if (this.state.tools.indexOf(id) < 0) return false;
+    if (!this.hasGear(id)) return false;
     if (this.state.tool === id) return true;
     this.state.tool = id;
     this.applyTool();
     this.save();
     this.ui.syncAll();
-    this.audio.buy();
+    if (this.audio.gearEquip) this.audio.gearEquip(this.tool.sound);
+    else this.audio.buy();
     if (!quiet) {
-      const def = TOOLS.find((x) => x.id === id);
-      if (def) this.ui.toast(t(this.lang, 'toolSwitched', { name: def.name[this.lang] }));
+      const def = this.gearDef(id);
+      this.ui.toast(t(this.lang, 'gearEquipped', { name: def.name[this.lang] }));
     }
     return true;
   }
 
   toolAt(index) {
-    const def = TOOLS[index];
+    const def = GEAR[index];
     if (!def) return;
-    if (this.state.tools.indexOf(def.id) >= 0) {
+    if (this.hasGear(def.id)) {
       this.setTool(def.id);
       return;
     }
     this.audio.deny();
+    const prev = this.gearPrev(def);
+    if (prev && !this.hasGear(prev.id)) {
+      this.ui.toast(t(this.lang, 'gearLockedPrev', { prev: prev.name[this.lang] }));
+      return;
+    }
     this.ui.toast(t(this.lang, 'toolLockedPrice', { name: def.name[this.lang], n: '₩ ' + fmt(def.cost) }));
   }
 
@@ -963,18 +978,25 @@ export class Game {
   }
 
   buyTool(id) {
-    const def = TOOLS.find((x) => x.id === id);
-    if (!def) return;
-    if (this.state.tools.indexOf(id) >= 0) { this.setTool(id); return; }
+    const def = this.gearDef(id);
+    if (!def || def.id !== id) return;
+    if (this.hasGear(id)) { this.setTool(id); return; }
+    const prev = this.gearPrev(def);
+    if (prev && !this.hasGear(prev.id)) {
+      this.audio.deny();
+      this.ui.toast(t(this.lang, 'gearLockedPrev', { prev: prev.name[this.lang] }));
+      return;
+    }
     if (this.state.money < def.cost) { this.audio.deny(); this.ui.toast(t(this.lang, 'notEnough')); return; }
     this.state.money -= def.cost;
-    this.state.tools.push(id);
+    if (this.state.tools.indexOf(id) < 0) this.state.tools.push(id);
     this.state.tool = id;
     this.applyTool();
-    this.audio.buy();
-    this.ui.toast(t(this.lang, 'bought', { name: def.name[this.lang] }));
+    if (this.audio.evolve) this.audio.evolve(def.sound); else this.audio.buy();
+    this.ui.toast(t(this.lang, 'gearEvolved', { name: def.name[this.lang] }));
     this.save();
     this.ui.syncAll();
+    this.checkAchievements();
   }
 
   // each seal costs more than the last, and only earnings made *since* the last
@@ -993,8 +1015,8 @@ export class Game {
     const keepStage = this.state.stageMax;
     this.state.money = 0;
     this.state.up = this.blankUpgrades();
-    this.state.tools = ['wood'];
-    this.state.tool = 'wood';
+    this.state.tools = [GEAR[0].id];
+    this.state.tool = GEAR[0].id;
     this.state.devices = [];
     this.state.stageMax = keepStage;
     this.beginStage(this.state.current, true);
@@ -1214,82 +1236,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------------- step
-  // ------------------------------------------------------- v6: the left hand
-  setHandInput(x, y) {
-    this.handInput.x = x;
-    this.handInput.y = y;
-    if (x || y) { this.hand.manual = true; this.hand.holdT = 0.45; }
-  }
-
-  toggleHandFixed() {
-    const h = this.hand;
-    h.fixed = !h.fixed;
-    if (h.fixed) { h.manual = false; h.holdT = 0; }
-    this.ui.toast(t(this.lang, h.fixed ? 'handFixedOn' : 'handFixedOff'));
-    this.audio.plink(h.fixed ? 3 : 5, 0.03);
-    return h.fixed;
-  }
-
-  // Where the idle left hand should stand: behind the pile, opposite the hand
-  // that is picking, so a sweep toward it traps grains instead of scattering.
-  autoGuardTarget() {
-    const r = this.tableRect || { x: 0, y: 0, w: 1000, h: 700 };
-    let cx = 0, cy = 0, n = 0;
-    for (const p of this.world.grains) {
-      if (p.leaving || p.held || p.mat.defect || p.zone >= 0) continue;
-      cx += p.x; cy += p.y; n++;
-    }
-    if (!n) return { x: r.x + r.w * 0.3, y: r.y + r.h * 0.62 };
-    cx /= n; cy /= n;
-    let rad = 0;
-    for (const p of this.world.grains) {
-      if (p.leaving || p.held || p.mat.defect || p.zone >= 0) continue;
-      const d = Math.hypot(p.x - cx, p.y - cy);
-      if (d > rad) rad = d;
-    }
-    const dist = clamp(rad + 30, 86, 280);
-    let ux = this.tool.x - cx, uy = this.tool.y - cy;
-    const l = Math.hypot(ux, uy);
-    if (l < 1) { ux = 1; uy = 0; } else { ux /= l; uy /= l; }
-    return { x: cx - ux * dist, y: cy - uy * dist };
-  }
-
-  updateHand(dt) {
-    const h = this.hand;
-    const r = this.tableRect;
-    if (!r || !h.active) return;
-    const s = clamp(Math.min(r.w, r.h) / 900, 0.8, 1.5);
-    if (h.holdT > 0) h.holdT = Math.max(0, h.holdT - dt);
-    let tx = h.x, ty = h.y;
-    const driving = h.manual && h.holdT > 0 && !h.fixed;
-    if (h.fixed) {
-      tx = h.x; ty = h.y;
-    } else if (driving) {
-      const sp = 640 * s;
-      tx = h.tx + this.handInput.x * sp * dt;
-      ty = h.ty + this.handInput.y * sp * dt;
-    } else {
-      const g = this.autoGuardTarget();
-      tx = g.x; ty = g.y;
-    }
-    tx = clamp(tx, r.x + 22, r.x + r.w - 22);
-    ty = clamp(ty, r.y + 22, r.y + r.h - 22);
-    h.tx = tx; h.ty = ty;
-    const k = driving || h.fixed ? 1 : Math.min(1, dt * 2.6);
-    const nx = h.x + (tx - h.x) * k;
-    const ny = h.y + (ty - h.y) * k;
-    h.vx = (nx - h.x) / Math.max(dt, 0.0001);
-    h.vy = (ny - h.y) / Math.max(dt, 0.0001);
-    const vm = Math.hypot(h.vx, h.vy);
-    const vmax = (driving ? 900 : 460) * s;
-    if (vm > vmax) { h.vx = h.vx / vm * vmax; h.vy = h.vy / vm * vmax; }
-    h.x = nx; h.y = ny;
-    // the pair always reaches in from the slab's left edge
-    const bx = (r.x - 90) - h.x, by = (r.y + r.h * 0.92) - h.y;
-    const bl = Math.hypot(bx, by) || 1;
-    h.dir.x = bx / bl;
-    h.dir.y = by / bl;
-  }
+  // (v7: the second pair and its guard physics were removed; one mouse drives
+  //  one evolving tool)
 
   // ------------------------------------------------------- v6: stage gimmicks
   updateGimmick(dt) {
@@ -1332,7 +1280,7 @@ export class Game {
     if (tool.wide) tool.targetGap = tool.baseGap * 2.7;
     else if (tool.pinching) tool.targetGap = Math.max(2.4, tool.baseGap * 0.12);
     else tool.targetGap = tool.baseGap * (1 + tool.spread * 0.5);
-    const k = Math.min(1, dt * 16);
+    const k = Math.min(1, dt * (tool.pinching ? (tool.pinchSpeed || 16) : 16));
     tool.gap += (tool.targetGap - tool.gap) * k;
     tool.spreadT = (tool.gap / tool.baseGap) - 1;
 
@@ -1340,7 +1288,7 @@ export class Game {
     tool.mechMode = this.state.mechMode || 'brush';
     tool.sweepWidthMult = 1 + (this.state.up.sweepWidth || 0) * 0.18;
     tool.colorMagnetUnlocked = (this.state.up.colorMagnetMode || 0) > 0;
-    // v6: the right hand comes in from the slab's right edge; a drag adds a
+    // v7: the single tool comes in from the slab's right edge; a drag adds a
     // little rotation on top so the tips still turn with the stroke
     if (this.tableRect) {
       const r0 = this.tableRect;
@@ -1356,7 +1304,6 @@ export class Game {
       tool.dir.x = tx / tl;
       tool.dir.y = ty / tl;
     }
-    this.updateHand(dt);
     if (this.batch) this.batch.elapsed = (this.batch.elapsed || 0) + dt;
     this.world.step(dt, tool);
 
@@ -1431,8 +1378,11 @@ export class Game {
 
     // audio feedback
     if (this.world.contactNoise > 0.05) this.audio.rustle(this.world.contactNoise, this.stage && this.stage.theme);
-    // a slow, careful ASMR stroke still drags wood over stone: keep it audible
-    if (speed > 60 && (this.tool.sweeping || this.tool.wide)) this.audio.scrape(speed);
+    // a slow, careful ASMR stroke still drags the tool over stone: keep it
+    // audible, and let each evolved tier speak with its own voice
+    if (speed > 60 && (this.tool.sweeping || this.tool.wide)) this.audio.scrape(speed, this.tool.sound, this.tool.look);
+    if (this.world.vacuumNoise > 0 && this.audio.gearIntake) this.audio.gearIntake(this.world.vacuumNoise);
+    if (this.world.splitNoise > 0 && this.audio.gearHum) this.audio.gearHum(this.world.splitNoise);
     if (this.world.damaged && !this._dmgNoted) {
       this._dmgNoted = true;
       this.audio.crack();

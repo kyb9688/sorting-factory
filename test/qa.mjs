@@ -1,0 +1,625 @@
+// 쓱싹 분류대 v7 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
+// Node에서 그대로 import해 검증한다. (렌더러·UI만 스텁)
+//
+//   node test/qa.mjs
+//
+// 검증 항목
+//   A. 양손 젓가락(왼손) 완전 제거 — 코드·문자열·API·물리 어디에도 남지 않았는가
+//   B. 6단계 장비 진화 트리 — 해금 순서/비용/장착/교체 + 단계별 물리·소리 차별화
+//   C. Stage 1~8 — 존 구성, 배치, 기믹 6종 동작, 정산
+//   D. 기존 4요소 보존 (초반 21알 큰 알갱이, 좌클릭 집기/우클릭 쓸기, 복합 등급, 기믹 6종)
+//   E. QA 엣지케이스
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = join(HERE, '..');
+const VER = process.env.SF_VER || '20261201r7a';
+
+const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
+const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
+const PHYS = await import(`${REPO}/src/physics.js?v=${VER}`);
+const { GEAR, STAGES, MATERIALS, GRADE_GATES, UPGRADES } = CFG;
+
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, ok, detail) {
+  if (ok) { pass++; return true; }
+  fail++;
+  failures.push(name + (detail ? ' — ' + detail : ''));
+  return false;
+}
+function eq(name, got, want) {
+  return check(name, got === want, 'got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want));
+}
+function near(name, got, want, tol) {
+  return check(name, Math.abs(got - want) <= tol, 'got ' + got + ', want ' + want + ' ±' + tol);
+}
+
+// deterministic RNG
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const realRandom = Math.random;
+function seed(n) { Math.random = mulberry32(n || 7); }
+function unseed() { Math.random = realRandom; }
+
+function stubs(sink) {
+  const renderer = {
+    lang: 'kr', setTable() {}, setQuality() {}, clearFX() {},
+    addSparkle() {}, addText() {}, frame() {}
+  };
+  const audio = new Proxy({}, {
+    get: (t, k) => (k in t ? t[k] : (...a) => { sink.audio.push([k, ...a]); })
+  });
+  const ui = {
+    panelOpen: false, $modalOpen: false, modalKind: '',
+    toast(m) { sink.toasts.push(m); },
+    achievement(a) { sink.ach.push(a.id); },
+    syncAll() {}, syncHud() {}, syncMechs() {}, syncAchievements() {}, closeModal() {}
+  };
+  return { renderer, audio, ui };
+}
+
+function mk(opts) {
+  const o = opts || {};
+  seed(o.seed || 11);
+  const sink = { toasts: [], ach: [], audio: [] };
+  const { renderer, audio, ui } = stubs(sink);
+  const g = new Game(renderer, audio, null);
+  g.ui = ui;
+  if (o.lang) g.lang = o.lang;
+  g.layout(o.w || 1600, o.h || 900);
+  g.start();
+  if (o.stage) {
+    g.state.stageMax = Math.max(g.state.stageMax, o.stage);
+    g.state.current = o.stage;
+    g.beginStage(o.stage, true);
+    g.pourBatch(true);
+  }
+  if (o.gear) {
+    // QA shortcut: own every tier (the economy is verified separately)
+    g.state.tools = GEAR.map((x) => x.id);
+    g.state.tool = o.gear;
+    g.applyTool();
+  }
+  g._sink = sink;
+  return g;
+}
+
+const finite = (p) => Number.isFinite(p.x) && Number.isFinite(p.y);
+const centroid = (list) => {
+  let x = 0, y = 0;
+  for (const p of list) { x += p.x; y += p.y; }
+  return { x: x / (list.length || 1), y: y / (list.length || 1) };
+};
+
+// ─────────────────────────────────────────────────── A. left hand fully gone
+const FILES = ['src/config.js', 'src/game.js', 'src/physics.js', 'src/render.js', 'src/main.js', 'src/ui.js', 'index.html', 'README.md'];
+const SRC = {};
+for (const f of FILES) SRC[f] = readFileSync(join(REPO, f), 'utf8');
+
+const HAND_TOKENS = [
+  'WASD', 'KeyW', 'KeyA', 'KeyD', 'KeyS', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown',
+  'handKeys', 'handInput', 'applyHand', 'layoutHand', 'drawHand', 'handGeometry', 'handSegments',
+  'setHandInput', 'toggleHandFixed', 'setHand(', 'handLeft', 'handGuard', 'handFixed',
+  '왼손', 'left hand', 'left chopstick', 'left-hand'
+];
+for (const f of FILES) {
+  const hits = HAND_TOKENS.filter((tok) => SRC[f].includes(tok));
+  check('A1 no left-hand leftovers in ' + f, hits.length === 0, 'found: ' + hits.join(', '));
+}
+
+{
+  const g = mk({});
+  check('A2 game has no hand state', g.hand === undefined && g.handInput === undefined);
+  check('A3 game has no hand methods',
+    typeof g.layoutHand === 'undefined' && typeof g.setHandInput === 'undefined' &&
+    typeof g.toggleHandFixed === 'undefined' && typeof g.updateHand === 'undefined' &&
+    typeof g.autoGuardTarget === 'undefined');
+  check('A4 world has no hand collider',
+    g.world.hand === undefined && typeof g.world.setHand === 'undefined' && typeof g.world.applyHand === 'undefined');
+  check('A5 physics exports no hand geometry',
+    PHYS.handGeometry === undefined && PHYS.handSegments === undefined);
+  // one tool, one mouse: an idle pointer must not be pushed by anything else
+  seed(3);
+  const g2 = mk({ seed: 3 });
+  const pos0 = g2.world.grains.map((p) => ({ x: p.x, y: p.y }));
+  g2.tool.x = g2.tableRect.x + 30; g2.tool.y = g2.tableRect.y + 30;
+  g2.tool.active = true; g2.tool.sweeping = false; g2.tool.pinching = false;
+  for (let i = 0; i < 90; i++) g2.update(1 / 60);
+  let moved = 0;
+  for (let i = 0; i < g2.world.grains.length; i++) {
+    if (Math.hypot(g2.world.grains[i].x - pos0[i].x, g2.world.grains[i].y - pos0[i].y) > 40) moved++;
+  }
+  check('A6 nothing on the table moves grains while the mouse is idle', moved === 0, moved + ' grains drifted');
+  unseed();
+}
+
+// ─────────────────────────────────────────────── B. six-tier gear evolution
+eq('B1 six tiers', GEAR.length, 6);
+eq('B2 tier order', GEAR.map((g) => g.tier).join(','), '1,2,3,4,5,6');
+eq('B3 ids', GEAR.map((g) => g.id).join(','), 'wood,bamboo,titanium,scraper,vacuum,prism');
+check('B4 ascending costs', GEAR.every((g, i) => i === 0 ? g.cost === 0 : g.cost > GEAR[i - 1].cost),
+  GEAR.map((g) => g.cost).join(','));
+eq('B5 unique looks', new Set(GEAR.map((g) => g.look)).size, 6);
+eq('B6 unique voices', new Set(GEAR.map((g) => g.sound)).size, 6);
+eq('B7 unique reach/gap/push/grab signature',
+  new Set(GEAR.map((g) => [g.gap, g.push, g.grab, g.thick].join('/'))).size, 6);
+check('B8 each tier describes its own trait', GEAR.every((g) => g.trait && g.trait.kr && g.trait.en));
+check('B9 top tiers carry a physical verb',
+  !!(GEAR[2].fx && GEAR[2].fx.magnet) && !!(GEAR[4].fx && GEAR[4].fx.vacuum) && !!(GEAR[5].fx && GEAR[5].fx.split));
+
+{
+  // unlock order is a chain, money is really spent, and the tool is equipped
+  const g = mk({});
+  const money0 = g.state.money;
+  g.buyTool('bamboo');
+  check('B10 cannot evolve without money', !g.hasGear('bamboo') && g.state.money === money0, g._sink.toasts.slice(-1)[0]);
+  g.state.money = 20000;
+  g.buyTool('titanium');
+  check('B11 tier 3 is gated behind tier 2',
+    !g.hasGear('titanium') && g.state.money === 20000, g._sink.toasts.slice(-1)[0]);
+  g.buyTool('bamboo');
+  check('B12 tier 2 evolves & equips', g.hasGear('bamboo') && g.state.tool === 'bamboo' && g.state.money === 18800);
+  eq('B13 evolved gear applied to the live tool', g.tool.look, 'bamboo');
+  g.buyTool('titanium');
+  check('B14 tier 3 evolves after tier 2', g.hasGear('titanium') && g.state.money === 10800);
+  g.state.money = 1e7;
+  for (const id of ['scraper', 'vacuum', 'prism']) g.buyTool(id);
+  check('B15 all six owned', GEAR.every((x) => g.hasGear(x.id)));
+  g.toolAt(0);
+  eq('B16 number key 1 equips wood', g.state.tool, 'wood');
+  g.toolAt(5);
+  eq('B17 number key 6 equips prism', g.state.tool, 'prism');
+  eq('B18 prism look/verb applied', g.tool.look + '/' + JSON.stringify(g.tool.gearFx), 'prism/{"split":152,"splitPush":420}');
+  g.state.tool = 'wood';
+  g.applyTool();
+  const toastsBefore = g._sink.toasts.length;
+  g.toolAt(7);
+  check('B19 out-of-range slot is a no-op', g.state.tool === 'wood' && g._sink.toasts.length === toastsBefore);
+  g.buyTool('nope');
+  check('B20 unknown gear id is a no-op', g.state.tool === 'wood');
+  // cap ordering: tweezers hold more than wood even at upgrade Lv.0
+  const base = mk({});
+  base.applyTool();
+  const t3 = mk({ gear: 'titanium' });
+  const t2 = mk({ gear: 'bamboo' });
+  check('B21 pinch capacity evolves', base.tool.grabCap === 1 && t2.tool.grabCap === 2 && t3.tool.grabCap === 3,
+    [base.tool.grabCap, t2.tool.grabCap, t3.tool.grabCap].join(','));
+  // the 다중 자석 집게 upgrade still stacks on top of the tier
+  t3.state.up.pinchCap = 2;
+  t3.applyTool();
+  const capUp = 1 + 2 + (UPGRADES.find((u) => u.id === 'pinchCap').values[2] - 1);
+  eq('B22 pinch upgrade stacks on the tier', t3.tool.grabCap, capUp);
+}
+
+// ---- physical differentiation: one identical stroke, six different results
+function sweepProbe(gearId, opts) {
+  const o = opts || {};
+  const g = mk({ gear: gearId, seed: o.seed || 21, stage: o.stage || 1 });
+  const t = g.tool;
+  t.active = true;
+  const piles = g.world.grains.filter((p) => !p.mat.defect);
+  const before = piles.map((p) => ({ x: p.x, y: p.y }));
+  const c = centroid(piles);
+  t.x = c.x + 170; t.y = c.y;
+  const dt = 1 / 60;
+  for (let i = 0; i < 46; i++) {
+    t.x -= 9; t.vx = -540; t.vy = 0;
+    t.sweeping = true; t.wide = false;
+    g.update(dt);
+  }
+  t.sweeping = false;
+  const after = piles.map((p) => ({ x: p.x, y: p.y }));
+  let sum = 0, n = 0, max = 0;
+  for (let i = 0; i < piles.length; i++) {
+    const d = Math.hypot(after[i].x - before[i].x, after[i].y - before[i].y);
+    sum += d; if (d > 8) n++; if (d > max) max = d;
+  }
+  // let the stroke settle so friction is not read as reach
+  for (let i = 0; i < 40; i++) { t.vx = 0; t.vy = 0; g.update(dt); }
+  const settled = piles.map((p) => ({ x: p.x, y: p.y }));
+  let sum2 = 0, toward = 0;
+  for (let i = 0; i < piles.length; i++) {
+    sum2 += Math.hypot(settled[i].x - before[i].x, settled[i].y - before[i].y);
+    const zi = g.world.zoneIndexFor(piles[i].matId);
+    if (zi < 0) continue;
+    const z = g.world.zones[zi];
+    const zx = z.x + z.w * 0.5, zy = z.y + z.h * 0.5;
+    const zl = Math.max(1, Math.hypot(zx - before[i].x, zy - before[i].y));
+    const ux = (zx - before[i].x) / zl, uy = (zy - before[i].y) / zl;
+    toward += (settled[i].x - before[i].x) * ux + (settled[i].y - before[i].y) * uy;
+  }
+  return { mean: sum / piles.length, moved: n, max, net: sum2 / piles.length, towardOwn: toward / piles.length, n: piles.length };
+}
+
+{
+  const wood = sweepProbe('wood');
+  const bamboo = sweepProbe('bamboo');
+  const scraper = sweepProbe('scraper');
+  const prism = sweepProbe('prism');
+  check('B23 bamboo shoves further than wood', bamboo.net > wood.net * 1.08,
+    'wood ' + wood.net.toFixed(1) + ' vs bamboo ' + bamboo.net.toFixed(1));
+  check('B24 scraper catches more grains in one stroke', scraper.moved > wood.moved,
+    'wood ' + wood.moved + '/' + wood.n + ' vs scraper ' + scraper.moved + '/' + scraper.n);
+  check('B25 scraper carries the heap further', scraper.net > wood.net * 1.2,
+    'wood ' + wood.net.toFixed(1) + ' vs scraper ' + scraper.net.toFixed(1));
+  check('B26 prism sends grains down their own lanes', prism.towardOwn > wood.towardOwn + 3,
+    'wood ' + wood.towardOwn.toFixed(1) + ' vs prism ' + prism.towardOwn.toFixed(1));
+}
+
+// tweezers magnet pinch: same-colour cluster, no mode upgrades needed
+function pinchProbe(gearId) {
+  const g = mk({ gear: gearId, seed: 33 });
+  const w = g.world;
+  // three lentils around the cursor, one rice closer to make sure kinds do not mix
+  w.grains.length = 0;
+  const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
+  w.addGrain('lentil', cx + 10, cy, {});
+  w.addGrain('lentil', cx + 34, cy + 8, {});
+  w.addGrain('lentil', cx + 46, cy - 10, {});
+  // the other kind sits further away: the pinch must keep to the nearest kind
+  w.addGrain('rice', cx + 62, cy + 4, {});
+  const t = g.tool;
+  t.x = cx; t.y = cy; t.active = true; t.pinching = true;
+  w.grab(t);
+  const held = w.held.map((p) => p.matId);
+  w.releaseAll();
+  return { held: held.length, kinds: Array.from(new Set(held)).join(',') };
+}
+{
+  const wood = pinchProbe('wood');
+  const ti = pinchProbe('titanium');
+  eq('B27 wood pinches one grain', wood.held, 1);
+  eq('B28 wood pinches the kind under the tip only', wood.kinds, 'lentil');
+  check('B29 titanium magnet pinch gathers the cluster', ti.held >= 2, 'held ' + ti.held);
+  eq('B30 titanium still keeps to one kind', ti.kinds, 'lentil');
+
+  // and the pinch itself closes faster on the tier that promises fast pickup
+  const gw = mk({ gear: 'wood' }); const gt = mk({ gear: 'titanium' });
+  for (const gg of [gw, gt]) {
+    gg.tool.pinching = true;
+    gg.tool.gap = gg.tool.baseGap;
+    for (let i = 0; i < 3; i++) gg.update(1 / 60);
+  }
+  check('B31 tweezers snap shut faster', gt.tool.gap < gw.tool.gap * 0.8,
+    'wood gap ' + gw.tool.gap.toFixed(2) + ' vs titanium ' + gt.tool.gap.toFixed(2));
+}
+
+// vacuum: a swept nozzle drags the matching kind to the cursor
+{
+  const g = mk({ gear: 'vacuum', seed: 44 });
+  const w = g.world;
+  w.grains.length = 0;
+  const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
+  const far = [];
+  for (let i = 0; i < 8; i++) far.push(w.addGrain('lentil', cx + 70 + i * 6, cy + (i - 4) * 9, {}));
+  const rice = w.addGrain('rice', cx + 260, cy, {});
+  const t = g.tool;
+  t.x = cx; t.y = cy; t.active = true; t.sweeping = true;
+  const d0 = far.reduce((a, p) => a + Math.hypot(p.x - cx, p.y - cy), 0) / far.length;
+  for (let i = 0; i < 30; i++) { t.sweeping = true; g.update(1 / 60); }
+  const d1 = far.reduce((a, p) => a + Math.hypot(p.x - cx, p.y - cy), 0) / far.length;
+  check('B32 vacuum pulls the matching kind toward the mouth', d1 < d0 - 18,
+    d0.toFixed(1) + ' -> ' + d1.toFixed(1));
+  check('B33 vacuum leaves the other kind alone', Math.hypot(rice.x - cx, rice.y - cy) > 200,
+    'rice ' + Math.hypot(rice.x - cx, rice.y - cy).toFixed(1));
+  // a pinch gathers the sucked stream into the carry
+  const g2 = mk({ gear: 'vacuum', seed: 45 });
+  const w2 = g2.world;
+  w2.grains.length = 0;
+  const bx = g2.tableRect.x + g2.tableRect.w * 0.5, by = g2.tableRect.y + g2.tableRect.h * 0.5;
+  const m = w2.addGrain('lentil', bx, by, {});
+  for (let i = 0; i < 5; i++) w2.addGrain('lentil', bx + 18 + i * 9, by + (i % 2 ? 7 : -7), {});
+  const tt = g2.tool;
+  tt.x = bx; tt.y = by; tt.active = true; tt.pinching = true;
+  for (let i = 0; i < 40; i++) g2.update(1 / 60);
+  check('B34 vacuum pinch gathers more than the tier cap', w2.held.length > g2.tool.grabCap,
+    'held ' + w2.held.length + ' cap ' + g2.tool.grabCap);
+}
+
+// prism: one pass fans the two kinds toward their own bays
+{
+  const g = mk({ gear: 'prism', seed: 55 });
+  const w = g.world;
+  w.grains.length = 0;
+  const cx = g.tableRect.x + g.tableRect.w * 0.5, cy = g.tableRect.y + g.tableRect.h * 0.5;
+  const left = [], right = [];
+  for (let i = 0; i < 10; i++) left.push(w.addGrain('lentil', cx - 30 + (i % 5) * 14, cy - 14 + Math.floor(i / 5) * 26, {}));
+  for (let i = 0; i < 10; i++) right.push(w.addGrain('rice', cx + 30 - (i % 5) * 14, cy + 14 - Math.floor(i / 5) * 26, {}));
+  const own = (p, list) => {
+    const zi = w.zoneIndexFor(p.matId);
+    const z = w.zones[zi];
+    return Math.hypot(p.x - (z.x + z.w * 0.5), p.y - (z.y + z.h * 0.5));
+  };
+  const dLeft0 = left.reduce((a, p) => a + own(p, left), 0) / left.length;
+  const dRight0 = right.reduce((a, p) => a + own(p, right), 0) / right.length;
+  const gap0 = Math.abs(centroid(left).x - centroid(right).x);
+  const t = g.tool;
+  t.x = cx; t.y = cy; t.active = true;
+  for (let i = 0; i < 70; i++) { t.sweeping = true; t.vx = 0; t.vy = 0; g.update(1 / 60); }
+  const dLeft1 = left.reduce((a, p) => a + own(p, left), 0) / left.length;
+  const dRight1 = right.reduce((a, p) => a + own(p, right), 0) / right.length;
+  const gap1 = Math.abs(centroid(left).x - centroid(right).x);
+  check('B35 prism pulls each kind toward its own bay',
+    dLeft1 < dLeft0 - 5 && dRight1 < dRight0 - 5,
+    'lentils ' + dLeft0.toFixed(1) + '->' + dLeft1.toFixed(1) + ', rice ' + dRight0.toFixed(1) + '->' + dRight1.toFixed(1));
+  check('B36 prism fans the two kinds apart', gap1 > gap0 + 3,
+    'centroid gap ' + gap0.toFixed(1) + ' -> ' + gap1.toFixed(1));
+}
+
+// ---- each tier sounds different (real AudioEngine, fake WebAudio graph)
+{
+  const calls = [];
+  const node = () => ({ connect() {}, start() {}, stop() {}, gain: param(), frequency: param(), Q: param(), type: '', buffer: null, playbackRate: param(), loop: false,
+    threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() });
+  function param() { return { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} }; }
+  class FakeCtx {
+    constructor() { this.currentTime = 0; this.state = 'running'; this.sampleRate = 48000; this.destination = node(); }
+    createDynamicsCompressor() { return node(); }
+    createGain() { return node(); }
+    createBiquadFilter() { return node(); }
+    createBufferSource() { return node(); }
+    createOscillator() { return node(); }
+    createBuffer(ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+    resume() {}
+  }
+  globalThis.window = { AudioContext: FakeCtx };
+  const { AudioEngine } = await import(`${REPO}/src/audio.js?v=${VER}`);
+  const a = new AudioEngine();
+  a.init();
+  const freqs = {};
+  a.burst = (freq) => { calls.push(freq); };
+  a.note = (freq) => { calls.push(freq); };
+  for (const gear of GEAR) {
+    calls.length = 0;
+    a.lastScrape = -1;
+    a.scrape(800, gear.sound, gear.look);
+    freqs[gear.id] = calls.slice();
+    check('B37 ' + gear.id + ' scrape is audible (not silent)', calls.length > 0);
+  }
+  const uniq = new Set(Object.values(freqs).map((v) => v.map((x) => Math.round(x / 100)).join(',')));
+  check('B38 six distinct ASMR scrape voices', uniq.size === 6, JSON.stringify(Object.fromEntries(Object.entries(freqs).map(([k, v]) => [k, v.map((x) => Math.round(x))]))));
+  check('B39 titanium is the brightest voice',
+    Math.max(...freqs.titanium) > Math.max(...freqs.scraper) * 3,
+    'titanium ' + Math.max(...freqs.titanium).toFixed(0) + ' vs silicone ' + Math.max(...freqs.scraper).toFixed(0));
+  check('B40 silicon voice is the lowest/softest profile', Math.max(...freqs.scraper) < 1500);
+  let equip = 0;
+  a.equipCalls = [];
+  const oldBell = a.bell.bind(a);
+  a.bell = (...args) => { equip++; oldBell(...args); };
+  for (const gear of GEAR) a.gearEquip(gear.sound);
+  check('B41 every tier has its own equip sting', equip >= 6 * 2);
+  delete globalThis.window;
+}
+
+// ─────────────────────────────────────────────── C. stages 1..8 + gimmicks
+const GIMMICKS = STAGES.filter((s) => s.gimmick).map((s) => s.gimmick.type);
+eq('C1 six stage gimmicks between stage 3 and 8', GIMMICKS.join(','), 'sieve,slots,rails,static,dividers,magnet');
+for (const st of STAGES) {
+  const g = mk({ stage: st.id, seed: 60 + st.id });
+  eq('C2.' + st.id + ' zone count', g.world.zones.length, st.zones.length);
+  eq('C2b.' + st.id + ' zone materials', g.world.zones.map((z) => z.mats[0]).join(','), st.zones.map((z) => z.mat).join(','));
+  check('C3.' + st.id + ' batch poured', g.batch.total > 0 && g.world.grains.length === g.batch.total,
+    'batch ' + g.batch.total + ' grains ' + g.world.grains.length);
+  const wantGimmick = st.gimmick ? st.gimmick.type : null;
+  eq('C4.' + st.id + ' gimmick', g.gimmick ? g.gimmick.type : null, wantGimmick);
+  // exercise the table with the mouse only
+  const t = g.tool;
+  t.active = true;
+  const r = g.tableRect;
+  for (let i = 0; i < 150; i++) {
+    const f = i / 150;
+    t.x = r.x + r.w * (0.25 + 0.5 * f);
+    t.y = r.y + r.h * (0.5 + 0.18 * Math.sin(f * 7));
+    t.vx = 260; t.vy = Math.cos(f * 7) * 90;
+    t.sweeping = i % 3 !== 0;
+    g.update(1 / 60);
+  }
+  check('C5.' + st.id + ' physics stays finite', g.world.grains.every(finite));
+  check('C6.' + st.id + ' nothing escaped the slab',
+    g.world.grains.every((p) => p.x >= r.x - 2 && p.x <= r.x + r.w + 2 && p.y >= r.y - 2 && p.y <= r.y + r.h + 2));
+  // gimmick-specific check runs on its own table so the batch stays intact
+  const gp = mk({ stage: st.id, seed: 200 + st.id });
+  if (wantGimmick === 'sieve') {
+    const s = gp.world.sieve;
+    check('C7.3 sieve built over the work area', !!s && s.r > 20);
+    gp.world.grains.length = 0;
+    for (let i = 0; i < 8; i++) gp.world.addGrain('sand', s.cx + (i % 3) * 4, s.cy + (i % 2) * 4);
+    const res = gp.world.sieveShake();
+    check('C8.3 sieve lets the sand through', res.drop >= 5, 'drop ' + res.drop);
+  }
+  if (wantGimmick === 'slots') check('C7.4 slot rails exist', gp.world.barriers.length >= 4, gp.world.barriers.length);
+  if (wantGimmick === 'rails') eq('C7.5 four grooves', gp.world.rails.length, 4);
+  if (wantGimmick === 'static') {
+    gp.tableTap(gp.world.staticCharge.x, gp.world.staticCharge.y);
+    check('C7.6 static plate charges', gp.world.staticCharge.t > 0);
+    gp.world.grains.length = 0;
+    const p = gp.world.addGrain('hibiscus', gp.world.staticCharge.x - 120, gp.world.staticCharge.y);
+    const bx = p.x;
+    for (let i = 0; i < 20; i++) gp.update(1 / 60);
+    check('C8.6 light petals are pulled in', p.x > bx + 6, bx.toFixed(1) + ' -> ' + p.x.toFixed(1));
+  }
+  if (wantGimmick === 'dividers') eq('C7.7 four dividers', gp.world.barriers.length, 4);
+  if (wantGimmick === 'magnet') {
+    eq('C7.8 magnet sweep on', gp.world.magnetSweep, 1);
+    gp.world.grains.length = 0;
+    const p = gp.world.addGrain('steel', gp.tableRect.x + gp.tableRect.w * 0.5 + 60, gp.tableRect.y + gp.tableRect.h * 0.5);
+    const t2 = gp.tool; t2.x = gp.tableRect.x + gp.tableRect.w * 0.5; t2.y = p.y; t2.active = true; t2.sweeping = true;
+    for (let i = 0; i < 15; i++) gp.update(1 / 60);
+    check('C8.8 magnet pulls the steel ball', p.x < gp.tableRect.x + gp.tableRect.w * 0.5 + 58, p.x.toFixed(1));
+  }
+  // settlement: drop 70% into the right bays and cash in
+  const sortable = g.world.grains.filter((p) => !p.mat.defect && !p.leaving);
+  let placed = 0;
+  for (const p of sortable) {
+    const zi = g.world.zoneIndexFor(p.matId);
+    if (zi < 0) continue;
+    if (placed / Math.max(1, g.batch.total - g.batch.defects) > 0.7) break;
+    const z = g.world.zones[zi];
+    p.x = z.x + z.w * 0.5; p.y = z.y + z.h * 0.5; p.vx = 0; p.vy = 0;
+    p.zone = zi;
+    placed++;
+  }
+  const m0 = g.state.money;
+  const grade = g.gradeInfo().grade.key;
+  g.cashIn(false);
+  check('C9.' + st.id + ' cash-in pays and grades', g.state.money > m0 && grade !== 'X',
+    'grade ' + grade + ' money ' + m0.toFixed(0) + ' -> ' + g.state.money.toFixed(0));
+  // the cash-in schedules its own pour; take that timer over so the QA does not
+  // double-pour a batch (the same trap that produced 42 live grains at first)
+  g.cashFx = null;
+  g.afterCashDelay();
+  for (let i = 0; i < 45; i++) g.update(1 / 60);
+  const live = g.world.grains.filter((p) => !p.leaving && !p.dead).length;
+  check('C10.' + st.id + ' next batch pours', g.batch.total > 0 && live === g.batch.total,
+    'batch ' + g.batch.total + ' live ' + live);
+}
+
+// ───────────────────────── D. the four v6 elements the user asked to preserve
+{
+  const g = mk({ seed: 5 });
+  eq('D1 stage 1 opens with 21 big grains', g.batch.total, 21);
+  const lentil = g.world.grains.find((p) => p.matId === 'lentil');
+  check('D2 opening grains are chunky', lentil.r > MATERIALS.lentil.r * g.world.scale * 1.5,
+    lentil.r.toFixed(1) + ' vs base ' + (MATERIALS.lentil.r * g.world.scale).toFixed(1));
+  const main = SRC['src/main.js'];
+  check('D3 left click still pinches', /button !== 0/.test(main) && /startPinch\(l\)/.test(main));
+  check('D4 right button still sweeps', /e\.button === 2/.test(main) && /startSweep\(l, e\.shiftKey\)/.test(main));
+  check('D5 shift+right still widens', /if \(shift\) tool\.wide = true/.test(main));
+  check('D6 composite S/SS/SSS gates kept',
+    GRADE_GATES.SSS.volume === 0.9 && GRADE_GATES.SS.volume === 0.75 && GRADE_GATES.S.volume === 0.6 &&
+    GRADE_GATES.SSS.misplaced === 0 && GRADE_GATES.SSS.defectBin === 1);
+  const cond = g.gradeConditions();
+  eq('D7 grade sheet shows S/SS/SSS rows', cond.rows.map((r) => r.tier).join(','), 'S,SS,SSS');
+  check('D8 5-stage progression untouched', STAGES.length === 8 && STAGES[7].unlockCost === 10000000);
+  // S/SS/SSS are still earned by volume/misplacement/defects, not purity alone
+  const gs = mk({ seed: 9 });
+  const grains = gs.world.grains.filter((p) => !p.mat.defect);
+  for (const p of grains) { // perfect placement of everything
+    const zi = gs.world.zoneIndexFor(p.matId);
+    const z = gs.world.zones[zi];
+    p.x = z.x + z.w * 0.5; p.y = z.y + z.h * 0.5; p.zone = zi;
+  }
+  const clean = gs.gradeInfo();
+  check('D9 a clean full batch still reaches S+', clean.grade.rank >= 5, clean.grade.key + ' vol ' + clean.volume.toFixed(2));
+}
+
+// ────────────────────────────────────────────────────── E. QA edge cases
+{
+  const g = mk({ seed: 12 });
+  g.world.grains.length = 0;
+  g.batch.total = 0;
+  const m0 = g.state.money;
+  g.cashIn(false);
+  eq('E1 empty cash-in pays nothing', g.state.money, m0);
+
+  const g2 = mk({ seed: 13 });
+  g2.state.money = 0;
+  g2.buyTool('bamboo');
+  check('E2 broke evolution is refused, not forced', !g2.hasGear('bamboo') && g2.state.money === 0);
+
+  // locked gear via number key keeps the current tool and explains itself
+  const g3 = mk({ seed: 14 });
+  g3.state.tool = 'wood'; g3.applyTool();
+  const lockedPrice = (g3._sink.toasts.length, g3.toolAt(1), g3._sink.toasts.slice(-1)[0]);
+  check('E3 locked slot keeps the tool', g3.state.tool === 'wood');
+  check('E4 locked slot explains the price', /₩/.test(lockedPrice || ''), lockedPrice);
+  g3.toolAt(2);
+  check('E5 locked evolution explains the prerequisite', /대나무|bamboo/i.test(g3._sink.toasts.slice(-1)[0] || ''),
+    g3._sink.toasts.slice(-1)[0]);
+
+  // empty table with the two exotics: no NaN, no crash
+  for (const id of ['vacuum', 'prism']) {
+    const gv = mk({ gear: id, seed: 15 });
+    gv.world.grains.length = 0;
+    const t = gv.tool; t.active = true; t.sweeping = true; t.pinching = true;
+    for (let i = 0; i < 30; i++) gv.update(1 / 60);
+    check('E6.' + id + ' works on an empty table', gv.world.grains.length === 0 && Number.isFinite(t.x));
+  }
+
+  // a legacy save that still lists the old brush id must migrate cleanly
+  const g4 = mk({ seed: 16 });
+  g4.state = g4.mergeState({ v: 4, tools: ['wood', 'brush', 'scraper', 'bamboo'], tool: 'brush', money: 100 });
+  check('E7 legacy tool ids are dropped',
+    g4.state.tools.length === 3 && g4.state.tools.indexOf('brush') < 0 && g4.state.tools.indexOf('wood') >= 0,
+    g4.state.tools.join(','));
+  eq('E8 migrated tool falls back to an owned one', g4.state.tool, 'wood');
+
+  // save / import round trip keeps the evolution
+  const g5 = mk({ seed: 17 });
+  g5.state.money = 1e6;
+  for (const id of ['bamboo', 'titanium', 'scraper', 'vacuum', 'prism']) g5.buyTool(id);
+  const text = g5.exportSave();
+  const g6 = mk({ seed: 18 });
+  check('E9 save import restores all six tiers', g6.importSave(text) && GEAR.every((x) => g6.hasGear(x.id)),
+    g6.state.tools.join(','));
+
+  // reset / prestige put the hand back on tier 1
+  const g7 = mk({ seed: 19 });
+  g7.state.money = 1e6;
+  g7.buyTool('bamboo');
+  g7.reset();
+  check('E10 reset returns to the wooden tier', g7.state.tools.length === 1 && g7.state.tool === 'wood');
+  const g8 = mk({ seed: 20 });
+  g8.state.money = 1e6;
+  g8.buyTool('bamboo');
+  g8.state.total = 1e9;
+  g8.doPrestige();
+  check('E11 prestige returns to the wooden tier', g8.state.tools.length === 1 && g8.state.tool === 'wood');
+
+  // a tier bought twice is only charged once
+  const g9 = mk({ seed: 21 });
+  g9.state.money = 5000;
+  g9.buyTool('bamboo');
+  const after = g9.state.money;
+  g9.buyTool('bamboo');
+  eq('E12 re-evolve is free', g9.state.money, after);
+
+  // capacity never exceeds the engine's safety cap
+  const g10 = mk({ seed: 22, gear: 'prism' });
+  g10.state.up.pinchCap = 5; g10.state.up.colorMagnetMode = 1; g10.applyTool();
+  check('E13 pinch cap stays bounded', g10.tool.grabCap <= 22, g10.tool.grabCap);
+
+  // sweep + tap + cash on a late table with the final gear does not corrupt the batch
+  const g11 = mk({ seed: 23, stage: 8, gear: 'prism' });
+  const total0 = g11.batch.total;
+  const t = g11.tool;
+  for (let i = 0; i < 120; i++) {
+    t.x = g11.tableRect.x + g11.tableRect.w * (0.3 + 0.4 * Math.sin(i / 9));
+    t.y = g11.tableRect.y + g11.tableRect.h * 0.5;
+    t.vx = 300; t.vy = 0; t.active = true; t.sweeping = true; t.pinching = i % 30 < 6;
+    if (i % 40 === 0) g11.tableTap(t.x, t.y);
+    g11.update(1 / 60);
+  }
+  check('E14 late-stage prisms keep the batch intact',
+    g11.batch.total === total0 && g11.world.grains.every(finite), 'batch ' + g11.batch.total + ' vs ' + total0);
+
+  // every upgrade that used to tune the tool still applies to the gear
+  const g12 = mk({ seed: 24, gear: 'vacuum' });
+  const reach0 = g12.tool.len;
+  g12.state.up.reach = 4; g12.state.up.sweepWidth = 4; g12.state.up.tableWax = 4; g12.applyTool();
+  check('E15 tool upgrades still apply to evolved gear', g12.tool.len > reach0 && g12.tool.sweepWidthMult === undefined,
+    'len ' + reach0.toFixed(1) + ' -> ' + g12.tool.len.toFixed(1));
+  check('E16 upgrade table still has its 26 entries', UPGRADES.length === 26, UPGRADES.length);
+}
+
+// ───────────────────────────────────────────────────────────────── summary
+console.log('\n── 쓱싹 분류대 v7 QA ─────────────────────────────');
+const wood = null;
+console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
+if (failures.length) {
+  console.log('\n실패:');
+  for (const f of failures) console.log('  ✗ ' + f);
+  process.exitCode = 1;
+} else {
+  console.log('왼손 제거 · 6단계 장비 · Stage 1~8 · 기존 4요소 · 엣지케이스 전부 통과');
+}
+unseed();

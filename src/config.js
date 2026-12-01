@@ -168,7 +168,7 @@ export const STAGES = [
     defects: 0.015,
     cap: 1.0, unlockCost: 0,
     gimmick: null,
-    hint: '좌클릭: 콕 집기 · 우클릭 드래그: 쓸기 · WASD: 왼손 가드 · [F]: 왼손 고정'
+    hint: '좌클릭: 콕 집기 · 우클릭 드래그: 쓸기 · 1~6: 장비 진화/교체'
   },
   {
     id: 2, key: 's2', theme: 'walnut',
@@ -278,32 +278,77 @@ export const STAGES = [
   }
 ];
 
-export const TOOLS = [
+// ─── 분류 장비 진화 트리 (v7) ─────────────────────────────────────────
+// 한 자루의 젓가락이 돈을 모을수록 상위 장비로 '진화'한다. 각 단계는 단순
+// 스탯만이 아니라 외형(look)·물리/조작 능력(fx)·ASMR 음색(sound)이 함께 바뀐다.
+//   fx.magnet  : 동색 자석 흡착 반경 배율 (핀셋)
+//   fx.heavy   : 블레이드가 알갱이를 싣고 가는 정도 (스크래퍼)
+//   fx.vacuum  : 커서 주변 동색 알갱이를 빨아들이는 반경(px, scale 전)
+//   fx.split   : 커서 주변 알갱이를 제 베이 방향으로 갈라 밀어내는 반경(px)
+// 비용은 기존 2시간 경제(스테이지 해금 1.2만~1,000만)에 맞춰 단계적으로 오른다.
+export const GEAR = [
   {
-    id: 'wood', name: { kr: '가느다란 나무젓가락', en: 'Thin Wooden Chopsticks' },
+    id: 'wood', tier: 1, cost: 0,
+    name: { kr: '나무 젓가락', en: 'Wooden Chopsticks' },
     short: { kr: '나무', en: 'WOOD' },
-    desc: { kr: '정밀한 기본 도구', en: 'Precise, light, quiet' },
-    cost: 0, len: 168, gap: 17, thick: 2.9, push: 1.0, grab: 15, blade: 0, grabCap: 2
+    desc: { kr: '1알씩 콕 집고 가볍게 쓸어내는 기본 장비', en: 'Basic: one grain at a time, a light sweep' },
+    trait: { kr: '정밀 집기 1알 · 기본 쓸기', en: 'Precision pick x1 · basic sweep' },
+    look: 'wood', sound: 'wood',
+    len: 168, gap: 17, thick: 2.9, push: 1.0, grab: 15, extraCap: 0, blade: 0
   },
   {
-    id: 'bamboo', name: { kr: '넓은 대나무젓가락', en: 'Wide Bamboo Chopsticks' },
+    id: 'bamboo', tier: 2, cost: 1200,
+    name: { kr: '옻칠 대나무 젓가락', en: 'Lacquered Bamboo Chopsticks' },
     short: { kr: '대나무', en: 'BAMBOO' },
-    desc: { kr: '한 번에 더 많이 민다', en: 'Heavier, wider sweep' },
-    cost: 1200, len: 196, gap: 25, thick: 4.1, push: 1.35, grab: 17, blade: 0, grabCap: 3
+    desc: { kr: '그립 홈이 파인 넓은 몸체 — 쓸기 반경이 넓어지고 2알까지 집힌다', en: 'Grip grooves: wider sweep, two grains per pinch' },
+    trait: { kr: '쓸기 반경 +45% · 연속 2알 집기', en: 'Wider sweep · 2-grain pinch' },
+    look: 'bamboo', sound: 'bamboo',
+    len: 192, gap: 26, thick: 4.0, push: 1.32, grab: 17, extraCap: 1, blade: 0, glide: 1.25
   },
   {
-    id: 'scraper', name: { kr: '실리콘 스크레이퍼', en: 'Silicone Scraper' },
-    short: { kr: '스크레이퍼', en: 'SCRAPER' },
-    desc: { kr: '넓은 날로 통째로 쓸어낸다', en: 'Wide flat-blade push' },
-    cost: 5500, len: 150, gap: 54, thick: 5.0, push: 1.55, grab: 20, blade: 1, grabCap: 3
+    id: 'titanium', tier: 3, cost: 8000,
+    name: { kr: '정밀 티타늄 핀셋', en: 'Precision Titanium Tweezers' },
+    short: { kr: '핀셋', en: 'TWEEZERS' },
+    desc: { kr: '날렵한 메탈 핀셋 — 동색 자석 흡착과 빠른 픽업, 맑은 메탈 틱', en: 'Sharp metal tweezers: same-kind magnet pull, fast pickup, bright tick' },
+    trait: { kr: '동색 자석 흡착 1.9배 · 빠른 픽업', en: 'Same-kind magnet x1.9 · fast pickup' },
+    look: 'titanium', sound: 'metal',
+    len: 152, gap: 9, thick: 1.9, push: 0.88, grab: 24, extraCap: 2, blade: 0,
+    pinchSpeed: 30, fx: { magnet: 1.9, magnetCap: 2 }
   },
   {
-    id: 'brush', name: { kr: '정전기 브러시', en: 'Electrostatic Brush' },
-    short: { kr: '브러시', en: 'BRUSH' },
-    desc: { kr: '가벼운 알갱이를 끌어당긴다', en: 'Attracts light grains' },
-    cost: 24000, len: 168, gap: 34, thick: 4.6, push: 1.15, grab: 18, blade: 0, attract: 148, grabCap: 2
+    id: 'scraper', tier: 4, cost: 26000,
+    name: { kr: '실리콘 와이드 스크래퍼', en: 'Silicone Wide Scraper' },
+    short: { kr: '스크래퍼', en: 'SCRAPER' },
+    desc: { kr: '넓은 블레이드 — 무더기를 묵직하게 통째로 쓱 밀어내는 쓸기 쾌감', en: 'Wide blade: shove a whole heap with one heavy stroke' },
+    trait: { kr: '한 번에 무더기 쓸기 · 부드러운 실리콘 마찰음', en: 'Whole-pile push · soft silicone friction' },
+    look: 'silicone', sound: 'silicone',
+    len: 150, gap: 58, thick: 5.0, push: 1.78, grab: 20, extraCap: 2, blade: 1,
+    fx: { heavy: 0.4 }
+  },
+  {
+    id: 'vacuum', tier: 5, cost: 120000,
+    name: { kr: '공압 진공 노즐', en: 'Pneumatic Vacuum Nozzle' },
+    short: { kr: '진공', en: 'VACUUM' },
+    desc: { kr: '노즐 흡입 링 — 좌클릭 홀드나 쓸기로 주변 동색 알갱이를 쏙쏙 빨아들여 커서로 모은다', en: 'Intake ring: hold or sweep to suck nearby same-kind grains to the cursor' },
+    trait: { kr: '동색 흡입 · 바람/흡입 ASMR', en: 'Same-kind intake · air ASMR' },
+    look: 'vacuum', sound: 'air',
+    len: 156, gap: 22, thick: 3.2, push: 1.12, grab: 20, extraCap: 3, blade: 0,
+    fx: { vacuum: 132 }
+  },
+  {
+    id: 'prism', tier: 6, cost: 520000,
+    name: { kr: '프리즘 음파 정렬기', en: 'Prism Sonic Aligner' },
+    short: { kr: '프리즘', en: 'PRISM' },
+    desc: { kr: '빛나는 프리즘 링 — 커서 주변을 훑으면 다른 종류가 좌우 베이로 갈라져 밀려나는 최종 분류 장비', en: 'Prism ring: one pass fans different grains apart toward their bays' },
+    trait: { kr: '음파 분리 · 좌우 베이 자동 정렬', en: 'Sonic split · auto left/right alignment' },
+    look: 'prism', sound: 'prism',
+    len: 164, gap: 30, thick: 3.6, push: 1.4, grab: 22, extraCap: 3, blade: 0,
+    fx: { split: 152, splitPush: 420 }
   }
 ];
+
+// Backwards-compatible alias: older modules/saves still say TOOLS.
+export const TOOLS = GEAR;
 
 export const DEVICES = {
   blower: {
@@ -716,9 +761,9 @@ export const STR = {
     brand: '쓱싹 분류대',
     tagline: 'TOP-DOWN TABLE SORTING',
     money: '보유 자금',
-    panelTitle: '작업대 도구',
+    panelTitle: '분류 장비',
     panelEyebrow: 'TABLETOP',
-    tools: '도구', toolsNote: '하나만 사용',
+    tools: '분류 장비 진화', toolsNote: '1~6 교체',
     devices: '분리 장치', devicesNote: '테이블 위로 끌어 놓기',
     upgrades: '설비 개선',
     cash: '정산', cashSub: '분류한 만큼',
@@ -738,7 +783,7 @@ export const STR = {
     unlockStage: '해금',
     stageNow: '현재',
     help: '조작', helpTitle: '조작 방법',
-    helpBody: '좌클릭을 누르면 젓가락 끝이 가리킨 알갱이를 콕 집어 손으로 옮기듯 담습니다.\n우클릭으로 드래그하면 두 짝이 미끄러지며 무리를 쓸어 밀어냅니다 (Shift+우클릭 = V자).\n왼손 젓가락은 손대지 않으면 오른손 반대편을 받쳐 주고, WASD·방향키로 직접 밀거나 F로 그 자리에 고정합니다.\n테이블 톡(Space)은 엉킨 무리를 풀고, 3단계부터는 체·슬롯·경사 홈 같은 기믹을 작동시킵니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스.',
+    helpBody: '좌클릭을 누르면 도구 끝이 가리킨 알갱이를 콕 집어 손으로 옮기듯 담습니다.\n우클릭으로 드래그하면 두 짝(또는 날)이 미끄러지며 무리를 쓸어 밀어냅니다 (Shift+우클릭 = V자).\n1~6 숫자키나 하단 장비 칩으로 보유한 장비를 즉시 바꿉니다. 장비는 [Tab] 설비의 장비 진화에서 순서대로 사서 진화시키고, 단계마다 외형·물리·소리가 달라집니다.\n테이블 톡(Space)은 엉킨 무리를 풀고, 3단계부터는 체·슬롯·경사 홈 같은 기믹을 작동시킵니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스.',
     close: '닫기',
     reset: '초기화', resetConfirm: '모든 진행을 지우고 처음부터 시작할까요?',
     resetDone: '새 테이블을 차렸습니다',
@@ -746,7 +791,7 @@ export const STR = {
     prestigeBody: '테이블을 비우고 명인 인장을 받습니다. 자금과 설비는 초기화되지만, 인장마다 모든 정산이 영구히 +15% 오릅니다.',
     prestigeDo: '인장 받기', prestigeNeed: '누적 {n} 이상 필요',
     wave: '톡', pinch: '집기', wide: 'V자',
-    hintStrip: '좌클릭: 콕 집기   ·   우클릭 드래그: 쓸기   ·   WASD: 왼손   ·   F: 왼손 고정   ·   Space: 톡',
+    hintStrip: '좌클릭: 콕 집기   ·   우클릭 드래그: 쓸기   ·   1~6: 장비 교체   ·   Space: 톡',
     binLabel: '불량 폐기', binSub: '탄 알갱이 · 돌멩이를 여기로',
     contaminated: '오염됨 · 불순물 제거',
     cashContaminated: '혼합 폐기 정산 · 순도 {p}%',
@@ -797,10 +842,12 @@ export const STR = {
     fpsToggle: 'FPS 표시', saveSpeed: '세이브', keyHelp: '키 안내',
     tipsTitle: 'PC 조작', tipsSweep: '쓸기', tipsPinch: '집기', tipsPlow: 'V자', tipsSpread: '벌림',
     tipsCash: '정산', tipsDrawer: '설비', tipsZen: '젠', tipsPause: '설정', tipsTool: '도구',
-    // --- v6 양손 · 단계 기믹 · 복합 등급
-    handLeft: '왼손', handGuard: '자동 가드', handFixed: '고정', handManual: '왼손 조작',
-    handFixedOn: '왼손 젓가락 고정', handFixedOff: '왼손 자동 가드로 복귀',
-    handKeyHint: 'WASD · 방향키로 왼손을 직접 움직입니다',
+    // --- v7 장비 진화 트리
+    gearTitle: '분류 장비 진화', gearSub: 'GEAR EVOLUTION · TIER 1~6',
+    gearTier: 'TIER {n}', gearEvolved: '{name} 진화 완료!', gearEquipped: '{name} 장착',
+    gearLockedPrev: '{prev} 진화 후 해금', gearMaxTier: '최종 장비',
+    gearTrait: '능ς', gearSwap: '1~6 즉시 교체', gearNow: '장착 중',
+    gearEvolve: '진화', gearSelect: '장착',
     sieveDrop: '체 통과 +{n}', sieveBig: '큰 알갱이는 체에 남습니다', sieveName: '체',
     slotName: '슬롯 입구', railName: '경사 홈', staticName: '정전기판', dividerName: '칸막이',
     staticOn: '정전기 충전! {s}초', staticEnd: '정전기 방전', magnetSweepOn: '자석 스윕 — 젓가락에 자성이 붙었습니다',
@@ -817,9 +864,9 @@ export const STR = {
     brand: 'Calm Grain Table',
     tagline: 'TOP-DOWN TABLE SORTING',
     money: 'BALANCE',
-    panelTitle: 'Tabletop Tools',
+    panelTitle: 'Sorting Gear',
     panelEyebrow: 'TABLETOP',
-    tools: 'Tools', toolsNote: 'one at a time',
+    tools: 'Gear evolution', toolsNote: 'keys 1-6',
     devices: 'Separators', devicesNote: 'drag onto the table',
     upgrades: 'Upgrades',
     cash: 'Cash in', cashSub: 'what you sorted',
@@ -839,7 +886,7 @@ export const STR = {
     unlockStage: 'Unlock',
     stageNow: 'Current',
     help: 'Controls', helpTitle: 'How to play',
-    helpBody: 'Left-click to pinch exactly what the tips point at and carry it over.\nRight-drag to sweep the pair across the stone and shove the pile along (Shift+right = wide V).\nThe left chopstick guards the far side of the pile on its own; WASD / arrow keys push it yourself, F pins it in place.\nSpace taps the table to loosen a clump; from stage 3 it also works the sieve, slots, grooves and plates.\nDefect grains poison a bay; drop them in the middle bin for a bonus.',
+    helpBody: 'Left-click to pinch exactly what the tool tip points at and carry it over.\nRight-drag to sweep the pair (or the blade) across the stone and shove the pile along (Shift+right = wide V).\nKeys 1-6 or the gear chips swap between the gear you own. Buy the next tier in [Tab] drawer > Gear evolution; every tier changes the look, the physics and the sound.\nSpace taps the table to loosen a clump; from stage 3 it also works the sieve, slots, grooves and plates.\nDefect grains poison a bay; drop them in the middle bin for a bonus.',
     close: 'Close',
     reset: 'Reset', resetConfirm: 'Erase all progress and start over?',
     resetDone: 'A fresh table is set',
@@ -847,7 +894,7 @@ export const STR = {
     prestigeBody: 'Clear the table and take a seal. Money and gear reset, but every seal raises all payouts by +15% permanently.',
     prestigeDo: 'Take seal', prestigeNeed: 'Needs {n} earned',
     wave: 'Tap', pinch: 'Pinch', wide: 'V-plow',
-    hintStrip: 'Left-click: pinch   ·   Right-drag: sweep   ·   WASD: left hand   ·   F: pin it   ·   Space: tap',
+    hintStrip: 'Left-click: pinch   ·   Right-drag: sweep   ·   1-6: gear   ·   Space: tap',
     binLabel: 'DEFECT BIN', binSub: 'burnt grains & pebbles',
     contaminated: 'Contaminated · clear it out',
     cashContaminated: 'Mixed scrap · {p}%',
@@ -898,9 +945,12 @@ export const STR = {
     fpsToggle: 'FPS counter', saveSpeed: 'Save', keyHelp: 'Keys',
     tipsTitle: 'PC controls', tipsSweep: 'sweep', tipsPinch: 'pinch', tipsPlow: 'V-plow', tipsSpread: 'spread',
     tipsCash: 'cash in', tipsDrawer: 'drawer', tipsZen: 'zen', tipsPause: 'settings', tipsTool: 'tools',
-    handLeft: 'Left hand', handGuard: 'auto guard', handFixed: 'pinned', handManual: 'left hand',
-    handFixedOn: 'Left chopstick pinned', handFixedOff: 'Left chopstick back on guard',
-    handKeyHint: 'WASD / arrows move the left hand',
+    // --- v7 gear evolution tree
+    gearTitle: 'Gear evolution', gearSub: 'GEAR EVOLUTION · TIER 1-6',
+    gearTier: 'TIER {n}', gearEvolved: '{name} evolved!', gearEquipped: '{name} equipped',
+    gearLockedPrev: 'Evolve {prev} first', gearMaxTier: 'Final gear',
+    gearTrait: 'Trait', gearSwap: 'swap with 1-6', gearNow: 'Equipped',
+    gearEvolve: 'Evolve', gearSelect: 'Equip',
     sieveDrop: 'through the sieve +{n}', sieveBig: 'big grains stay on the sieve', sieveName: 'Sieve',
     slotName: 'Slot mouth', railName: 'Groove', staticName: 'Static plate', dividerName: 'Divider',
     staticOn: 'Static charge! {s}s', staticEnd: 'Static discharged', magnetSweepOn: 'Magnet sweep — the chopsticks are magnetised',

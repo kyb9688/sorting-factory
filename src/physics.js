@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — top-down granular physics.
 // Zero gravity: grains lie flat on the table, collide in 2D, stop from friction.
-// The chopsticks are two capsules sweeping the surface; grains are pushed by the
-// shaft normal and dragged by the tool's tangential motion.
+// The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
+// pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r6d';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r7a';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -37,20 +37,20 @@ export class World {
     this.preciseDrops = [];
     this.goldGrabs = [];
     this.zoneTicks = [];
-    // ─── v6: two-hand guard, stage gimmicks
+    // ─── stage gimmicks (v6) + gear effects (v7)
     this.grainScale = 1;        // early batches pour big, chunky grains
-    this.hand = null;           // left-hand chopsticks (a solid, physical guard)
     this.barriers = [];         // static rail segments (slots, dividers)
     this.rails = [];            // sloped grooves the beads roll down
     this.sieve = null;          // stage 3 sieve
     this.staticCharge = null;   // stage 6 electrostatics
-    this.magnetSweep = 0;       // stage 8: the chopsticks are magnetised
+    this.magnetSweep = 0;       // stage 8: the tool is magnetised
     this.railNoise = 0;
     this.sieveFx = [];
+    this.vacuumNoise = 0;       // gear tier 5 intake
+    this.splitNoise = 0;        // gear tier 6 sonic fan
   }
 
   // ─── v6 gimmick plumbing ──────────────────────────────────────────────
-  setHand(h) { this.hand = h; }
   setBarriers(list) { this.barriers = list || []; }
   setRails(list) { this.rails = list || []; }
   setSieve(s) { this.sieve = s || null; }
@@ -393,7 +393,7 @@ export class World {
           }
           // the shaft glides the grain along the stone for a moment after the
           // hit, so a committed stroke carries it instead of nudging it 20px
-          p.slick = Math.max(p.slick || 0, 0.16 + Math.min(0.18, speed / 6000));
+          p.slick = Math.max(p.slick || 0, (0.16 + Math.min(0.18, speed / 6000)) * (tool.glide || 1) + (tool.heavy || 0));
           // shaft friction drags grains along the sweep direction
           p.vx += tvx * 0.06; p.vy += tvy * 0.06;
           p.spin += (tvx * ny - tvy * nx) * 0.0009;
@@ -428,52 +428,88 @@ export class World {
     if (hits) this.contactNoise = Math.min(1, this.contactNoise + hits * 0.02);
   }
 
-  // ------------------------------------------- v6: the left-hand chopsticks
-  // A real, solid pair on the table: it blocks, props and shoves grains. The
-  // player drives it with WASD/arrows, pins it with F, or lets it auto-guard
-  // the far side of the pile while the right hand picks and sweeps.
-  applyHand(h) {
-    if (!h || !h.active) return;
-    const segs = handSegments(h);
-    const hvx = h.vx || 0, hvy = h.vy || 0;
-    const gain = h.fixed ? 0.18 : (h.manual ? 1.0 : 0.6);
+  // ------------------------------------------- v7: gear-specific physics
+  // The evolved gear each adds a real verb on top of push/pinch:
+  //   vacuum — the nozzle drags nearby matching grains to the cursor and,
+  //            while the pinch is closed, gathers them into the carry
+  //   split  — the prism ring fans every kind toward its own bay, so one
+  //            pass over a mixed heap leaves two lanes instead of a smear
+  applyGear(dt, tool) {
+    if (!tool || !tool.active) return;
+    const fx = tool.gearFx;
+    if (!fx) return;
     const grains = this.grains;
-    for (let i = 0; i < grains.length; i++) {
-      const p = grains[i];
-      if (p.leaving || p.held) continue;
-      for (let s = 0; s < segs.length; s++) {
-        const seg = segs[s];
-        const cp = closestOnSeg(p.x, p.y, seg.ax, seg.ay, seg.bx, seg.by);
-        let dx = p.x - cp.x, dy = p.y - cp.y;
-        const reach = p.r + seg.r;
-        const d2 = dx * dx + dy * dy;
-        if (d2 > reach * reach) continue;
-        let d = Math.sqrt(d2);
-        if (d < 0.001) { dx = 0; dy = -1; d = 0.001; }
-        const nx = dx / d, ny = dy / d;
-        const pen = reach - d;
-        p.x += nx * pen * 0.98;
-        p.y += ny * pen * 0.98;
-        // the stick is solid: a grain flying at it loses its normal speed
-        const rel = (p.vx - hvx) * nx + (p.vy - hvy) * ny;
-        if (rel < 0) {
-          p.vx -= nx * rel * 1.15;
-          p.vy -= ny * rel * 1.15;
+    const s = this.scale || 1;
+    const wide = tool.sweepWidthMult || 1;
+
+    if (fx.vacuum && (tool.pinching || tool.sweeping || tool.wide)) {
+      const R = fx.vacuum * s * wide;
+      // the nozzle keeps one kind in its stream: whatever is being carried,
+      // otherwise the kind closest to the mouth
+      let kind = this.held.length ? this.held[0].matId : null;
+      if (!kind) {
+        let bd = 1e9;
+        for (let i = 0; i < grains.length; i++) {
+          const p = grains[i];
+          if (p.leaving || p.held || p.mat.defect) continue;
+          const d = Math.hypot(p.x - tool.x, p.y - tool.y);
+          if (d < bd) { bd = d; kind = p.matId; }
         }
-        const vn = hvx * nx + hvy * ny;
-        if (vn > 2) {
-          const cur = p.vx * nx + p.vy * ny;
-          const target = vn * 1.05 * gain;
-          if (target > cur) { p.vx += nx * (target - cur); p.vy += ny * (target - cur); }
-          const tx = -ny, ty = nx;
-          const vt = hvx * tx + hvy * ty;
-          p.vx += tx * vt * 0.3 * gain;
-          p.vy += ty * vt * 0.3 * gain;
-        }
-        p.sleep = 0;
       }
+      if (!kind) { this.vacuumNoise = 0; return; }
+      const cap = tool.vacuumCap || (tool.grabCap || 2) + 4;
+      let n = 0;
+      for (let i = 0; i < grains.length; i++) {
+        const p = grains[i];
+        if (p.leaving || p.held || p.mat.defect || p.matId !== kind) continue;
+        const dx = tool.x - p.x, dy = tool.y - p.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > R * R || d2 < 4) continue;
+        const d = Math.sqrt(d2);
+        const pull = (1 - d / R) * 1500 * (tool.push || 1);
+        p.vx += (dx / d) * pull * dt;
+        p.vy += (dy / d) * pull * dt;
+        p.slick = Math.max(p.slick || 0, 0.08);
+        p.sleep = 0;
+        n++;
+        if (tool.pinching && d < 16 + p.r && this.held.length < cap) {
+          p.held = true;
+          p.slot = this.held.length;
+          p.lift = 1;
+          this.held.push(p);
+        }
+      }
+      this.vacuumNoise = n;
     }
-    if (h.pushNoise) h.pushNoise = Math.max(0, h.pushNoise - 0.02);
+
+    if (fx.split && (tool.sweeping || tool.wide)) {
+      const R = fx.split * s * wide;
+      const power = fx.splitPush || 420;
+      let n = 0;
+      for (let i = 0; i < grains.length; i++) {
+        const p = grains[i];
+        if (p.leaving || p.held) continue;
+        const dx = p.x - tool.x, dy = p.y - tool.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > R * R || d2 < 9) continue;
+        const d = Math.sqrt(d2);
+        const k = 1 - d / R;
+        const zi = this.zoneIndexFor(p.matId);
+        const z = zi >= 0 ? this.zones[zi] : null;
+        if (z) {
+          const zx = z.x + z.w * 0.5, zy = z.y + z.h * 0.5;
+          const zl = Math.max(1, Math.hypot(zx - p.x, zy - p.y));
+          p.vx += ((zx - p.x) / zl) * power * k * dt;
+          p.vy += ((zy - p.y) / zl) * power * k * dt;
+        } else {
+          p.vx += (dx >= 0 ? 1 : -1) * power * 0.3 * k * dt;
+        }
+        p.slick = Math.max(p.slick || 0, 0.06);
+        p.sleep = 0;
+        n++;
+      }
+      this.splitNoise = n;
+    }
   }
 
   // Static slot walls and dividers.
@@ -628,8 +664,10 @@ export class World {
     // of the nearest grain. Mode 2 (magnet) doubles the reach; the Magnet Grip
     // upgrade widens the radius and the number of grains.
     const magnet = tool.mechMode === 'color_magnet';
-    const R = (tool.grab || 18) * this.scale * 2.1 * (magnet ? 1.6 : 1) * (tool.gripBoost || 1);
-    const cap = Math.max(1, Math.min(22, (tool.grabCap || 3) + (magnet ? 1 : 0) + (tool.gripExtra || 0)));
+    const gearFx = tool.gearFx || {};
+    const gearMagnet = gearFx.magnet || 1;
+    const R = (tool.grab || 18) * this.scale * 2.1 * (magnet ? 1.6 : 1) * (tool.gripBoost || 1) * gearMagnet;
+    const cap = Math.max(1, Math.min(22, (tool.grabCap || 3) + (magnet ? 1 : 0) + (tool.gripExtra || 0) + (gearFx.magnetCap || 0)));
     const cand = [];
     for (const p of this.grains) {
       if (p.leaving || p.held) continue;
@@ -953,6 +991,7 @@ export class World {
     if (tool) { this.lastToolVX = tool.vx; this.lastToolVY = tool.vy; }
     this.buildGrid();
     this.applyTool(tool);
+    this.applyGear(dt, tool);
     this.applyMagnetSweep(dt, tool);
     this.updatePinch(tool);
     this.applyRails(dt);
@@ -1002,9 +1041,6 @@ export class World {
       }
     }
     this.resolvePairs();
-    // the left hand resolves after integration so a fast grain cannot tunnel
-    // through the guard while it is being held back
-    this.applyHand(this.hand);
     this.resolveBarriers();
     this.sweepDefects();
     // keep a hard cap on speed after everything
@@ -1177,13 +1213,21 @@ export function closestOnSeg(px, py, ax, ay, bx, by) {
   return { x: ax + dx * t, y: ay + dy * t };
 }
 
-// Geometry of the two chopsticks / the blade, in table coordinates.
+// Geometry of the two chopsticks / the blade / the intake ring, in table coords.
 export function toolSegments(tool) {
   const g = toolGeometry(tool);
   const segs = [];
   const t = tool.thick;
   if (tool.blade) {
     segs.push({ ax: g.tips[0].x, ay: g.tips[0].y, bx: g.tips[1].x, by: g.tips[1].y, r: t * 0.85, tip: true });
+    return segs;
+  }
+  if (tool.look === 'vacuum' || tool.look === 'prism') {
+    // one short muzzle under the ring instead of two long shafts: everything
+    // the gear does happens at the mouth
+    const r = tool.look === 'prism' ? t * 2.2 : t * 1.8;
+    segs.push({ ax: tool.x, ay: tool.y, bx: tool.x, by: tool.y, r: r, tip: true });
+    segs.push({ ax: tool.x, ay: tool.y, bx: g.base.x * 0.55 + tool.x * 0.45, by: g.base.y * 0.55 + tool.y * 0.45, r: t * 0.9, tip: false });
     return segs;
   }
   for (let i = 0; i < 2; i++) {
@@ -1207,36 +1251,4 @@ export function toolGeometry(tool) {
   return { tips: tips, base: base, d: d, perp: { x: px, y: py }, len: len };
 }
 
-// The left-hand pair (v6): the shape of the right pair, used as a solid guard.
-export function handGeometry(h) {
-  const d = h.dir || { x: -0.62, y: 0.78 };
-  const px = -d.y, py = d.x;
-  const gap = h.gap || 18;
-  const len = h.len || 160;
-  const tips = [
-    { x: h.x + px * gap * 0.5, y: h.y + py * gap * 0.5 },
-    { x: h.x - px * gap * 0.5, y: h.y - py * gap * 0.5 }
-  ];
-  const base = { x: h.x + d.x * len, y: h.y + d.y * len };
-  return { tips: tips, base: base, d: d, perp: { x: px, y: py }, len: len };
-}
-
-export function handSegments(h) {
-  const g = handGeometry(h);
-  const t = h.thick || 2.9;
-  const segs = [];
-  for (let i = 0; i < 2; i++) {
-    segs.push({ ax: g.tips[i].x, ay: g.tips[i].y, bx: g.base.x, by: g.base.y, r: t * 0.9, tip: false });
-    segs.push({ ax: g.tips[i].x, ay: g.tips[i].y, bx: g.tips[i].x, by: g.tips[i].y, r: t * 1.3, tip: true });
-  }
-  // the guard is a real fence: a blade across the pair, a little wider than the
-  // gap, so a fat grain cannot slip around the tip while it is being held back
-  const px = g.perp.x, py = g.perp.y;
-  const half = (h.gap || 18) * 0.5 + 12;
-  segs.push({
-    ax: h.x - px * half, ay: h.y - py * half,
-    bx: h.x + px * half, by: h.y + py * half,
-    r: Math.max(3.4, t * 0.85), tip: false
-  });
-  return segs;
-}
+// v7: one tool, one mouse. There is no second collider on the table.

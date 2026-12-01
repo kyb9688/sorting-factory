@@ -209,14 +209,87 @@ export class AudioEngine {
     }
   }
 
-  // chopstick on slate: woody scrape
-  scrape(speed) {
+  // A tool dragged over slate. Every evolution tier has its own voice:
+  // wood knock, lacquered bamboo thud, titanium tick, silicone friction,
+  // nozzle air and a glassy prism shimmer.
+  scrape(speed, gear, look) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    if (now - this.lastScrape < 0.048) return;
+    const gap = gear === 'silicone' ? 0.07 : gear === 'air' ? 0.075 : 0.048;
+    if (now - this.lastScrape < gap) return;
     this.lastScrape = now;
-    this.burst(680 + Math.random() * 540, 2.8, 0.055, 0.009 + Math.min(0.026, speed * 0.00004), 'bandpass', 0.88);
-    this.burst(280 + Math.random() * 140, 1.4, 0.045, 0.005 + Math.min(0.014, speed * 0.00002), 'lowpass', 0.7);
+    const amt = Math.min(0.032, speed * 0.000045);
+    switch (gear) {
+      case 'bamboo':
+        this.burst(520 + Math.random() * 340, 2.2, 0.07, 0.010 + amt, 'bandpass', 0.62);
+        this.burst(210 + Math.random() * 90, 1.1, 0.06, 0.006 + amt * 0.6, 'lowpass', 0.55);
+        break;
+      case 'metal':
+        // thin steel on stone: a bright, quick tick with almost no body
+        this.burst(3600 + Math.random() * 2200, 4.2, 0.026, 0.007 + amt * 0.7, 'bandpass', 1.4);
+        this.note(2400 + Math.random() * 1200, 0.028, 0.005 + amt * 0.22, 'sine');
+        break;
+      case 'silicone':
+        // soft rubber squeak-friction: low, round, no metallic edge
+        this.burst(240 + Math.random() * 160, 0.9, 0.10, 0.011 + amt, 'lowpass', 0.6);
+        this.burst(760 + Math.random() * 220, 1.4, 0.07, 0.004 + amt * 0.5, 'bandpass', 0.8);
+        break;
+      case 'air':
+        this.burst(620 + Math.random() * 520, 0.7, 0.13, 0.008 + amt * 0.9, 'bandpass', 0.9);
+        break;
+      case 'prism':
+        this.burst(2600 + Math.random() * 1400, 3.0, 0.09, 0.006 + amt * 0.7, 'bandpass', 1.2);
+        this.note(880 + Math.random() * 220, 0.16, 0.004 + amt * 0.15, 'sine');
+        break;
+      default:
+        this.burst(680 + Math.random() * 540, 2.8, 0.055, 0.009 + Math.min(0.026, speed * 0.00004), 'bandpass', 0.88);
+        this.burst(280 + Math.random() * 140, 1.4, 0.045, 0.005 + Math.min(0.014, speed * 0.00002), 'lowpass', 0.7);
+    }
+  }
+
+  // ---------------------------------------------------------- gear voices
+  // the sound of the new tier snapping into the hand
+  gearEquip(sound) {
+    if (!this.ctx || this.muted) return;
+    const sets = {
+      wood: [0, 7], bamboo: [0, 5, 12], metal: [12, 19, 24],
+      silicone: [0, 4], air: [7, 14], prism: [12, 19, 26]
+    };
+    const set = sets[sound] || sets.wood;
+    set.forEach((s, i) => this.bell(392 * Math.pow(2, s / 12), 0.05, i * 0.05));
+    if (sound === 'metal') this.burst(5200, 3.4, 0.07, 0.02, 'highpass', 1.6, this.sfxGain);
+    if (sound === 'silicone') this.burst(300, 0.8, 0.14, 0.03, 'lowpass', 0.6, this.sfxGain);
+    if (sound === 'air') this.burst(900, 0.7, 0.3, 0.03, 'bandpass', 0.8, this.sfxGain);
+    if (sound === 'prism') this.burst(3400, 2.2, 0.4, 0.02, 'bandpass', 1.1, this.sfxGain);
+  }
+
+  // buying the next tier: a short ascending evolution chime
+  evolve(sound) {
+    if (!this.ctx || this.muted) return;
+    [0, 4, 7, 12].forEach((s, i) => this.bell(392 * Math.pow(2, s / 12), 0.07, i * 0.07));
+    this.gearEquip(sound);
+  }
+
+  // vacuum intake while the nozzle is working (rate-limited airy pull)
+  gearIntake(amount) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastIntake || 0) < 0.11) return;
+    this._lastIntake = now;
+    const k = Math.min(1, (amount || 1) / 8);
+    this.burst(480 + Math.random() * 420, 0.55, 0.16, 0.008 + k * 0.022, 'bandpass', 0.75);
+    if (k > 0.4) this.burst(140, 1.2, 0.12, 0.006 + k * 0.012, 'lowpass', 0.5);
+  }
+
+  // prism ring: a clean glassy hum as kinds fan apart
+  gearHum(amount) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastHum || 0) < 0.16) return;
+    this._lastHum = now;
+    const k = Math.min(1, (amount || 1) / 10);
+    this.note(660 + Math.random() * 80, 0.22, 0.004 + k * 0.012, 'sine');
+    this.note(990 + Math.random() * 90, 0.18, 0.003 + k * 0.008, 'triangle', 0.03);
   }
 
   // a grain settling into a bay: a soft tick, or a dull knock if it landed wrong

@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r6d';
-import { AudioEngine } from './audio.js?v=20261201r6d';
-import { Game } from './game.js?v=20261201r6d';
-import { UI } from './ui.js?v=20261201r6d';
+import { Renderer } from './render.js?v=20261201r7a';
+import { AudioEngine } from './audio.js?v=20261201r7a';
+import { Game } from './game.js?v=20261201r7a';
+import { UI } from './ui.js?v=20261201r7a';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -57,8 +57,8 @@ window.addEventListener('resize', queueResize);
 window.addEventListener('orientationchange', () => setTimeout(queueResize, 220));
 
 // -------------------------------------------------------------------- input
-// v6 verbs: LEFT = pick up exactly what the tips point at (precision carry),
-// RIGHT = sweep the pair across the stone. The context menu never opens.
+// v7 verbs: LEFT = pick up exactly what the tips point at (precision carry),
+// RIGHT = sweep the tool across the stone. One mouse drives one tool.
 let lastMove = 0;
 let sweepDown = false;
 let dragDev = null;
@@ -234,13 +234,6 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 // ---------------------------------------------------------------- keyboard
-const handKeys = { up: false, down: false, left: false, right: false };
-function pushHandInput() {
-  const x = (handKeys.right ? 1 : 0) - (handKeys.left ? 1 : 0);
-  const y = (handKeys.down ? 1 : 0) - (handKeys.up ? 1 : 0);
-  game.setHandInput(x, y);
-}
-
 function typingInField(e) {
   const t = e.target;
   if (!t) return false;
@@ -311,12 +304,6 @@ window.addEventListener('keydown', (e) => {
     ui.toggleZen();
     return;
   }
-  if (k === 'f' || k === 'F') {
-    e.preventDefault();
-    audio.resume();
-    game.toggleHandFixed();
-    return;
-  }
   if (k === 'q' || k === 'Q') {
     e.preventDefault();
     audio.resume();
@@ -330,42 +317,23 @@ window.addEventListener('keydown', (e) => {
     game.save();
     return;
   }
-  if (k >= '1' && k <= '4') {
+  if (k >= '1' && k <= '6') {
     e.preventDefault();
+    audio.resume();
     game.toolAt(Number(k) - 1);
     return;
   }
-  // WASD / arrow keys drive the left-hand chopsticks
-  switch (e.code) {
-    case 'KeyW': case 'ArrowUp': handKeys.up = true; break;
-    case 'KeyS': case 'ArrowDown': handKeys.down = true; break;
-    case 'KeyA': case 'ArrowLeft': handKeys.left = true; break;
-    case 'KeyD': case 'ArrowRight': handKeys.right = true; break;
-    case 'ShiftLeft': case 'ShiftRight': tool.wide = !!(tool.sweeping || sweepDown); break;
-    default: return;
-  }
-  e.preventDefault();
-  pushHandInput();
+  // v7: only Shift is a movement modifier now — the guard keys are gone.
+  if (k === 'Shift') tool.wide = !!(tool.sweeping || sweepDown);
 });
 window.addEventListener('keyup', (e) => {
-  let hit = true;
-  switch (e.code) {
-    case 'KeyW': case 'ArrowUp': handKeys.up = false; break;
-    case 'KeyS': case 'ArrowDown': handKeys.down = false; break;
-    case 'KeyA': case 'ArrowLeft': handKeys.left = false; break;
-    case 'KeyD': case 'ArrowRight': handKeys.right = false; break;
-    case 'ShiftLeft': case 'ShiftRight': tool.wide = false; break;
-    default: hit = false;
-  }
-  if (hit) pushHandInput();
+  if (e.key === 'Shift') tool.wide = false;
 });
 window.addEventListener('blur', () => {
   tool.wide = false;
   tool.pinching = false;
   sweepDown = false;
   dragDev = null;
-  handKeys.up = handKeys.down = handKeys.left = handKeys.right = false;
-  pushHandInput();
 });
 
 // --------------------------------------------------------------- main loop

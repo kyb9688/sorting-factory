@@ -1,7 +1,7 @@
 {
   "name": "sssort-pc",
   "productName": "SsSort",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "description": "쓱싹 분류대 · Calm Grain Table — PC / Steam desktop build",
   "main": "electron-main.js",
   "author": "kyb9688",

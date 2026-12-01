@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry, handGeometry } from './physics.js?v=20261201r6d';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r6d';
+import { toolGeometry } from './physics.js?v=20261201r7a';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r7a';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -262,7 +262,6 @@ export class Renderer {
     this.drawGrains(ctx, world);
     this.drawZoneLabels(ctx, world);
     this.drawPulse(ctx, world);
-    if (!state || state.started) this.drawHand(ctx, world);
     if (!state || state.started) this.drawTool(ctx, tool, world);
     this.drawTexts(ctx, dt);
     this.drawSparkles(ctx, dt);
@@ -1131,67 +1130,91 @@ export class Renderer {
     ctx.restore();
   }
 
-  // ─── v6: the left-hand pair, a living guard on the stone
-  drawHand(ctx, world) {
-    const h = world.hand;
-    if (!h || !h.active) return;
-    const g = handGeometry(h);
-    const tb = this.table;
-    const driving = h.manual && !h.fixed;
-    if (this.q.shadows > 0) {
-      ctx.save();
-      roundRect(ctx, tb.x, tb.y, tb.w, tb.h, tb.r);
-      ctx.clip();
-      ctx.globalAlpha = (this.q.shadows === 2 ? 0.5 : 0.3);
-      ctx.translate(5, 7);
-      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = h.thick * 2.1;
-      for (const tip of g.tips) {
-        ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.lineTo(g.base.x, g.base.y); ctx.stroke();
-      }
-      ctx.restore();
-    }
-    for (let i = 0; i < 2; i++) {
-      const tip = g.tips[i];
-      ctx.save();
-      ctx.lineCap = 'round';
-      const grad = ctx.createLinearGradient(tip.x, tip.y, g.base.x, g.base.y);
-      grad.addColorStop(0, '#efe0bc');
-      grad.addColorStop(0.18, '#c2a271');
-      grad.addColorStop(0.6, '#8f7449');
-      grad.addColorStop(1, '#5c4527');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = h.thick * 2.35;
-      ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.lineTo(g.base.x, g.base.y); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,247,222,0.32)';
-      ctx.lineWidth = h.thick * 0.45;
-      ctx.beginPath(); ctx.moveTo(tip.x + 1, tip.y + 1); ctx.lineTo(g.base.x + 1, g.base.y + 1); ctx.stroke();
-      ctx.fillStyle = '#e3cda0';
-      ctx.beginPath(); ctx.arc(tip.x, tip.y, h.thick * 1.0, 0, TAU); ctx.fill();
-      ctx.restore();
-    }
-    const p0 = g.tips[0], p1 = g.tips[1];
+  // ─── v7: gear silhouettes ──────────────────────────────────────────
+  // The evolved gear is not a reskin: a nozzle looks like a nozzle, a prism
+  // ring glows, tweezers are two steel needles. drawTool dispatches here.
+  drawVacuum(ctx, tool, g) {
+    const working = !!(tool.sweeping || tool.pinching || tool.wide);
     ctx.save();
-    if (h.fixed) {
-      // pinned: a small brass nail so the player can see it will not drift
-      const cx = h.x, cy = h.y;
-      ctx.fillStyle = 'rgba(255,232,180,0.9)';
-      ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,238,196,0.85)';
+    ctx.lineCap = 'round';
+    // rubber hose out to the table edge
+    ctx.strokeStyle = '#1b1f24';
+    ctx.lineWidth = tool.thick * 2.3;
+    ctx.beginPath(); ctx.moveTo(tool.x, tool.y); ctx.lineTo(g.base.x, g.base.y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(150,205,235,0.30)';
+    ctx.lineWidth = tool.thick * 0.8;
+    ctx.beginPath(); ctx.moveTo(tool.x, tool.y); ctx.lineTo(g.base.x, g.base.y); ctx.stroke();
+    // steel intake ring
+    const R = 16 + (working ? 3 : 0);
+    const grad = ctx.createRadialGradient(tool.x, tool.y, R * 0.35, tool.x, tool.y, R + 4);
+    grad.addColorStop(0, 'rgba(120,190,230,0.06)');
+    grad.addColorStop(0.7, 'rgba(160,210,240,0.22)');
+    grad.addColorStop(1, 'rgba(226,240,250,0.86)');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, R + 4, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#d5e2ec';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(90,175,225,0.8)';
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([5, 6]);
+    ctx.lineDashOffset = -(this.time * 26) % 22;
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, R + 8, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    if (working) {
+      // inward arrows: the mouth is breathing grains in
+      ctx.strokeStyle = 'rgba(170,225,255,0.75)';
       ctx.lineWidth = 1.6;
+      for (let i = 0; i < 6; i++) {
+        const a = this.time * 2.2 + i * (TAU / 6);
+        const r0 = R + 12, r1 = R + 4;
+        ctx.beginPath();
+        ctx.moveTo(tool.x + Math.cos(a) * r0, tool.y + Math.sin(a) * r0);
+        ctx.lineTo(tool.x + Math.cos(a) * r1, tool.y + Math.sin(a) * r1);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawPrism(ctx, tool, g) {
+    const working = !!(tool.sweeping || tool.wide);
+    ctx.save();
+    // glass shaft
+    ctx.lineCap = 'round';
+    const shaft = ctx.createLinearGradient(tool.x, tool.y, g.base.x, g.base.y);
+    shaft.addColorStop(0, 'rgba(236,246,255,0.85)');
+    shaft.addColorStop(0.5, 'rgba(180,205,230,0.5)');
+    shaft.addColorStop(1, 'rgba(120,140,170,0.25)');
+    ctx.strokeStyle = shaft;
+    ctx.lineWidth = tool.thick * 1.5;
+    ctx.beginPath(); ctx.moveTo(tool.x, tool.y); ctx.lineTo(g.base.x, g.base.y); ctx.stroke();
+    // prism head: a small glass triangle with a spectral body
+    const r = 15;
+    ctx.beginPath();
+    ctx.moveTo(tool.x, tool.y - r);
+    ctx.lineTo(tool.x + r * 0.92, tool.y + r * 0.62);
+    ctx.lineTo(tool.x - r * 0.92, tool.y + r * 0.62);
+    ctx.closePath();
+    const pg = ctx.createLinearGradient(tool.x - r, tool.y + r, tool.x + r, tool.y - r);
+    pg.addColorStop(0, 'rgba(255,140,180,0.55)');
+    pg.addColorStop(0.35, 'rgba(255,224,140,0.55)');
+    pg.addColorStop(0.62, 'rgba(140,245,205,0.55)');
+    pg.addColorStop(1, 'rgba(150,190,255,0.6)');
+    ctx.fillStyle = pg;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245,252,255,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // sonic rings
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
+    for (let i = 0; i < 2; i++) {
+      const rr = r + 7 + i * 9 + pulse * 2;
+      ctx.strokeStyle = 'hsla(' + ((this.time * 80 + i * 90) % 360) + ', 85%, 72%, ' + (0.42 - i * 0.14) + ')';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy);
-      ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8);
+      ctx.arc(tool.x, tool.y, rr, working ? 0 : 0.6, working ? TAU : TAU - 0.6);
       ctx.stroke();
-    } else {
-      // a soft guard line between the tips
-      const a = driving ? 0.55 : 0.3;
-      ctx.strokeStyle = 'rgba(186,226,196,' + a + ')';
-      ctx.lineWidth = driving ? 2.2 : 1.5;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
-      ctx.setLineDash([]);
     }
     ctx.restore();
   }
@@ -1268,11 +1291,11 @@ export class Renderer {
     ctx.restore();
     }
 
-    // shafts
+    // ─── v7: the silhouette follows the equipped tier
+    const look = tool.look || 'wood';
     if (tool.blade) {
       const pp = g.perp;
-      const half = tool.gap * 0.5;
-      const hw = 13;
+      const hw = look === 'silicone' ? 15 : 13;
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(g.tips[0].x - pp.x * hw, g.tips[0].y - pp.y * hw);
@@ -1281,59 +1304,114 @@ export class Renderer {
       ctx.lineTo(g.tips[0].x + pp.x * hw, g.tips[0].y + pp.y * hw);
       ctx.closePath();
       const grd = ctx.createLinearGradient(g.base.x - pp.x * hw, g.base.y - pp.y * hw, g.base.x + pp.x * hw, g.base.y + pp.y * hw);
-      grd.addColorStop(0, '#2c2f33');
-      grd.addColorStop(0.4, '#6e747c');
-      grd.addColorStop(1, '#22262a');
+      if (look === 'silicone') {
+        grd.addColorStop(0, '#4a5560');
+        grd.addColorStop(0.42, '#aab6c1');
+        grd.addColorStop(1, '#39424b');
+      } else {
+        grd.addColorStop(0, '#2c2f33');
+        grd.addColorStop(0.4, '#6e747c');
+        grd.addColorStop(1, '#22262a');
+      }
       ctx.fillStyle = grd;
       ctx.fill();
-      // silicone edge
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#d9cfc0';
+      // soft silicone lip along the working edge
+      ctx.lineWidth = look === 'silicone' ? 6.5 : 5;
+      ctx.strokeStyle = look === 'silicone' ? '#eef3f7' : '#d9cfc0';
       ctx.beginPath();
       ctx.moveTo(g.tips[0].x, g.tips[0].y);
       ctx.lineTo(g.tips[1].x, g.tips[1].y);
       ctx.stroke();
+      if (look === 'silicone') {
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(120,190,230,0.55)';
+        ctx.beginPath();
+        ctx.moveTo(g.tips[0].x, g.tips[0].y + 4);
+        ctx.lineTo(g.tips[1].x, g.tips[1].y + 4);
+        ctx.stroke();
+      }
       ctx.restore();
       return;
     }
 
-    for (let i = 0; i < 2; i++) {
-      const tip = g.tips[i];
-      const halo = 1 + (tool.spreadT || 0) * 0.04;
-      ctx.save();
-      ctx.lineCap = 'round';
-      // body
-      const grad = ctx.createLinearGradient(tip.x, tip.y, g.base.x, g.base.y);
-      grad.addColorStop(0, '#f4e2b6');
-      grad.addColorStop(0.16, '#cfa76a');
-      grad.addColorStop(0.55, '#a07c47');
-      grad.addColorStop(1, '#6a4f2c');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = tool.thick * 2.55 * halo;
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.lineTo(g.base.x, g.base.y);
-      ctx.stroke();
-      // highlight
-      ctx.strokeStyle = 'rgba(255,247,222,0.46)';
-      ctx.lineWidth = tool.thick * 0.5;
-      ctx.beginPath();
-      ctx.moveTo(tip.x + 1.2, tip.y + 0.8);
-      ctx.lineTo(g.base.x + 1.2, g.base.y + 0.8);
-      ctx.stroke();
-      // dark side
-      ctx.strokeStyle = 'rgba(28,18,6,0.42)';
-      ctx.lineWidth = tool.thick * 0.34;
-      ctx.beginPath();
-      ctx.moveTo(tip.x - 1.4, tip.y + 1.2);
-      ctx.lineTo(g.base.x - 1.4, g.base.y + 1.2);
-      ctx.stroke();
-      // tip
-      ctx.fillStyle = '#e8d2a2';
-      ctx.beginPath();
-      ctx.arc(tip.x, tip.y, tool.thick * 1.05, 0, TAU);
-      ctx.fill();
-      ctx.restore();
+    if (look === 'vacuum') {
+      this.drawVacuum(ctx, tool, g);
+    } else if (look === 'prism') {
+      this.drawPrism(ctx, tool, g);
+    } else {
+      // wood / lacquered bamboo / titanium needles
+      const pal = look === 'bamboo'
+        ? ['#8a5a2e', '#4e2f18', '#241207', '#140a04']
+        : look === 'titanium'
+          ? ['#f2f7fb', '#c3ced9', '#7d8b98', '#46505b']
+          : ['#f4e2b6', '#cfa76a', '#a07c47', '#6a4f2c'];
+      for (let i = 0; i < 2; i++) {
+        const tip = g.tips[i];
+        const halo = 1 + (tool.spreadT || 0) * 0.04;
+        ctx.save();
+        ctx.lineCap = 'round';
+        const grad = ctx.createLinearGradient(tip.x, tip.y, g.base.x, g.base.y);
+        grad.addColorStop(0, pal[0]);
+        grad.addColorStop(0.16, pal[1]);
+        grad.addColorStop(0.55, pal[2]);
+        grad.addColorStop(1, pal[3]);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = tool.thick * 2.55 * halo * (look === 'titanium' ? 0.78 : 1);
+        ctx.beginPath();
+        ctx.moveTo(tip.x, tip.y);
+        ctx.lineTo(g.base.x, g.base.y);
+        ctx.stroke();
+        // highlight
+        ctx.strokeStyle = look === 'titanium' ? 'rgba(255,255,255,0.85)' : look === 'bamboo' ? 'rgba(255,214,150,0.42)' : 'rgba(255,247,222,0.46)';
+        ctx.lineWidth = Math.max(0.9, tool.thick * 0.42);
+        ctx.beginPath();
+        ctx.moveTo(tip.x + 1.2, tip.y + 0.8);
+        ctx.lineTo(g.base.x + 1.2, g.base.y + 0.8);
+        ctx.stroke();
+        // dark side
+        ctx.strokeStyle = 'rgba(18,10,4,0.42)';
+        ctx.lineWidth = tool.thick * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(tip.x - 1.4, tip.y + 1.2);
+        ctx.lineTo(g.base.x - 1.4, g.base.y + 1.2);
+        ctx.stroke();
+        if (look === 'bamboo') {
+          // grip grooves: two brass rings down each shaft
+          ctx.strokeStyle = 'rgba(236,190,110,0.85)';
+          ctx.lineWidth = 1.6;
+          for (const f of [0.22, 0.4]) {
+            const gx = tip.x + (g.base.x - tip.x) * f;
+            const gy = tip.y + (g.base.y - tip.y) * f;
+            const nx = -(g.base.y - tip.y), ny = (g.base.x - tip.x);
+            const nl = Math.hypot(nx, ny) || 1;
+            const rr = tool.thick * 1.5;
+            ctx.beginPath();
+            ctx.moveTo(gx - (nx / nl) * rr, gy - (ny / nl) * rr);
+            ctx.lineTo(gx + (nx / nl) * rr, gy + (ny / nl) * rr);
+            ctx.stroke();
+          }
+        }
+        if (look === 'titanium') {
+          // sharp needle point + a cool glint
+          ctx.fillStyle = '#f7fbff';
+          ctx.beginPath();
+          ctx.moveTo(tip.x + 0.6, tip.y - 6);
+          ctx.lineTo(tip.x + 5.2, tip.y + 1.2);
+          ctx.lineTo(tip.x + 0.6, tip.y + 3.4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = 'rgba(190,225,255,0.9)';
+          ctx.beginPath();
+          ctx.arc(tip.x + 1, tip.y, 1.7, 0, TAU);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = look === 'bamboo' ? '#e7c08a' : '#e8d2a2';
+          ctx.beginPath();
+          ctx.arc(tip.x, tip.y, tool.thick * 1.05, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
 
     // pinch glow + closed-tip bracket so "holding" never reads as "one stick"

@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r6d';
-import { fmtClock } from './game.js?v=20261201r6d';
+import { STAGES, GEAR, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r7a';
+import { fmtClock } from './game.js?v=20261201r7a';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -98,7 +98,7 @@ export class UI {
     $.toolChips.addEventListener('click', (e) => {
       const btn = e.target.closest('.tool-chip');
       if (!btn) return;
-      const i = TOOLS.findIndex((x) => x.id === btn.dataset.tool);
+      const i = GEAR.findIndex((x) => x.id === btn.dataset.tool);
       if (i >= 0) g.toolAt(i);
     });
   }
@@ -159,11 +159,11 @@ export class UI {
     const box = this.$.toolChips;
     if (!box) return;
     box.innerHTML = '';
-    TOOLS.forEach((tool, i) => {
+    GEAR.forEach((tool, i) => {
       const b = document.createElement('button');
-      b.className = 'tool-chip';
+      b.className = 'tool-chip tier-' + tool.tier;
       b.dataset.tool = tool.id;
-      b.title = tool.name[this.lang] + ' (' + (i + 1) + ')';
+      b.title = tool.name[this.lang] + ' (' + (i + 1) + ') — ' + tool.trait[this.lang];
       b.innerHTML = '<kbd>' + (i + 1) + '</kbd><span>' + tool.short[this.lang] + '</span>';
       box.appendChild(b);
     });
@@ -190,7 +190,7 @@ export class UI {
     if (this.panelOpen) this.buildPanel();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'PC EDITION v6.0 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.seed.textContent = 'PC EDITION v7.0 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
     this.$.auto.checked = !!st.auto;
   }
 
@@ -325,15 +325,23 @@ export class UI {
     const $ = this.$;
 
     $.toolList.innerHTML = '';
-    TOOLS.forEach((tool) => {
-      const owned = st.tools.indexOf(tool.id) >= 0;
+    GEAR.forEach((tool) => {
+      const owned = g.hasGear(tool.id);
       const using = st.tool === tool.id;
+      const prev = g.gearPrev(tool);
+      const needPrev = !owned && prev && !g.hasGear(prev.id);
       const row = document.createElement('button');
-      row.className = 'row' + (using ? ' active' : '') + (owned ? '' : ' buyable');
-      const price = owned ? (using ? t(L, 'use') : t(L, 'equip')) : '₩ ' + fmt(tool.cost);
+      row.className = 'row gear-row tier-' + tool.tier +
+        (using ? ' active' : '') + (owned ? '' : needPrev ? ' locked' : ' buyable');
+      let price;
+      if (using) price = t(L, 'gearNow');
+      else if (owned) price = t(L, 'gearSelect');
+      else if (needPrev) price = t(L, 'gearLockedPrev', { prev: prev.short[L] });
+      else price = '₩ ' + fmt(tool.cost);
       row.innerHTML =
-        '<span class="row-i tool-i ' + tool.id + '"></span>' +
-        '<span class="row-t"><b>' + tool.name[L] + '</b><i>' + tool.desc[L] + '</i></span>' +
+        '<span class="row-i tool-i ' + tool.id + '"><em class="gear-tier">' + tool.tier + '</em></span>' +
+        '<span class="row-t"><b>' + tool.name[L] + '</b><i>' + tool.desc[L] + '</i>' +
+        '<u class="gear-trait">' + tool.trait[L] + '</u></span>' +
         '<span class="row-p ' + (owned ? 'muted' : '') + '">' + price + '</span>';
       row.addEventListener('click', () => g.buyTool(tool.id));
       $.toolList.appendChild(row);
@@ -457,12 +465,10 @@ export class UI {
       ['좌클릭', '콕 집어 옮기기 — 가리킨 알갱이를 집어 나름'],
       ['우클릭 드래그', '쓸어 밀기 — 이동 방향으로 각도가 따라 돈다'],
       ['Shift + 우클릭', 'V자로 넓게 밀기'],
-      ['WASD · 방향키', '왼손 젓가락 조작 — 받치고 가두는 가드'],
-      ['F', '왼손 젓가락 지금 자리에 고정 / 해제'],
-      ['휠', '젓가락 벌림 조절'],
+      ['1 ~ 6', '장비 진화 단계 교체 (보유한 장비)'],
+      ['휠', '도구 벌림 조절'],
       ['Q', '분류 방식 전환 (5종)'],
       ['Space', '테이블 톡 · 체 흔들기 · 정전기 충전'],
-      ['1 - 4', '도구 교체'],
       ['Enter', '정산 (등급 조건은 정산 버튼 위에서 확인)'],
       ['Tab', '업그레이드 & 장치'],
       ['H', '젠 모드 (HUD 숨김)'],
@@ -472,12 +478,10 @@ export class UI {
       ['left click', 'pick up the grain you point at'],
       ['right drag', 'sweep — the tips turn with your drag'],
       ['Shift + right', 'wide V-plow'],
-      ['WASD · arrows', 'the left chopstick — the guard that props and traps'],
-      ['F', 'pin the left chopstick exactly where it is'],
-      ['wheel', 'spread the tips'],
+      ['1 ~ 6', 'swap between the gear tiers you own'],
+      ['wheel', 'spread the tool'],
       ['Q', 'cycle the 5 sorting mechanisms'],
       ['Space', 'table tap · sieve shake · static charge'],
-      ['1 - 4', 'tools'],
       ['Enter', 'cash in (grade gates sit above the button)'],
       ['Tab', 'upgrades & devices'],
       ['H', 'zen mode'],
@@ -593,9 +597,8 @@ export class UI {
       '<div class="help-grid">' +
       '<div><kbd>좌클릭</kbd><span>' + (L === 'kr' ? '콕 집기' : 'pinch') + '</span></div>' +
       '<div><kbd>우클릭</kbd><span>' + (L === 'kr' ? '쓸기' : 'sweep') + '</span></div>' +
-      '<div><kbd>WASD</kbd><span>' + (L === 'kr' ? '왼손 젓가락' : 'left hand') + '</span></div>' +
-      '<div><kbd>F</kbd><span>' + (L === 'kr' ? '왼손 고정' : 'pin left') + '</span></div>' +
-      '<div><kbd>1 - 4</kbd><span>' + (L === 'kr' ? '도구 교체' : 'tools') + '</span></div>' +
+      '<div><kbd>Shift+우클릭</kbd><span>' + (L === 'kr' ? 'V자' : 'V-plow') + '</span></div>' +
+      '<div><kbd>1 ~ 6</kbd><span>' + (L === 'kr' ? '장비 교체' : 'gear') + '</span></div>' +
       '<div><kbd>Space</kbd><span>' + (L === 'kr' ? '테이블 톡' : 'table tap') + '</span></div>' +
       '<div><kbd>Enter</kbd><span>' + (L === 'kr' ? '정산' : 'cash in') + '</span></div>' +
       '<div><kbd>Tab</kbd><span>' + (L === 'kr' ? '설비 패널' : 'drawer') + '</span></div>' +

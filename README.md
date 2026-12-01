@@ -1,9 +1,9 @@
 # 🥢 쓱싹 분류대 · Calm Grain Table — PC Edition
 
 A top-down tabletop ASMR sorting game for **desktop 16:9 / Steam**. Grains are poured onto a
-dark stone table; **two pairs of chopsticks** — one in each hand — sort them into the bays
-etched at the table's edges. Cash the sorted pile in for a grade, then spend it on upgrades
-and table-top devices so the next batch sorts itself.
+dark stone table; **one tool, driven by one mouse**, sorts them into the bays etched at the
+table's edges. Cash the sorted pile in for a grade, spend it on upgrades and table-top
+devices, and evolve that tool from a plain wooden chopstick into a prism sonic aligner.
 
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
@@ -21,7 +21,7 @@ and table-top devices so the next batch sorts itself.
 - **Save migration** — the old mobile-era save (`sssort.tabletop.v3`) is picked up
   automatically the first time the PC build loads.
 
-## v6 — two hands, five verbs, graded real
+## v7 — one hand, six gear tiers, graded real
 
 ### 1. The first batch is a handful, not a carpet
 
@@ -42,20 +42,33 @@ The browser context menu is blocked on the table and its frame, so a right-drag 
 interrupted. The title screen, the bottom hint strip, the in-game 조작 screen and the
 settings key list all say the same thing.
 
-### 3. Two hands, two pairs
+**There is no second tool any more.** v7 removed the support chopsticks along with their
+movement/pin keys, the auto-guard AI and their collider on the stone. One pointer, one tool —
+everything you do on the table is the mouse.
 
-The right hand is the mouse. The **left hand holds the second pair** and is a real collider:
-it props grains, walls off an escape lane, and shoves when you drive it.
+### 3. One tool that evolves into six (장비 진화)
 
-- **idle** — it tracks a guard position on the far side of the pile from your right hand
-- **`WASD` / arrows** — drive it yourself
-- **`F`** — pin it exactly where it is (press again to hand it back to the auto-guard)
+Money no longer buys a side-grade; it **evolves the tool you are holding**. Each tier changes
+the silhouette, the physics and the ASMR voice together, and every tier you own stays
+selectable with `1`–`6` (or the gear chips in the bottom bar / the drawer list).
+
+| # | gear | cost | what actually changes |
+|---|---|---|---|
+| 1 | **나무 젓가락** Wooden Chopsticks | — | base pair: one grain per pinch, a light sweep |
+| 2 | **옻칠 대나무 젓가락** Lacquered Bamboo | ₩1,200 | grip grooves, +45 % sweep radius, **2 grains per pinch**, longer glide, deeper wooden thud |
+| 3 | **정밀 티타늄 핀셋** Titanium Tweezers | ₩8,000 | two steel needles: **same-kind magnet pull at 1.9× radius**, +2 carry, faster snap, bright metal tick |
+| 4 | **실리콘 와이드 스크래퍼** Silicone Scraper | ₩26,000 | a wide blade that shoves a whole heap in one heavy stroke, soft silicone friction |
+| 5 | **공압 진공 노즐** Pneumatic Vacuum Nozzle | ₩120,000 | intake ring: sweeping or holding sucks nearby **same-kind** grains to the mouth (and into the pinch), airy ASMR |
+| 6 | **프리즘 음파 정렬기** Prism Sonic Aligner | ₩520,000 | glowing prism ring: one pass **fans each kind toward its own bay**, leaving two clean lanes — glassy hum |
+
+Tiers unlock in order (you must own the previous one), the cost curve is tuned for the same
+~2-hour run as the stage gates, and pinching still keeps to the single kind you point at.
 
 ### 4. Every stage sorts a different way
 
 | stage | gimmick | what changes |
 |---|---|---|
-| 01–02 | 양손 젓가락 | one grain at a time, the guard hand, the plain slab |
+| 01–02 | 기본 테이블 | one grain at a time on the plain slab |
 | 03 | **체 거르기 (sieve)** | shake the sieve (`Space` over it) — the sand falls through into its tray, the steel balls ride on top |
 | 04 | **좁은 슬롯 트레이** | every bay mouth is a narrow slot framed by brass rails: precision alignment or carry it in by hand |
 | 05 | **경사 홈 (grooves)** | beads dropped in a groove roll downhill into their corner bay |
@@ -86,11 +99,12 @@ Payout multiplier per grade: X ×0.06 · D ×0.22 · C ×0.55 · B ×1.0 · A ×
 ## What is inside
 
 - **Top-down granular physics** (`src/physics.js`) — zero gravity, spatial-hash broad phase,
-  impulse solver with positional relaxation, per-material friction, swept chopstick
-  collisions, the left-hand guard collider, static slot walls, sloped grooves, a sieve,
-  electrostatics and a magnetised sweep.
-- **The tool** — two chopstick capsules from the right edge of the screen; the left hand's
-  pair comes in from the left.
+  impulse solver with positional relaxation, per-material friction, swept tool collisions,
+  a vacuum intake and a sonic splitter on the top tiers, static slot walls, sloped grooves,
+  a sieve, electrostatics and a magnetised sweep. Only one collider follows the mouse.
+- **The gear** (`GEAR` in `src/config.js`) — six evolution tiers, each with its own look,
+  reach/push/pinch numbers, physical verb and audio profile; `src/render.js` draws a
+  different silhouette per tier (wood, lacquer, needles, blade, ring, prism).
 - **Sorting bays** — etched bays on the table edge with live purity and count.
   Two bays for stages 1–3, three for stages 4 and 6, four corners for stages 5, 7 and 8.
 - **Table-top devices** (`src/game.js`) — air nozzle, vibrating bar, magnet bar,
@@ -128,7 +142,8 @@ Pinching always keeps to the kind you point at; the **[특수] 자석 집게 확
 | 08 | cleanroom | 웨이퍼 · 나노칩 · 쇠구슬 · 코어 (59) | 자석 스윕 | ₩10,000,000 |
 
 The Lv.0 column is the config base; the pour is that base ×0.85–1.2 depending on the window
-size (stage 1: 16–22 grains), and ×1.8 … ×19.5 with the 물량 확장 upgrade.
+size (stage 1: **21 grains**, each ~1.85× radius, i.e. one grain at a time), and ×1.8 … ×19.5
+with the 물량 확장 upgrade.
 Every gate is measured on **누적 정산** and is tuned so a stage takes roughly five batches at
 the volume level you reach by then (a focused run is still about two hours).
 
@@ -140,11 +155,9 @@ the volume level you reach by then (a focused run is still about two hours).
 | **left click** | 콕 집기 — pick up the grain you point at |
 | **right drag** | 쓸어 밀기 (sweep) |
 | **Shift + right** | V자 (wide plow) |
-| **WASD / arrows** | drive the left-hand chopsticks |
-| **`F`** | pin the left-hand chopsticks in place |
-| wheel | chopstick spread (on-cursor ruler) |
+| wheel | tool spread (on-cursor ruler) |
 | `Q` | cycle the five sorting mechanisms |
-| `1` `2` `3` `4` | 나무젓가락 / 대나무 / 스크레이퍼 / 정전기 브러시 |
+| `1` … `6` | 장비 진화 단계 교체 — whichever tiers you own |
 | `Space` | table tap · sieve shake · static charge |
 | `Enter` | cash in sorted trays |
 | `Tab` | open/close the upgrade & device drawer |
@@ -160,7 +173,7 @@ the volume level you reach by then (a focused run is still about two hours).
 
 ## Mastery (분류 명인)
 
-A seal resets money, tools and devices but lifts every payout by **+15 %** forever and
+A seal resets money, gear and devices but lifts every payout by **+15 %** forever and
 hands you one seal to spend on a perk. Each seal costs more than the last
 (₩650,000 × 1.55ⁿ) and only money earned **since the previous seal** counts, so a big
 lifetime total cannot be farmed for free seals.
@@ -171,11 +184,13 @@ Static site, no build step. Serve the folder and open `index.html`:
 
 ```bash
 python3 -m http.server 8080
+# gear / stage / physics QA (real modules, Node 20+)
+node test/qa.mjs
 ```
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
 script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The current tag is
-`20261201r6a`.
+`20261201r7a`.
 
 ### Desktop / Steam packaging
 
@@ -183,7 +198,7 @@ script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The curr
 cd desktop
 npm install
 npm start        # run the Electron wrapper
-npm run dist     # build dist/SsSort-6.0.0-portable.exe + setup.exe
+npm run dist     # build dist/SsSort-7.0.0-portable.exe + setup.exe
 ```
 
 See [`desktop/README.md`](desktop/README.md) for the full SteamPipe guide and optional
