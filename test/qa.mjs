@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v10 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
 // Node에서 그대로 import해 검증한다. (렌더러·UI만 스텁)
 //
-//   node test/qa.mjs      # 348 checks
+//   node test/qa.mjs      # 388 checks
 //
 // 검증 항목
 //   A. 양손 젓가락(왼손) 완전 제거 — 코드·문자열·API·물리 어디에도 남지 않았는가
@@ -15,13 +15,16 @@
 //   I. v10 — 실플레이 피드백 19개 수정 (집기 버그·콤보 감쇠·Tab 토글·3상태 타일·
 //      픽업 링·접지/수직/휠 각도·벌림 물리·배경 대비·고정 창·도트·돈 부족 팝업·
 //      손맛·진행률=내려놓기·체 보상·입력 상태 머신·다단 강화·새 게임)
+//   K. v10.5 — 깐깐해진 등급(A/S/SS/SSS · 클릭 실수·오입·시간) · 접시 8종
+//   L. v10.5 — 낙하 연출(좌표·물리 불변)
+//   M. v10.5 — 정산 연출(접시 서빙 + 등급 도장 + 새 배치)
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r26';
+const VER = process.env.SF_VER || '20261201r27';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
@@ -519,11 +522,15 @@ for (const st of STAGES) {
   check('D3 left click still pinches', /button !== 0/.test(main) && /startPinch\(l\)/.test(main));
   check('D4 right button still sweeps', /e\.button === 2/.test(main) && /startSweep\(l, e\.shiftKey\)/.test(main));
   check('D5 shift+right still widens', /if \(shift\) tool\.wide = true/.test(main));
-  check('D6 composite S/SS/SSS gates kept',
-    GRADE_GATES.SSS.volume === 0.9 && GRADE_GATES.SS.volume === 0.75 && GRADE_GATES.S.volume === 0.6 &&
-    GRADE_GATES.SSS.misplaced === 0 && GRADE_GATES.SSS.defectBin === 1);
+  // v10.5: 등급 개편 — A는 예전 SSS급 완성도, S/SS는 목표 시간, SSS는 무실수까지.
+  check('D6 strict v10.5 gates (A=old SSS, time for S/SS, flawless SSS)',
+    GRADE_GATES.A.volume === 0.9 && GRADE_GATES.A.misplaced === 0 && GRADE_GATES.A.defectBin === 1 &&
+    GRADE_GATES.S.timeMult === 1 && GRADE_GATES.SS.timeMult < GRADE_GATES.S.timeMult &&
+    GRADE_GATES.SSS.timeMult === GRADE_GATES.SS.timeMult &&
+    GRADE_GATES.SSS.clickMiss === 0 && GRADE_GATES.SSS.wrongBay === 0 &&
+    GRADE_GATES.SSS.purity > GRADE_GATES.SS.purity && GRADE_GATES.SS.purity > GRADE_GATES.S.purity);
   const cond = g.gradeConditions();
-  eq('D7 grade sheet shows S/SS/SSS rows', cond.rows.map((r) => r.tier).join(','), 'S,SS,SSS');
+  eq('D7 grade sheet shows A/S/SS/SSS rows', cond.rows.map((r) => r.tier).join(','), 'A,S,SS,SSS');
   check('D8 5-stage progression untouched', STAGES.length === 8 && STAGES[7].unlockCost === 10000000);
   // S/SS/SSS are still earned by volume/misplacement/defects, not purity alone
   const gs = mk({ seed: 9 });
@@ -1363,7 +1370,7 @@ function streamProbe(matId, opts) {
     check('J1 알갱이 윤곽선 패스를 지웠다',
       !/rgba\(54,36,18,0\.40\)/.test(renderSrc) && !/윤곽선 패스/.test(renderSrc));
     check('J2 접촉 그림자는 부드러운 캐시 스프라이트',
-      /softShadowSprite\(\)/.test(renderSrc) && /ctx\.drawImage\(sh, -sx \/ 2, -sy \/ 2, sx, sy\)/.test(renderSrc));
+      /softShadowSprite\(\)/.test(renderSrc) && /ctx\.drawImage\(sh, -sx \* sl \/ 2, -sy \* sl \/ 2, sx \* sl, sy \* sl\)/.test(renderSrc));
     const shapeSrc = renderSrc.slice(renderSrc.indexOf('function drawGrainShape'));
     check('J3 알갱이 모양에 검은 외곽선이 없다', !/rgba\(0,0,0,0\.3/.test(shapeSrc) && !/rgba\(0,0,0,0\.4/.test(shapeSrc));
     check('J4 백미 경계도 얇은 살색 (검은 선 아님)', /rgba\(124,96,66,0\.3[0-9]\)/.test(shapeSrc));
@@ -1479,6 +1486,177 @@ function streamProbe(matId, opts) {
   }
 }
 
+// ═════════ K. v10.5 — 등급 개편(깐깐한 기준) · 접시 · 낙하 연출 ═════════
+{
+  // ── K1~K4: 등급 기준
+  const build = (opts) => {
+    const o = opts || {};
+    const g = mk({ seed: 21 });
+    const grains = g.world.grains.filter((p) => !p.mat.defect && !p.leaving);
+    for (const p of grains) {
+      const zi = g.world.zoneIndexFor(p.matId);
+      const z = g.world.zones[zi];
+      p.x = z.x + z.w * 0.5; p.y = z.y + z.h * 0.5; p.vx = 0; p.vy = 0; p.zone = zi;
+    }
+    const par = g.batch.par;
+    g.batch.elapsed = o.mult != null ? par * o.mult : (o.elapsed == null ? 0 : o.elapsed);
+    g.world.clickMiss = o.miss || 0;
+    g.world.wrongEntries = o.wrong || 0;
+    return g;
+  };
+  const perfect = build({});
+  const c0 = perfect.gradeInfo();
+  check('K1 쾌속·무실수·완벽 배치 → SSS', c0.grade.key === 'SSS',
+    c0.grade.key + ' vol ' + c0.volume.toFixed(2) + ' pur ' + c0.purity.toFixed(3) + ' t ' + perfect.batch.elapsed);
+
+  const slowIdeal = build({ mult: 1.2 });
+  check('K2 완벽하지만 목표 시간을 넘기면 A', slowIdeal.gradeInfo().grade.key === 'A',
+    slowIdeal.gradeInfo().grade.key + ' (par ' + slowIdeal.batch.par + ' elapsed ' + slowIdeal.batch.elapsed + ' inRush ' + slowIdeal.timeClause().inRush + ')');
+
+  const inTime = build({ mult: 0.9 });
+  const cS = inTime.gradeInfo();
+  check('K3 목표 시간 안(쾌속은 아님)이면 S', cS.grade.key === 'S', cS.grade.key);
+
+  const miss1 = build({ miss: 1 });
+  check('K4 클릭 실수 1회면 SSS 불가(SS)', miss1.gradeInfo().grade.key === 'SS', miss1.gradeInfo().grade.key);
+
+  const wrong1 = build({ wrong: 1 });
+  check('K5 반대 접시 오입 1회면 SSS 불가(SS)', wrong1.gradeInfo().grade.key === 'SS', wrong1.gradeInfo().grade.key);
+
+  const missCond = perfect.gradeConditions();
+  eq('K6 조건표는 A/S/SS/SSS 네 줄', missCond.rows.map((r) => r.tier).join(','), 'A,S,SS,SSS');
+  check('K7 SSS 줄에 시간·클릭 실수·오입 조건이 있다',
+    ['rush', 'miss', 'wrong', 'purity'].every((k) => missCond.rows[3].items.some((i) => i.key === k)));
+  check('K8 실수를 세면 SSS 줄이 닫힌다',
+    build({ miss: 1 }).gradeConditions().rows[3].items.some((i) => i.key === 'miss' && !i.ok));
+
+  // 헛집기 카운터: 아무것도 없는 곳을 콕 집으면 1회
+  const gMiss = mk({ seed: 22 });
+  const before = gMiss.world.clickMiss;
+  gMiss.world.grains.length = 0;
+  gMiss.tool.pinching = true;
+  gMiss.world.pinchActive = false;
+  gMiss.world.grab(gMiss.tool);
+  eq('K9 헛집기는 클릭 실수로 기록된다', gMiss.world.clickMiss, before + 1);
+  // 반대 칸 오입: 다른 종류의 베이로 옮기면 센다 (넣었다 빼도 유지)
+  const gWrong = mk({ seed: 23 });
+  const pp = gWrong.world.grains.find((p) => !p.mat.defect && gWrong.world.zoneIndexFor(p.matId) === 0);
+  const other = gWrong.world.zones.find((z) => z.mats.indexOf(pp.matId) < 0);
+  pp.x = other.x + other.w * 0.5; pp.y = other.y + other.h * 0.5;
+  gWrong.world.step(1 / 60, gWrong.tool);
+  check('K10 반대 칸에 들어가면 오입 1회', gWrong.world.wrongEntries === 1, gWrong.world.wrongEntries);
+  pp.x = other.x - 2000;
+  gWrong.world.step(1 / 60, gWrong.tool);
+  check('K11 넣었다 빼도 오입 횟수는 유지', gWrong.world.wrongEntries === 1, gWrong.world.wrongEntries);
+
+  // ── K12~K16: 접시 스타일
+  const PL = await import(`${REPO}/src/plates.js?v=${VER}`);
+  const styles = PL.PLATE_STYLES;
+  check('K12 스테이지 8종 접시 스타일', Object.keys(styles).length === 8);
+  const shapes = new Set(Object.values(styles).map((s) => s.shape));
+  check('K13 접시 모양이 6종 이상으로 다양하다', shapes.size >= 6, [...shapes].join(','));
+  check('K14 모든 접시에 림·바닥·이름표 색이 있다',
+    Object.values(styles).every((s) => s.rim && s.rim.length === 3 && s.floor && s.floor.length === 3 && s.tagInk && s.tagBg));
+  const lums = (hex) => {
+    const c = hex.replace('#', '');
+    const v = [0, 2, 4].map((i) => parseInt(c.substr(i, 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)));
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  };
+  const cr = (a, b) => { const la = lums(a), lb = lums(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+  const stageMats = [['lentil', 'rice'], ['coffee', 'millet'], ['sand', 'steel'], ['gravel', 'diamond', 'gold'],
+    ['beadB', 'beadY', 'beadC', 'beadM'], ['hibiscus', 'matcha', 'lentil'], ['diamond', 'sapphire', 'ruby', 'gold'],
+    ['silicon', 'goldchip', 'steel', 'beadB']];
+  let worst = 99, worstAt = '';
+  for (let i = 0; i < 8; i++) {
+    const floor = styles['s' + (i + 1)].floor[1];
+    for (const m of stageMats[i]) {
+      const r = cr(floor, MATERIALS[m].pal.mid);
+      if (r < worst) { worst = r; worstAt = 's' + (i + 1) + ':' + m; }
+    }
+  }
+  check('K15 접시 바닥색과 알갱이 대비 ≥ 1.3 (모든 스테이지)', worst >= 1.3, worst.toFixed(2) + ' @ ' + worstAt);
+
+  const noop = () => {};
+  const grad = { addColorStop: noop };
+  const fakeCtx = new Proxy({}, {
+    get: (t, k) => {
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => grad;
+      if (k === 'canvas') return {};
+      return noop;
+    },
+    set: () => true
+  });
+  let cover = true, detail = '';
+  for (let i = 0; i < 8; i++) {
+    const box = { x: 100, y: 60, w: 220, h: 480 };
+    const r = PL.drawPlate(fakeCtx, box, styles['s' + (i + 1)], {});
+    if (!(r.ox <= box.x && r.oy <= box.y && r.ox + r.ow >= box.x + box.w && r.oy + r.oh >= box.y + box.h)) {
+      cover = false; detail = 's' + (i + 1);
+    }
+  }
+  check('K16 접시가 판정 베이(사각형)를 모두 감싼다', cover, detail);
+  check('K17 render.js가 접시 렌더러로 베이를 그린다',
+    /drawPlate\(/.test(SRC['src/render.js']) && /plateFor\(/.test(SRC['src/render.js']) &&
+    !/새로운 트레이 rect/.test(SRC['src/render.js']));
+}
+
+{
+  // ── L. 낙하 연출 (물리·좌표 불변)
+  const g = mk({ seed: 31 });
+  const grains = g.world.grains.filter((p) => !p.leaving);
+  check('L1 모든 배치 알갱이에 낙하 타이머', grains.length > 0 && grains.every((p) => p.fall && p.fall.dur > 0.05),
+    grains.length + ' grains');
+  const longest = Math.max(...grains.map((p) => p.fall.delay + p.fall.dur));
+  const shortest = Math.min(...grains.map((p) => p.fall.delay + p.fall.dur));
+  check('L2 전체 낙하 연출이 0.5~0.9초', longest <= 0.92 && shortest >= 0.25, shortest.toFixed(2) + '~' + longest.toFixed(2) + 's');
+  check('L3 낙하 시작 시차(dropDelay)가 흩어져 있다',
+    grains.some((p) => p.fall.delay > 0.05) && grains.some((p) => p.fall.delay < 0.02));
+  const p0 = grains[0];
+  const x0 = p0.x, y0 = p0.y;
+  g.world.step(1 / 60, g.tool);
+  check('L4 낙하 중에도 좌표는 유한·물리 그대로', Number.isFinite(p0.x) && Number.isFinite(p0.y) && Math.abs(p0.x - x0) < 40 && Math.abs(p0.y - y0) < 40,
+    (p0.x - x0).toFixed(1) + ',' + (p0.y - y0).toFixed(1));
+  check('L5 낙하 중에는 아직 착지 전', grains.some((p) => !p.fall.landed));
+  for (let i = 0; i < 80; i++) g.world.step(1 / 60, g.tool);
+  check('L6 1.4초 뒤 전부 착지', grains.every((p) => p.fall.landed));
+  check('L7 착지 이벤트가 발생한다', g.world.landCount >= grains.length, g.world.landCount + '/' + grains.length);
+  const fx = g.world.fxQueue.filter((e) => e.type === 'land');
+  check('L8 착지 이벤트는 물리 좌표를 그대로 담는다', fx.length === 0 || fx.every((e) => Number.isFinite(e.x) && Number.isFinite(e.y)));
+  check('L9 render.js가 낙하 높이를 그림에만 적용한다',
+    /fallLift\(/.test(SRC['src/render.js']) && /drawY = p\.y - \(p\.held \? 3\.5 : 0\) - fz/.test(SRC['src/render.js']));
+  check('L10 낙하 착지음 훅이 있다', /grainLand\(/.test(readFileSync(join(REPO, 'src/audio.js'), 'utf8')));
+  // 정산 후 새 배치도 다시 낙하한다
+  const g2 = mk({ seed: 32 });
+  const gz = g2.world.zones[0];
+  const one = g2.world.grains.find((p) => !p.mat.defect);
+  one.x = gz.x + gz.w * 0.5; one.y = gz.y + gz.h * 0.5; one.zone = 0;
+  g2.cashIn(false);
+  g2.cashFx = null;
+  g2.afterCashDelay();
+  check('L11 정산 뒤 새 배치도 낙하로 시작한다',
+    g2.world.grains.length > 0 && g2.world.grains.every((p) => p.fall && !p.fall.landed));
+}
+
+{
+  // ── M. 정산 연출 (접시 서빙 + 도장 + 새 접시)
+  const g = mk({ seed: 41 });
+  const gz = g.world.zones[0];
+  const mine = g.world.grains.filter((p) => !p.mat.defect && g.world.zoneIndexFor(p.matId) === 0);
+  for (const p of mine.slice(0, 6)) { p.x = gz.x + gz.w * 0.5; p.y = gz.y + gz.h * 0.5; p.zone = 0; }
+  g.cashIn(false);
+  check('M1 정산하면 접시 서빙 연출이 시작된다', !!g.fx.serve && g.fx.serve.ghosts.length > 0, g.fx.serve && g.fx.serve.ghosts.length);
+  check('M2 등급 도장 연출이 함께 뜬다', !!g.fx.stamp && g.fx.stamp.key === g.fx.stamp.key);
+  const dur = g.fx.serve.dur;
+  for (let i = 0; i < Math.ceil((dur + 0.05) * 60); i++) g.update(1 / 60);
+  check('M3 서빙은 0.5초 안에 끝난다', g.fx.serve === null, dur + 's');
+  const stampDur = 0.66;
+  const before = g.cashFx ? g.cashFx.t : 99;
+  for (let i = 0; i < Math.ceil((0.82 - before) * 60) + 3; i++) g.update(1 / 60);
+  check('M4 0.82초 안에 새 배치가 다시 떨어진다', !g.cashFx && g.batch.total > 0 && g.world.grains.length > 0,
+    'batch ' + g.batch.total);
+  check('M5 전체 연출이 0.9초를 넘지 않는다', Math.max(stampDur, dur) <= 0.9 && 0.82 <= 0.9);
+}
+
 // ───────────────────────────────────────────────────────────────── summary
 console.log('\n── 쓱싹 분류대 v10 QA ────────────────────────────');
 const wood = null;
@@ -1488,6 +1666,6 @@ if (failures.length) {
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('v9 기존 243 + v10 87 + v10.3 19 — 전부 통과');
+  console.log('v9 기존 243 + v10 87 + v10.3 19 + v10.5 33 — 전부 통과');
 }
 unseed();

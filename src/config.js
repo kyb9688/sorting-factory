@@ -735,15 +735,24 @@ export const MODE_UNLOCKS = [
 //         inside par time or on a live streak.
 // Volume is measured against the batch's *sortable* grains (defects excluded),
 // so two grains dropped in a tray can never buy a streak or a grade again.
+// v10.5 등급 개편 — "완벽한 배치"의 기준을 크게 올렸다.
+//   A   : 예전 SSS급(물량 90%·오분류 0·불량 100% 폐기·순도 96%)만 맞춘 상태.
+//         시간이나 무실수 조건은 보지 않는다.
+//   S   : A 조건(조금 완화) + 목표 시간(par) 안에 정산.
+//   SS  : 더 빠른 목표 시간(par × rushMult) 안에 정산 + 순도 99%.
+//   SSS : SS의 속도 + 클릭 실수 0 + 반대 칸 오입 0 + 순도 99.5% + 오분류 0.
+// `rushMult`는 '더 빠른 목표 시간'의 배율, `clickMiss`/`wrongBay`는 SSS 전용
+// 무실수 조건이다 (헛집기 0회, 반대 접시에 한 번도 들어가지 않음).
 export const GRADE_GATES = {
-  SSS: { volume: 0.90, misplaced: 0, defectBin: 1.0, purity: 0, needTime: true },
-  SS: { volume: 0.75, misplaced: 2, defectBin: 0.80, purity: 0, needTime: false },
-  S: { volume: 0.60, misplaced: 1e9, defectBin: 0, purity: 0.94, needTime: false }
+  SSS: { volume: 0.90, misplaced: 0, defectBin: 1.0, purity: 0.995, timeMult: 0.62, clickMiss: 0, wrongBay: 0 },
+  SS: { volume: 0.90, misplaced: 1, defectBin: 1.0, purity: 0.99, timeMult: 0.62 },
+  S: { volume: 0.88, misplaced: 1, defectBin: 0.95, purity: 0.97, timeMult: 1.0 },
+  A: { volume: 0.90, misplaced: 0, defectBin: 1.0, purity: 0.96, timeMult: null }
 };
 
-// Par time: the SSS speed clause. Generous for a handful of big grains, longer
-// for a dense late-game batch.
-export const PAR = { base: 45, perGrain: 0.5, min: 52, max: 240, comboAt: 2 };
+// Par time: the speed clause. Generous for a handful of big grains, longer for a
+// dense late-game batch. SS/SSS must beat par × rushMult.
+export const PAR = { base: 45, perGrain: 0.5, min: 52, max: 240, comboAt: 2, rushMult: 0.62 };
 
 export const GRADES = [
   { key: 'SSS', min: 0.995, mult: 4.8, rank: 7, color: '#a87a12', note: { kr: '완전 무결', en: 'Spotless' } },
@@ -1011,6 +1020,8 @@ export const STR = {
     slotName: '슬롯 입구', railName: '경사 홈', staticName: '정전기판', dividerName: '칸막이',
     staticOn: '정전기 충전! {s}초', staticEnd: '정전기 방전', magnetSweepOn: '자석 스윕 — 젓가락에 자성이 붙었습니다',
     parLabel: '목표 {t}',
+    condRush: '쾌속 목표', condMiss: '클릭 실수', condWrong: '반대 접시 오입',
+    condParS: '목표 {t} 이내', condParRush: '쾌속 {t} 이내',
     cashGaps: 'SSS까지 — {items}', cashNoGap: 'SSS 조건 충족',
     condTitle: '정산 등급 조건', condSub: 'GRADE REQUIREMENTS',
     condVolume: '배치 물량', condMisplace: '오분류', condDefect: '불량 폐기',
@@ -1162,6 +1173,8 @@ export const STR = {
     slotName: 'Slot mouth', railName: 'Groove', staticName: 'Static plate', dividerName: 'Divider',
     staticOn: 'Static charge! {s}s', staticEnd: 'Static discharged', magnetSweepOn: 'Magnet sweep — the chopsticks are magnetised',
     parLabel: 'par {t}',
+    condRush: 'Rush target', condMiss: 'Click misses', condWrong: 'Wrong-plate entries',
+    condParS: 'within {t}', condParRush: 'rush {t}',
     cashGaps: 'to SSS — {items}', cashNoGap: 'SSS ready',
     condTitle: 'Grade requirements', condSub: 'GRADE REQUIREMENTS',
     condVolume: 'Batch volume', condMisplace: 'Misplaced', condDefect: 'Defects binned',

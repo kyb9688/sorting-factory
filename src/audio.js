@@ -400,6 +400,15 @@ export class AudioEngine {
     }
   }
 
+  // v10.5 낙하: 새 배치가 접시 위로 우르르 떨어질 때의 가벼운 착지음.
+  // 초당 수십 번 울리므로 게임 쪽에서 빈도를 조절해 부른다.
+  grainLand(gain) {
+    if (!this.ctx || this.muted) return;
+    const g = gain == null ? 1 : gain;
+    this.burst(1500 + Math.random() * 2200, 1.7, 0.030 + Math.random() * 0.02, 0.0075 * g, 'bandpass', 0.85 + Math.random() * 0.5, this.sfxGain);
+    if (Math.random() < 0.22) this.note(220 + Math.random() * 260, 0.06, 0.006 * g, 'sine');
+  }
+
   // 내려놓을 때: 곡물이 트레이에 착지하는 둔탁한 바운스 (제 베이면 조금 더 밝게)
   dropThud(home) {
     if (!this.ctx || this.muted) return;

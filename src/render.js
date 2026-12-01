@@ -1,9 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r26';
-import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r26';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r26';
+import { toolGeometry } from './physics.js?v=20261201r27';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r27';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r27';
+import { plateStyle, drawPlate, drawPlateTint, platePath } from './plates.js?v=20261201r27';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -82,6 +83,8 @@ export class Renderer {
     this.scratches = [];
     this.time = 0;
     this.bowlPulse = {};
+    this.flows = [];
+    this.fx = null;
     this.q = { particles: 1, shadows: 2 };
     this.lang = 'kr';
   }
@@ -282,28 +285,31 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------------ frame
-  frame(world, state, tool, dt) {
+  frame(world, state, tool, dt, fx) {
     this.time += dt;
+    this.fx = fx || null;
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
     this.drawBackdrop(ctx);
     this.drawTable(ctx);
-    this.drawZones(ctx, world, state);
+    this.drawZones(ctx, world, state, this.fx);
     this.drawBin(ctx, world, state);
     this.drawGimmick(ctx, world, state);
     this.drawDevices(ctx, world);
     this.drawGrains(ctx, world);
-    this.drawZoneLabels(ctx, world);
+    this.drawZoneLabels(ctx, world, state);
     this.drawPulse(ctx, world);
     if (!state || state.started) this.drawTool(ctx, tool, world);
     this.drawJuice(ctx, dt);
     this.drawTexts(ctx, dt);
     this.drawSparkles(ctx, dt);
+    this.drawFlows(ctx, dt);
     if (state && state.started && !state.zen && this.q.particles > 0) this.drawFeverRim(ctx, state);
     if (state && state.started) this.drawStatus(ctx, state);
     if (state && state.started && state.hintT > 0 && state.current === 1) this.drawHintStrip(ctx, state);
     if (state && state.pouring) this.drawPourHint(ctx, world);
+    if (this.fx && this.fx.stamp) this.drawCashStamp(ctx, this.fx.stamp);
   }
 
   // Purity band of a bay: coloured so the player feels why clean sorting pays.
@@ -423,67 +429,182 @@ export class Renderer {
     ctx.drawImage(tc.canvas, t.x - PAD, t.y - PAD, tc.w, tc.h);
   }
 
-  drawZones(ctx, world, state) {
+  // ── 접시: 스테이지 테마마다 다른 그릇/접시로 베이를 그린다 (v10.5)
+  // 접시 그림(그림자·림·바닥·질감·광택)은 정적이라 한 번만 베이크해 blit하고,
+  // 매 프레임 달라지는 순도 색 테만 위에 덧그린다.
+  plateFor(index, z, state) {
+    const stageKey = 's' + clamp((state && state.current) || 1, 1, 8);
+    const style = plateStyle(stageKey);
+    const pad = Math.max(18, Math.min(z.w, z.h) * 0.16 + 12);
+    const key = stageKey + '|' + index + '|' + Math.round(z.x) + ',' + Math.round(z.y) + ',' + Math.round(z.w) + ',' + Math.round(z.h) + '|' + this.dpr;
+    if (!this._plateCache) this._plateCache = new Map();
+    let spr = this._plateCache.get(key);
+    if (spr) return spr;
+    const cw = Math.ceil(z.w + pad * 2), ch = Math.ceil(z.h + pad * 2);
+    const c = document.createElement('canvas');
+    c.width = Math.round(cw * this.dpr);
+    c.height = Math.round(ch * this.dpr);
+    const g = c.getContext('2d');
+    g.scale(this.dpr, this.dpr);
+    g.translate(-(z.x - pad), -(z.y - pad));
+    drawPlate(g, z, style, {});
+    spr = { canvas: c, x: z.x - pad, y: z.y - pad, w: cw, h: ch, style: style };
+    this._plateCache.set(key, spr);
+    if (this._plateCache.size > 24) {
+      const first = this._plateCache.keys().next().value;
+      this._plateCache.delete(first);
+    }
+    return spr;
+  }
+
+  drawZones(ctx, world, state, fx) {
     const zones = world.zones;
+    const serve = fx && fx.serve;
+    const prog = serve ? Math.min(1, serve.t / serve.dur) : 0;
+    const ease = prog * prog;
     for (let i = 0; i < zones.length; i++) {
       const z = zones[i];
       const st = world.stats.zones[i] || { ok: 0, bad: 0 };
       const tot = st.ok + st.bad;
       const purity = tot ? st.ok / (st.ok + (st.defect || 0) * (DEFECT_WEIGHT - 1) + st.bad) : 0;
       const tint = this.zoneTint(purity, tot);
-      const warm = tint.key === 'clean' || tint.key === 'pure';
-      const cont = tint.key === 'cont';
+      const d = serve && serve.dirs[i] ? serve.dirs[i] : null;
+      const offx = d ? d.x * d.dist * ease : 0;
+      const offy = d ? d.y * d.dist * ease : 0;
+      const spr = this.plateFor(i, z, state);
       ctx.save();
-      roundRect(ctx, z.x, z.y, z.w, z.h, 22);
-      const g = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
-      g.addColorStop(0, warm ? 'rgba(' + tint.rgb + ',0.14)' : cont ? 'rgba(' + tint.rgb + ',0.13)' : 'rgba(255,252,245,0.58)');
-      g.addColorStop(1, warm ? 'rgba(' + tint.rgb + ',0.05)' : cont ? 'rgba(' + tint.rgb + ',0.05)' : 'rgba(255,252,245,0.24)');
-      ctx.fillStyle = g;
-      ctx.fill();
-
-      // hairline etched bay + corner ticks
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(' + tint.rgb + ',' + (cont || warm ? tint.a : (tot ? 0.22 : 0.13)) + ')';
-      ctx.lineWidth = cont ? 1.9 : 1.1;
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(' + tint.rgb + ',' + (cont || warm ? tint.a + 0.12 : 0.28) + ')';
-      ctx.lineWidth = 1.6;
-      const tick = Math.min(30, z.w * 0.16, z.h * 0.12);
-      const corners = [
-        [z.x + 9, z.y + 9, 1, 1], [z.x + z.w - 9, z.y + 9, -1, 1],
-        [z.x + 9, z.y + z.h - 9, 1, -1], [z.x + z.w - 9, z.y + z.h - 9, -1, -1]
-      ];
-      for (const c of corners) {
-        ctx.beginPath();
-        ctx.moveTo(c[0], c[1] + tick * c[3]);
-        ctx.lineTo(c[0], c[1]);
-        ctx.lineTo(c[0] + tick * c[2], c[1]);
-        ctx.stroke();
-      }
-
-      // soft glow when it fills up
-      if (tot > 0) {
-        ctx.beginPath();
-        roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, z.h - 4, 20);
-        ctx.fillStyle = 'rgba(' + tint.rgb + ',' + (cont ? 0.06 : warm ? 0.08 : 0.04) + ')';
-        ctx.fill();
-      }
+      ctx.globalAlpha = serve ? Math.max(0, 1 - prog * 0.9) : 1;
+      ctx.translate(offx, offy);
+      // 접시 본체 (캐시)
+      ctx.drawImage(spr.canvas, spr.x, spr.y, spr.w, spr.h);
+      // 순도 테 — A등급이면 금빛, 오염이면 붉은 김
+      if (!serve) drawPlateTint(ctx, z, spr.style, tint, purity, this.time);
       ctx.restore();
-
-      // faint inner shading so the bay reads as a shallow etched tray
+    }
+    // v10.5 서빙: 접시 위에 남아 있던 알갱이(유령)를 접시와 함께 밀어내며 지운다
+    if (serve && serve.ghosts.length) {
       ctx.save();
-      roundRect(ctx, z.x + 2.5, z.y + 2.5, z.w - 5, z.h - 5, 20);
-      ctx.strokeStyle = 'rgba(124,96,62,0.14)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      ctx.globalAlpha = Math.max(0, 1 - prog * 1.25);
+      for (const gh of serve.ghosts) {
+        const d = serve.dirs[gh.zi] || { x: 1, y: 0, dist: 0 };
+        const gx = gh.x + d.x * d.dist * ease;
+        const gy = gh.y + d.y * d.dist * ease - ease * 26;
+        const mat = MATERIALS[gh.matId];
+        if (!mat) continue;
+        const baseR = mat.r * world.scale;
+        const rot = ((Math.round((Math.random() * 0)) % 8) + 8) % 8;
+        const sp = this.spriteFor(mat, baseR, rot, gh.gold, false);
+        const sc = (gh.r / baseR) * (1 - ease * 0.35);
+        const sz = sp.width * sc;
+        ctx.drawImage(sp, gx - sz / 2, gy - sz / 2, sz, sz);
+      }
       ctx.restore();
     }
   }
 
-  // Bay labels ride above the grains so the purity stays readable in a full bay.
-  drawZoneLabels(ctx, world) {
+  // ── 정산 도장: 화면 중앙에 등급이 쾅 찍힌다 (0.66초)
+  drawCashStamp(ctx, st) {
+    const t = st.t;
+    const k = t / st.dur;
+    if (k >= 1) return;
+    // 찍히는 순간(0~0.16)은 크게 시작해 빠르게 내려앉고, 뒤에는 살짝 흔들린다
+    const impact = 0.16;
+    let sc, alpha;
+    if (k < impact) {
+      const u = k / impact;
+      sc = lerp(2.7, 0.94, 1 - Math.pow(1 - u, 3));
+      alpha = Math.min(1, 0.25 + u * 0.9);
+    } else if (k < 0.62) {
+      const u = (k - impact) / (0.62 - impact);
+      sc = 0.94 + 0.06 * Math.pow(u, 0.5) + Math.sin(u * 26) * 0.012 * (1 - u);
+      alpha = 1;
+    } else {
+      const u = (k - 0.62) / 0.38;
+      sc = 1 - u * 0.06;
+      alpha = 1 - u;
+    }
+    const rot = -0.085 + Math.sin(t * 22) * 0.004 * (k < 0.62 ? 1 : 0);
+    const big = Math.min(this.w, this.h);
+    const size = big * 0.155;
+    ctx.save();
+    ctx.translate(st.cx, st.cy);
+    ctx.rotate(rot);
+    ctx.scale(sc, sc);
+    ctx.globalAlpha = alpha;
+    // 잉크 번짐 그림자
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.14;
+    ctx.fillStyle = '#000';
+    ctx.filter = 'none';
+    ctx.beginPath();
+    ctx.ellipse(3, size * 0.60, size * 1.75, size * 0.16, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    // 테두리 두 줄
+    const w = size * 2.55, h = size * 1.55;
+    ctx.strokeStyle = st.color;
+    ctx.lineWidth = Math.max(3, size * 0.075);
+    ctx.globalAlpha = alpha * 0.92;
+    roundRect(ctx, -w / 2, -h / 2, w, h, size * 0.22);
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1.2, size * 0.022);
+    ctx.globalAlpha = alpha * 0.6;
+    roundRect(ctx, -w / 2 + size * 0.10, -h / 2 + size * 0.10, w - size * 0.20, h - size * 0.20, size * 0.16);
+    ctx.stroke();
+    // 등급 글자
+    ctx.globalAlpha = alpha * 0.95;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 ' + Math.round(size) + 'px "Gowun Batang", "IBM Plex Sans KR", serif';
+    ctx.fillStyle = st.color;
+    ctx.fillText(st.key, 0, size * 0.04);
+    // 잉크 하이라이트
+    ctx.globalAlpha = alpha * 0.22;
+    ctx.fillStyle = '#fffdf4';
+    ctx.font = '700 ' + Math.round(size) + 'px "Gowun Batang", "IBM Plex Sans KR", serif';
+    ctx.fillText(st.key, -size * 0.02, -size * 0.02);
+    ctx.restore();
+  }
+
+  // 자금으로 빨려 올라가는 반짝이 흐름
+  addFlow(x1, y1, x2, y2, n, color) {
+    this.flows.push({ x1, y1, x2, y2, n: n || 18, t: 0, dur: 0.6, color: color || '#8a5a17' });
+  }
+
+  drawFlows(ctx, dt) {
+    for (let i = this.flows.length - 1; i >= 0; i--) {
+      const f = this.flows[i];
+      f.t += dt;
+      const k = f.t / f.dur;
+      if (k >= 1) { this.flows.splice(i, 1); continue; }
+      ctx.save();
+      for (let j = 0; j < f.n; j++) {
+        const d = (j / f.n) * 0.55;
+        const u = Math.max(0, Math.min(1, (k - d) / (1 - 0.55)));
+        if (u <= 0) continue;
+        const e = u * u * (3 - 2 * u);
+        const mx = (f.x1 + f.x2) * 0.5 + (f.x2 - f.x1) * 0.1;
+        const my = Math.min(f.y1, f.y2) - 40;
+        const px = (1 - e) * (1 - e) * f.x1 + 2 * (1 - e) * e * mx + e * e * f.x2;
+        const py = (1 - e) * (1 - e) * f.y1 + 2 * (1 - e) * e * my + e * e * f.y2;
+        const a = Math.sin(u * Math.PI) * 0.9;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = j % 3 === 0 ? 'rgba(255,214,120,1)' : 'rgba(255,246,214,1)';
+        ctx.beginPath();
+        ctx.arc(px, py, 1.4 + (j % 3) * 0.7, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 접시 위 이름표 — 접시 테마에 맞는 잉크/스크림을 써서 밝은 접시(백자)와
+  // 어두운 접시(슬레이트·크리스탈) 모두에서 읽히게 한다.
+  drawZoneLabels(ctx, world, state) {
+    if (this.fx && this.fx.serve) return;   // 서빙 중에는 이름표도 접시와 함께 나간다
     const zones = world.zones;
+    const stageKey = 's' + clamp((state && state.current) || 1, 1, 8);
+    const style = plateStyle(stageKey);
     for (let i = 0; i < zones.length; i++) {
       const z = zones[i];
       const st = world.stats.zones[i] || { ok: 0, bad: 0 };
@@ -493,57 +614,73 @@ export class Renderer {
       const warm = tint.key === 'clean' || tint.key === 'pure';
       const cont = tint.key === 'cont';
 
-      // soft scrim behind the header so text never fights the grain pile
-      const bandH = 62;
+      // 접시 림 안쪽에 얹히는 이름표 판 — 위쪽이 접시 바닥과 부드럽게 이어진다
+      const compact = z.h < 260;
+      const bandH = compact ? 44 : 52;
+      // 접시 위에 놓인 작은 도자기 이름패 — 접시 폭의 가운데만 차지한다
+      const padX = Math.max(10, z.w * 0.14);
+      const grow = style.grow;
+      const tagX = z.x + padX, tagW = z.w - padX * 2;
       ctx.save();
-      roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, bandH, 20);
-      const scrim = ctx.createLinearGradient(0, z.y, 0, z.y + bandH + 6);
-      scrim.addColorStop(0, 'rgba(255,252,244,0.66)');
-      scrim.addColorStop(0.72, 'rgba(255,252,244,0.26)');
-      scrim.addColorStop(1, 'rgba(255,252,244,0)');
+      ctx.shadowColor = 'rgba(40,28,14,0.22)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 1.5;
+      roundRect(ctx, tagX, z.y + 2, tagW, bandH, 9);
+      const scrim = ctx.createLinearGradient(0, z.y + 2, 0, z.y + bandH + 2);
+      scrim.addColorStop(0, style.tagBg);
+      scrim.addColorStop(0.8, style.tagBg);
+      scrim.addColorStop(1, style.tagBg.replace(/[0-9.]+\)$/, '0)'));
       ctx.fillStyle = scrim;
       ctx.fill();
+      ctx.shadowColor = 'rgba(0,0,0,0)';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = style.tagTrack;
+      ctx.lineWidth = 1;
+      ctx.stroke();
       ctx.restore();
 
-      // label + purity badge
-      const labelY = z.y + 30;
+      // 이름
+      const labelY = z.y + (compact ? 17 : 20);
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '600 ' + Math.round(14 * clamp(this.scale, 0.85, 1.25)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-      ctx.fillStyle = this.theme.label;
-      ctx.shadowColor = 'rgba(255,255,255,0.9)';
-      ctx.shadowBlur = 6;
+      ctx.font = '600 ' + Math.round((compact ? 12.5 : 14) * clamp(this.scale, 0.85, 1.25)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = style.tagInk;
+      ctx.shadowColor = style.tagHalo;
+      ctx.shadowBlur = 5;
       ctx.fillText(z.label, z.x + z.w * 0.5, labelY);
       ctx.shadowBlur = 0;
 
-      // purity bar
-      const bx = z.x + 22, bw = z.w - 44;
-      const by = labelY + 17;
-      if (bw > 24) {
-        ctx.fillStyle = 'rgba(124,96,62,0.22)';
+      // 순도 바
+      const bx = tagX + 8, bw = tagW - 16;
+      const by = labelY + (compact ? 12 : 15);
+      if (bw > 22) {
+        ctx.fillStyle = style.tagTrack;
         roundRect(ctx, bx, by, bw, 3.2, 1.6);
         ctx.fill();
         if (tot) {
-          ctx.fillStyle = cont ? 'rgba(198,86,52,0.95)' : warm ? 'rgba(184,132,44,0.95)' : 'rgba(124,96,62,0.62)';
+          ctx.fillStyle = cont ? 'rgba(214,84,48,0.98)' : warm ? 'rgba(226,176,72,0.98)' : style.tagInkSoft;
           roundRect(ctx, bx, by, Math.max(1.6, bw * purity), 3.2, 1.6);
           ctx.fill();
         }
       }
-      ctx.font = '500 ' + Math.round(11.5 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-      ctx.fillStyle = cont ? 'rgba(178,74,42,0.98)' : tot ? 'rgba(62,44,26,0.92)' : 'rgba(62,44,26,0.40)';
+      // 퍼센트 · 개수
+      ctx.font = '500 ' + Math.round((compact ? 10.5 : 11.5) * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = cont ? 'rgba(226,96,60,0.98)' : tot ? style.tagInk : style.tagInkSoft;
       const ptxt = tot ? Math.round(purity * 100) + '% · ' + st.ok : '—';
-      ctx.shadowColor = 'rgba(255,255,255,0.9)';
-      ctx.shadowBlur = 5;
-      ctx.fillText(ptxt, z.x + z.w * 0.5, by + 18);
+      ctx.shadowColor = style.tagHalo;
+      ctx.shadowBlur = 4;
+      ctx.fillText(ptxt, z.x + z.w * 0.5, by + (compact ? 13 : 15));
+      ctx.shadowBlur = 0;
       if (cont) {
-        ctx.font = '600 ' + Math.round(10.5 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-        ctx.fillStyle = 'rgba(178,72,42,0.95)';
-        ctx.fillText('오염 · 정산 불가', z.x + z.w * 0.5, by + 32);
+        ctx.font = '600 ' + Math.round(10 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(226,96,60,0.98)';
+        ctx.fillText('오염 · 정산 불가', z.x + z.w * 0.5, by + (compact ? 26 : 29));
       } else if ((st.defect || 0) > 0) {
-        ctx.font = '600 ' + Math.round(10.5 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-        ctx.fillStyle = 'rgba(178,72,42,0.95)';
-        ctx.fillText('✕ 불량 ' + st.defect, z.x + z.w * 0.5, by + 32);
+        ctx.font = '600 ' + Math.round(10 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(226,96,60,0.98)';
+        ctx.fillText('✕ 불량 ' + st.defect, z.x + z.w * 0.5, by + (compact ? 26 : 29));
       }
       ctx.restore();
     }
@@ -716,6 +853,19 @@ export class Renderer {
     ctx.restore();
   }
 
+  // v10.5 낙하 연출: 알갱이가 공중에 있는 '높이'를 px로 돌려준다.
+  // 물리 좌표는 그대로 두고 화면에서만 위로 띄운다 (탑다운에서 높이 = 위쪽 오프셋).
+  fallLift(p) {
+    const f = p.fall;
+    if (!f) return 0;
+    const k = f.t - f.delay;
+    if (k < 0) return f.h;
+    if (k < f.dur) { const u = k / f.dur; return f.h * (1 - u * u); }
+    const b = (k - f.dur) / 0.15;
+    if (b >= 1) return 0;
+    return f.h * 0.085 * Math.sin(Math.PI * b);
+  }
+
   drawGrains(ctx, world) {
     const grains = world.grains;
     // 그림자/필터가 알갱이 본체에 번지지 않도록 프레임 상태를 먼저 되돌린다.
@@ -737,10 +887,21 @@ export class Renderer {
         if (shp === 'rice') { sx = p.r * 4.8; sy = p.r * 2.5; }
         else if (shp === 'bean') { sx = p.r * 3.1; sy = p.r * 2.5; }
         else if (shp === 'chunk') { sx = p.r * 2.7; sy = p.r * 2.5; }
+        const lift = this.fallLift(p);
+        let shx = p.x + p.r * 0.14, shy = p.y + p.r * 0.24;
+        let sl = 1, sa = 1;
+        if (lift > 0.5) {
+          // 공중: 그림자가 아래로 더 떨어지고 넓게 번진다
+          shx += lift * 0.16;
+          shy += lift * 0.52;
+          sl = 1 + Math.min(0.55, lift * 0.0038);
+          sa = Math.max(0.30, 0.95 - lift * 0.0045);
+        }
         ctx.save();
-        ctx.translate(p.x + p.r * 0.14, p.y + p.r * 0.24);
+        ctx.globalAlpha = ctx.globalAlpha * sa;
+        ctx.translate(shx, shy);
         if (shp === 'rice' || shp === 'bean') ctx.rotate(p.ang || 0);
-        ctx.drawImage(sh, -sx / 2, -sy / 2, sx, sy);
+        ctx.drawImage(sh, -sx * sl / 2, -sy * sl / 2, sx * sl, sy * sl);
         ctx.restore();
       }
       ctx.restore();
@@ -775,11 +936,13 @@ export class Renderer {
           ctx.fill();
           ctx.restore();
         }
+        const fza = this.fallLift(p);
+        const sizeA = size * (1 + Math.min(0.30, fza * 0.0022));
         ctx.save();
-        ctx.translate(p.x, p.y - (p.held ? 3.5 : 0));
+        ctx.translate(p.x, p.y - (p.held ? 3.5 : 0) - fza);
         if (p.gold || p.mat.shape === 'rice' || p.mat.shape === 'bean' || p.mat.shape === 'chunk') ctx.rotate(p.ang || 0);
         ctx.globalAlpha = p.appear < 1 ? 0.35 + 0.65 * p.appear : 1;
-        ctx.drawImage(art, -size / 2, -size / 2, size, size);
+        ctx.drawImage(art, -sizeA / 2, -sizeA / 2, sizeA, sizeA);
         ctx.restore();
         if (p.mat.defect && p.zone >= 0) {
           const pulse = 0.5 + 0.5 * Math.sin(this.time * 5 + p.seed * 8);
@@ -794,10 +957,11 @@ export class Renderer {
         continue;
       }
       const sp = this.spriteFor(p.mat, baseR, rot, p.gold, p.cracks > 0);
-      const lift = p.held ? 1.22 : 1;
+      const fz = this.fallLift(p);
+      const lift = (p.held ? 1.22 : 1) * (1 + Math.min(0.30, fz * 0.0022));
       const sc = (p.r / baseR) * lift * (p.appear < 1 ? 0.55 + 0.45 * p.appear : 1);
       const sz = sp.width * sc;
-      const drawY = p.y - (p.held ? 3.5 : 0);
+      const drawY = p.y - (p.held ? 3.5 : 0) - fz;
       if (p.held) {
         // pinched grains sit above the table: a deeper, wider contact shadow
         ctx.save();
@@ -2030,6 +2194,7 @@ export class Renderer {
   clearFX() {
     this.texts.length = 0;
     this.sparkles.length = 0;
+    this.flows.length = 0;
     this.clearJuice();
   }
 }

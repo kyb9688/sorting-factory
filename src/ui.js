@@ -5,9 +5,10 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r26';
-import { fmtClock } from './game.js?v=20261201r26';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r26';
+} from './config.js?v=20261201r27';
+import { fmtClock } from './game.js?v=20261201r27';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r27';
+import { drawMiniPlate } from './plates.js?v=20261201r27';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -185,23 +186,14 @@ function iiSticks(g, x, y, gap, ang) {
   g.beginPath(); g.arc(x, y, 1.7, 0, Math.PI * 2); g.fill();
 }
 
+// v10.5: 안내 데모의 좌우 트레이도 본편과 같은 접시로 그린다
 function iiTray(g, x, y, w, h, label) {
   g.save();
-  iiRect(g, x, y, w, h, 8);
-  g.fillStyle = 'rgba(255,251,242,0.66)';
-  g.fill();
-  g.strokeStyle = 'rgba(186,152,110,0.75)';
-  g.lineWidth = 1;
-  g.stroke();
-  g.setLineDash([3, 3]);
-  iiRect(g, x + 5, y + 15, w - 10, h - 20, 5);
-  g.strokeStyle = 'rgba(186,152,110,0.45)';
-  g.stroke();
-  g.setLineDash([]);
-  g.fillStyle = '#8a6844';
+  drawMiniPlate(g, x, y + 12, w, h - 16, 's1');
+  g.fillStyle = 'rgba(30,48,58,0.92)';
   g.font = '700 8.5px ' + FONT;
   g.textAlign = 'center';
-  g.fillText(label, x + w / 2, y + 11);
+  g.fillText(label, x + w / 2, y + 9);
   g.restore();
 }
 
@@ -945,6 +937,7 @@ export class UI {
     const st = g.state;
     const $ = this.$;
     this.lang = g.lang;
+    // v10.5: 정산하면 보유 자금이 '촤르르' 올라간다 (표시만 트윈, 실제 값은 즉시)
     $._money = $._money == null ? st.money : $._money;
     if (Math.abs($._money - st.money) > 0.5) {
       $._money = st.money;
@@ -952,7 +945,10 @@ export class UI {
       void $.money.offsetWidth;
       $.money.classList.add('bump');
     }
-    $.money.textContent = '₩ ' + fmt(st.money);
+    $._moneyShown = $._moneyShown == null ? st.money : $._moneyShown;
+    const gapM = st.money - $._moneyShown;
+    $._moneyShown = Math.abs(gapM) < 1 ? st.money : $._moneyShown + gapM * 0.22;
+    $.money.textContent = '₩ ' + fmt($._moneyShown);
     // 업그레이드 창의 헤더 금액도 항상 최신으로
     const wm = document.getElementById('winMoney');
     if (wm) wm.textContent = '₩ ' + fmt(st.money);
@@ -980,8 +976,15 @@ export class UI {
     $.cash.classList.toggle('ready', can && !lowPurity);
     $.cash.classList.toggle('contaminated', lowPurity);
     $.cashAmt.textContent = can ? '₩ ' + fmt(pv.amount) : '—';
+    // v10.5: 등급 판정에 쓰이는 시간·클릭 실수·오입을 정산 바에서 바로 보여 준다
+    const tc = g.timeClause();
+    const bs = g.batchStats();
+    const timeTag = fmtClock(tc.elapsed) + (tc.inRush ? '⚡' : tc.inTime ? '' : '⌛');
+    const missTag = (bs.clickMiss || bs.wrongEntries)
+      ? ' · ✕' + (bs.clickMiss || 0) + (bs.wrongEntries ? '/' + bs.wrongEntries : '')
+      : '';
     $.cashTag.textContent = can
-      ? pv.grade.key + ' ' + Math.round(pv.purity * 100) + '% · ' + fmt(pv.n)
+      ? pv.grade.key + ' ' + Math.round(pv.purity * 100) + '% · ' + fmt(pv.n) + ' · ' + timeTag + missTag
       : (this.lang === 'kr' ? '분류한 알갱이가 없습니다' : 'nothing sorted yet');
     $.cash.setAttribute('aria-disabled', can ? 'false' : 'true');
 
@@ -1006,13 +1009,16 @@ export class UI {
     const gi = g.gradeInfo();
     const pv = g.previewCash();
     const label = (k) => t(L, k === 'volume' ? 'condVolume' : k === 'misplace' ? 'condMisplace'
-      : k === 'defect' ? 'condDefect' : k === 'purity' ? 'condPurity' : 'condTime');
+      : k === 'defect' ? 'condDefect' : k === 'purity' ? 'condPurity'
+      : k === 'rush' ? 'condRush' : k === 'miss' ? 'condMiss' : k === 'wrong' ? 'condWrong' : 'condTime');
     const itemText = (i) => {
       if (i.key === 'time') {
-        return t(L, 'condPar', { t: fmtClock(c.par), e: fmtClock(c.elapsed) }) +
-          ((c.inTime || c.combo) ? ' ✓' : '');
+        return t(L, 'condPar', { t: fmtClock(c.par), e: fmtClock(c.elapsed) }) + (c.inTime ? ' ✓' : '');
       }
-      if (i.key === 'volume') return i.cur + ' / ' + i.need;
+      if (i.key === 'rush') {
+        return t(L, 'condPar', { t: fmtClock(c.rush), e: fmtClock(c.elapsed) }) + (c.inRush ? ' ✓' : '');
+      }
+      if (i.key === 'miss' || i.key === 'wrong') return i.cur + (L === 'kr' ? '회' : '') + ' / ' + i.need;
       if (i.key === 'misplace') return i.cur + (L === 'kr' ? '알' : '') + ' / ' + i.need;
       return i.cur + ' / ' + i.need;
     };
@@ -1037,8 +1043,8 @@ export class UI {
       '<div class="gc-list">' + tiers + '</div>' +
       '<div class="gc-note">' + (gap || '') + '</div>' +
       '<p class="gc-help">' + (L === 'kr'
-        ? '등급은 순도만으로 정해지지 않습니다. 배치를 거의 다 분류하고(물량), 틀린 베이에 넣은 알갱이(오분류)를 0에 가깝게 두고, 불량 알갱이를 폐기해야 S 이상이 나옵니다. SSS는 목표 시간 안에 끝내거나 연속 정산을 유지하면 됩니다.'
-        : 'Grades no longer come from purity alone: finish most of the batch, keep wrong-bay grains near zero and bin the defects. SSS also needs par time or a live streak.') + '</p>' +
+        ? 'A는 예전 SSS급 완성도(물량 90%·오분류 0·불량 전부 폐기)입니다. S는 목표 시간 안, SS는 쾌속 목표(목표의 62%) 안에 끝내야 하고, SSS는 여기에 클릭 실수 0회와 반대 접시 오입 0회까지 더해야 합니다. 시간은 정산을 누르는 순간까지 셉니다.'
+        : 'A is the old SSS bar (90% volume, no misplacement, all defects binned). S needs par time, SS needs the rush target (62% of par), and SSS adds zero click misses and zero wrong-plate entries. The clock runs until you cash in.') + '</p>' +
       '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
     this.openModal(html, 'cashinfo', 'cashinfo');
   }

@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER } from './config.js?v=20261201r26';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER } from './config.js?v=20261201r27';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -37,7 +37,10 @@ export class World {
     this.preciseDrops = [];
     this.goldGrabs = [];
     this.zoneTicks = [];
-    this.fxQueue = [];      // hand-feel events: grab / drop / sieve / sweep contact
+    this.fxQueue = [];      // hand-feel events: grab / drop / land / sieve / sweep contact
+    this.clickMiss = 0;     // v10.5 등급: 헛집기(빈 땅 클릭) 횟수 — 배치마다 초기화
+    this.wrongEntries = 0;  // v10.5 등급: 반대 칸에 한 번이라도 들어간 횟수
+    this.landCount = 0;     // v10.5 낙하 안착 알갱이 수 (연출용)
     this.lastGrabKind = null;
     // ─── stage gimmicks (v6) + gear effects (v7)
     this.grainScale = 1;        // early batches pour big, chunky grains
@@ -132,6 +135,9 @@ export class World {
     this.goldGrabs.length = 0;
     this.zoneTicks.length = 0;
     this.fxQueue.length = 0;
+    this.clickMiss = 0;
+    this.wrongEntries = 0;
+    this.landCount = 0;
     // devices is the game's own array by reference: detach instead of emptying
     // it, or a stage change would wipe the player's placed devices.
     this.devices = [];
@@ -155,6 +161,7 @@ export class World {
       gold: !!o.gold, held: false, dead: false,
       appear: o.appear == null ? 1 : o.appear,
       sleep: 0, zone: -1, leaving: null, slick: 0,
+      fall: o.fall || null,
       cracks: 0, tilt: (Math.random() * 2 - 1) * 0.22,
       seed: Math.random()
     };
@@ -198,7 +205,20 @@ export class World {
           vx: (Math.random() - 0.5) * 60,
           vy: (Math.random() - 0.5) * 60
         });
-        if (p) { p.appear = 0; made++; }
+        if (p) {
+          p.appear = 0;
+          // v10.5 낙하 연출: 공중 높이(z)는 '그림'만 바꾼다 — 좌표·물리는 그대로.
+          // 물량이 많을수록 쏟아지는 폭이 조금 길어지되 전체는 0.9초를 넘지 않는다.
+          const spread = clamp(total / 90, 0.16, 0.30);
+          const hMax = 62 + Math.random() * 54 + p.r * 2.2;
+          p.fall = {
+            t: 0,
+            delay: Math.random() * spread,
+            dur: 0.30 + Math.random() * 0.12,
+            h: hMax / (0.75 + Math.random() * 0.45)
+          };
+          made++;
+        }
       }
     }
     return made;
@@ -701,7 +721,12 @@ export class World {
       const dC = Math.hypot(p.x - tool.x, p.y - tool.y);
       cand.push({ p: p, d: dTip * 2 + dC * 0.1, dTip: dTip });
     }
-    if (!cand.length) return;
+    if (!cand.length) {
+      // v10.5 등급: 아무것도 없는 곳을 콕 집은 헛집기
+      this.clickMiss++;
+      if (this.fxQueue.length < 90) this.fxQueue.push({ type: 'miss', x: tool.x, y: tool.y });
+      return;
+    }
     cand.sort((a, b) => a.d - b.d);
     const targetMat = cand[0].p.matId;
     for (let i = 0; i < cand.length && this.held.length < cap; i++) {
@@ -720,6 +745,10 @@ export class World {
     if (this.held.length) {
       this.holdFx = 0.35;
       this.lastGrabKind = targetMat;
+    } else {
+      // v10.5 등급: 아무것도 집지 못한 헛집기 — SSS의 '클릭 실수 0회' 조건
+      this.clickMiss++;
+      if (this.fxQueue.length < 90) this.fxQueue.push({ type: 'miss', x: tool.x, y: tool.y });
     }
   }
 
@@ -1071,6 +1100,17 @@ export class World {
         const s = 0.55 + 0.45 * p.appear;
         p.r = p.r0 * this.scale * s;
       }
+      // v10.5: 낙하 타이머 — 물리에 영향을 주지 않고 '언제 바닥에 닿는가'만 센다
+      if (p.fall && !p.fall.landed) {
+        p.fall.t += dt;
+        if (p.fall.t >= p.fall.delay + p.fall.dur) {
+          p.fall.landed = true;
+          this.landCount++;
+          if (this.fxQueue.length < 90) {
+            this.fxQueue.push({ type: 'land', x: p.x, y: p.y, r: p.r, matId: p.matId, gold: !!p.gold });
+          }
+        }
+      }
       if (p.slick > 0) p.slick = Math.max(0, p.slick - dt);
       const speed = Math.hypot(p.vx, p.vy);
       if (speed < 3.2) {
@@ -1099,6 +1139,8 @@ export class World {
       if (p.zone !== zPrev && p.zone >= 0) {
         const zz = this.zones[p.zone];
         const good = zz && zz.mats.indexOf(p.matId) >= 0;
+        // v10.5 등급: 반대 칸에 '한 번이라도' 들어갔으면 센다 (넣었다 빼도 유지)
+        if (!good && !p.mat.defect) this.wrongEntries++;
         if (this.zoneTicks.length < 12) this.zoneTicks.push({ x: p.x, y: p.y, wrong: !good });
       }
     }

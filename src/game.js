@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, COMBO, SIEVE_BONUS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r26';
-import { World, toolSegments } from './physics.js?v=20261201r26';
+} from './config.js?v=20261201r27';
+import { World, toolSegments } from './physics.js?v=20261201r27';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -55,6 +55,7 @@ export class Game {
     this.gimmick = null;
     this.gimmickFx = { slotT: 0, sieveT: 0 };
     this.cashFx = null;
+    this.fx = { serve: null, stamp: null };   // v10.5 정산 연출(접시 서빙·도장)
     this.stageFlash = 0;
     this.bonus = 0;
     this.msgTimer = 0;
@@ -243,6 +244,7 @@ export class Game {
     this.layout();
     this.world.clear();
     this.renderer.clearFX();
+    if (this.fx) { this.fx.serve = null; this.fx.stamp = null; }
     this.applyTool();
     this.restoreDevices();
     this.batch = { total: 0, poured: 0, grains: 0, cashable: false };
@@ -758,11 +760,15 @@ export class Game {
     const purity = denom ? ok / denom : 0;
     const defectBinned = b.defectsBinned || 0;
     const binRate = defects ? Math.min(1, defectBinned / defects) : 1;
+    // v10.5: 클릭 실수 · 반대 접시 오입 — 배치마다 world가 0부터 센다
+    const clickMiss = (this.world && this.world.clickMiss) || 0;
+    const wrongEntries = (this.world && this.world.wrongEntries) || 0;
     return {
       total: total, defects: defects, sortableTotal: sortableTotal,
       placed: placed, ok: ok, misplaced: misplaced, defectInBay: defectInBay,
       bad: misplaced + defectInBay, badW: badW,
       volume: volume, purity: purity, binRate: binRate, defectBinned: defectBinned,
+      clickMiss: clickMiss, wrongEntries: wrongEntries,
       sieveN: (this.batch && this.batch.sieveN) || 0
     };
   }
@@ -776,32 +782,45 @@ export class Game {
   timeClause() {
     const elapsed = this.batch ? (this.batch.elapsed || 0) : 0;
     const par = (this.batch && this.batch.par) || this.parSeconds();
+    const rush = par * (PAR.rushMult || 0.62);
     return {
-      par: par, elapsed: elapsed, inTime: elapsed <= par,
+      par: par, rush: rush, elapsed: elapsed,
+      inTime: elapsed <= par, inRush: elapsed <= rush,
       combo: (this.state.streak || 0) >= PAR.comboAt
     };
   }
 
-  // Purity alone no longer earns S or better (v6): the batch has to be mostly
-  // finished, clean, and free of binned-away rubbish.
+  // v10.5 등급 — '깐깐한' 기준.
+  //   A   : 예전 SSS급 완성도(물량 90%·오분류 0·불량 100%)만 충족.
+  //   S   : 완성도 + 목표 시간(par) 안.
+  //   SS  : 완성도 + 순도 99% + 쾌속 목표(par × 0.62) 안.
+  //   SSS : SS의 속도 + 순도 99.5% + 클릭 실수 0 + 반대 접시 오입 0.
   compositeGrade(s) {
     const st = s || this.batchStats();
     if (!st.placed) return GRADES[GRADES.length - 1];
     const tc = this.timeClause();
     const G = GRADE_GATES;
+    const key = (k) => GRADES.find((g) => g.key === k);
     if (st.volume >= G.SSS.volume && st.misplaced <= G.SSS.misplaced &&
-        st.binRate >= G.SSS.defectBin && (tc.inTime || tc.combo)) {
-      return GRADES.find((g) => g.key === 'SSS');
+        st.binRate >= G.SSS.defectBin && st.purity >= G.SSS.purity &&
+        tc.inRush && st.clickMiss <= G.SSS.clickMiss && st.wrongEntries <= G.SSS.wrongBay) {
+      return key('SSS');
     }
-    if (st.volume >= G.SS.volume && st.misplaced <= G.SS.misplaced && st.binRate >= G.SS.defectBin) {
-      return GRADES.find((g) => g.key === 'SS');
+    if (st.volume >= G.SS.volume && st.misplaced <= G.SS.misplaced &&
+        st.binRate >= G.SS.defectBin && st.purity >= G.SS.purity && tc.inRush) {
+      return key('SS');
     }
-    if (st.volume >= G.S.volume && st.purity >= G.S.purity) {
-      return GRADES.find((g) => g.key === 'S');
+    if (st.volume >= G.S.volume && st.misplaced <= G.S.misplaced &&
+        st.binRate >= G.S.defectBin && st.purity >= G.S.purity && tc.inTime) {
+      return key('S');
     }
-    // purity alone can never buy S or better any more: clamp the fallback at A
+    if (st.volume >= G.A.volume && st.misplaced <= G.A.misplaced &&
+        st.binRate >= G.A.defectBin && st.purity >= G.A.purity) {
+      return key('A');
+    }
+    // 시간·무실수 조건을 못 채우면 순도만으로는 B를 넘지 못한다
     const base = gradeFor(st.purity);
-    if (base.rank > 4) return GRADES.find((g) => g.key === 'A');
+    if (base.rank > 3) return key('B');
     return base;
   }
 
@@ -811,47 +830,60 @@ export class Game {
     return Object.assign({ grade: g }, s);
   }
 
-  // The requirement sheet + the one-line "what is still missing for SSS".
+  // 조건표 + "SSS까지 무엇이 모자란가" 한 줄.
   gradeConditions() {
     const s = this.batchStats();
     const tc = this.timeClause();
+    const G = GRADE_GATES;
     const pct = (v) => Math.round(v * 100);
     const rows = [
+      { tier: 'A', items: [
+        { key: 'volume', ok: s.volume >= G.A.volume, cur: pct(s.volume) + '%', need: pct(G.A.volume) + '%' },
+        { key: 'misplace', ok: s.misplaced <= G.A.misplaced, cur: String(s.misplaced), need: '≤' + G.A.misplaced },
+        { key: 'defect', ok: s.binRate >= G.A.defectBin, cur: pct(s.binRate) + '%', need: pct(G.A.defectBin) + '%' }
+      ] },
       { tier: 'S', items: [
-        { key: 'volume', ok: s.volume >= 0.60, cur: pct(s.volume) + '%', need: '60%' },
-        { key: 'purity', ok: s.purity >= 0.94, cur: pct(s.purity) + '%', need: '94%' }
+        { key: 'volume', ok: s.volume >= G.S.volume, cur: pct(s.volume) + '%', need: pct(G.S.volume) + '%' },
+        { key: 'purity', ok: s.purity >= G.S.purity, cur: pct(s.purity) + '%', need: pct(G.S.purity) + '%' },
+        { key: 'time', ok: tc.inTime, cur: fmtClock(tc.elapsed), need: fmtClock(tc.par) }
       ] },
       { tier: 'SS', items: [
-        { key: 'volume', ok: s.volume >= 0.75, cur: pct(s.volume) + '%', need: '75%' },
-        { key: 'misplace', ok: s.misplaced <= 2, cur: String(s.misplaced), need: '≤2' },
-        { key: 'defect', ok: s.binRate >= 0.80, cur: pct(s.binRate) + '%', need: '80%' }
+        { key: 'volume', ok: s.volume >= G.SS.volume, cur: pct(s.volume) + '%', need: pct(G.SS.volume) + '%' },
+        { key: 'purity', ok: s.purity >= G.SS.purity, cur: pct(s.purity) + '%', need: pct(G.SS.purity) + '%' },
+        { key: 'rush', ok: tc.inRush, cur: fmtClock(tc.elapsed), need: fmtClock(tc.rush) }
       ] },
       { tier: 'SSS', items: [
-        { key: 'volume', ok: s.volume >= 0.90, cur: pct(s.volume) + '%', need: '90%' },
-        { key: 'misplace', ok: s.misplaced === 0, cur: String(s.misplaced), need: '0' },
-        { key: 'defect', ok: s.binRate >= 1, cur: pct(s.binRate) + '%', need: '100%' },
-        { key: 'time', ok: tc.inTime || tc.combo, cur: tc.inTime ? 'OK' : 'OUT', need: 'par' }
+        { key: 'purity', ok: s.purity >= G.SSS.purity, cur: pct(s.purity) + '%', need: pct(G.SSS.purity) + '%' },
+        { key: 'rush', ok: tc.inRush, cur: fmtClock(tc.elapsed), need: fmtClock(tc.rush) },
+        { key: 'miss', ok: s.clickMiss <= G.SSS.clickMiss, cur: String(s.clickMiss), need: '0' },
+        { key: 'wrong', ok: s.wrongEntries <= G.SSS.wrongBay, cur: String(s.wrongEntries), need: '0' }
       ] }
     ];
-    return { now: s, par: tc.par, elapsed: tc.elapsed, inTime: tc.inTime, combo: tc.combo, rows: rows };
+    return {
+      now: s, par: tc.par, rush: tc.rush, elapsed: tc.elapsed,
+      inTime: tc.inTime, inRush: tc.inRush, combo: tc.combo, rows: rows
+    };
   }
 
   gradeGapText() {
     const c = this.gradeConditions();
     const s = c.now;
     if (!s.placed) return null;
-    const fails = c.rows[2].items.filter((i) => !i.ok);
+    const fails = c.rows[3].items.filter((i) => !i.ok);
     if (!fails.length) return t(this.lang, 'cashNoGap');
     const L = this.lang;
     const parts = [];
     for (const f of fails) {
       if (f.key === 'volume') parts.push(t(L, 'condVolume') + ' ' + f.cur + '→' + f.need);
-      else if (f.key === 'misplace') parts.push(t(L, 'condMisplace') + ' ' + f.cur + '→' + f.need);
-      else if (f.key === 'defect') {
+      else if (f.key === 'purity') parts.push(t(L, 'condPurity') + ' ' + f.cur + '→' + f.need);
+      else if (f.key === 'miss') parts.push(t(L, 'condMiss') + ' ' + f.cur + (L === 'kr' ? '회' : '') + '→0');
+      else if (f.key === 'wrong') parts.push(t(L, 'condWrong') + ' ' + f.cur + (L === 'kr' ? '회' : '') + '→0');
+      else if (f.key === 'time' || f.key === 'rush') {
+        const over = Math.max(0, Math.round(c.elapsed - c.rush));
+        parts.push(t(L, 'condRush') + ' ' + fmtClock(c.rush) + (over ? ' (−' + over + (L === 'kr' ? '초' : 's') + ')' : ''));
+      } else if (f.key === 'defect') {
         const left = Math.max(0, s.defects - s.defectBinned);
         parts.push(t(L, 'condDefect') + ' ' + left + (L === 'kr' ? '개' : ''));
-      } else if (f.key === 'time') {
-        parts.push(t(L, 'parLabel', { t: fmtClock(c.par) }));
       }
     }
     return t(L, 'cashGaps', { items: parts.join(' · ') });
@@ -878,7 +910,17 @@ export class Game {
       return;
     }
     const gi2 = gi;
+    // v10.5 연출: 정산 직전 접시 위 알갱이를 '유령'으로 떠 두었다가, 접시가
+    // 바깥으로 서빙되며 자금 쪽으로 빨려 올라가는 그림을 그린다.
+    const ghosts = [];
+    for (const p of this.world.grains) {
+      if (p.leaving || p.zone < 0) continue;
+      const z = this.world.zones[p.zone];
+      if (!z) continue;
+      ghosts.push({ x: p.x, y: p.y, r: p.r, matId: p.matId, gold: !!p.gold, zi: p.zone });
+    }
     const collected = this.world.collectZones();
+    this.startServeFx(ghosts, gi);
     // completion bonus rewards finishing the batch (volume of the sortable pile)
     const done = gi.placed + gi.defectInBay;
     const complete = gi.volume;
@@ -938,11 +980,10 @@ export class Game {
     const contaminated = gi.grade.key === 'X';
     if (contaminated) {
       this.renderer.addText(cx, cy, t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }), '#b0522f', 26);
-      this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, gi.grade.key + '  ' + Math.round(gi.purity * 100) + '%', gi.grade.color, 40);
+      this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.72, gi.grade.key + '  ' + Math.round(gi.purity * 100) + '%', gi.grade.color, 22);
     } else {
-      this.renderer.addText(cx, cy + 14, '+' + '₩ ' + fmt(total), '#8a5a17', 28);
-      const label = gi.grade.key + (pm.bonus ? '  +' + Math.round(pm.bonus * 100) + '%' : '') + (streakNow > 1 ? '  ×' + streakNow : '');
-      this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.32, label, gi.grade.color, 38);
+      // v10.5: 등급은 도장이 크게 찍으므로 글자로 또 쓰지 않는다 — 금액만 아래에
+      this.renderer.addText(cx, cy + this.tableRect.h * 0.30, '+' + '₩ ' + fmt(total), '#8a5a17', 21);
       this.renderer.addSparkle(cx, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(230,170,70,');
       // v10: 정산 축하 — 등급이 높을수록 색종이가 훑어진다
       this.renderer.addConfetti(cx, this.tableRect.y + this.tableRect.h * 0.40, gi.grade.rank >= 5 ? 34 : gi.grade.rank >= 4 ? 22 : 10);
@@ -969,11 +1010,75 @@ export class Game {
     // sweep the leftovers off the table, then pour a fresh batch
     this.world.flushOutsideZones();
     this.batch.total = 0;
-    this.cashFx = { t: 0, delay: 0.55 };
+    // 서빙 0.34s → 도장 0.30s → 새 접시 + 낙하까지 한 호흡(0.82s)
+    this.cashFx = { t: 0, delay: 0.82 };
     this.save();
     this.ui.syncAll();
     this.checkUnlocks();
     this.checkAchievements();
+  }
+
+  // 정산 연출 ① 접시 서빙 ② 등급 도장 ③ 자금으로 빨려 올라가는 반짝이.
+  // 길게 늘어지지 않게 전부 0.82초 안에서 끝난다.
+  startServeFx(ghosts, gi) {
+    const cx = this.tableRect.x + this.tableRect.w * 0.5;
+    const cy = this.tableRect.y + this.tableRect.h * 0.5;
+    const dirs = this.world.zones.map((z) => {
+      const dx = (z.x + z.w * 0.5) - cx;
+      const dy = (z.y + z.h * 0.5) - cy;
+      const l = Math.max(1, Math.hypot(dx, dy));
+      return { x: dx / l, y: dy / l * 0.55, dist: Math.max(this.tableRect.w, this.tableRect.h) * 0.34 };
+    });
+    this.fx.serve = { t: 0, dur: 0.42, ghosts: ghosts, dirs: dirs, cx: cx, cy: cy };
+    const contaminated = gi.grade.key === 'X';
+    this.fx.stamp = {
+      t: 0, dur: contaminated ? 0.62 : 0.66, key: gi.grade.key,
+      color: gi.grade.color, rank: gi.grade.rank, cx: cx, cy: cy,
+      purity: gi.purity, coins: contaminated ? 0 : 8 + gi.grade.rank * 3
+    };
+    // 자금 카운터(우측 상단)로 빨려 올라가는 반짝이
+    const m = this.ui && this.ui.$ && this.ui.$.money;
+    let mx = this.tableRect.x + this.tableRect.w * 0.82, my = this.tableRect.y + this.tableRect.h * 0.06;
+    if (m && m.getBoundingClientRect) {
+      const r = m.getBoundingClientRect();
+      if (r && r.width) { mx = r.left + r.width * 0.5; my = r.top + r.height * 0.5; }
+    }
+    for (const g of ghosts) {
+      if (Math.random() > 0.45) continue;
+      if (this.renderer && this.renderer.addSparkle) this.renderer.addSparkle(g.x, g.y, 2, 'rgba(255,226,150,');
+    }
+    if (this.renderer && this.renderer.addFlow) this.renderer.addFlow(cx, cy, mx, my, 26, gi.grade.color);
+    this.audio.cashServe && this.audio.cashServe(gi.grade.key);
+  }
+
+  updateCashFx(dt) {
+    const f = this.fx;
+    if (f.serve) {
+      f.serve.t += dt;
+      if (f.serve.t >= f.serve.dur) f.serve = null;
+    }
+    if (f.stamp) {
+      const prev = f.stamp.t;
+      f.stamp.t += dt;
+      // 도장이 꽂히는 순간: 동전·먼지·링
+      const impact = f.stamp.dur * 0.16;
+      if (prev < impact && f.stamp.t >= impact) {
+        const st = f.stamp;
+        if (this.renderer) {
+          if (this.renderer.addRing) this.renderer.addRing(st.cx, st.cy, 'rgba(255,226,150,', this.tableRect.w * 0.16);
+          if (st.coins && this.renderer.addDebris) {
+            for (let i = 0; i < st.coins; i++) {
+              const a = Math.random() * Math.PI * 2;
+              this.renderer.addDebris(st.cx + Math.cos(a) * 26, st.cy + Math.sin(a) * 20,
+                1, Math.cos(a), Math.sin(a) - 0.6, 'rgba(226,178,72,');
+            }
+          }
+          if (st.rank >= 5 && this.renderer.addConfetti) this.renderer.addConfetti(st.cx, st.cy - 20, 12 + st.rank * 3);
+        }
+        this.audio.stampThud && this.audio.stampThud(st.rank);
+      }
+      if (f.stamp.t >= f.stamp.dur) f.stamp = null;
+    }
   }
 
   afterCashDelay() {
@@ -1514,7 +1619,8 @@ export class Game {
     const tool = this.tool;
     if (!this.state.started) {
       // title screen: keep painting the table, but nothing moves
-      this.renderer.frame(this.world, this.state, tool, dt);
+      this.updateCashFx(dt);
+    this.renderer.frame(this.world, this.state, tool, dt, this.fx);
       return;
     }
     if (this.paused) {
@@ -1657,6 +1763,19 @@ export class Game {
         } else if (e.type === 'drop') {
           this.renderer.addRing(e.x, e.y, e.home ? 'rgba(168,232,164,' : 'rgba(255,226,168,', e.home ? 30 : 22);
           if (this.audio.dropThud) this.audio.dropThud(e.home);
+        } else if (e.type === 'land') {
+          // v10.5 낙하 안착: 작은 링 + 먼지. 물량이 많아도 프레임이 버티도록
+          // 링은 일부만, 소리는 최대 25ms 간격으로만 울린다.
+          this._landN = (this._landN || 0) + 1;
+          if (this._landN % 2 === 1) this.renderer.addRing(e.x, e.y, 'rgba(255,248,226,', 8 + e.r * 1.5);
+          if (this.renderer.addDebris) this.renderer.addDebris(e.x, e.y, 1, 0, -0.85, 'rgba(196,170,132,');
+          const now = (this.state.meta.playMs || 0);
+          if (now - (this._landSnd || -999) > 25) {
+            this._landSnd = now;
+            if (this.audio.grainLand) this.audio.grainLand(0.7);
+          }
+        } else if (e.type === 'miss') {
+          this.renderer.addRing(e.x, e.y, 'rgba(214,120,86,', 14);
         }
       }
     }
@@ -1728,7 +1847,8 @@ export class Game {
     for (let i = 0; i < this.state.devices.length; i++) {
       this.state.devices[i].showGrip = hovered === this.state.devices[i];
     }
-    this.renderer.frame(this.world, this.state, tool, dt);
+    this.updateCashFx(dt);
+    this.renderer.frame(this.world, this.state, tool, dt, this.fx);
   }
 
   isBusy() { return !!this.cashFx; }
