@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v13 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.4';
-import { NodeTreeView } from './tree.js?v=20261202v13.4';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.5';
+import { NodeTreeView } from './tree.js?v=20261202v13.5';
 
 const $id = (id) => document.getElementById(id);
 
@@ -275,13 +275,10 @@ export class UI {
     this.treeOpen = true;
     this.settleOpen = false;
     this.tree.resize();
-    this.tree.resize();
+    this.tree.fit();
     this.syncTree();
     const firstAvail = NODES.find((n) => n.req && n.req.length === 1 && n.req[0] === 'core_seed' && g.state.owned.indexOf(n.id) < 0);
-    if (firstAvail && !this.tree.selected) {
-      this.tree.select(firstAvail.id);
-      this.tree.centerOn(firstAvail.id);
-    }
+    if (firstAvail && !this.tree.selected) this.tree.select(firstAvail.id);
   }
 
   closeTree(silent) {
@@ -319,7 +316,8 @@ export class UI {
     this.dom.tpName.textContent = info.node.name;
     this.dom.tpDesc.textContent = info.node.desc;
     this.dom.tpEffect.textContent = info.effect || (info.node.id === 'core_seed' ? '첫 런부터 소용돌이가 열려 있습니다' : '');
-    this.dom.tpCost.textContent = fmt(info.cost);
+    this.dom.tpCost.textContent = info.owned ? '해금됨' : fmt(info.cost);
+    this.dom.tpCost.style.opacity = info.owned ? '0.45' : '1';
     const btn = this.dom.btnBuyNode;
     const state = this.dom.tpState;
     state.className = 'tp-state';

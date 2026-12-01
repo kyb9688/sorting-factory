@@ -3,7 +3,7 @@
 // 리스트형 상점이 아니라, 드래그로 옮기고 휠로 확대되는 별자리 판.
 // 노드는 전제 조건과 연결선으로 이어져 있고, 해금하면 빛이 흐른다.
 
-import { NODES, NODE_BY_ID, LINKS, BRANCHES, canBuy, isUnlocked, fmt } from './config.js?v=20261202v13.4';
+import { NODES, NODE_BY_ID, LINKS, BRANCHES, canBuy, isUnlocked, fmt } from './config.js?v=20261202v13.5';
 
 const BW = 1840;
 const BH = 1020;
@@ -81,12 +81,15 @@ export class NodeTreeView {
   resize() {
     if (!this.canvas) return;
     const r = this.canvas.getBoundingClientRect();
-    this.w = Math.max(320, r.width);
-    this.h = Math.max(220, r.height);
+    const nw = Math.max(320, r.width);
+    const nh = Math.max(220, r.height);
+    const changed = Math.abs(nw - this.w) > 4 || Math.abs(nh - this.h) > 4;
+    this.w = nw;
+    this.h = nh;
     this.dpr = Math.min(2.5, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
-    if (!this.fitted) this.fit();
+    if (!this.fitted || changed) this.fit();
   }
 
   // 보드 좌표(0~1) → 월드 px

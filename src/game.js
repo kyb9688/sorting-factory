@@ -8,7 +8,7 @@ import {
   VERSION, RUN, VORTEX, COMBO, FEVER, SHOCK, SPARK, ECHO, SPIRIT, BEACON, SPECIAL,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt
-} from './config.js?v=20261202v13.4';
+} from './config.js?v=20261202v13.5';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -703,9 +703,11 @@ export class Game {
     if (this.renderer) {
       const size = 13 + Math.min(18, Math.log2(1 + value / 12) * 4);
       const ink = stage.idx === 1 ? col.dark : col.light;
-      this.renderer.addText && this.renderer.addText(f.x1, f.y1 - 16 * this.scale,
+      this.renderer.addText && this.renderer.addText(
+        f.x1 + (this.rng() - 0.5) * 54 * this.scale,
+        f.y1 - 16 * this.scale - this.rng() * 12 * this.scale,
         (crit ? 'CRIT ' : '') + '+' + fmt(value),
-        { color: crit ? '#ffe27a' : ink, size: crit ? size * 1.5 : size, crit, gold: f.kind === 'gold' });
+        { color: crit ? '#ffe27a' : ink, size: crit ? size * 1.5 : size, crit, gold: f.kind === 'gold', vx: (this.rng() - 0.5) * 34 });
       this.renderer.addPop && this.renderer.addPop(f.x1, f.y1 - 4, col.fill, crit ? 18 : 8, crit ? 240 : 130);
       this.renderer.addRing && this.renderer.addRing(f.x1, f.y1 - 2, col.glow, { r0: 4, r1: crit ? 46 : 24, life: 0.4, width: crit ? 4 : 2 });
       if (tier.idx !== this.comboTierIdx) {

@@ -3,10 +3,10 @@
 // 마우스는 곧 소용돌이다. 움직이면 쓸리고, 클릭하면 충격파.
 // 한 알 집기/우클릭 쓸기 같은 v12의 입력은 모두 사라졌다.
 
-import { Renderer } from './render.js?v=20261202v13.4';
-import { AudioEngine } from './audio.js?v=20261202v13.4';
-import { Game } from './game.js?v=20261202v13.4';
-import { UI } from './ui.js?v=20261202v13.4';
+import { Renderer } from './render.js?v=20261202v13.5';
+import { AudioEngine } from './audio.js?v=20261202v13.5';
+import { Game } from './game.js?v=20261202v13.5';
+import { UI } from './ui.js?v=20261202v13.5';
 
 const ERRORS = [];
 window.__errs = ERRORS;
