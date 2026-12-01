@@ -125,7 +125,7 @@ test/qa.mjs         210 checks (Node에서 실제 모듈 실행, 캔버스/DOM�
 ```
 
 ## 배포
-`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v14.6`을
+`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v14.7`을
 `index.html`·`src/*.js`·`test/qa.mjs`에서 일괄 갱신한다.
 
 ## AI 루프

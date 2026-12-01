@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v13 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v14.6';
-import { NodeTreeView } from './tree.js?v=20261202v14.6';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v14.7';
+import { NodeTreeView } from './tree.js?v=20261202v14.7';
 
 const $id = (id) => document.getElementById(id);
 
@@ -202,6 +202,7 @@ export class UI {
 
   showTitle() {
     const g = this.game;
+    this.dom.startHint.classList.add('gone');
     this.dom.title.classList.remove('hidden');
     this.dom.settle.classList.add('hidden');
     this.dom.treeScreen.classList.add('hidden');
@@ -231,6 +232,7 @@ export class UI {
   showSettlement(summary) {
     if (!summary) return;
     const g = this.game;
+    this.dom.startHint.classList.add('gone');
     this.settleOpen = true;
     const d = this.dom;
     d.title.classList.add('hidden');
@@ -320,6 +322,7 @@ export class UI {
     }
     this.dom.title.classList.add('hidden');
     this.dom.settle.classList.add('hidden');
+    this.dom.startHint.classList.add('gone');
     this.dom.treeScreen.classList.remove('hidden');
     this.treeOpen = true;
     this.settleOpen = false;
