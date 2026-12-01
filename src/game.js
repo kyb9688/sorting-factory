@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, SKILL, CLUMP, MASTER_RANKS, CHAIN, MUTATE, RIM, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261202v12';
-import { World, toolSegments, closestOnSeg } from './physics.js?v=20261202v12';
+} from './config.js?v=20261202v12b';
+import { World, toolSegments, closestOnSeg } from './physics.js?v=20261202v12b';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -251,6 +251,9 @@ export class Game {
 
   beginStage(id, quiet) {
     this.state.current = clamp(id, 1, STAGES.length);
+    // v12: 테이블을 옮기면 레일 과충전도 꺼진다
+    this.railBoostT = 0;
+    if (this.world) this.world.railBoost = 1;
     // a table hop right after cash-in cancels the pending re-pour, otherwise the
     // old animation drops a second batch on top of the new table
     this.cashFx = null;
@@ -2316,7 +2319,6 @@ export class Game {
           if (e.n > 0) this.renderer.addText(e.x, e.y - 22, t(this.lang, 'resonanceBurst', { n: e.n }), '#2f7f76', 15);
           if (this.audio.resonance) this.audio.resonance(e.n);
           else if (this.audio.plink) this.audio.plink(8, 0.04);
-          if (this.state.feverT <= 0) this.addChain(e.n);
         } else if (e.type === 'fling') {
           // 쓸기 힘으로 불량이 튕겨 날아갈 때: 작은 비산 먼지
           if (this.renderer.addDebris) this.renderer.addDebris(e.x, e.y, 2, 0.4, -0.5, 'rgba(150,120,94,');

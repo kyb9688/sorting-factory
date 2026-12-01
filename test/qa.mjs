@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v12';
+const VER = process.env.SF_VER || '20261202v12b';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const { Game } = await import(modUrl('src/game.js'));
@@ -3009,7 +3009,7 @@ function streamProbe(matId, opts) {
     const verFiles = ['index.html', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/physics.js', 'src/render.js'];
     const oldTags = ['?v=' + '20261201r' + '46', '?v=' + '20261201r' + '47'];
     const oldVer = verFiles.filter((f) => { const t = readFileSync(join(REPO, f), 'utf8'); return oldTags.some((tag) => t.includes(tag)); });
-    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261202v12'));
+    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261202v12b'));
     check('W4c 캐시버스터가 r48로 일괄 갱신됐다', oldVer.length === 0 && hasNew, oldVer.join(','));
   }
 
@@ -3090,6 +3090,16 @@ function streamProbe(matId, opts) {
     r.vx = 760; r.vy = 0;
     for (let i = 0; i < 40; i++) w.step(1 / 60, null);
     eq('X2d 장치가 보낸 알갱이는 그대로 들어간다', r.zone, zi);
+    // ④ 집은/내려놓은 알갱이는 더 이상 '쓸려 온' 것이 아니다
+    w.grains.length = 0; w.held.length = 0;
+    const t = g.tool;
+    const q2 = w.addGrain(mat, z.x - 20, cy, {});
+    q2.sweepT = RIM.sweepT;
+    t.active = true; t.x = q2.x; t.y = q2.y; w.pinchActive = false; t.pinching = true;
+    w.updatePinch(t);
+    check('X2f 집은 알갱이는 쓸기 흔적이 지워진다', q2.sweepT === 0 && q2.held);
+    w.releaseAll();
+    check('X2g 내려놓은 알갱이도 쓸기 흔적이 없다', q2.sweepT === 0);
     check('X2e 물리·연출에 접시 턱이 연결돼 있다',
       /RIM\.lift/.test(physSrc) && /e\.type === 'rim'/.test(gameSrc) && /drawZoneLip/.test(renderSrc) && /rimBlocked/.test(SRC['src/config.js']));
   }
@@ -3209,6 +3219,13 @@ function streamProbe(matId, opts) {
     };
     const f0 = defectFling(0), f4 = defectFling(4);
     check('X5g 쓸기 힘이 세면 불량이 탄성으로 더 멀리 튕긴다', f4 > f0 * 1.15, f0.toFixed(1) + ' -> ' + f4.toFixed(1));
+    // ⑤ 레일 과충전은 스테이지를 옮기면 꺼진다
+    {
+      const g = mk({ seed: 909, stage: 2 });
+      g.world.railBoost = 2.2; g.railBoostT = 4;
+      g.beginStage(3, true);
+      check('X5i 스테이지를 옮기면 레일 과충전이 꺼진다', (g.world.railBoost || 1) === 1 && !g.railBoostT);
+    }
     check('X5h 세 효용이 코드에 살아 있다',
       /massK/.test(physSrc) && /MUTATE\.gemBreakSpeed/.test(physSrc) && /sweepShock\(/.test(physSrc) && /쓸기 힘은 세 가지/.test(uiSrc));
   }
@@ -3352,8 +3369,8 @@ function streamProbe(matId, opts) {
   // ── X13. 캐시버스터 · 배포 태그 ──────────────────────────────────────
   {
     const files = ['index.html', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/physics.js', 'src/render.js'];
-    check('X13a ?v=20261202v12 로 일괄 갱신됐다',
-      files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('?v=20261202v12') >= 0));
+    check('X13a ?v=20261202v12b 로 일괄 갱신됐다',
+      files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('?v=20261202v12b') >= 0));
     check('X13b 옛 태그(r48)가 남지 않았다',
       files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261201r48') < 0));
   }

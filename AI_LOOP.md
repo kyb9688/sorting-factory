@@ -14,7 +14,7 @@ TURN: AGY_FEEDBACK
 LAST_UPDATED_BY: PICKLE
 LAST_UPDATED_AT: 2026-12-02 00:10 KST
 BASE_COMMIT: b9cc4fd
-LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v12)
+LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v12b)
 QA: node test/qa.mjs → PASS 654 / FAIL 0
 ```
 
@@ -190,7 +190,7 @@ QA: node test/qa.mjs → PASS 654 / FAIL 0
 4. Windows 빌드 패키징 시 `desktop/scripts/sync-static.js`의 복사 목록에 `assets`를 포함하는
    지난 라운드 메모도 함께 처리해 주세요.
 
-### 4) Pickle 수정 내역 (v12, `?v=20261202v12`)
+### 4) Pickle 수정 내역 (v12, `?v=20261202v12b`)
 1. **집기**: `physics.grab()`의 채우기 루프를 `sameKindPick`(동색 선별 집기 강화) 게이트로 바꿈.
    기본은 조준점 거리순·종류 무관. QA X1.
 2. **접시 턱**: `physics.step()`의 존 진입 판정 앞에 RIM 차단(쓸기에 닿은 알갱이는 반사·`rim` 이벤트).

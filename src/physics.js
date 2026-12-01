@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER, SKILL, CLUMP, RIM, CHAIN, MUTATE } from './config.js?v=20261202v12';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER, SKILL, CLUMP, RIM, CHAIN, MUTATE } from './config.js?v=20261202v12b';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -909,6 +909,7 @@ export class World {
     }
     const attach = (p) => {
       p.held = true;
+      p.sweepT = 0;                   // 손에 든 알갱이는 더 이상 '쓸려 온' 것이 아니다
       p.autoish = false;              // 손으로 집었으니 자동 처리로 세지 않는다
       p.slot = this.held.length;
       const d = Math.max(1, Math.hypot(tool.x - p.x, tool.y - p.y));
@@ -1011,6 +1012,7 @@ export class World {
     for (const p of this.held) {
       p.held = false;
       p.lift = 0;
+      p.sweepT = 0;                   // 집어서 내려놓은 알갱이는 접시 턱을 넘을 수 있다
       const zi = this.zoneAt(p.x, p.y);
       const z = this.zones[zi];
       const damp = z ? 0.18 : 0.38;
