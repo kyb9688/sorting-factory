@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER } from './config.js?v=20261201r28';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER } from './config.js?v=20261201r29';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -172,6 +172,10 @@ export class World {
   // Dense mixed 2D carpet poured in the middle-top of the table.
   pourBatch(spec, opts) {
     const o = opts || {};
+    // v10.5 등급: 실수·오입 카운터는 배치마다 새로 센다
+    this.clickMiss = 0;
+    this.wrongEntries = 0;
+    this.landCount = 0;
     const b = this.bounds;
     const cx = b.x + b.w * (o.cx == null ? 0.5 : o.cx);
     const cy = b.y + b.h * (o.cy == null ? 0.44 : o.cy);

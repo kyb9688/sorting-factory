@@ -1,11 +1,11 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r28';
-import { AudioEngine } from './audio.js?v=20261201r28';
-import { Game } from './game.js?v=20261201r28';
-import { UI } from './ui.js?v=20261201r28';
-import { t } from './config.js?v=20261201r28';
-import { preloadAll } from './assets.js?v=20261201r28';
+import { Renderer } from './render.js?v=20261201r29';
+import { AudioEngine } from './audio.js?v=20261201r29';
+import { Game } from './game.js?v=20261201r29';
+import { UI } from './ui.js?v=20261201r29';
+import { t } from './config.js?v=20261201r29';
+import { preloadAll } from './assets.js?v=20261201r29';
 
 const ERRORS = [];
 window.__errs = ERRORS;
