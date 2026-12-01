@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201v4b';
-import { World } from './physics.js?v=20261201v4b';
+} from './config.js?v=20261201r1';
+import { World } from './physics.js?v=20261201r1';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -167,6 +167,10 @@ export class Game {
 
   beginStage(id, quiet) {
     this.state.current = clamp(id, 1, STAGES.length);
+    // a table hop right after cash-in cancels the pending re-pour, otherwise the
+    // old animation drops a second batch on top of the new table
+    this.cashFx = null;
+    this.autoTimer = 0;
     this.layout();
     this.world.clear();
     this.renderer.clearFX();
@@ -307,6 +311,10 @@ export class Game {
     tool.push = def.push;
     tool.grab = def.grab;
     tool.grabCap = Math.max(def.grabCap || 2, pinchCap || 2);
+    // Magnet Grip (colorMagnetMode) widens the pinch instead of unlocking it
+    const grip = this.state.up.colorMagnetMode || 0;
+    tool.gripBoost = grip > 0 ? 1.5 : 1;
+    tool.gripExtra = grip > 0 ? 4 : 0;
     tool.blade = def.blade;
     tool.attract = def.attract || 0;
     tool.targetGap = tool.baseGap;
@@ -460,7 +468,6 @@ export class Game {
     // completion bonus rewards finishing the batch
     const done = st.ok + st.bad;
     const complete = this.batch.total ? done / this.batch.total : 0;
-    const bonus = complete >= 0.85 ? 0.25 : complete >= 0.6 ? 0.1 : 0;
     let value = 0, goldN = 0;
     for (const z of collected.perZone) { value += z.value; goldN += z.gold || 0; }
     // streak / fever bookkeeping first: this cash counts toward the chain it
@@ -480,34 +487,18 @@ export class Game {
       this.state.feverCharge = Math.max(0, (this.state.feverCharge || 0) - FEVER.chargeDecay);
       if (prevStreak >= 2) this.ui.toast(t(this.lang, 'streakBroken'));
     }
-    const streak = this.streakMult();
-    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal || 0) * 0.18;
-    const trayMult = 1 + (this.state.up.trayCapacity || 0) * 0.12;
-    const inspMult = (gi.grade.rank >= 5 && (this.state.up.qualityInspector || 0) > 0) ? (1 + this.state.up.qualityInspector * 0.25) : 1;
-    const feverMult = this.state.feverT > 0 ? (1.15 * (this.state.up.goldenHour ? 1.5 : 1)) : 1;
-    const comboAmp = 1 + (this.state.up.comboKeep || 0) * 0.25;
-    let orderTipMult = 1, orderFlatBonus = 0, orderHit = false;
-    const ord = this.state.order;
-    if (ord) {
-      if (ord.id === 'pureS' && gi.purity >= 0.96) orderHit = true;
-      else if (ord.id === 'full90' && complete >= 0.90) orderHit = true;
-      else if (ord.id === 'noDefect' && this.world.defectCount() === 0 && (this.batch.defects || 0) > 0) orderHit = true;
-      else if (ord.id === 'precise6' && (this.batch.preciseN || 0) >= 6) orderHit = true;
-      else if (ord.id === 'gold1' && goldN >= 1) orderHit = true;
-      if (orderHit) { orderTipMult += ord.tipMult; orderFlatBonus = ord.bonus || 0; }
-    }
-    const cleanSweepMult = (this.state.perks && this.state.perks.cleanSweep && complete >= 0.95) ? 1.25 : 1;
-    const total = value * gi.grade.mult * (1 + bonus) * (streak * comboAmp) * feverMult * goldMult * trayMult * inspMult * orderTipMult * cleanSweepMult + orderFlatBonus;
-    if (orderHit) this.ui.toast((this.lang === 'kr' ? '의뢰 달성! ' : 'Order complete! ') + ord.text[this.lang]);
-    const cleanPay = this.batch.cleanBonus || 0;
-    this.state.money += total + cleanPay;
-    this.state.total += total + cleanPay;
+    const orderHit = this.orderHit(gi, complete, goldN);
+    const pm = this.payoutMult(gi, complete, goldN, orderHit);
+    const total = value * pm.mult + pm.flat;
+    if (orderHit) this.ui.toast((this.lang === 'kr' ? '의뢰 달성! ' : 'Order complete! ') + this.state.order.text[this.lang]);
+    this.state.money += total;
+    this.state.total += total;
     this.state.batches += 1;
     this.state.best = compareGrade(this.state.best, gi.grade.key);
-    this.bonus = bonus;
+    this.bonus = pm.bonus;
 
     // streak / fever bookkeeping (already applied above)
-    const streakNow = streak;
+    const streakNow = pm.streak;
 
     const m = this.state.meta;
     m.sortedTotal += done;
@@ -516,7 +507,7 @@ export class Game {
     const sm = this.stageMeta(this.state.current);
     sm.cashes += 1;
     sm.sorted += done;
-    sm.earned += total + cleanPay;
+    sm.earned += total;
     sm.best = compareGrade(sm.best, gi.grade.key);
     sm.bestPurity = Math.max(sm.bestPurity || 0, gi.purity);
 
@@ -528,23 +519,22 @@ export class Game {
       this.renderer.addText(cx, cy, t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }), '#e08a72', 26);
       this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, gi.grade.key + '  ' + Math.round(gi.purity * 100) + '%', gi.grade.color, 40);
     } else {
-      this.renderer.addText(cx, cy, '+' + '₩ ' + fmt(total + cleanPay), '#ffe9b0', 28);
-      const label = gi.grade.key + (bonus ? '  +' + Math.round(bonus * 100) + '%' : '') + (streakNow > 1 ? '  ×' + streakNow : '');
+      this.renderer.addText(cx, cy, '+' + '₩ ' + fmt(total), '#ffe9b0', 28);
+      const label = gi.grade.key + (pm.bonus ? '  +' + Math.round(pm.bonus * 100) + '%' : '') + (streakNow > 1 ? '  ×' + streakNow : '');
       this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, label, gi.grade.color, 38);
       this.renderer.addSparkle(cx, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(255,232,180,');
     }
     this.audio.cash(gi.grade.key);
     if (contaminated) {
       this.ui.toast(t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }) + (auto ? ' · AUTO' : ''));
-    } else if (bonus && aPlus) {
+    } else if (pm.bonus && aPlus) {
       this.ui.toast(t(this.lang, 'perfect') + (auto ? ' · AUTO' : '') + (gi.bad ? ' · ' + t(this.lang, 'impurityLeft', { n: gi.bad }) : ''));
     } else {
-      this.ui.toast(t(this.lang, 'cashToast', { grade: gi.grade.key, n: fmt(done) }) + (bonus ? ' · +' + Math.round(bonus * 100) + '%' : '') + (gi.bad ? ' · ' + t(this.lang, 'impurityLeft', { n: gi.bad }) : ''));
+      this.ui.toast(t(this.lang, 'cashToast', { grade: gi.grade.key, n: fmt(done) }) + (pm.bonus ? ' · +' + Math.round(pm.bonus * 100) + '%' : '') + (gi.bad ? ' · ' + t(this.lang, 'impurityLeft', { n: gi.bad }) : ''));
     }
     if (collected.precise) {
       this.renderer.addText(cx, cy + 44, t(this.lang, 'preciseDrop') + ' · ' + collected.precise, '#cbe8b8', 16);
     }
-    this.batch.cleanBonus = 0;
 
     // sweep the leftovers off the table, then pour a fresh batch
     this.world.flushOutsideZones();
@@ -661,7 +651,13 @@ export class Game {
   }
 
   setMechMode(id) {
-    if (!MECH_MODES.find((m) => m.id === id)) return;
+    const def = MECH_MODES.find((m) => m.id === id);
+    if (!def) return;
+    if (def.need && !(this.state.up[def.need] > 0)) {
+      this.audio.deny();
+      this.ui.toast(t(this.lang, 'mechLocked', { name: def.name[this.lang] }));
+      return;
+    }
     this.state.mechMode = id;
     this.tool.mechMode = id;
     const m = MECH_MODES.find((x) => x.id === id);
@@ -731,21 +727,55 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- preview
+  // Every multiplier the cash-in applies, in one place, so the HUD number and
+  // the money that actually lands agree.
+  payoutMult(gi, complete, goldN, orderHit) {
+    const streak = this.streakMult();
+    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal || 0) * 0.18;
+    const trayMult = 1 + (this.state.up.trayCapacity || 0) * 0.12;
+    const inspMult = (gi.grade.rank >= 5 && (this.state.up.qualityInspector || 0) > 0) ? (1 + this.state.up.qualityInspector * 0.25) : 1;
+    const feverMult = this.state.feverT > 0 ? (1.15 * (this.state.up.goldenHour ? 1.5 : 1)) : 1;
+    const comboAmp = 1 + (this.state.up.comboKeep || 0) * 0.25;
+    const ord = this.state.order;
+    let orderTipMult = 1, orderFlatBonus = 0;
+    if (ord && orderHit) { orderTipMult += ord.tipMult; orderFlatBonus = ord.bonus || 0; }
+    const cleanSweepMult = (this.state.perks && this.state.perks.cleanSweep && complete >= 0.95) ? 1.25 : 1;
+    const bonus = complete >= 0.85 ? 0.25 : complete >= 0.6 ? 0.1 : 0;
+    return {
+      mult: gi.grade.mult * (1 + bonus) * (streak * comboAmp) * feverMult * goldMult * trayMult * inspMult * orderTipMult * cleanSweepMult,
+      bonus: bonus, streak: streak, flat: orderFlatBonus
+    };
+  }
+
+  orderHit(gi, complete, goldN) {
+    const ord = this.state.order;
+    if (!ord) return false;
+    if (ord.id === 'pureS') return gi.purity >= 0.96;
+    if (ord.id === 'full90') return complete >= 0.90;
+    if (ord.id === 'noDefect') return this.world.defectCount() === 0 && (this.batch.defects || 0) > 0;
+    if (ord.id === 'precise6') return (this.batch.preciseN || 0) >= 6;
+    if (ord.id === 'gold1') return goldN >= 1;
+    return false;
+  }
+
   previewCash() {
-    let v = 0, n = 0;
+    let v = 0, n = 0, goldN = 0;
     for (const p of this.world.grains) {
       if (p.leaving || p.zone < 0) continue;
       const z = this.world.zones[p.zone];
       if (!z || z.mats.indexOf(p.matId) < 0) continue;
       v += p.mat.value * (p.gold ? 6 : 1) * (p.cracks ? 0.5 : 1) * (p.precise ? PRECISE_BONUS : 1);
+      if (p.gold) goldN++;
       n++;
     }
     const gi = this.gradeInfo();
-    const mult = gi.grade.mult * this.streakMult() * (this.state.feverT > 0 ? 1.15 : 1)
-      * (1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal > 0 ? SEAL_BONUS : 0));
+    const done = gi.ok + gi.bad;
+    const complete = this.batch && this.batch.total ? done / this.batch.total : 0;
+    const orderHit = this.orderHit(gi, complete, goldN);
+    const pm = this.payoutMult(gi, complete, goldN, orderHit);
     return {
-      amount: v * mult, n: n, purity: gi.purity, grade: gi.grade,
-      contaminated: gi.grade.mult <= 0 && gi.ok + gi.bad > 0
+      amount: v * pm.mult + pm.flat, n: n, purity: gi.purity, grade: gi.grade,
+      bonus: pm.bonus, contaminated: gi.grade.mult <= 0 && done > 0
     };
   }
 
@@ -928,7 +958,6 @@ export class Game {
       }
       this.state.money += sum;
       this.state.total += sum;
-      if (this.batch) this.batch.cleanBonus = (this.batch.cleanBonus || 0) + sum;
       this.state.meta.defects = (this.state.meta.defects || 0) + cleaned.length;
       if (this.binRect) this.renderer.addText(this.binRect.bx, this.binRect.by - 4, '+' + '₩ ' + fmt(sum), '#ffd9a8', 17);
       this.audio.cleanup();

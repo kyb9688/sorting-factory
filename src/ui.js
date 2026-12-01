@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201v4b';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r1';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -307,13 +307,14 @@ export class UI {
       $.deviceList.appendChild(row);
     });
 
+    // tab ids mirror the `cat` values declared in config.js UPGRADES
     const cats = [
-      { id: 'all', label: '전체' },
-      { id: 'phys', label: '물리' },
-      { id: 'mech', label: '메커니즘' },
-      { id: 'auto', label: '자동화' },
-      { id: 'econ', label: '경제' },
-      { id: 'spec', label: '특수' }
+      { id: 'all', label: L === 'kr' ? '전체' : 'All' },
+      { id: 'volume', label: L === 'kr' ? '물량' : 'Volume' },
+      { id: 'physics', label: L === 'kr' ? '물리' : 'Physics' },
+      { id: 'mech', label: L === 'kr' ? '메커니즘' : 'Mechanics' },
+      { id: 'economy', label: L === 'kr' ? '경제' : 'Economy' },
+      { id: 'special', label: L === 'kr' ? '특수' : 'Special' }
     ];
     if ($.upgradeTabs) {
       $.upgradeTabs.innerHTML = '';
@@ -327,7 +328,11 @@ export class UI {
     }
 
     $.upgradeList.innerHTML = '';
-    UPGRADES.filter((u) => this.upCat === 'all' || u.cat === this.upCat).forEach((u) => {
+    const shown = UPGRADES.filter((u) => this.upCat === 'all' || u.cat === this.upCat);
+    if (!shown.length) {
+      $.upgradeList.innerHTML = '<div class="up-empty">' + (L === 'kr' ? '이 분류에는 아직 강화가 없습니다' : 'No upgrades in this category yet') + '</div>';
+    }
+    shown.forEach((u) => {
       const lv = st.up[u.id] || 0;
       const cost = g.upgradeCost(u.id);
       const row = document.createElement('div');

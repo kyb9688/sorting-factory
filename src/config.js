@@ -120,9 +120,9 @@ export const MATERIALS = {
 
 export const MECH_MODES = [
   { id: 'brush', key: '1', name: { kr: '자유 브러시', en: 'Free Brush' }, desc: { kr: '마우스 이동 방향으로 각도가 자동 회전하며 부드럽게 쓸기', en: 'Auto-aligns angle to mouse direction' } },
-  { id: 'color_magnet', key: '2', name: { kr: '동색 자석집기', en: 'Color Magnet' }, desc: { kr: '같은 종류 알갱이만 최대 8알 한 번에 흡착 운반', en: 'Magnet-grabs matching grains only' } },
+  { id: 'color_magnet', key: '2', name: { kr: '동색 자석집기', en: 'Color Magnet' }, desc: { kr: '집게 사거리를 2배로 늘려 같은 종류 알갱이를 멀리서도 한 번에 흡착', en: 'Doubles pinch reach for matching grains' } },
   { id: 'wedge', key: '3', name: { kr: 'V자 가르기', en: 'V-Wedge Split' }, desc: { kr: '커서 중앙을 기준으로 알갱이를 양옆으로 시원하게 가름', en: 'Splits piles left and right' } },
-  { id: 'vortex', key: '4', name: { kr: '회오리 집결', en: 'Vortex Gather' }, desc: { kr: '주변 알갱이를 커서 소용돌이로 모아 한 번에 이동', en: 'Swirls nearby grains together' } },
+  { id: 'vortex', key: '4', name: { kr: '회오리 집결', en: 'Vortex Gather' }, need: 'vortexMode', desc: { kr: '주변 알갱이를 커서 소용돌이로 모아 한 번에 이동', en: 'Swirls nearby grains together' } },
   { id: 'flick', key: '5', name: { kr: '톡! 스냅튕기기', en: 'Snap Flick' }, desc: { kr: '드래그 스냅 방향으로 알갱이 무리를 경쾌하게 튕겨 보냄', en: 'Flicks clusters along swipe vector' } }
 ];
 
@@ -425,8 +425,8 @@ export const UPGRADES = [
   {
     id: 'colorMagnetMode', max: 1, costs: [3200],
     cat: 'special',
-    name: { kr: '[특수] 동색 자석 집기', en: '[Special] Color Magnet' },
-    desc: { kr: '우클릭(또는 모드 2) 시 같은 색 알갱이만 골라서 한 번에 흡착!', en: 'Grabs only matching-color grains!' },
+    name: { kr: '[특수] 자석 집게 확장', en: '[Special] Magnet Grip' },
+    desc: { kr: '집게 흡착 반경 +70%, 한 번에 집는 알갱이 +6알', en: '+70% pinch radius, +6 grains per grab' },
     values: [0, 1]
   },
   {
@@ -756,6 +756,7 @@ export const STR = {
     colStage: '스테이지', colBest: '최고 등급', colPurity: '최고 순도', colCashes: '정산',
     zenHint: '젠 모드 · H 로 돌아오기', zenOn: '젠 모드 — 테이블만 남겼습니다',
     toolLocked: '{name} — 아직 보유하지 않았습니다 ([Tab] 설비에서 구매)',
+    mechLocked: '{name} — 특수 강화에서 해금해야 쓸 수 있습니다',
     toolSwitched: '{name}(으)로 바꿈',
     fpsToggle: 'FPS 표시', saveSpeed: '세이브', keyHelp: '키 안내',
     tipsTitle: 'PC 조작', tipsSweep: '쓸기', tipsPinch: '집기', tipsPlow: 'V자', tipsSpread: '벌림',
@@ -837,6 +838,7 @@ export const STR = {
     colStage: 'Stage', colBest: 'Best', colPurity: 'Best purity', colCashes: 'Cash-ins',
     zenHint: 'Zen Mode · H to return', zenOn: 'Zen Mode — table only',
     toolLocked: '{name} — not owned yet (buy in [Tab] drawer)',
+    mechLocked: '{name} — unlock it in Special upgrades first',
     toolSwitched: 'Switched to {name}',
     fpsToggle: 'FPS counter', saveSpeed: 'Save', keyHelp: 'Keys',
     tipsTitle: 'PC controls', tipsSweep: 'sweep', tipsPinch: 'pinch', tipsPlow: 'V-plow', tipsSpread: 'spread',

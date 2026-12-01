@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201v4b';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r1';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -397,8 +397,12 @@ export class World {
   }
 
   grab(tool) {
-    const R = (tool.grab || 18) * this.scale * 2.1;
-    const cap = Math.max(1, Math.min(22, tool.grabCap || 3));
+    // Chopsticks pick up what you point at: the pinch always keeps to the kind
+    // of the nearest grain. Mode 2 (magnet) doubles the reach; the Magnet Grip
+    // upgrade widens the radius and the number of grains.
+    const magnet = tool.mechMode === 'color_magnet';
+    const R = (tool.grab || 18) * this.scale * 2.1 * (magnet ? 1.6 : 1) * (tool.gripBoost || 1);
+    const cap = Math.max(1, Math.min(22, (tool.grabCap || 3) + (magnet ? 1 : 0) + (tool.gripExtra || 0)));
     const cand = [];
     for (const p of this.grains) {
       if (p.leaving || p.held) continue;
@@ -406,7 +410,7 @@ export class World {
       if (d < R + p.r) cand.push({ p: p, d: d });
     }
     cand.sort((a, b) => a.d - b.d);
-    const sameColorOnly = (tool.mechMode === 'color_magnet') || (this.mods && this.mods.perks && this.mods.perks.magnetPinch) || tool.colorMagnetUnlocked;
+    const sameColorOnly = true;
     const targetMat = cand.length ? cand[0].p.matId : null;
     for (let i = 0; i < cand.length && this.held.length < cap; i++) {
       const p = cand[i].p;

@@ -887,3 +887,14 @@ body.zen .ach-toast-wrap { bottom: 18px; }
   padding: 4px 6px;
   font-size: 11px;
 }
+
+/* upgrade tab with no cards */
+.up-empty {
+  grid-column: 1 / -1;
+  padding: 18px 14px;
+  border: 1px dashed rgba(255, 236, 200, 0.14);
+  border-radius: 10px;
+  color: var(--ink-3, #8a8175);
+  font-size: 12px;
+  text-align: center;
+}
