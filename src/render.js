@@ -870,10 +870,11 @@ export class Renderer {
     const L = s.len * 0.92;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    ctx.filter = 'blur(7px)';
     const grd = ctx.createLinearGradient(s.ox, s.oy, s.ox + s.dirx * L, s.oy + s.diry * L);
-    grd.addColorStop(0, 'rgba(208,230,255,0.16)');
-    grd.addColorStop(0.35, 'rgba(206,226,255,0.07)');
-    grd.addColorStop(0.75, 'rgba(202,222,255,0.028)');
+    grd.addColorStop(0, 'rgba(210,232,255,0.20)');
+    grd.addColorStop(0.4, 'rgba(208,228,255,0.09)');
+    grd.addColorStop(0.78, 'rgba(204,224,255,0.03)');
     grd.addColorStop(1, 'rgba(200,220,255,0)');
     ctx.fillStyle = grd;
     ctx.beginPath();
@@ -887,6 +888,7 @@ export class Renderer {
       s.ox - px * s.width * 0.8, s.oy - py * s.width * 0.8);
     ctx.closePath();
     ctx.fill();
+    ctx.filter = 'none';
     // 흐르는 김 — 아주 옅은 결 몇 줄
     ctx.strokeStyle = 'rgba(216,236,255,0.22)';
     ctx.lineWidth = 1;
