@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r41';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r41';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r41';
-import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r41';
+import { toolGeometry } from './physics.js?v=20261201r42';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r42';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r42';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r42';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1055,6 +1055,11 @@ export class Renderer {
   // v11: Space 정렬 파동의 물결 — 시원하게 테이블을 훑고 나가는 두 겹 링
   drawSkillFx(ctx, world) {
     const list = world.skillFx || [];
+    if (!list.length) return;
+    // 테이블 밖(HUD·배경)으로 파동이 넘치지 않게 테이블에 잘라 그린다
+    const t = this.table;
+    ctx.save();
+    if (t) { roundRect(ctx, t.x, t.y, t.w, t.h, t.r); ctx.clip(); }
     for (const f of list) {
       const k = Math.min(1, f.t / f.life);
       const e = 1 - Math.pow(1 - k, 3);
@@ -1082,6 +1087,7 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+    ctx.restore();
   }
 
   // v11: 뭉친 덩어리 — 여러 알갱이가 굳어 붙은 덩이. 깨면 안에서 알갱이가 쏟아진다.
