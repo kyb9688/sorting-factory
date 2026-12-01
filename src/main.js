@@ -127,17 +127,18 @@ function startPinch(l) {
 
 // ─── v10: 입력 상태 머신 — pointerup/blur/wheel/모달/툴 전환 어느 경로로 빠져나가도
 // 여기 하나로 돌아와 젓가락이 '집은 채 멈춰' 있는 일이 없게 한다.
+const gameResetInput = typeof game.resetInput === 'function' ? game.resetInput.bind(game) : null;
 function resetInputState() {
   clearTimeout(touchTimer);
   sweepDown = false;
-  dragDev = null;
+  if (dragDev) { dragDev._dragging = false; dragDev = null; }
   touchMode = null;
   tapStart = 0;
   heldPointer = null;
   heldButton = -1;
   if (!tool) return;
-  if (game.resetInput) {
-    try { game.resetInput(); } catch (e) { /* no world yet */ }
+  if (gameResetInput) {
+    try { gameResetInput(); } catch (e) { /* no world yet */ }
   } else {
     tool.pinching = false;
     tool.sweeping = false;

@@ -19,16 +19,17 @@
 //   L. v10.5 — 낙하 연출(좌표·물리 불변)
 //   M. v10.5 — 정산 연출(접시 서빙 + 등급 도장 + 새 배치)
 import { readFileSync, existsSync, statSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
 const VER = process.env.SF_VER || '20261201r44';
+const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
-const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
-const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
-const PHYS = await import(`${REPO}/src/physics.js?v=${VER}`);
+const { Game } = await import(modUrl('src/game.js'));
+const CFG = await import(modUrl('src/config.js'));
+const PHYS = await import(modUrl('src/physics.js'));
 const { GEAR, STAGES, MATERIALS, GRADE_GATES, UPGRADES, DEVICES, BLOWER, COMBO, SIEVE_BONUS, PACE, PAR, PRESTIGE, UPGRADE_TIERS, SKILL, CLUMP } = CFG;
 
 let pass = 0, fail = 0;
@@ -403,7 +404,7 @@ function pinchProbe(gearId) {
     resume() {}
   }
   globalThis.window = { AudioContext: FakeCtx };
-  const { AudioEngine } = await import(`${REPO}/src/audio.js?v=${VER}`);
+  const { AudioEngine } = await import(modUrl('src/audio.js'));
   const a = new AudioEngine();
   a.init();
   const freqs = {};
@@ -772,7 +773,7 @@ for (const st of STAGES) {
     documentElement: mkEl('html')
   };
   globalThis.window = globalThis.window || {};
-  const { UI } = await import(`${REPO}/src/ui.js?v=${VER}`);
+  const { UI } = await import(modUrl('src/ui.js'));
   const g = mk({ seed: 77 });
   let ui = null;
   let threw = null;
@@ -1109,7 +1110,7 @@ function streamProbe(matId, opts) {
     g.state.money = 500;
     let ui7 = null;
     try {
-      const { UI } = await import(`${REPO}/src/ui.js?v=${VER}`);
+      const { UI } = await import(modUrl('src/ui.js'));
       ui7 = new UI(g);
     } catch (e) { ui7 = null; }
     if (ui7 && ui7.moneyAlert) {
@@ -1297,7 +1298,7 @@ function streamProbe(matId, opts) {
       /'pointercancel'/.test(mainSrc) && /visibilitychange/.test(mainSrc) && /window\.addEventListener\('blur'/.test(mainSrc));
     check('I60 모달이 열/닫힐 때 입력을 놓는다', /this\.game\.resetInput\) this\.game\.resetInput\(\)/.test(uiSrc));
     check('I61 리셋은 집은 알갱이까지 놓아 준다',
-      /game\.resetInput\) \{\s*try \{ game\.resetInput\(\)/.test(mainSrc) && /releaseAll\(\)/.test(SRC['src/game.js']));
+      /gameResetInput\) \{\s*try \{ gameResetInput\(\)/.test(mainSrc) && /releaseAll\(\)/.test(SRC['src/game.js']));
     const g = mk({ seed: 70 });
     const w = g.world;
     w.grains.length = 0;
@@ -1469,7 +1470,7 @@ function streamProbe(matId, opts) {
     globalThis.window = globalThis.window || {};
     globalThis.window.addEventListener = globalThis.window.addEventListener || function () {};
     globalThis.window.removeEventListener = globalThis.window.removeEventListener || function () {};
-    const { UI } = await import(`${REPO}/src/ui.js?v=${VER}`);
+    const { UI } = await import(modUrl('src/ui.js'));
     const gu = mk({ seed: 82 });
     let ui2 = null, err = null;
     try { ui2 = new UI(gu); gu.ui = ui2; } catch (e) { err = e; }
@@ -1550,7 +1551,7 @@ function streamProbe(matId, opts) {
   check('K11 넣었다 빼도 오입 횟수는 유지', gWrong.world.wrongEntries === 1, gWrong.world.wrongEntries);
 
   // ── K12~K16: 접시 스타일
-  const PL = await import(`${REPO}/src/plates.js?v=${VER}`);
+  const PL = await import(modUrl('src/plates.js'));
   const styles = PL.PLATE_STYLES;
   check('K12 스테이지 8종 접시 스타일', Object.keys(styles).length === 8);
   const shapes = new Set(Object.values(styles).map((s) => s.shape));

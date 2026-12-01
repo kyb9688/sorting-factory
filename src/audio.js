@@ -177,22 +177,22 @@ export class AudioEngine {
     const vibTrem = ctx.createGain();
     vibTrem.gain.value = 0.5;
     const vibLfo = ctx.createOscillator();
-    vibLfo.type = 'sine'; vibLfo.frequency.value = 21;
+    vibLfo.type = 'sine'; vibLfo.frequency.value = 18;
     const vibLfoG = ctx.createGain();
-    vibLfoG.gain.value = 0.35;
+    vibLfoG.gain.value = 0.18;
     vibLfo.connect(vibLfoG); vibLfoG.connect(vibTrem.gain);
     vibOsc.connect(vibTrem); vibTrem.connect(this.vibHum);
     this.vibHum.connect(this.asmrGain);
     vibOsc.start(); vibLfo.start();
     this.vibOsc = vibOsc;
 
-    // ── 로봇 팔 서보
+    // ── 로봇 팔 서보 (장시간 ASMR 피로도를 낮춘 부드러운 저역 삼각파)
     this.servo = ctx.createGain();
     this.servo.gain.value = 0;
     const sOsc = ctx.createOscillator();
-    sOsc.type = 'sawtooth'; sOsc.frequency.value = 220;
+    sOsc.type = 'triangle'; sOsc.frequency.value = 180;
     const sF = ctx.createBiquadFilter();
-    sF.type = 'lowpass'; sF.frequency.value = 900;
+    sF.type = 'lowpass'; sF.frequency.value = 460;
     sOsc.connect(sF); sF.connect(this.servo); this.servo.connect(this.asmrGain);
     sOsc.start();
     this.servoOsc = sOsc;
@@ -231,20 +231,37 @@ export class AudioEngine {
     src.stop(t + dur + 0.07);
   }
 
-  note(freq, dur, gain, type, when) {
+  note(freq, dur, gain, type, when, opts) {
     if (!this.ctx || this.muted) return;
+    const o = opts || {};
     const ctx = this.ctx;
     const t = ctx.currentTime + (when || 0);
-    const o = ctx.createOscillator();
-    o.type = type || 'sine';
-    o.frequency.value = freq;
+    const osc = ctx.createOscillator();
+    osc.type = type || 'sine';
+    const baseFreq = Math.max(24, freq);
+    if (o.pitchDrop && o.pitchDrop > 1) {
+      // 딱딱한 타격 순간의 짧은 피치 드롭 — 합성음 '뿅' 티 제거
+      osc.frequency.setValueAtTime(baseFreq * o.pitchDrop, t);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq, t + Math.min(dur * 0.45, 0.014));
+    } else {
+      osc.frequency.value = baseFreq;
+    }
     const g = ctx.createGain();
+    const atk = o.attack != null ? o.attack : 0.01;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g);
-    g.connect(this.sfxGain || this.bus);
-    o.start(t); o.stop(t + dur + 0.02);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + atk);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(atk + 0.004, dur));
+    let out = g;
+    if (o.pan != null && ctx.createStereoPanner) {
+      const pn = ctx.createStereoPanner();
+      pn.pan.value = Math.max(-1, Math.min(1, o.pan));
+      g.connect(pn);
+      out = pn;
+    }
+    osc.connect(g);
+    out.connect(o.dest || this.sfxGain || this.bus);
+    if (o.reverb && this.reverbIn) out.connect(this.reverbIn);
+    osc.start(t); osc.stop(t + dur + 0.02);
   }
 
   // ─── 알갱이 하나가 내는 소리: 몸통 + 마찰 + 공기 3겹 ──────────────────
@@ -257,8 +274,9 @@ export class AudioEngine {
     const g = (gain == null ? 0.02 : gain) * (0.8 + Math.random() * 0.4);
     const pan = o.pan != null ? o.pan : (Math.random() - 0.5) * 0.5;
     const when = o.when || 0;
-    // ① 몸통 — 무엇이 부딪혔는지
-    this.note(v.body * pitch, v.decay, g * 0.55, v.tone, when);
+    const bodyOpts = { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.0015, pitchDrop: 1.75 };
+    // ① 몸통 — 무엇이 부딪혔는지 (ASMR 버스·패닝·룸 리버브 통합)
+    this.note(v.body * pitch, v.decay, g * 0.55, v.tone, when, bodyOpts);
     // ② 마찰 — 딱딱한 앞면
     this.burst(v.air * pitch * 0.7, v.q, v.decay * 0.7, g * 0.5, 'bandpass', 0.9 + Math.random() * 0.3, null,
       { when: when, pan: pan, light: true });
@@ -268,7 +286,8 @@ export class AudioEngine {
         { when: when + 0.002, pan: -pan * 0.6 });
     }
     // ④ 아주 낮은 몸통(묵직함) — 가끔만, 아주 작게
-    if (Math.random() < 0.35) this.note(v.body * 0.48 * pitch, v.decay * 2.1, g * 0.22, 'sine', when);
+    if (Math.random() < 0.35) this.note(v.body * 0.48 * pitch, v.decay * 2.1, g * 0.22, 'sine', when,
+      { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.002, pitchDrop: 1.4 });
   }
 
   bell(freq, gain, when) {
@@ -413,9 +432,10 @@ export class AudioEngine {
     if (!this.ctx || this.muted) return;
     const g = gain == null ? 0.02 : gain;
     const base = 520 * (1 + (Math.random() - 0.5) * 0.18);
-    this.note(base, 0.075, g * 0.6, 'sine');
-    this.note(base * 2.71, 0.045, g * 0.22, 'sine');     // 비화성 배음 — 도자기의 특징
-    this.note(base * 5.13, 0.03, g * 0.10, 'sine');
+    const co = { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.0015, pitchDrop: 1.45 };
+    this.note(base, 0.075, g * 0.6, 'sine', 0, co);
+    this.note(base * 2.71, 0.045, g * 0.22, 'sine', 0, co);     // 비화성 배음 — 도자기의 특징
+    this.note(base * 5.13, 0.03, g * 0.10, 'sine', 0, co);
     this.burst(3600 + Math.random() * 900, 3.2, 0.016, g * 0.28, 'highpass', 1.3, null, { pan: pan, light: true });
   }
 
@@ -423,12 +443,13 @@ export class AudioEngine {
   tweezerTick(kind, gain, pan) {
     if (!this.ctx || this.muted) return;
     const g = gain == null ? 0.018 : gain;
+    const to = { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.0012, pitchDrop: 1.9 };
     if (kind === 'metal') {
       this.burst(4200 + Math.random() * 1400, 5.0, 0.018, g * 0.7, 'bandpass', 1.6, null, { pan: pan, light: true });
-      this.note(2600 + Math.random() * 700, 0.035, g * 0.35, 'sine');
+      this.note(2600 + Math.random() * 700, 0.035, g * 0.35, 'sine', 0, to);
     } else {
       this.burst(1500 + Math.random() * 900, 2.6, 0.03, g * 0.55, 'bandpass', 1.1, null, { pan: pan });
-      this.note(430 + Math.random() * 160, 0.055, g * 0.5, 'triangle');
+      this.note(430 + Math.random() * 160, 0.055, g * 0.5, 'triangle', 0, to);
     }
   }
 
@@ -461,12 +482,12 @@ export class AudioEngine {
     this.note(f, 0.13 + Math.random() * 0.08, gain || 0.03, 'sine');
   }
 
-  // 새 배치가 쏟아질 때의 '차르르륵' — n알만큼, 0.6~1.7초에 걸쳐 연쇄 충돌.
+  // 새 배치가 쏟아질 때의 '차르르륵' — n알만큼, 0.6~1.6초에 걸쳐 연쇄 충돌 (보이스 상한 30으로 크랙 방지).
   pour(n) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
-    const count = Math.max(12, Math.min(54, Math.round((n || 30) * 0.55)));
-    const span = Math.min(1.7, 0.55 + count * 0.019);
+    const count = Math.max(12, Math.min(30, Math.round((n || 30) * 0.45)));
+    const span = Math.min(1.6, 0.55 + count * 0.032);
     const t0 = ctx.currentTime;
     // ① 바닥을 까는 낮은 럼블 (묵직한 쏟아짐)
     const src = ctx.createBufferSource();
@@ -672,15 +693,15 @@ export class AudioEngine {
   setVibrator(on, level) {
     if (!this.vibHum || !this.ctx) return;
     const t = this.ctx.currentTime;
-    this.vibHum.gain.setTargetAtTime(on && !this.muted ? 0.012 + (level || 0) * 0.008 : 0, t, 0.2);
+    this.vibHum.gain.setTargetAtTime(on && !this.muted ? 0.009 + (level || 0) * 0.005 : 0, t, 0.2);
     if (this.vibOsc) this.vibOsc.frequency.setTargetAtTime(88 + (level || 0) * 26, t, 0.3);
   }
 
   setRobot(on, level) {
     if (!this.servo || !this.ctx) return;
     const t = this.ctx.currentTime;
-    this.servo.gain.setTargetAtTime(on && !this.muted ? 0.006 + (level || 0) * 0.003 : 0, t, 0.25);
-    if (this.servoOsc) this.servoOsc.frequency.setTargetAtTime(180 + (level || 0) * 40, t, 0.4);
+    this.servo.gain.setTargetAtTime(on && !this.muted ? 0.004 + (level || 0) * 0.002 : 0, t, 0.25);
+    if (this.servoOsc) this.servoOsc.frequency.setTargetAtTime(160 + (level || 0) * 32, t, 0.4);
   }
 
   sieveShake() {

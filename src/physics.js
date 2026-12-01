@@ -733,7 +733,9 @@ export class World {
   }
 
   // Pinch: hold the tips closed and carry a few grains.
-  updatePinch(tool) {
+  updatePinch(dt, tool) {
+    if (typeof dt === 'object' && dt !== null) { tool = dt; dt = 0.016; }
+    dt = clamp(dt || 0.016, 0.001, 0.05);
     if (!tool || !tool.active) { this.releaseAll(); return; }
     if (tool.pinching && !this.pinchActive) {
       this.pinchActive = true;
@@ -743,6 +745,7 @@ export class World {
     }
     if (!this.pinchActive) return;
     const holdX = tool.x, holdY = tool.y;
+    const alpha = 1 - Math.exp(-28 * dt);
     let n = 0;
     for (let i = 0; i < this.held.length; i++) {
       const p = this.held[i];
@@ -751,8 +754,8 @@ export class World {
       const ty = holdY + Math.sin(slot * 2.4) * p.r * 0.9;
       p.vx = (tx - p.x) * 26;
       p.vy = (ty - p.y) * 26;
-      p.x += p.vx * 0.016;
-      p.y += p.vy * 0.016;
+      p.x += (tx - p.x) * alpha;
+      p.y += (ty - p.y) * alpha;
       p.sleep = 0;
       n++;
       if (n > 12) break;
@@ -832,14 +835,19 @@ export class World {
     for (const p of this.held) {
       p.held = false;
       p.lift = 0;
-      p.vx = tvx * 0.55;
-      p.vy = tvy * 0.55;
+      const zi = this.zoneAt(p.x, p.y);
+      const z = this.zones[zi];
+      const damp = z ? 0.18 : 0.38;
+      const maxSpd = z ? 240 : 520;
+      let rvx = tvx * damp, rvy = tvy * damp;
+      const rsp = Math.hypot(rvx, rvy);
+      if (rsp > maxSpd) { rvx = (rvx / rsp) * maxSpd; rvy = (rvy / rsp) * maxSpd; }
+      p.vx = rvx;
+      p.vy = rvy;
       p.sleep = 0;
       // a grain set down by hand straight into its own bay counts as a
       // deliberate placement — worth a little extra at cash-in
-      const zi = this.zoneAt(p.x, p.y);
       p.zone = zi;
-      const z = this.zones[zi];
       if (z) {
         this.fxQueue.push({
           type: 'drop', x: p.x, y: p.y, matId: p.matId,
@@ -1265,7 +1273,7 @@ export class World {
     this.applyTool(tool);
     this.applyGear(dt, tool);
     this.applyMagnetSweep(dt, tool);
-    this.updatePinch(tool);
+    this.updatePinch(dt, tool);
     this.applyRails(dt);
     this.applyStatic(dt);
     this.applyDevices(dt, this.time);
