@@ -4,13 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>쓱싹 분류대 · Calm Grain Table — PC Edition</title>
-<meta name="description" content="어두운 석재 테이블 위, 젓가락으로 쓱싹 곡물을 나누는 탑다운 ASMR 분류 게임. PC · 스팀 에디션." />
-<meta name="theme-color" content="#0a0b0d" />
+<meta name="description" content="밝은 원목 테이블 위, 젓가락으로 쓱싹 곡물을 나누는 탑다운 ASMR 분류 게임. PC · 스팀 에디션." />
+<meta name="theme-color" content="#f4ecdd" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261201r7c" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2322262a'/%3E%3Ccircle cx='24' cy='27' r='6' fill='%23d2803a'/%3E%3Ccircle cx='40' cy='23' r='4' fill='%23f4ecdb'/%3E%3Ccircle cx='31' cy='40' r='3.4' fill='%23f4ecdb'/%3E%3Cpath d='M44 52 L58 30' stroke='%23c8a86e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./styles.css?v=20261201r8" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f6eddc'/%3E%3Ccircle cx='24' cy='27' r='6' fill='%23d2803a'/%3E%3Ccircle cx='40' cy='23' r='4' fill='%23fffdf7'/%3E%3Ccircle cx='31' cy='40' r='3.4' fill='%23fffdf7'/%3E%3Cpath d='M44 52 L58 30' stroke='%23b58d63' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app">
@@ -18,11 +18,11 @@
   <header id="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 40 40"><circle cx="14" cy="16" r="5.2" fill="#c97a2e"/><circle cx="26" cy="12" r="3.4" fill="#efe4cd"/><circle cx="21" cy="26" r="3" fill="#efe4cd"/><path d="M30 34 L37 21" stroke="#c8a86e" stroke-width="3" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 40 40"><circle cx="14" cy="16" r="5.2" fill="#c97a2e"/><circle cx="26" cy="12" r="3.4" fill="#fffdf7"/><circle cx="21" cy="26" r="3" fill="#fffdf7"/><path d="M30 34 L37 21" stroke="#a98455" stroke-width="3" stroke-linecap="round"/></svg>
       </div>
       <div class="brand-text">
         <div class="brand-title">쓱싹 분류대</div>
-        <div class="brand-sub">CALM GRAIN TABLE · <span class="brand-ed">PC</span></div>
+        <div class="brand-sub">CALM GRAIN TABLE</div>
       </div>
     </div>
 
@@ -35,15 +35,13 @@
       <svg class="chip-caret" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
 
-    <div class="hud-stats">
-      <div class="stat"><span>최고 등급</span><b id="bestGrade">—</b></div>
-      <div class="stat"><span>누적 정산</span><b id="totalEarned">₩ 0</b></div>
-    </div>
-
-    <div id="orderChip" class="order-chip" title="현재 배치 의뢰 달성 시 추가 팁">
-      <span class="oc-tag">ORDER</span>
-      <b id="orderText">의뢰 확인 중</b>
-      <em id="orderTip">+30%</em>
+    <div class="hud-progress" title="배치 진행률">
+      <div class="hp-top">
+        <span class="hp-label">진행률</span>
+        <b id="batchLabel">—</b>
+        <span class="hp-left"><i id="leftGrains">—</i> 남음</span>
+      </div>
+      <div class="hp-bar"><i id="batchFill"></i></div>
     </div>
 
     <div class="money-block">
@@ -56,20 +54,12 @@
         <svg class="ico-on" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor"/><path d="M15.4 8.6a4.6 4.6 0 0 1 0 6.8M18 6a8 8 0 0 1 0 12" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
         <svg class="ico-off" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
-      <button id="btnAch" class="icon-btn" aria-label="도전과제" title="도전과제 & 기록">
-        <svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><path d="M17 5h2.6a2.4 2.4 0 0 1-2.4 4.2M7 5H4.4A2.4 2.4 0 0 0 6.8 9.2M12 13v4M8.5 20h7M9.6 17h4.8l.6 3H9z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button id="btnZen" class="icon-btn" aria-label="젠 모드" title="젠 모드 (H)">
-        <svg viewBox="0 0 24 24"><path d="M15.6 3.6a8.6 8.6 0 1 0 4.8 12.6 8.6 8.6 0 0 1-4.8-12.6z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></svg>
-      </button>
-      <button id="btnFull" class="icon-btn" aria-label="전체화면" title="전체화면 (F11)">
-        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <button id="btnPanel" class="upgrade-btn" title="업그레이드 (Tab)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 8.9l5.4-.8z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></svg>
+        <span>업그레이드</span><kbd>Tab</kbd>
       </button>
       <button id="btnSettings" class="icon-btn" aria-label="설정" title="설정 (Esc)">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M12 3.4v2.2M12 18.4v2.2M4.9 7.3l1.9 1.1M17.2 15.6l1.9 1.1M4.9 16.7l1.9-1.1M17.2 8.4l1.9-1.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      </button>
-      <button id="btnPanel" class="panel-btn" title="업그레이드 & 장치 (Tab)">
-        <span>업그레이드</span><kbd>Tab</kbd>
       </button>
     </div>
   </header>
@@ -82,71 +72,24 @@
     <div id="fps" class="fps hidden">60 FPS</div>
   </main>
 
-  <!-- ============================================================ drawer -->
-  <aside id="panel" aria-label="업그레이드 & 장치 패널">
-    <div class="panel-head">
-      <div>
-        <div class="panel-eyebrow">UPGRADES &amp; DEVICES</div>
-        <h2>업그레이드 &amp; 장치</h2>
-      </div>
-      <button id="panelClose" class="icon-btn" aria-label="닫기 (Tab)">
-        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-    <div class="panel-scroll">
-      <section>
-        <div class="sec-head"><h3>장비 진화</h3><span>1 ~ 6</span></div>
-        <div id="toolList" class="list"></div>
-      </section>
-      <section>
-        <div class="sec-head"><h3>분리 장치</h3><span>테이블 위로</span></div>
-        <div id="deviceList" class="list"></div>
-      </section>
-      <section>
-        <div class="sec-head"><h3>설비 · 특수 강화 (26종)</h3><span>영구</span></div>
-        <div id="upgradeTabs" class="up-tabs"></div>
-        <div id="upgradeList" class="up-grid"></div>
-      </section>
-    </div>
-    <div class="panel-foot">
-      <button id="btnPrestige" class="ghost-btn small">분류 명인</button>
-      <button id="btnReset" class="ghost-btn small danger">초기화</button>
-    </div>
-  </aside>
-
   <!-- ============================================================ bottom -->
   <footer id="bottombar">
     <div class="bo-left">
-      <div class="stat grain-stat"><span>남은 알갱이</span><b id="leftGrains">—</b></div>
-      <div class="batch-meter">
-        <div class="bm-bar"><i id="batchFill"></i></div>
-        <span id="batchLabel">—</span>
-      </div>
-    </div>
-
-    <div class="bo-center">
       <label class="switch" title="분류가 거의 끝나면 자동으로 정산합니다">
         <input type="checkbox" id="autoCash" /><i></i><span>자동 정산</span>
       </label>
+    </div>
+
+    <div class="bo-center">
       <button id="btnCash" class="cash-btn">
         <span class="cb-tag" id="cashTag">분류한 알갱이가 없습니다</span>
         <span class="cb-amt" id="cashAmt">—</span>
       </button>
-      <kbd class="key-hint">Enter</kbd>
       <button id="cashGap" class="cash-gap" title="정산 등급 조건">SSS까지 — 물량 · 오분류 · 불량 · 목표 시간</button>
     </div>
 
     <div class="bo-right">
-      <div id="mechChips" class="mech-chips" title="분류 메커니즘 전환 (Q)"></div>
-      <div id="toolChips" class="tool-chips"></div>
-      <div class="hint-keys">
-        <span><kbd>Q</kbd> 방식전환</span>
-        <span><kbd>좌클릭</kbd> 집기</span>
-        <span><kbd>우클릭</kbd> 쓸기</span>
-        <span><kbd>Shift+우클릭</kbd> V자</span>
-        <span><kbd>1~6</kbd> 장비</span>
-        <span><kbd>Space</kbd> 톡</span>
-      </div>
+      <div id="mechChips" class="mech-chips" aria-label="분류 방식"></div>
     </div>
   </footer>
 
@@ -158,10 +101,10 @@
     <div class="title-glow"></div>
     <div class="title-layout">
       <div class="title-inner">
-        <div class="title-eyebrow"><span></span>PC EDITION · STEAM READY<span></span></div>
+        <div class="title-eyebrow"><span></span>COZY SORTING · PC EDITION<span></span></div>
         <h1 class="title-main">쓱싹 분류대</h1>
         <div class="title-en">CALM GRAIN TABLE</div>
-        <p class="title-desc">어두운 석재 테이블 위에 쏟아진 곡물.<br/>젓가락으로 쓱싹 밀어 좌우로 나눠 보세요.</p>
+        <p class="title-desc">밝은 원목 테이블 위에 쏟아진 곡물.<br/>젓가락으로 쓱싹 밀어 좌우로 나눠 보세요.</p>
         <div class="title-actions">
           <button id="btnStart" class="primary-btn big">
             <span class="pb-main">새 배치 붓기</span>
@@ -169,22 +112,18 @@
           </button>
           <button id="btnContinue" class="ghost-btn big hidden">이어서 하기</button>
         </div>
-        <div class="title-version" id="seedLabel">PC EDITION v7.0</div>
+        <div class="title-version" id="seedLabel">PC EDITION v8.0</div>
       </div>
       <div class="title-keys">
         <div class="tk-head">조작 <span>KEYBOARD &amp; MOUSE</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>마우스</kbd></span><span class="tk-v">공중 조준 (안 밀림)</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>좌클릭</kbd></span><span class="tk-v">콕 집어 옮기기</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>우클릭 드래그</kbd></span><span class="tk-v">젓가락 쓸어 밀기</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>Shift+우클릭</kbd></span><span class="tk-v">V자 넓게 밀기</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>휠</kbd></span><span class="tk-v">도구 벌림</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd><kbd>6</kbd></span><span class="tk-v">장비 진화 단계 교체</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>좌클릭</kbd></span><span class="tk-v">집기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>우클릭 드래그</kbd></span><span class="tk-v">쓸기</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>Shift</kbd>+<kbd>우클릭</kbd></span><span class="tk-v">V자로 넓게</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>Space</kbd></span><span class="tk-v">테이블 톡</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>Enter</kbd></span><span class="tk-v">정산</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>Tab</kbd></span><span class="tk-v">설비 패널</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>H</kbd></span><span class="tk-v">젠 모드</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>Esc</kbd></span><span class="tk-v">설정 · 일시정지</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>F3</kbd><kbd>F11</kbd></span><span class="tk-v">FPS · 전체화면</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>1</kbd>~<kbd>6</kbd></span><span class="tk-v">장비 교체</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>Tab</kbd></span><span class="tk-v">업그레이드</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>H</kbd> · <kbd>Esc</kbd></span><span class="tk-v">젠 모드 · 설정</span></div>
       </div>
     </div>
   </div>
@@ -192,6 +131,6 @@
   <div id="fatal" class="hidden"></div>
   <div id="modalRoot" class="overlay-modal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261201r7c"></script>
+<script type="module" src="./src/main.js?v=20261201r8"></script>
 </body>
 </html>

@@ -1,56 +1,65 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r7c';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r7c';
+import { toolGeometry } from './physics.js?v=20261201r8';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r8';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 
 const THEMES = {
+  // v8: 밝은 원목·리넨·스톤 — A Little to the Left / Unpacking 쪽의 산뜻한 톤.
+  // `ink` 계열은 슬래브 위에 얹히는 글자·테두리용 어두운 잉크색이다.
   slate: {
-    base: '#282d31', base2: '#1b1f22', rim: '#454d54', rimDark: '#0d0f11',
-    zone: '255,228,186', glow: 'rgba(255,206,140,0.10)',
-    speck: '#4a5158', speck2: '#121517', label: 'rgba(246,232,208,0.62)'
+    base: '#e0c5a4', base2: '#cdae88', rim: '#bb9268', rimDark: '#98714a',
+    zone: '255,250,238', glow: 'rgba(255,214,150,0.16)',
+    speck: '#c39d74', speck2: '#f6e8d2', label: 'rgba(72,50,30,0.82)',
+    ink: 'rgba(70,48,28,0.88)', inkSoft: 'rgba(70,48,28,0.52)'
   },
   walnut: {
-    base: '#432a1b', base2: '#2d1b10', rim: '#6a4526', rimDark: '#170d06',
-    zone: '255,232,196', glow: 'rgba(255,190,120,0.11)',
-    speck: '#633c22', speck2: '#241206', label: 'rgba(255,238,212,0.66)'
+    base: '#d7b48e', base2: '#c29a72', rim: '#ad8259', rimDark: '#8a6440',
+    zone: '255,250,238', glow: 'rgba(255,196,120,0.16)',
+    speck: '#b4875c', speck2: '#f4e3ca', label: 'rgba(68,44,24,0.84)',
+    ink: 'rgba(66,42,22,0.88)', inkSoft: 'rgba(66,42,22,0.52)'
   },
   steel: {
-    base: '#2a3035', base2: '#1e242a', rim: '#4a565f', rimDark: '#0c1114',
-    zone: '214,236,255', glow: 'rgba(150,200,255,0.10)',
-    speck: '#3c454d', speck2: '#141a1f', label: 'rgba(226,240,255,0.68)'
+    base: '#dbdbd4', base2: '#c8c8c0', rim: '#b3b3aa', rimDark: '#8f8f86',
+    zone: '250,253,255', glow: 'rgba(180,214,240,0.18)',
+    speck: '#b9b9b0', speck2: '#f4f4ee', label: 'rgba(58,64,70,0.84)',
+    ink: 'rgba(54,60,66,0.88)', inkSoft: 'rgba(54,60,66,0.50)'
   },
   velvet: {
-    base: '#2a1f33', base2: '#1a1220', rim: '#43304f', rimDark: '#0b0710',
-    zone: '255,226,200', glow: 'rgba(255,170,210,0.10)',
-    speck: '#3b2b47', speck2: '#120c19', label: 'rgba(255,232,222,0.66)'
+    base: '#ecd2c2', base2: '#dcbcab', rim: '#c9a492', rimDark: '#a37f6e',
+    zone: '255,250,244', glow: 'rgba(255,190,170,0.18)',
+    speck: '#cfa794', speck2: '#fbeee6', label: 'rgba(88,54,40,0.84)',
+    ink: 'rgba(84,50,36,0.88)', inkSoft: 'rgba(84,50,36,0.50)'
   },
   craft: {
-    base: '#243033', base2: '#182124', rim: '#3c4d50', rimDark: '#0a0f10',
-    zone: '230,255,246', glow: 'rgba(120,255,220,0.09)',
-    speck: '#33454a', speck2: '#101718', label: 'rgba(232,252,246,0.68)'
+    base: '#ece1c9', base2: '#dccfb4', rim: '#c8b795', rimDark: '#a2926f',
+    zone: '255,253,246', glow: 'rgba(210,230,190,0.18)',
+    speck: '#cdbd9c', speck2: '#fbf5e6', label: 'rgba(70,60,40,0.84)',
+    ink: 'rgba(66,56,36,0.88)', inkSoft: 'rgba(66,56,36,0.50)'
   },
   bamboo_tea: {
-    base: '#2e3828', base2: '#1e2619', rim: '#526342', rimDark: '#0d120a',
-    zone: '240,250,210', glow: 'rgba(180,230,130,0.10)',
-    speck: '#425236', speck2: '#151c10', label: 'rgba(240,248,214,0.68)'
+    base: '#e3ddbc', base2: '#d2caa5', rim: '#b8b085', rimDark: '#93895f',
+    zone: '253,255,244', glow: 'rgba(190,224,150,0.20)',
+    speck: '#c3b98f', speck2: '#f7f5e0', label: 'rgba(64,66,38,0.84)',
+    ink: 'rgba(60,62,34,0.88)', inkSoft: 'rgba(60,62,34,0.50)'
   },
   velvet_jewel: {
-    base: '#1f2336', base2: '#121524', rim: '#3c4366', rimDark: '#080912',
-    zone: '255,232,192', glow: 'rgba(170,195,255,0.10)',
-    speck: '#303654', speck2: '#0c0f1b', label: 'rgba(232,238,255,0.70)'
+    base: '#ded5ea', base2: '#cbc0dc', rim: '#b3a6c8', rimDark: '#8e82a6',
+    zone: '253,251,255', glow: 'rgba(196,186,255,0.20)',
+    speck: '#bcb0d2', speck2: '#f6f2fd', label: 'rgba(58,50,78,0.84)',
+    ink: 'rgba(54,46,74,0.88)', inkSoft: 'rgba(54,46,74,0.50)'
   },
   cleanroom: {
-    base: '#252c36', base2: '#171c24', rim: '#48596e', rimDark: '#0a0d12',
-    zone: '198,246,255', glow: 'rgba(110,220,255,0.11)',
-    speck: '#364252', speck2: '#0f141b', label: 'rgba(210,245,255,0.72)'
+    base: '#e2eef1', base2: '#d0e0e6', rim: '#b6cdd6', rimDark: '#8ea9b4',
+    zone: '250,255,255', glow: 'rgba(150,220,240,0.20)',
+    speck: '#bfd4da', speck2: '#f7fdff', label: 'rgba(46,64,72,0.84)',
+    ink: 'rgba(42,60,68,0.88)', inkSoft: 'rgba(42,60,68,0.50)'
   }
 };
-
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -115,7 +124,7 @@ export class Renderer {
       const r = 40 + Math.random() * Math.min(W, H) * 0.35;
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
       const dark = Math.random() < 0.55;
-      gr.addColorStop(0, dark ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.045)');
+      gr.addColorStop(0, dark ? 'rgba(126,92,56,0.10)' : 'rgba(255,255,250,0.20)');
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr;
       g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
@@ -126,7 +135,7 @@ export class Renderer {
       g.lineWidth = 1;
       for (let i = 0; i < 130; i++) {
         const y0 = (i / 130) * H + Math.random() * 6;
-        g.strokeStyle = i % 3 === 0 ? 'rgba(20,10,4,0.28)' : 'rgba(120,78,44,0.16)';
+        g.strokeStyle = i % 3 === 0 ? 'rgba(126,88,52,0.20)' : 'rgba(255,246,228,0.30)';
         g.beginPath();
         for (let x = 0; x <= W; x += 24) {
           const yy = y0 + Math.sin(x * 0.006 + i * 1.7) * 7 + Math.sin(x * 0.021 + i) * 2.2;
@@ -180,15 +189,15 @@ export class Renderer {
 
     // top light wash (a single soft window light from upper-left)
     const lg = g.createLinearGradient(0, 0, W * 0.4, H);
-    lg.addColorStop(0, 'rgba(255,244,226,0.10)');
-    lg.addColorStop(0.42, 'rgba(255,244,226,0.02)');
-    lg.addColorStop(1, 'rgba(0,0,0,0.22)');
+    lg.addColorStop(0, 'rgba(255,255,250,0.34)');
+    lg.addColorStop(0.42, 'rgba(255,250,240,0.10)');
+    lg.addColorStop(1, 'rgba(146,110,70,0.12)');
     g.fillStyle = lg; g.fillRect(0, 0, W, H);
 
     // edge vignette inside the slab
     const vg2 = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.72);
     vg2.addColorStop(0, 'rgba(0,0,0,0)');
-    vg2.addColorStop(1, 'rgba(0,0,0,0.42)');
+    vg2.addColorStop(1, 'rgba(126,92,56,0.16)');
     g.fillStyle = vg2; g.fillRect(0, 0, W, H);
 
     this.tex = { canvas: c, key: key };
@@ -210,8 +219,8 @@ export class Renderer {
     g.save();
     g.translate(cx + rx * 0.26, cy + rx * 0.34);
     const sh = g.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx * 1.34);
-    sh.addColorStop(0, 'rgba(0,0,0,0.52)');
-    sh.addColorStop(0.62, 'rgba(0,0,0,0.24)');
+    sh.addColorStop(0, 'rgba(92,64,38,0.34)');
+    sh.addColorStop(0.62, 'rgba(92,64,38,0.16)');
     sh.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = sh;
     g.beginPath(); g.arc(0, 0, rx * 1.34, 0, TAU); g.fill();
@@ -273,11 +282,11 @@ export class Renderer {
 
   // Purity band of a bay: coloured so the player feels why clean sorting pays.
   zoneTint(purity, tot) {
-    if (tot > 0 && purity < PURITY.contaminated) return { key: 'cont', rgb: '235,124,86', a: 0.52 };
-    if (purity >= PURITY.pure) return { key: 'pure', rgb: '168,240,192', a: 0.5 };
-    if (purity >= PURITY.clean) return { key: 'clean', rgb: '255,214,146', a: 0.4 };
-    if (tot > 0) return { key: 'ok', rgb: '226,220,206', a: 0.24 };
-    return { key: 'empty', rgb: '226,220,206', a: 0.13 };
+    if (tot > 0 && purity < PURITY.contaminated) return { key: 'cont', rgb: '198,86,52', a: 0.56 };
+    if (purity >= PURITY.pure) return { key: 'pure', rgb: '70,148,102', a: 0.62 };
+    if (purity >= PURITY.clean) return { key: 'clean', rgb: '192,138,52', a: 0.58 };
+    if (tot > 0) return { key: 'ok', rgb: '124,98,66', a: 0.38 };
+    return { key: 'empty', rgb: '124,98,66', a: 0.30 };
   }
 
   drawBackdrop(ctx) {
@@ -289,9 +298,9 @@ export class Renderer {
       c.width = W; c.height = H;
       const g2 = c.getContext('2d');
       const sg = g2.createRadialGradient(W * 0.42, H * 0.3, 40, W * 0.5, H * 0.55, Math.max(W, H) * 0.8);
-      sg.addColorStop(0, '#14161a');
-      sg.addColorStop(0.55, '#0c0d10');
-      sg.addColorStop(1, '#050607');
+      sg.addColorStop(0, '#faf4e7');
+      sg.addColorStop(0.55, '#f2e9d8');
+      sg.addColorStop(1, '#e6d9c1');
       g2.fillStyle = sg;
       g2.fillRect(0, 0, W, H);
       this.bg = c;
@@ -307,9 +316,9 @@ export class Renderer {
     const th = this.theme;
     g.save();
     // drop shadow under the slab
-    g.shadowColor = 'rgba(0,0,0,0.75)';
-    g.shadowBlur = 26;
-    g.shadowOffsetY = 14;
+    g.shadowColor = 'rgba(118,86,52,0.30)';
+    g.shadowBlur = 30;
+    g.shadowOffsetY = 16;
     g.fillStyle = th.rimDark;
     roundRect(g, t.x - 9, t.y - 9, t.w + 18, t.h + 18, t.r + 9);
     g.fill();
@@ -320,7 +329,7 @@ export class Renderer {
     roundRect(g, t.x - 9, t.y - 9, t.w + 18, t.h + 18, t.r + 9);
     const rg = g.createLinearGradient(t.x, t.y, t.x + t.w * 0.6, t.y + t.h);
     rg.addColorStop(0, th.rim);
-    rg.addColorStop(0.55, mixHex(th.base, '#000000', 0.35));
+    rg.addColorStop(0.55, mixHex(th.base, '#000000', 0.16));
     rg.addColorStop(1, th.rimDark);
     g.fillStyle = rg;
     g.fill();
@@ -333,9 +342,9 @@ export class Renderer {
     if (this.tex) g.drawImage(this.tex.canvas, t.x, t.y, t.w, t.h);
     // soft inner top light
     const il = g.createLinearGradient(t.x, t.y, t.x + t.w * 0.25, t.y + t.h);
-    il.addColorStop(0, 'rgba(255,255,255,0.05)');
-    il.addColorStop(0.35, 'rgba(255,255,255,0.0)');
-    il.addColorStop(1, 'rgba(0,0,0,0.18)');
+    il.addColorStop(0, 'rgba(255,255,252,0.22)');
+    il.addColorStop(0.35, 'rgba(255,255,252,0.02)');
+    il.addColorStop(1, 'rgba(128,94,58,0.10)');
     g.fillStyle = il;
     g.fillRect(t.x, t.y, t.w, t.h);
     g.restore();
@@ -344,9 +353,9 @@ export class Renderer {
     g.save();
     roundRect(g, t.x - 2.5, t.y - 2.5, t.w + 5, t.h + 5, t.r + 3);
     const hg = g.createLinearGradient(t.x, t.y, t.x + t.w * 0.5, t.y + t.h);
-    hg.addColorStop(0, 'rgba(255,246,228,0.30)');
-    hg.addColorStop(0.4, 'rgba(255,246,228,0.05)');
-    hg.addColorStop(1, 'rgba(255,246,228,0.0)');
+    hg.addColorStop(0, 'rgba(255,255,252,0.90)');
+    hg.addColorStop(0.4, 'rgba(255,255,252,0.28)');
+    hg.addColorStop(1, 'rgba(255,255,252,0.0)');
     g.strokeStyle = hg;
     g.lineWidth = 1.6;
     g.stroke();
@@ -355,7 +364,7 @@ export class Renderer {
     // etched inner border line
     g.save();
     roundRect(g, t.x + 10.5, t.y + 10.5, t.w - 21, t.h - 21, Math.max(6, t.r - 8));
-    g.strokeStyle = 'rgba(255,255,255,0.055)';
+    g.strokeStyle = 'rgba(255,255,252,0.40)';
     g.lineWidth = 1.4;
     g.stroke();
     g.restore();
@@ -393,8 +402,8 @@ export class Renderer {
       ctx.save();
       roundRect(ctx, z.x, z.y, z.w, z.h, 22);
       const g = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
-      g.addColorStop(0, warm ? 'rgba(' + tint.rgb + ',0.05)' : cont ? 'rgba(' + tint.rgb + ',0.07)' : 'rgba(255,255,255,0.012)');
-      g.addColorStop(1, warm ? 'rgba(' + tint.rgb + ',0.012)' : cont ? 'rgba(' + tint.rgb + ',0.02)' : 'rgba(0,0,0,0.05)');
+      g.addColorStop(0, warm ? 'rgba(' + tint.rgb + ',0.14)' : cont ? 'rgba(' + tint.rgb + ',0.12)' : 'rgba(255,255,255,0.40)');
+      g.addColorStop(1, warm ? 'rgba(' + tint.rgb + ',0.05)' : cont ? 'rgba(' + tint.rgb + ',0.05)' : 'rgba(255,255,255,0.18)');
       ctx.fillStyle = g;
       ctx.fill();
 
@@ -423,7 +432,7 @@ export class Renderer {
       if (tot > 0) {
         ctx.beginPath();
         roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, z.h - 4, 20);
-        ctx.fillStyle = 'rgba(' + tint.rgb + ',' + (cont ? 0.05 : warm ? 0.045 : 0.015) + ')';
+        ctx.fillStyle = 'rgba(' + tint.rgb + ',' + (cont ? 0.06 : warm ? 0.08 : 0.04) + ')';
         ctx.fill();
       }
       ctx.restore();
@@ -431,7 +440,7 @@ export class Renderer {
       // faint inner shading so the bay reads as a shallow etched tray
       ctx.save();
       roundRect(ctx, z.x + 2.5, z.y + 2.5, z.w - 5, z.h - 5, 20);
-      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.strokeStyle = 'rgba(124,96,62,0.14)';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
@@ -455,9 +464,9 @@ export class Renderer {
       ctx.save();
       roundRect(ctx, z.x + 2, z.y + 2, z.w - 4, bandH, 20);
       const scrim = ctx.createLinearGradient(0, z.y, 0, z.y + bandH + 6);
-      scrim.addColorStop(0, 'rgba(7,8,10,0.66)');
-      scrim.addColorStop(0.72, 'rgba(7,8,10,0.30)');
-      scrim.addColorStop(1, 'rgba(7,8,10,0)');
+      scrim.addColorStop(0, 'rgba(255,252,244,0.82)');
+      scrim.addColorStop(0.72, 'rgba(255,252,244,0.46)');
+      scrim.addColorStop(1, 'rgba(255,252,244,0)');
       ctx.fillStyle = scrim;
       ctx.fill();
       ctx.restore();
@@ -469,7 +478,7 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.font = '600 ' + Math.round(14 * clamp(this.scale, 0.85, 1.25)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
       ctx.fillStyle = this.theme.label;
-      ctx.shadowColor = 'rgba(0,0,0,0.7)';
+      ctx.shadowColor = 'rgba(255,255,255,0.9)';
       ctx.shadowBlur = 6;
       ctx.fillText(z.label, z.x + z.w * 0.5, labelY);
       ctx.shadowBlur = 0;
@@ -478,28 +487,28 @@ export class Renderer {
       const bx = z.x + 22, bw = z.w - 44;
       const by = labelY + 17;
       if (bw > 24) {
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillStyle = 'rgba(124,96,62,0.22)';
         roundRect(ctx, bx, by, bw, 3.2, 1.6);
         ctx.fill();
         if (tot) {
-          ctx.fillStyle = cont ? 'rgba(240,132,96,0.95)' : warm ? 'rgba(255,214,150,0.95)' : 'rgba(240,232,214,0.62)';
+          ctx.fillStyle = cont ? 'rgba(198,86,52,0.95)' : warm ? 'rgba(184,132,44,0.95)' : 'rgba(124,96,62,0.62)';
           roundRect(ctx, bx, by, Math.max(1.6, bw * purity), 3.2, 1.6);
           ctx.fill();
         }
       }
       ctx.font = '500 ' + Math.round(11.5 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-      ctx.fillStyle = cont ? 'rgba(255,158,124,0.98)' : tot ? 'rgba(255,240,214,0.92)' : 'rgba(255,255,255,0.26)';
+      ctx.fillStyle = cont ? 'rgba(178,74,42,0.98)' : tot ? 'rgba(62,44,26,0.92)' : 'rgba(62,44,26,0.40)';
       const ptxt = tot ? Math.round(purity * 100) + '% · ' + st.ok : '—';
-      ctx.shadowColor = 'rgba(0,0,0,0.7)';
+      ctx.shadowColor = 'rgba(255,255,255,0.9)';
       ctx.shadowBlur = 5;
       ctx.fillText(ptxt, z.x + z.w * 0.5, by + 18);
       if (cont) {
         ctx.font = '600 ' + Math.round(10.5 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-        ctx.fillStyle = 'rgba(255,150,112,0.92)';
+        ctx.fillStyle = 'rgba(178,72,42,0.95)';
         ctx.fillText('오염 · 정산 불가', z.x + z.w * 0.5, by + 32);
       } else if ((st.defect || 0) > 0) {
         ctx.font = '600 ' + Math.round(10.5 * clamp(this.scale, 0.85, 1.2)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-        ctx.fillStyle = 'rgba(255,150,112,0.95)';
+        ctx.fillStyle = 'rgba(178,72,42,0.95)';
         ctx.fillText('✕ 불량 ' + st.defect, z.x + z.w * 0.5, by + 32);
       }
       ctx.restore();
@@ -523,8 +532,8 @@ export class Renderer {
     ctx.save();
     roundRect(ctx, b.x, b.y, b.w, b.h, 16);
     const g = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
-    g.addColorStop(0, 'rgba(26,15,12,0.72)');
-    g.addColorStop(1, 'rgba(10,6,5,0.86)');
+    g.addColorStop(0, 'rgba(255,247,233,0.86)');
+    g.addColorStop(1, 'rgba(250,235,212,0.94)');
     ctx.fillStyle = g;
     ctx.fill();
 
@@ -539,8 +548,8 @@ export class Renderer {
     ctx.setLineDash([]);
 
     // hatch marks so it reads as a waste slot, not a sorting bay
-    ctx.globalAlpha = 0.16;
-    ctx.strokeStyle = 'rgba(255,170,130,0.9)';
+    ctx.globalAlpha = 0.30;
+    ctx.strokeStyle = 'rgba(196,104,70,0.9)';
     ctx.lineWidth = 1;
     for (let x = b.x + 12; x < b.x + b.w - 8; x += 14) {
       ctx.beginPath();
@@ -553,12 +562,12 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '700 ' + Math.round(12.5 * clamp(this.scale, 0.85, 1.15)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(255,176,140,0.92)';
-    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.fillStyle = 'rgba(176,74,44,0.95)';
+    ctx.shadowColor = 'rgba(255,255,255,0.9)';
     ctx.shadowBlur = 5;
     ctx.fillText('불량 폐기', b.x + b.w * 0.5, b.y + 16);
     ctx.font = '500 ' + Math.round(10 * clamp(this.scale, 0.85, 1.15)) + 'px "IBM Plex Sans KR", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(255,210,190,0.55)';
+    ctx.fillStyle = 'rgba(150,96,64,0.80)';
     ctx.fillText('탄 알갱이 · 돌멩이 → 보너스', b.x + b.w * 0.5, b.y + 32);
     ctx.restore();
   }
@@ -580,9 +589,9 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     roundRect(ctx, cx - w / 2, y - h / 2, w, h, h / 2);
-    ctx.fillStyle = feverT > 0 ? 'rgba(58,38,10,0.82)' : 'rgba(10,11,13,0.62)';
+    ctx.fillStyle = feverT > 0 ? 'rgba(255,246,226,0.94)' : 'rgba(255,252,244,0.86)';
     ctx.fill();
-    ctx.strokeStyle = feverT > 0 ? 'rgba(255,206,120,0.75)' : 'rgba(255,236,206,0.16)';
+    ctx.strokeStyle = feverT > 0 ? 'rgba(198,146,54,0.85)' : 'rgba(198,170,130,0.60)';
     ctx.lineWidth = 1.1;
     ctx.stroke();
 
@@ -590,17 +599,17 @@ export class Renderer {
       ? '골든 피버 ' + Math.ceil(feverT) + '초'
       : (showStreak ? '연속 ×' + (streak >= 6 ? '2.0' : streak >= 4 ? '1.5' : '1.2') + '  ·  ' + streak : '피버 충전');
     ctx.font = '600 11.5px "IBM Plex Sans KR", system-ui, sans-serif';
-    ctx.fillStyle = feverT > 0 ? 'rgba(255,226,158,0.98)' : 'rgba(255,240,216,0.85)';
+    ctx.fillStyle = feverT > 0 ? 'rgba(150,104,16,0.98)' : 'rgba(70,50,30,0.88)';
     ctx.fillText(label, cx, showStreak ? y - 7 : y);
 
     if (showStreak) {
       const bw = w - 44;
       const by = y + 8;
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillStyle = 'rgba(124,96,62,0.22)';
       roundRect(ctx, cx - bw / 2, by, bw, 3.4, 1.7);
       ctx.fill();
       const k = feverT > 0 ? Math.max(0, feverT / 15) : charge;
-      ctx.fillStyle = feverT > 0 ? 'rgba(255,214,130,0.98)' : 'rgba(180,232,196,0.85)';
+      ctx.fillStyle = feverT > 0 ? 'rgba(206,150,44,0.98)' : 'rgba(84,142,92,0.90)';
       roundRect(ctx, cx - bw / 2, by, Math.max(2, bw * k), 3.4, 1.7);
       ctx.fill();
     }
@@ -621,12 +630,12 @@ export class Renderer {
     const txt = t(this.lang || 'kr', 'hintStrip');
     const tw = ctx.measureText(txt).width;
     roundRect(ctx, cx - tw / 2 - 18, y - 15, tw + 36, 30, 15);
-    ctx.fillStyle = 'rgba(9,10,12,0.7)';
+    ctx.fillStyle = 'rgba(255,252,244,0.94)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,232,196,0.18)';
+    ctx.strokeStyle = 'rgba(198,170,130,0.70)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,244,224,0.94)';
+    ctx.fillStyle = 'rgba(62,44,26,0.92)';
     ctx.fillText(txt, cx, y);
     ctx.restore();
   }
@@ -728,7 +737,7 @@ export class Renderer {
     // held grains get a soft highlight ring
     if (world.held.length) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,226,170,0.72)';
+      ctx.strokeStyle = 'rgba(176,114,30,0.80)';
       ctx.lineWidth = 1.4;
       for (const p of world.held) {
         ctx.beginPath();
@@ -744,13 +753,13 @@ export class Renderer {
       const k = f.t / f.life;
       ctx.save();
       ctx.globalAlpha = (1 - k) * 0.5;
-      ctx.strokeStyle = 'rgba(255,238,208,0.5)';
+      ctx.strokeStyle = 'rgba(188,120,48,0.55)';
       ctx.lineWidth = 2 * (1 - k) + 0.5;
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.R * k * 0.98, 0, TAU);
       ctx.stroke();
       ctx.globalAlpha = (1 - k) * 0.07;
-      ctx.fillStyle = 'rgba(255,240,214,0.6)';
+      ctx.fillStyle = 'rgba(206,148,66,0.55)';
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.R * k * 0.9, 0, TAU);
       ctx.fill();
@@ -953,7 +962,7 @@ export class Renderer {
   gripHandle(ctx, d, x, y) {
     ctx.save();
     ctx.globalAlpha = d.showGrip ? 0.85 : 0.32;
-    ctx.fillStyle = 'rgba(255,246,228,0.85)';
+    ctx.fillStyle = 'rgba(74,52,32,0.60)';
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath();
       ctx.arc(x, y + i * 4, 1.3, 0, TAU);
@@ -1238,7 +1247,7 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
-    if (m !== 'brush') {
+    if (m && m !== 'brush' && m !== 'basic') {
       ctx.save();
       const col = m === 'color_magnet' ? 'rgba(122, 224, 255, 0.55)'
         : m === 'wedge' ? 'rgba(255, 198, 120, 0.55)'
@@ -1264,7 +1273,7 @@ export class Renderer {
     ctx.save();
     ctx.globalAlpha = (this.q.shadows === 2 ? 0.62 : 0.34) * (touching ? 1 : 0.62);
     ctx.translate((this.q.shadows === 2 ? 7 : 4) + hoverLift, (this.q.shadows === 2 ? 9 : 5) + hoverLift);
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillStyle = 'rgba(92,64,38,0.36)';
     if (this.q.shadows === 2) ctx.filter = 'blur(4px)';
     if (tool.blade) {
       const pp = g.perp;
@@ -1474,10 +1483,13 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const tw = ctx.measureText(txt).width;
-      ctx.fillStyle = 'rgba(7,8,10,0.74)';
+      ctx.fillStyle = 'rgba(255,252,244,0.94)';
       roundRect(ctx, mx - tw / 2 - 7, my - 17, tw + 14, 17, 8.5);
       ctx.fill();
-      ctx.fillStyle = 'rgba(255,242,218,0.96)';
+      ctx.strokeStyle = 'rgba(198,170,130,0.70)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(62,44,26,0.94)';
       ctx.fillText(txt, mx, my - 8.5);
       ctx.restore();
     }
@@ -1495,7 +1507,7 @@ export class Renderer {
 
   // ------------------------------------------------------------------ texts
   addText(x, y, text, color, size) {
-    this.texts.push({ x: x, y: y, text: text, color: color || '#ffe9b0', size: size || 20, t: 0, life: 1.5 });
+    this.texts.push({ x: x, y: y, text: text, color: color || '#8a5a17', size: size || 20, t: 0, life: 1.5 });
   }
 
   addSparkle(x, y, n, color) {
@@ -1506,7 +1518,7 @@ export class Renderer {
       const s = 30 + Math.random() * 90;
       this.sparkles.push({
         x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-        t: 0, life: 0.5 + Math.random() * 0.5, color: color || 'rgba(255,236,190,'
+        t: 0, life: 0.5 + Math.random() * 0.5, color: color || 'rgba(214,156,66,'
       });
     }
   }
@@ -1528,12 +1540,12 @@ export class Renderer {
       if (tx.size >= 22) {
         const w = ctx.measureText(tx.text).width;
         roundRect(ctx, tx.x - w / 2 - 16, y - tx.size * 0.78, w + 32, tx.size * 1.56, 12);
-        ctx.fillStyle = 'rgba(6,7,9,0.52)';
+        ctx.fillStyle = 'rgba(255,252,244,0.86)';
         ctx.fill();
       }
       ctx.fillStyle = tx.color;
-      ctx.shadowColor = 'rgba(0,0,0,0.7)';
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = 'rgba(255,255,255,0.92)';
+      ctx.shadowBlur = 9;
       ctx.fillText(tx.text, tx.x, y);
       ctx.restore();
     }

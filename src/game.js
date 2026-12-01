@@ -2,11 +2,11 @@
 // Game state, economy, batch loop, stage flow, settings, achievements and records.
 
 import {
-  MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
+  MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r7c';
-import { World } from './physics.js?v=20261201r7c';
+} from './config.js?v=20261201r8';
+import { World } from './physics.js?v=20261201r8';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -47,7 +47,7 @@ export class Game {
       gap: 17, targetGap: 17, spread: 0, active: false,
       pinching: false, wide: false, len: 168, thick: 2.9, push: 1, grab: 15,
       blade: 0, attract: 0, dir: { x: 0.46, y: 0.888 }, spreadT: 0, spreadHint: 0,
-      baseGap: 17, look: 'wood', sound: 'wood', gearFx: null,
+      baseGap: 17, look: 'wood', sound: 'wood', gearFx: null, mechMode: 'basic',
       pinchSpeed: 16, glide: 1, heavy: 0, vacuumCap: 3
     };
     this.tap = { t: 0, max: 0.24, moved: false, x: 0, y: 0 };
@@ -72,15 +72,9 @@ export class Game {
       money: 0, total: 0, best: '—', batches: 0, prestige: 0, seals: 0, prestigeMark: 0,
       stageMax: 1, current: 1,
       tool: 'wood', tools: ['wood'],
-      mechMode: 'brush',
+      mechMode: null,   // v8: 기본은 '기본 조작' — 방식은 장비 탭에서 산다
       talents: [],
-      up: {
-        batch: 0, pulse: 0, pinchCap: 0, sweepWidth: 0, tableWax: 0, zoneMagnet: 0,
-        gold: 0, reach: 0, airDensity: 0, feverCharge: 0, comboKeep: 0, defectBounty: 0,
-        trayCapacity: 0, seal: 0, colorMagnetMode: 0, vortexMode: 0, smartBin: 0,
-        autoSortEdge: 0, chainCleanse: 0, doubleDrop: 0, acousticWave: 0, goldenHour: 0,
-        qualityInspector: 0, railGuide: 0, timeSlowPinch: 0, masteryCore: 0
-      },
+      up: this.blankUpgrades(),
       perks: {},
       order: null,
       devices: [],
@@ -814,13 +808,13 @@ export class Game {
     const cy = this.tableRect.y + this.tableRect.h * 0.5;
     const contaminated = gi.grade.key === 'X';
     if (contaminated) {
-      this.renderer.addText(cx, cy, t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }), '#e08a72', 26);
+      this.renderer.addText(cx, cy, t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }), '#b0522f', 26);
       this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, gi.grade.key + '  ' + Math.round(gi.purity * 100) + '%', gi.grade.color, 40);
     } else {
-      this.renderer.addText(cx, cy, '+' + '₩ ' + fmt(total), '#ffe9b0', 28);
+      this.renderer.addText(cx, cy, '+' + '₩ ' + fmt(total), '#8a5a17', 28);
       const label = gi.grade.key + (pm.bonus ? '  +' + Math.round(pm.bonus * 100) + '%' : '') + (streakNow > 1 ? '  ×' + streakNow : '');
       this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, label, gi.grade.color, 38);
-      this.renderer.addSparkle(cx, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(255,232,180,');
+      this.renderer.addSparkle(cx, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(230,170,70,');
     }
     this.audio.cash(gi.grade.key);
     if (contaminated) {
@@ -831,7 +825,7 @@ export class Game {
       this.ui.toast(t(this.lang, 'cashToast', { grade: gi.grade.key, n: fmt(done) }) + (pm.bonus ? ' · +' + Math.round(pm.bonus * 100) + '%' : '') + (gi.bad ? ' · ' + t(this.lang, 'impurityLeft', { n: gi.bad }) : ''));
     }
     if (collected.precise) {
-      this.renderer.addText(cx, cy + 44, t(this.lang, 'preciseDrop') + ' · ' + collected.precise, '#cbe8b8', 16);
+      this.renderer.addText(cx, cy + 44, t(this.lang, 'preciseDrop') + ' · ' + collected.precise, '#5b7a3f', 16);
     }
 
     // sweep the leftovers off the table, then pour a fresh batch
@@ -938,6 +932,24 @@ export class Game {
     return u.costs[lv];
   }
 
+  // v8 progressive reveal: 앞 단계를 하나라도 사면 다음 tier가 열리고,
+  // 그 너머는 티저로만 보인다. (처음에는 1단계 + 2단계 티저)
+  upgradeReveal() {
+    const list = UPGRADES.filter((u) => u.cat !== 'mode');
+    let maxBought = 0;
+    for (const u of list) {
+      if ((this.state.up[u.id] || 0) > 0) maxBought = Math.max(maxBought, u.tier);
+    }
+    const reveal = Math.min(UPGRADE_TIERS, Math.max(2, maxBought + 2));
+    return {
+      list: list,
+      maxBought: maxBought,
+      reveal: reveal,
+      done: list.filter((u) => (this.state.up[u.id] || 0) > 0).length,
+      total: list.length
+    };
+  }
+
   buyUpgrade(id) {
     const u = UPGRADES.find((x) => x.id === id);
     const cost = this.upgradeCost(id);
@@ -947,34 +959,65 @@ export class Game {
     this.state.up[id] = (this.state.up[id] || 0) + 1;
     this.audio.buy();
     this.ui.toast(t(this.lang, 'upgraded', { name: u.name[this.lang], lv: this.state.up[id] }));
-    if (id === 'reach' || id === 'pinchCap' || id === 'tableWax' || id === 'zoneMagnet') this.applyTool();
+    if (id === 'reach' || id === 'pinchCap' || id === 'tableWax' || id === 'zoneMagnet' ||
+        u.cat === 'mode' || id === 'colorMagnetMode') this.applyTool();
     this.save();
     this.ui.syncAll();
     this.checkAchievements();
   }
 
+  // v8: 분류 방식은 구매해야 열린다. null = 아무 방식도 쓰지 않는 '기본 조작'.
+  modeUnlocked(id) {
+    const def = MECH_MODES.find((m) => m.id === id);
+    if (!def) return false;
+    return !def.need || (this.state.up[def.need] || 0) > 0;
+  }
+
+  unlockedModes() {
+    return MECH_MODES.filter((m) => this.modeUnlocked(m.id));
+  }
+
   setMechMode(id) {
+    if (id == null) {
+      this.state.mechMode = null;
+      this.tool.mechMode = 'basic';
+      this.audio.plink(3, 0.03);
+      this.ui.toast(this.lang === 'kr' ? '분류 방식: 기본 조작' : 'Style: basic controls');
+      this.save();
+      this.ui.syncMechs();
+      return;
+    }
     const def = MECH_MODES.find((m) => m.id === id);
     if (!def) return;
-    if (def.need && !(this.state.up[def.need] > 0)) {
+    if (!this.modeUnlocked(id)) {
       this.audio.deny();
       this.ui.toast(t(this.lang, 'mechLocked', { name: def.name[this.lang] }));
       return;
     }
-    this.state.mechMode = id;
-    this.tool.mechMode = id;
-    const m = MECH_MODES.find((x) => x.id === id);
-    this.audio.plink(4, 0.04);
-    this.ui.toast((this.lang === 'kr' ? '분류 방식: ' : 'Mode: ') + m.name[this.lang]);
+    // tapping the active style drops back to basic controls, so the bar can
+    // always be cleared without opening the shop
+    const next = this.state.mechMode === id ? null : id;
+    this.state.mechMode = next;
+    this.tool.mechMode = next || 'basic';
+    this.audio.plink(next ? 4 : 3, 0.04);
+    this.ui.toast((this.lang === 'kr' ? '분류 방식: ' : 'Style: ') +
+      (next ? def.name[this.lang] : t(this.lang, 'modeBasic')));
     this.save();
     this.ui.syncMechs();
   }
 
   cycleMechMode() {
-    const cur = this.state.mechMode || 'brush';
-    const idx = MECH_MODES.findIndex((m) => m.id === cur);
-    const next = MECH_MODES[(idx + 1) % MECH_MODES.length];
-    this.setMechMode(next.id);
+    const list = this.unlockedModes();
+    if (!list.length) {
+      this.audio.deny();
+      this.ui.toast(t(this.lang, 'modeLockedToast'));
+      return;
+    }
+    // null (기본 조작) 사이를 함께 돈다
+    const cur = this.state.mechMode || null;
+    const idx = cur ? list.findIndex((m) => m.id === cur) : -1;
+    const next = idx + 1 >= list.length ? null : list[idx + 1];
+    this.setMechMode(next ? next.id : null);
   }
 
   buyTool(id) {
@@ -1048,6 +1091,7 @@ export class Game {
   // the money that actually lands agree.
   payoutMult(gi, complete, goldN, orderHit) {
     const streak = this.streakMult();
+    const payMult = 1 + (UPGRADES.find((u) => u.id === 'payout').values[this.state.up.payout || 0] || 0);
     const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal || 0) * 0.18;
     const trayMult = 1 + (this.state.up.trayCapacity || 0) * 0.12;
     const inspMult = (gi.grade.rank >= 5 && (this.state.up.qualityInspector || 0) > 0) ? (1 + this.state.up.qualityInspector * 0.25) : 1;
@@ -1059,7 +1103,7 @@ export class Game {
     const cleanSweepMult = (this.state.perks && this.state.perks.cleanSweep && complete >= 0.95) ? 1.25 : 1;
     const bonus = complete >= 0.85 ? 0.25 : complete >= 0.6 ? 0.1 : 0;
     return {
-      mult: gi.grade.mult * (1 + bonus) * (streak * comboAmp) * feverMult * goldMult * trayMult * inspMult * orderTipMult * cleanSweepMult,
+      mult: gi.grade.mult * (1 + bonus) * (streak * comboAmp) * feverMult * goldMult * trayMult * inspMult * payMult * orderTipMult * cleanSweepMult,
       bonus: bonus, streak: streak, flat: orderFlatBonus
     };
   }
@@ -1105,7 +1149,7 @@ export class Game {
       // stage 6: Space charges the plate instead of tapping the stone
       sc.t = 5.5;
       this.audio.staticCharge();
-      this.renderer.addText(sc.x, sc.y - 22, t(this.lang, 'staticOn', { s: 5 }), '#c8ecff', 18);
+      this.renderer.addText(sc.x, sc.y - 22, t(this.lang, 'staticOn', { s: 5 }), '#3f6b84', 18);
       this.renderer.addSparkle(sc.x, sc.y, 16, 'rgba(176,228,255,');
       this.world.pulse(x, y, this.tableRect.w * 0.09, 150);
       this.audio.tapWave();
@@ -1117,9 +1161,9 @@ export class Game {
         const res = this.world.sieveShake();
         this.audio.sieveShake();
         if (res.drop > 0) {
-          this.renderer.addText(s.cx, s.cy - s.r * 0.45, t(this.lang, 'sieveDrop', { n: res.drop }), '#dae9f6', 18);
+          this.renderer.addText(s.cx, s.cy - s.r * 0.45, t(this.lang, 'sieveDrop', { n: res.drop }), '#48697f', 18);
         } else if (res.big > 0) {
-          this.renderer.addText(s.cx, s.cy - s.r * 0.45, t(this.lang, 'sieveBig'), '#e7dcc8', 15);
+          this.renderer.addText(s.cx, s.cy - s.r * 0.45, t(this.lang, 'sieveBig'), '#7a6444', 15);
         }
         this.world.pulse(x, y, this.tableRect.w * 0.1, 120);
         return;
@@ -1285,9 +1329,10 @@ export class Game {
     tool.spreadT = (tool.gap / tool.baseGap) - 1;
 
     const speed = Math.hypot(tool.vx, tool.vy);
-    tool.mechMode = this.state.mechMode || 'brush';
-    tool.sweepWidthMult = 1 + (this.state.up.sweepWidth || 0) * 0.18;
-    tool.colorMagnetUnlocked = (this.state.up.colorMagnetMode || 0) > 0;
+    tool.mechMode = this.state.mechMode || 'basic';
+    tool.sweepWidthMult = 1 + (this.state.up.sweepWidth || 0) * 0.18 +
+      (tool.mechMode === 'brush' ? 0.15 : 0);
+    tool.colorMagnetUnlocked = !!(this.state.up.colorMagnetMode || 0);
     // v7: the single tool comes in from the slab's right edge; a drag adds a
     // little rotation on top so the tips still turn with the stroke
     if (this.tableRect) {
@@ -1296,9 +1341,12 @@ export class Game {
       const hy = (r0.y + r0.h * 0.92) - tool.y;
       const hl = Math.hypot(hx, hy) || 1;
       let tx = hx / hl, ty = hy / hl;
-      if (tool.mechMode === 'brush' && speed > 28 && !tool.pinching) {
-        tx = tx * 0.58 + (-tool.vx / speed) * 0.42;
-        ty = ty * 0.58 + (-tool.vy / speed) * 0.42;
+      // 기본 조작도 획을 따라 조금은 돌아야 쓸기가 자연스럽다. 자유 브러시는
+      // 그 회전을 끝까지(0.85) 따라가며 접촉 폭도 넓다.
+      const tilt = tool.mechMode === 'brush' ? 0.85 : 0.42;
+      if ((tool.mechMode === 'brush' || tool.mechMode === 'basic') && speed > 28 && !tool.pinching) {
+        tx = tx * (1 - tilt) + (-tool.vx / speed) * tilt;
+        ty = ty * (1 - tilt) + (-tool.vy / speed) * tilt;
       }
       const tl = Math.hypot(tx, ty) || 1;
       tool.dir.x = tx / tl;
@@ -1336,7 +1384,7 @@ export class Game {
       this.state.money += sum;
       this.state.total += sum;
       this.state.meta.defects = (this.state.meta.defects || 0) + cleaned.length;
-      if (this.binRect) this.renderer.addText(this.binRect.bx, this.binRect.by - 4, '+' + '₩ ' + fmt(sum), '#ffd9a8', 17);
+      if (this.binRect) this.renderer.addText(this.binRect.bx, this.binRect.by - 4, '+' + '₩ ' + fmt(sum), '#96631c', 17);
       this.audio.cleanup();
       this.checkAchievements();
       this.ui.syncHud();
@@ -1349,7 +1397,7 @@ export class Game {
       let wrong = false, tx = 0, ty = 0;
       for (const tk of ticks) { if (tk.wrong) wrong = true; tx = tk.x; ty = tk.y; }
       this.audio.bayTick(wrong);
-      if (wrong) this.renderer.addText(tx, ty - 14, t(this.lang, 'wrongBay'), '#e0a08a', 12);
+      if (wrong) this.renderer.addText(tx, ty - 14, t(this.lang, 'wrongBay'), '#b0573a', 12);
     }
 
     // pinch-placed grains in their own bay: a quiet "precise" tick
@@ -1361,7 +1409,7 @@ export class Game {
         lx = d.x; ly = d.y;
         this.renderer.addSparkle(d.x, d.y, 2, 'rgba(190,240,180,');
       }
-      this.renderer.addText(lx, ly - 14, t(this.lang, 'preciseDrop'), '#cbe8b8', 13);
+      this.renderer.addText(lx, ly - 14, t(this.lang, 'preciseDrop'), '#5b7a3f', 13);
       this.audio.plink(5, 0.02);
     }
 
@@ -1369,7 +1417,7 @@ export class Game {
     const goldGrabs = this.world.takeGoldGrabs();
     if (goldGrabs) {
       const g0 = goldGrabs[goldGrabs.length - 1];
-      this.renderer.addText(g0.x, g0.y - 20, t(this.lang, 'goldFound'), '#ffe9b0', 15);
+      this.renderer.addText(g0.x, g0.y - 20, t(this.lang, 'goldFound'), '#9a6c12', 15);
       this.renderer.addSparkle(g0.x, g0.y, 10, 'rgba(255,226,150,');
       this.audio.plink(9, 0.045);
     }
@@ -1425,8 +1473,11 @@ export class Game {
 
     // robot device needs its own draw state refreshed through layout
     this.world.devices = this.state.devices;
-    const showGrip = !!(this.ui && this.ui.panelOpen);
-    for (let i = 0; i < this.state.devices.length; i++) this.state.devices[i].showGrip = showGrip;
+    // v8: 장치 그립은 테이블 위 어떤 장치든 마우스를 올리면 보인다 (창을 열 필요 없음)
+    for (let i = 0; i < this.state.devices.length; i++) {
+      const d = this.state.devices[i];
+      d.showGrip = !!this.deviceAtGrip(this.tool.x, this.tool.y);
+    }
     this.renderer.frame(this.world, this.state, tool, dt);
   }
 

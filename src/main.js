@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r7c';
-import { AudioEngine } from './audio.js?v=20261201r7c';
-import { Game } from './game.js?v=20261201r7c';
-import { UI } from './ui.js?v=20261201r7c';
+import { Renderer } from './render.js?v=20261201r8';
+import { AudioEngine } from './audio.js?v=20261201r8';
+import { Game } from './game.js?v=20261201r8';
+import { UI } from './ui.js?v=20261201r8';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -132,7 +132,7 @@ function onPointerDown(e) {
   if (e.button !== 0 && !touch) return;
   // grabbing a device by its grip handle takes priority over the chopsticks
   const dev = game.deviceAtGrip(l.x, l.y);
-  if (dev && ui.panelOpen) {
+  if (dev) {
     dragDev = dev;
     dev._dragOffset = { x: dev.x - l.x, y: dev.y - l.y };
     tool.pinching = false;

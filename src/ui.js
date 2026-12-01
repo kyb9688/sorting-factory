@@ -1,7 +1,12 @@
-// 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
+// 쓱싹 분류대 — PC edition DOM interface (v8).
+// A minimal top HUD, a bright table, and one dedicated upgrade window with
+// exactly three tabs: 장비 / 장치 / 강화. Nothing else floats over the table.
 
-import { STAGES, GEAR, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r7c';
-import { fmtClock } from './game.js?v=20261201r7c';
+import {
+  STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES,
+  PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
+} from './config.js?v=20261201r8';
+import { fmtClock } from './game.js?v=20261201r8';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -14,22 +19,26 @@ function playTime(ms) {
   return s + '초';
 }
 
+const MODE_GLYPH = { brush: '⌇', color_magnet: '⊚', wedge: '∨', vortex: '◎', flick: '↯' };
+const ICON_GLYPH = {
+  coin: '₩', tap: '◉', wax: '⋯', batch: '▦', gold: '✦', combo: '»', tray: '◫', bin: '⌫',
+  fever: '★', basket: '▤', air: '≋', gate: '⊟', spark: '✳', pour: '⌄', wave: '≈',
+  sun: '☀', loupe: '◍', rail: '≡', gem: '◆', core: '❖', seal: '✧',
+  hand: '✋', grab: '✌', sweep: '⌒'
+};
+
 export class UI {
   constructor(game) {
     this.game = game;
     this.lang = 'kr';
     this.panelOpen = false;
-    this.upCat = 'all';
+    this.upTab = 'upgrade';
     this.$modalOpen = false;
     this.$ = {
       money: el('money'),
       stageNum: el('stageNum'),
       stageName: el('stageName'),
       stageGoal: el('stageGoal'),
-      best: el('bestGrade'),
-      totalEarned: el('totalEarned'),
-      orderText: el('orderText'),
-      orderTip: el('orderTip'),
       left: el('leftGrains'),
       batchLabel: el('batchLabel'),
       batchFill: el('batchFill'),
@@ -37,13 +46,7 @@ export class UI {
       cashAmt: el('cashAmt'),
       cashTag: el('cashTag'),
       auto: el('autoCash'),
-      panel: el('panel'),
-      toolList: el('toolList'),
-      deviceList: el('deviceList'),
-      upgradeList: el('upgradeList'),
-      toolChips: el('toolChips'),
       mechChips: el('mechChips'),
-      upgradeTabs: el('upgradeTabs'),
       toasts: el('toasts'),
       achToast: el('achToast'),
       modal: el('modalRoot'),
@@ -52,19 +55,13 @@ export class UI {
       contBtn: el('btnContinue'),
       btnPanel: el('btnPanel'),
       btnSound: el('btnSound'),
-      btnAch: el('btnAch'),
-      btnZen: el('btnZen'),
-      btnFull: el('btnFull'),
       btnSettings: el('btnSettings'),
       btnStage: el('stageChip'),
-      purge: el('btnPrestige'),
-      reset: el('btnReset'),
       seed: el('seedLabel'),
       cashGap: el('cashGap'),
       fps: el('fps'),
       app: el('app')
     };
-    this.buildToolChips();
     this.bind();
   }
 
@@ -74,16 +71,12 @@ export class UI {
     $.startBtn.addEventListener('click', () => this.startFromTitle());
     $.contBtn.addEventListener('click', () => this.startFromTitle());
     $.btnPanel.addEventListener('click', () => this.togglePanel());
-    el('panelClose').addEventListener('click', () => this.togglePanel(false));
     $.btnSound.addEventListener('click', () => {
       g.state.muted = !g.state.muted;
       g.audio.setMuted(g.state.muted);
       this.syncSound();
       g.save();
     });
-    $.btnAch.addEventListener('click', () => this.openAchievements());
-    $.btnZen.addEventListener('click', () => this.toggleZen());
-    $.btnFull.addEventListener('click', () => this.toggleFullscreen());
     $.btnSettings.addEventListener('click', () => this.openSettings());
     $.btnStage.addEventListener('click', () => this.openStages());
     $.auto.addEventListener('change', () => {
@@ -93,14 +86,6 @@ export class UI {
     });
     $.cash.addEventListener('click', () => g.cashIn(false));
     if ($.cashGap) $.cashGap.addEventListener('click', () => this.openCashInfo());
-    $.purge.addEventListener('click', () => this.openPrestige());
-    $.reset.addEventListener('click', () => this.openReset());
-    $.toolChips.addEventListener('click', (e) => {
-      const btn = e.target.closest('.tool-chip');
-      if (!btn) return;
-      const i = GEAR.findIndex((x) => x.id === btn.dataset.tool);
-      if (i >= 0) g.toolAt(i);
-    });
   }
 
   startFromTitle() {
@@ -114,12 +99,202 @@ export class UI {
     this.syncAll();
   }
 
-  // ---------------------------------------------------------------- drawer
+  // ------------------------------------------------------ upgrade window
+  // One dedicated window. Three tabs, nothing else: 장비 / 장치 / 강화.
   togglePanel(force) {
-    this.panelOpen = force == null ? !this.panelOpen : force;
-    this.$.app.classList.toggle('drawer-open', this.panelOpen);
-    this.$.btnPanel.classList.toggle('active', this.panelOpen);
-    if (this.panelOpen) this.buildPanel();
+    const want = force == null ? !this.panelOpen : force;
+    if (!want) { if (this.modalKind === 'upgrades') this.closeModal(); return; }
+    if (this.modalKind === 'upgrades') return;
+    this.upTab = this.upTab || 'upgrade';
+    this.buildUpgradeWindow();
+  }
+
+  buildUpgradeWindow() {
+    const L = this.lang;
+    const tabs = [
+      { id: 'gear', label: t(L, 'tabGear'), glyph: '✌' },
+      { id: 'device', label: t(L, 'tabDevice'), glyph: '⊞' },
+      { id: 'upgrade', label: t(L, 'tabUpgrade'), glyph: '✦' }
+    ];
+    const head =
+      '<div class="win-head">' +
+      '<div><div class="win-eyebrow">' + t(L, 'winSub') + '</div>' +
+      '<h2>' + t(L, 'winTitle') + '</h2></div>' +
+      '<button class="icon-btn win-close modal-close" aria-label="' + t(L, 'close') + '">' +
+      '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
+      '</button></div>' +
+      '<div class="win-tabs">' + tabs.map((tb) =>
+        '<button class="win-tab' + (this.upTab === tb.id ? ' on' : '') + '" data-tab="' + tb.id + '">' +
+        '<i>' + tb.glyph + '</i><span>' + tb.label + '</span>' +
+        (this.upTab === tb.id ? '<em></em>' : '') + '</button>').join('') + '</div>';
+    let body = '';
+    if (this.upTab === 'gear') body = this.gearTab();
+    else if (this.upTab === 'device') body = this.deviceTab();
+    else body = this.upgradeTab();
+    const m = this.openModal(head + '<div class="win-body">' + body + '</div>', 'upgrades', 'upgrades');
+    m.querySelectorAll('.win-tab').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (this.upTab === b.dataset.tab) return;
+        this.upTab = b.dataset.tab;
+        this.buildUpgradeWindow();
+      });
+    });
+    this.panelOpen = true;
+  }
+
+  // ---- [장비] : gear evolution + sorting styles (bought, never free)
+  gearTab() {
+    const g = this.game;
+    const st = g.state;
+    const L = this.lang;
+    let rows = '';
+    GEAR.forEach((tool) => {
+      const owned = g.hasGear(tool.id);
+      const using = st.tool === tool.id;
+      const prev = g.gearPrev(tool);
+      const needPrev = !owned && prev && !g.hasGear(prev.id);
+      let price;
+      if (using) price = t(L, 'gearNow');
+      else if (owned) price = t(L, 'gearSelect');
+      else if (needPrev) price = t(L, 'gearLockedPrev', { prev: prev.short[L] });
+      else price = '₩ ' + fmt(tool.cost);
+      rows += '<button class="row gear-row tier-' + tool.tier +
+        (using ? ' active' : '') + (owned ? '' : needPrev ? ' locked' : ' buyable') + '" data-gear="' + tool.id + '">' +
+        '<span class="row-i"><em class="gear-tier">' + tool.tier + '</em></span>' +
+        '<span class="row-t"><b>' + tool.name[L] + '</b><i>' + tool.desc[L] + '</i>' +
+        '<u class="gear-trait">' + tool.trait[L] + '</u></span>' +
+        '<span class="row-p ' + (owned ? 'muted' : '') + '">' + price + '</span></button>';
+    });
+
+    let modes = '';
+    const cur = st.mechMode || null;
+    modes += '<button class="row mode-row' + (cur == null ? ' active' : '') + '" data-mode="__basic">' +
+      '<span class="row-i mode-basic">◦</span>' +
+      '<span class="row-t"><b>' + t(L, 'modeBasic') + '</b><i>' + t(L, 'modeBasicDesc') + '</i></span>' +
+      '<span class="row-p muted">' + (cur == null ? t(L, 'modeInUse') : t(L, 'modeEquip')) + '</span></button>';
+    MODE_UNLOCKS.forEach((mu) => {
+      const def = MECH_MODES.find((x) => x.id === mu.id);
+      const up = UPGRADES.find((u) => u.id === mu.upgrade);
+      const owned = (st.up[mu.upgrade] || 0) > 0;
+      const active = cur === mu.id;
+      const cost = owned ? null : up.costs[0];
+      const price = active ? t(L, 'modeInUse') : owned ? t(L, 'modeEquip')
+        : (st.money >= cost ? '₩ ' + fmt(cost) : '₩ ' + fmt(cost));
+      modes += '<button class="row mode-row' + (active ? ' active' : '') + (owned ? '' : ' locked') +
+        '" data-mode="' + mu.id + '" data-unlock="' + mu.upgrade + '">' +
+        '<span class="row-i mode-' + mu.id + '">' + (MODE_GLYPH[mu.id] || '◦') + '</span>' +
+        '<span class="row-t"><b>' + def.name[L] + '</b><i>' + def.desc[L] + '</i></span>' +
+        '<span class="row-p' + (owned ? ' muted' : '') + '">' + (owned ? price : t(L, 'modeBuy') + ' · ' + price) + '</span>' +
+        '</button>';
+    });
+
+    return '<section class="win-sec">' +
+      '<div class="sec-head"><h3>' + t(L, 'gearSection') + '</h3><span>' + t(L, 'gearSectionSub') + '</span></div>' +
+      '<div class="list">' + rows + '</div></section>' +
+      '<section class="win-sec">' +
+      '<div class="sec-head"><h3>' + t(L, 'modeSection') + '</h3><span>' + t(L, 'modeSectionSub') + '</span></div>' +
+      '<div class="list mode-list">' + modes + '</div></section>';
+  }
+
+  // ---- [장치] : table devices
+  deviceTab() {
+    const g = this.game;
+    const st = g.state;
+    const L = this.lang;
+    let rows = '';
+    Object.keys(DEVICES).forEach((key) => {
+      const def = DEVICES[key];
+      const d = g.deviceOf(key);
+      const lv = d ? d.level : 0;
+      const locked = st.stageMax < def.unlockStage;
+      const cost = g.deviceCost(key);
+      const dots = '<span class="dots">' + [1, 2, 3, 4].map((i) => '<i class="' + (i <= lv ? 'on' : '') + '"></i>').join('') + '</span>';
+      let priceTxt;
+      if (locked) priceTxt = t(L, 'deviceLockedStage', { n: def.unlockStage });
+      else if (cost == null) priceTxt = t(L, 'max');
+      else priceTxt = '₩ ' + fmt(cost);
+      rows += '<div class="row device' + (locked ? ' locked' : '') + (d && d.on ? ' on' : '') + '">' +
+        '<span class="row-i dev-i ' + key + '"></span>' +
+        '<span class="row-t"><b>' + def.name[L] + '</b><i>' + def.desc[L] + '</i>' + dots + '</span>' +
+        '<span class="row-actions">' +
+        '<button class="mini buy" ' + (locked || cost == null ? 'disabled' : '') + '>' + priceTxt + '</button>' +
+        (d ? '<button class="mini toggle ' + (d.on ? 'on' : '') + '">' + (d.on ? 'ON' : 'OFF') + '</button>' : '') +
+        '</span></div>';
+    });
+    return '<section class="win-sec">' +
+      '<div class="sec-head"><h3>' + t(L, 'deviceSection') + '</h3><span>' + t(L, 'deviceSectionSub') + '</span></div>' +
+      '<div class="list">' + rows + '</div></section>';
+  }
+
+  // ---- [강화] : one stat list, revealed a tier at a time
+  upgradeTab() {
+    const g = this.game;
+    const st = g.state;
+    const L = this.lang;
+    const { list, reveal, done, total } = g.upgradeReveal();
+    let nowRows = '';
+    let teaserRows = '';
+    for (let tier = 1; tier <= reveal; tier++) {
+      const items = list.filter((u) => u.tier === tier);
+      if (!items.length) continue;
+      const teaser = tier >= reveal && reveal < UPGRADE_TIERS;
+      let group = '';
+      items.forEach((u) => {
+        const lv = st.up[u.id] || 0;
+        const cost = g.upgradeCost(u.id);
+        const afford = cost != null && st.money >= cost;
+        if (teaser) {
+          group += '<div class="up-card teaser">' +
+            '<div class="uc-top"><b>' + u.name[L] + '</b><span class="uc-lv">' + lv + '/' + u.max + '</span></div>' +
+            '<div class="uc-desc">' + u.desc[L] + '</div></div>';
+        } else {
+          group += '<div class="up-card' + (cost == null ? ' maxed' : '') + (afford ? ' afford' : '') + '" data-up="' + u.id + '">' +
+            '<div class="uc-top"><span class="uc-ico">' + (ICON_GLYPH[u.icon] || '✦') + '</span>' +
+            '<b>' + u.name[L] + '</b><span class="uc-lv">' + lv + '/' + u.max + '</span></div>' +
+            '<div class="uc-desc">' + u.desc[L] + '</div>' +
+            '<div class="uc-bar"><i style="width:' + Math.round((lv / u.max) * 100) + '%"></i></div>' +
+            '<button class="mini buy" ' + (cost == null ? 'disabled' : '') + '>' +
+            (cost == null ? t(L, 'max') : '₩ ' + fmt(cost)) + '</button></div>';
+        }
+      });
+      const head = '<div class="up-tier-head"><b>' + t(L, 'upTier', { n: tier }) + '</b>' +
+        '<span>' + (teaser ? t(L, 'upTeaserLock') : '') + '</span></div>';
+      if (teaser) teaserRows += '<div class="up-group teaser">' + head + '<div class="up-grid">' + group + '</div></div>';
+      else nowRows += '<div class="up-group">' + head + '<div class="up-grid">' + group + '</div></div>';
+    }
+    const note = '<div class="up-note">' +
+      '<b>' + t(L, 'upProgress', { done: done, total: total }) + '</b>' +
+      '<span>' + (reveal >= UPGRADE_TIERS ? t(L, 'upAllSeen') : '') + '</span></div>';
+    return '<section class="win-sec">' + note +
+      '<div class="sec-head"><h3>' + t(L, 'upSectionNow') + '</h3></div>' + nowRows +
+      (teaserRows ? '<div class="teaser-wrap"><div class="sec-head"><h3>' + t(L, 'upSectionTeaser') + '</h3></div>' +
+        teaserRows + '</div>' : '') +
+      '</section>';
+  }
+
+  syncMechs() {
+    const box = this.$.mechChips;
+    if (!box) return;
+    const g = this.game;
+    const L = this.lang;
+    const unlocked = g.unlockedModes();
+    const cur = g.state.mechMode || null;
+    box.innerHTML = '';
+    box.classList.toggle('empty', unlocked.length === 0);
+    if (!unlocked.length) return;
+    const basic = document.createElement('button');
+    basic.className = 'mech-chip' + (cur == null ? ' on' : '');
+    basic.textContent = t(L, 'modeBasic');
+    basic.addEventListener('click', () => g.setMechMode(null));
+    box.appendChild(basic);
+    unlocked.forEach((m) => {
+      const b = document.createElement('button');
+      b.className = 'mech-chip' + (cur === m.id ? ' on' : '');
+      b.title = m.desc[L];
+      b.textContent = m.name[L];
+      b.addEventListener('click', () => g.setMechMode(m.id));
+      box.appendChild(b);
+    });
   }
 
   // ------------------------------------------------------------- zen / full
@@ -127,11 +302,10 @@ export class UI {
     const on = !this.game.zen;
     this.game.setZen(on);
     if (on) {
-      this.togglePanel(false);
+      if (this.$modalOpen) this.closeModal();
       this.audioResume();
     }
     document.body.classList.toggle('zen', on);
-    this.$.btnZen.classList.toggle('active', on);
     if (on) this.toast(t(this.lang, 'zenOn'));
   }
 
@@ -155,42 +329,14 @@ export class UI {
     this.$.btnSound.classList.toggle('muted', !!this.game.state.muted);
   }
 
-  buildToolChips() {
-    const box = this.$.toolChips;
-    if (!box) return;
-    box.innerHTML = '';
-    GEAR.forEach((tool, i) => {
-      const b = document.createElement('button');
-      b.className = 'tool-chip tier-' + tool.tier;
-      b.dataset.tool = tool.id;
-      b.title = tool.name[this.lang] + ' (' + (i + 1) + ') — ' + tool.trait[this.lang];
-      b.innerHTML = '<kbd>' + (i + 1) + '</kbd><span>' + tool.short[this.lang] + '</span>';
-      box.appendChild(b);
-    });
-    this.syncTools();
-  }
-
-  syncTools() {
-    const box = this.$.toolChips;
-    if (!box) return;
-    const st = this.game.state;
-    Array.prototype.forEach.call(box.children, (btn) => {
-      const id = btn.dataset.tool;
-      btn.classList.toggle('active', st.tool === id);
-      btn.classList.toggle('locked', st.tools.indexOf(id) < 0);
-    });
-  }
-
   syncAll() {
     this.syncHud();
     this.syncSound();
-    this.syncTools();
     this.syncMechs();
-    this.syncAchievements();
-    if (this.panelOpen) this.buildPanel();
+    if (this.panelOpen && this.modalKind === 'upgrades') this.buildUpgradeWindow();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'PC EDITION v7.0 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.seed.textContent = 'PC EDITION v8.0 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
     this.$.auto.checked = !!st.auto;
   }
 
@@ -207,8 +353,6 @@ export class UI {
       $.money.classList.add('bump');
     }
     $.money.textContent = '₩ ' + fmt(st.money);
-    $.best.textContent = st.best;
-    $.totalEarned.textContent = '₩ ' + fmt(st.total);
 
     const stage = g.stage;
     $.stageNum.textContent = String(stage.id).padStart(2, '0');
@@ -225,15 +369,6 @@ export class UI {
     $.batchLabel.textContent = g.batch && g.batch.total ? fmt(Math.max(0, sortable - left)) + ' / ' + fmt(Math.max(0, sortable)) : '—';
     const pct = sortable > 0 ? Math.min(1, Math.max(0, sortable - left) / sortable) : 0;
     $.batchFill.style.width = (pct * 100).toFixed(1) + '%';
-
-    // order badge
-    if ($.orderText && g.state.order) {
-      $.orderText.textContent = g.state.order.text[this.lang];
-      if ($.orderTip) {
-        const o = g.state.order;
-        $.orderTip.textContent = (o.tipMult ? '+' + Math.round(o.tipMult * 100) + '%' : '') + (o.bonus ? ' +₩' + fmt(o.bonus) : '');
-      }
-    }
 
     // cash preview
     const pv = g.previewCash();
@@ -254,9 +389,9 @@ export class UI {
       $.cashGap.textContent = gap || (this.lang === 'kr'
         ? '분류를 시작하면 등급 조건이 보입니다'
         : 'sort something to see the grade gates');
-      const done = gap && gap === t(this.lang, 'cashNoGap');
-      $.cashGap.classList.toggle('ok', !!done);
-      $.cashGap.classList.toggle('short', !!gap && !done);
+      const doneGap = gap && gap === t(this.lang, 'cashNoGap');
+      $.cashGap.classList.toggle('ok', !!doneGap);
+      $.cashGap.classList.toggle('short', !!gap && !doneGap);
     }
   }
 
@@ -288,11 +423,14 @@ export class UI {
           '<em>' + itemText(i) + '</em></span>').join('') + '</div></div>';
     }).join('');
     const gap = g.gradeGapText();
+    const ord = g.state.order;
     const html =
       '<h2>' + t(L, 'condTitle') + '</h2><div class="modal-sub">' + t(L, 'condSub') + '</div>' +
       '<div class="gc-now"><span>' + t(L, 'condNow') + '</span>' +
       '<b style="color:' + (gi.grade ? gi.grade.color : '#fff') + '">' + (gi.grade ? gi.grade.key : '—') + '</b>' +
       '<em>₩ ' + fmt(pv.amount) + ' · ' + fmt(pv.n) + (L === 'kr' ? '알' : '') + '</em></div>' +
+      (ord ? '<div class="gc-order"><b>' + (L === 'kr' ? '배치 의뢰' : 'Order') + '</b><span>' + ord.text[L] + '</span>' +
+        '<em>' + (ord.tipMult ? '+' + Math.round(ord.tipMult * 100) + '%' : '') + (ord.bonus ? ' +₩' + fmt(ord.bonus) : '') + '</em></div>' : '') +
       '<div class="gc-list">' + tiers + '</div>' +
       '<div class="gc-note">' + (gap || '') + '</div>' +
       '<p class="gc-help">' + (L === 'kr'
@@ -303,10 +441,6 @@ export class UI {
   }
 
   syncAchievements() {
-    const box = this.$.btnAch;
-    if (box) {
-      box.title = t(this.lang, 'achievements') + ' ' + this.game.achCount() + ' / ' + ACHIEVEMENTS.length;
-    }
     if (this.$modalOpen && this.modalKind === 'ach') this.buildAchievements();
   }
 
@@ -317,122 +451,6 @@ export class UI {
     if (on && value != null) f.textContent = value + ' FPS';
   }
 
-  // ---------------------------------------------------------------- panel
-  buildPanel() {
-    const g = this.game;
-    const st = g.state;
-    const L = this.lang;
-    const $ = this.$;
-
-    $.toolList.innerHTML = '';
-    GEAR.forEach((tool) => {
-      const owned = g.hasGear(tool.id);
-      const using = st.tool === tool.id;
-      const prev = g.gearPrev(tool);
-      const needPrev = !owned && prev && !g.hasGear(prev.id);
-      const row = document.createElement('button');
-      row.className = 'row gear-row tier-' + tool.tier +
-        (using ? ' active' : '') + (owned ? '' : needPrev ? ' locked' : ' buyable');
-      let price;
-      if (using) price = t(L, 'gearNow');
-      else if (owned) price = t(L, 'gearSelect');
-      else if (needPrev) price = t(L, 'gearLockedPrev', { prev: prev.short[L] });
-      else price = '₩ ' + fmt(tool.cost);
-      row.innerHTML =
-        '<span class="row-i tool-i ' + tool.id + '"><em class="gear-tier">' + tool.tier + '</em></span>' +
-        '<span class="row-t"><b>' + tool.name[L] + '</b><i>' + tool.desc[L] + '</i>' +
-        '<u class="gear-trait">' + tool.trait[L] + '</u></span>' +
-        '<span class="row-p ' + (owned ? 'muted' : '') + '">' + price + '</span>';
-      row.addEventListener('click', () => g.buyTool(tool.id));
-      $.toolList.appendChild(row);
-    });
-
-    $.deviceList.innerHTML = '';
-    Object.keys(DEVICES).forEach((key) => {
-      const def = DEVICES[key];
-      const d = g.deviceOf(key);
-      const lv = d ? d.level : 0;
-      const locked = st.stageMax < def.unlockStage;
-      const cost = g.deviceCost(key);
-      const row = document.createElement('div');
-      row.className = 'row device' + (locked ? ' locked' : '') + (d && d.on ? ' on' : '');
-      const dots = '<span class="dots">' + [1, 2, 3, 4].map((i) => '<i class="' + (i <= lv ? 'on' : '') + '"></i>').join('') + '</span>';
-      let priceTxt;
-      if (locked) priceTxt = t(L, 'stageLocked', { n: def.unlockStage });
-      else if (cost == null) priceTxt = t(L, 'max');
-      else priceTxt = '₩ ' + fmt(cost);
-      row.innerHTML =
-        '<span class="row-i dev-i ' + key + '"></span>' +
-        '<span class="row-t"><b>' + def.name[L] + '</b><i>' + def.desc[L] + '</i>' + dots + '</span>' +
-        '<span class="row-actions">' +
-        '<button class="mini buy" ' + (locked || cost == null ? 'disabled' : '') + '>' + priceTxt + '</button>' +
-        (d ? '<button class="mini toggle ' + (d.on ? 'on' : '') + '">' + (d.on ? 'ON' : 'OFF') + '</button>' : '') +
-        '</span>';
-      const buy = row.querySelector('.mini.buy');
-      if (buy) buy.addEventListener('click', (e) => { e.stopPropagation(); g.buyDevice(key); });
-      const tog = row.querySelector('.mini.toggle');
-      if (tog) tog.addEventListener('click', (e) => { e.stopPropagation(); g.toggleDevice(key); });
-      $.deviceList.appendChild(row);
-    });
-
-    // tab ids mirror the `cat` values declared in config.js UPGRADES
-    const cats = [
-      { id: 'all', label: L === 'kr' ? '전체' : 'All' },
-      { id: 'volume', label: L === 'kr' ? '물량' : 'Volume' },
-      { id: 'physics', label: L === 'kr' ? '물리' : 'Physics' },
-      { id: 'mech', label: L === 'kr' ? '메커니즘' : 'Mechanics' },
-      { id: 'economy', label: L === 'kr' ? '경제' : 'Economy' },
-      { id: 'special', label: L === 'kr' ? '특수' : 'Special' }
-    ];
-    if ($.upgradeTabs) {
-      $.upgradeTabs.innerHTML = '';
-      cats.forEach((c) => {
-        const b = document.createElement('button');
-        b.className = 'up-tab' + (this.upCat === c.id ? ' on' : '');
-        b.textContent = c.label;
-        b.addEventListener('click', () => { this.upCat = c.id; this.buildPanel(); });
-        $.upgradeTabs.appendChild(b);
-      });
-    }
-
-    $.upgradeList.innerHTML = '';
-    const shown = UPGRADES.filter((u) => this.upCat === 'all' || u.cat === this.upCat);
-    if (!shown.length) {
-      $.upgradeList.innerHTML = '<div class="up-empty">' + (L === 'kr' ? '이 분류에는 아직 강화가 없습니다' : 'No upgrades in this category yet') + '</div>';
-    }
-    shown.forEach((u) => {
-      const lv = st.up[u.id] || 0;
-      const cost = g.upgradeCost(u.id);
-      const row = document.createElement('div');
-      row.className = 'up-card' + (cost == null ? ' maxed' : '') + (st.money >= (cost || 1e18) ? ' afford' : '');
-      row.innerHTML =
-        '<div class="uc-top"><b>' + u.name[L] + '</b><span class="uc-lv">' + lv + '/' + u.max + '</span></div>' +
-        '<div class="uc-desc">' + u.desc[L] + '</div>' +
-        '<div class="uc-bar"><i style="width:' + Math.round((lv / u.max) * 100) + '%"></i></div>' +
-        '<button class="mini buy" ' + (cost == null ? 'disabled' : '') + '>' +
-        (cost == null ? t(L, 'max') : '₩ ' + fmt(cost)) + '</button>';
-      const b = row.querySelector('.mini.buy');
-      if (b) b.addEventListener('click', () => g.buyUpgrade(u.id));
-      $.upgradeList.appendChild(row);
-    });
-  }
-
-  syncMechs() {
-    const box = this.$.mechChips;
-    if (!box) return;
-    const g = this.game;
-    const cur = g.state.mechMode || 'brush';
-    box.innerHTML = '';
-    MECH_MODES.forEach((m) => {
-      const b = document.createElement('button');
-      b.className = 'mech-chip' + (cur === m.id ? ' on' : '');
-      b.title = m.desc[this.lang];
-      b.textContent = m.name[this.lang];
-      b.addEventListener('click', () => g.setMechMode(m.id));
-      box.appendChild(b);
-    });
-  }
-
   // --------------------------------------------------------------- modals
   openModal(html, cls, kind) {
     const m = this.$.modal;
@@ -441,9 +459,50 @@ export class UI {
     this.$modalOpen = true;
     this.modalKind = kind || '';
     m.addEventListener('click', (e) => { if (e.target === m) this.closeModal(); }, { once: true });
-    const closeBtn = m.querySelector('.modal-close');
-    if (closeBtn) closeBtn.addEventListener('click', () => this.closeModal());
+    this.bindModal(m);
     return m.firstElementChild;
+  }
+
+  // Clicks inside a freshly rendered window: closes, gear, styles, upgrades.
+  bindModal(m) {
+    m.querySelectorAll('.modal-close').forEach((b) => b.addEventListener('click', () => this.closeModal()));
+    const g = this.game;
+    m.querySelectorAll('[data-gear]').forEach((b) => {
+      b.addEventListener('click', () => { g.buyTool(b.dataset.gear); this.buildUpgradeWindow(); });
+    });
+    m.querySelectorAll('[data-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.mode;
+        if (id === '__basic') { g.setMechMode(null); this.buildUpgradeWindow(); return; }
+        const unlock = b.dataset.unlock;
+        if (unlock && (g.state.up[unlock] || 0) === 0) {
+          g.buyUpgrade(unlock);
+          if ((g.state.up[unlock] || 0) > 0) g.setMechMode(id);
+        } else {
+          g.setMechMode(id);
+        }
+        this.buildUpgradeWindow();
+      });
+    });
+    m.querySelectorAll('.up-card[data-up]').forEach((card) => {
+      const id = card.dataset.up;
+      const btn = card.querySelector('.mini.buy');
+      if (btn) btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        g.buyUpgrade(id);
+        this.buildUpgradeWindow();
+      });
+    });
+    m.querySelectorAll('.device .mini.buy').forEach((btn) => {
+      const row = btn.closest('.device');
+      const key = row.querySelector('.dev-i') ? Array.from(row.querySelector('.dev-i').classList).find((c) => c !== 'dev-i' && c !== 'row-i') : null;
+      btn.addEventListener('click', () => { if (key) { g.buyDevice(key); this.buildUpgradeWindow(); } });
+    });
+    m.querySelectorAll('.device .mini.toggle').forEach((btn) => {
+      const row = btn.closest('.device');
+      const key = row.querySelector('.dev-i') ? Array.from(row.querySelector('.dev-i').classList).find((c) => c !== 'dev-i' && c !== 'row-i') : null;
+      btn.addEventListener('click', () => { if (key) { g.toggleDevice(key); this.buildUpgradeWindow(); } });
+    });
   }
 
   closeModal() {
@@ -451,39 +510,32 @@ export class UI {
     this.$.modal.innerHTML = '';
     this.$modalOpen = false;
     this.modalKind = '';
-    if (this.game.paused) {
-      this.game.setPaused(false);
-      // the game may have been paused by the settings modal only
-    }
+    this.panelOpen = false;
   }
 
   openHelp() {
     const L = this.lang;
     const body = t(L, 'helpBody').split('\n').map((line) => '<p>' + line + '</p>').join('');
     const rows = L === 'kr' ? [
-      ['마우스 이동', '젓가락 조준 (닿지 않으면 밀리지 않음)'],
-      ['좌클릭', '콕 집어 옮기기 — 가리킨 알갱이를 집어 나름'],
-      ['우클릭 드래그', '쓸어 밀기 — 이동 방향으로 각도가 따라 돈다'],
+      ['좌클릭', '집기 — 가리킨 알갱이를 집어 옮깁니다'],
+      ['우클릭 드래그', '쓸기 — 이동 방향으로 밀어냅니다'],
       ['Shift + 우클릭', 'V자로 넓게 밀기'],
-      ['1 ~ 6', '장비 진화 단계 교체 (보유한 장비)'],
-      ['휠', '도구 벌림 조절'],
-      ['Q', '분류 방식 전환 (5종)'],
       ['Space', '테이블 톡 · 체 흔들기 · 정전기 충전'],
       ['Enter', '정산 (등급 조건은 정산 버튼 위에서 확인)'],
-      ['Tab', '업그레이드 & 장치'],
+      ['1 ~ 6', '보유한 장비 교체'],
+      ['Q', '해금한 분류 방식 전환'],
+      ['Tab', '업그레이드 창 (장비 · 장치 · 강화)'],
       ['H', '젠 모드 (HUD 숨김)'],
       ['F3 · Esc', 'FPS 표시 · 설정/일시정지']
     ] : [
-      ['mouse move', 'aim the tips (hovering never pushes)'],
       ['left click', 'pick up the grain you point at'],
-      ['right drag', 'sweep — the tips turn with your drag'],
+      ['right drag', 'sweep — the tips push with your drag'],
       ['Shift + right', 'wide V-plow'],
-      ['1 ~ 6', 'swap between the gear tiers you own'],
-      ['wheel', 'spread the tool'],
-      ['Q', 'cycle the 5 sorting mechanisms'],
       ['Space', 'table tap · sieve shake · static charge'],
       ['Enter', 'cash in (grade gates sit above the button)'],
-      ['Tab', 'upgrades & devices'],
+      ['1 ~ 6', 'swap the gear you own'],
+      ['Q', 'cycle the sorting styles you unlocked'],
+      ['Tab', 'upgrade window (gear · devices · upgrades)'],
       ['H', 'zen mode'],
       ['F3 · Esc', 'FPS counter · settings / pause']
     ];
@@ -527,7 +579,7 @@ export class UI {
     const perksHtml = PRESTIGE_PERKS.map((pk) => {
       const owned = !!(g.state.perks && g.state.perks[pk.id]);
       const canBuy = !owned && seals >= pk.cost;
-      return '<button class="perk-card' + (owned ? ' owned' : '') + (canBuy ? ' buyable' : '') + '" data-perk="' + pk.id + '" ' + (owned || !canBuy ? '' : '') + '>' +
+      return '<button class="perk-card' + (owned ? ' owned' : '') + (canBuy ? ' buyable' : '') + '" data-perk="' + pk.id + '">' +
         '<span class="pk-ico">' + pk.icon + '</span>' +
         '<span class="pk-body"><b>' + pk.name[L] + '</b><i>' + pk.desc[L] + '</i></span>' +
         '<span class="pk-cost">' + (owned ? '해금됨' : '인장 ' + pk.cost) + '</span>' +
@@ -587,6 +639,9 @@ export class UI {
       '<p class="seg-label">' + t(L, 'particles') + '</p>' + seg('segParticles', pNames, s.particles) +
       '<p class="seg-label">' + t(L, 'shadows') + '</p>' + seg('segShadows', shNames, s.shadows) +
       '<div class="check-row"><span>' + t(L, 'fpsCounter') + '</span><label class="switch"><input type="checkbox" id="setFps" ' + (s.fps ? 'checked' : '') + ' /><i></i></label></div>' +
+      '<div class="link-row"><button class="ghost-btn" id="btnAch2">' + t(L, 'achievements') + ' · ' + t(L, 'records') + '</button>' +
+      '<button class="ghost-btn" id="btnZen2">' + t(L, 'zen') + '</button>' +
+      '<button class="ghost-btn" id="btnFull2">' + t(L, 'fullscreen') + '</button></div>' +
       '</div>' +
       '<div class="set-sec wide"><h3>' + t(L, 'secSave') + '</h3>' +
       '<div class="save-row"><button class="ghost-btn" id="btnExport">' + t(L, 'exportSave') + '</button>' +
@@ -594,19 +649,8 @@ export class UI {
       '<div class="save-hint">' + t(L, 'saveHint') + '</div>' +
       '</div>' +
       '</div>' +
-      '<div class="help-grid">' +
-      '<div><kbd>좌클릭</kbd><span>' + (L === 'kr' ? '콕 집기' : 'pinch') + '</span></div>' +
-      '<div><kbd>우클릭</kbd><span>' + (L === 'kr' ? '쓸기' : 'sweep') + '</span></div>' +
-      '<div><kbd>Shift+우클릭</kbd><span>' + (L === 'kr' ? 'V자' : 'V-plow') + '</span></div>' +
-      '<div><kbd>1 ~ 6</kbd><span>' + (L === 'kr' ? '장비 교체' : 'gear') + '</span></div>' +
-      '<div><kbd>Space</kbd><span>' + (L === 'kr' ? '테이블 톡' : 'table tap') + '</span></div>' +
-      '<div><kbd>Enter</kbd><span>' + (L === 'kr' ? '정산' : 'cash in') + '</span></div>' +
-      '<div><kbd>Tab</kbd><span>' + (L === 'kr' ? '설비 패널' : 'drawer') + '</span></div>' +
-      '<div><kbd>H</kbd><span>' + (L === 'kr' ? '젠 모드' : 'zen') + '</span></div>' +
-      '<div><kbd>F3</kbd><span>' + (L === 'kr' ? 'FPS' : 'fps') + '</span></div>' +
-      '<div><kbd>F11</kbd><span>' + (L === 'kr' ? '전체화면' : 'fullscreen') + '</span></div>' +
-      '</div>' +
       '<div class="modal-actions"><button class="ghost-btn" id="btnHelp2">' + t(L, 'help') + '</button>' +
+      '<button class="ghost-btn" id="btnPrestige2">' + t(L, 'prestige') + '</button>' +
       '<button class="ghost-btn danger" id="btnReset2">' + t(L, 'reset') + '</button>' +
       '<button class="primary-btn" id="btnResume"><span class="pb-main">' + t(L, 'resume') + '</span></button></div>';
 
@@ -675,9 +719,13 @@ export class UI {
       inp.click();
     });
 
+    m.querySelector('#btnAch2').addEventListener('click', () => this.openAchievements());
+    m.querySelector('#btnZen2').addEventListener('click', () => this.toggleZen());
+    m.querySelector('#btnFull2').addEventListener('click', () => this.toggleFullscreen());
     m.querySelector('#btnResume').addEventListener('click', () => this.closeModal());
     m.querySelector('#btnHelp2').addEventListener('click', () => this.openHelp());
-    m.querySelector('#btnReset2').addEventListener('click', () => { this.openReset(); });
+    m.querySelector('#btnPrestige2').addEventListener('click', () => this.openPrestige());
+    m.querySelector('#btnReset2').addEventListener('click', () => this.openReset());
     setTimeout(() => { const r = m.querySelector('#btnResume'); if (r) r.focus(); }, 30);
   }
 

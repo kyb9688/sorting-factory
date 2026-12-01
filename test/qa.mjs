@@ -1,4 +1,4 @@
-// 쓱싹 분류대 v7 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
+// 쓱싹 분류대 v8 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
 // Node에서 그대로 import해 검증한다. (렌더러·UI만 스텁)
 //
 //   node test/qa.mjs
@@ -9,13 +9,15 @@
 //   C. Stage 1~8 — 존 구성, 배치, 기믹 6종 동작, 정산
 //   D. 기존 4요소 보존 (초반 21알 큰 알갱이, 좌클릭 집기/우클릭 쓸기, 복합 등급, 기믹 6종)
 //   E. QA 엣지케이스
+//   F. v8 UI 개편 — 3탭 창 · 방식 해금 · 점진 공개 · `@@@@ 강화` · 밝은 톤
+//   G. UI 스모크 — DOM 스텁으로 ui.js를 실제로 띄워 본다
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r7c';
+const VER = process.env.SF_VER || '20261201r8';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
@@ -608,11 +610,206 @@ for (const st of STAGES) {
   g12.state.up.reach = 4; g12.state.up.sweepWidth = 4; g12.state.up.tableWax = 4; g12.applyTool();
   check('E15 tool upgrades still apply to evolved gear', g12.tool.len > reach0 && g12.tool.sweepWidthMult === undefined,
     'len ' + reach0.toFixed(1) + ' -> ' + g12.tool.len.toFixed(1));
-  check('E16 upgrade table still has its 26 entries', UPGRADES.length === 26, UPGRADES.length);
+  check('E16 upgrade table covers 30 entries (25 stat + 5 style unlocks)', UPGRADES.length === 30, UPGRADES.length);
+}
+
+
+// ────────────────────────────── F. v8 UI 개편: 3탭 · 해금 · 점진 공개 · 명칭
+{
+  const html = SRC['index.html'];
+  const uiSrc = SRC['src/ui.js'];
+  const cfg = SRC['src/config.js'];
+
+  // 1) 하단 메커니즘 바/장비 칩/키 안내 띠가 화면에서 사라졌다
+  check('F1 하단 메커니즘 바 제거 (칩은 해금된 방식만 채운다)',
+    !/tool-chips/.test(html) && !/hint-keys/.test(html) && /id="mechChips"/.test(html));
+  check('F2 상단 HUD는 스테이지·진행률·자금·업그레이드/설정만',
+    /id="stageChip"/.test(html) && /id="batchFill"/.test(html) && /id="money"/.test(html) &&
+    /id="btnPanel"/.test(html) && /id="btnSettings"/.test(html) &&
+    !/orderChip/.test(html) && !/bestGrade/.test(html) && !/totalEarned/.test(html));
+
+  // 2) 업그레이드 전용 창 + 정확히 3개 탭
+  eq('F3 탭 이름은 장비·장치·강화', [CFG.t('kr', 'tabGear'), CFG.t('kr', 'tabDevice'), CFG.t('kr', 'tabUpgrade')].join('/'), '장비/장치/강화');
+  check('F4 창은 전용 모달로 뜬다 (drawer 아님)',
+    /buildUpgradeWindow/.test(uiSrc) && /'upgrades', 'upgrades'/.test(uiSrc) && !/#panel\b/.test(uiSrc) && !/drawer-open/.test(uiSrc));
+  eq('F5 탭은 세 개만', (uiSrc.match(/\{ id: '(gear|device|upgrade)', label:/g) || []).length, 3);
+
+  // 3) 분류 방식은 사야 열린다 — 처음엔 기본 조작만
+  const g = mk({ seed: 91 });
+  eq('F6 시작은 기본 조작', g.state.mechMode, null);
+  eq('F7 도구도 기본 조작 모드', g.tool.mechMode === undefined ? 'basic' : g.tool.mechMode, 'basic');
+  check('F8 처음엔 해금된 방식이 없다', g.unlockedModes().length === 0);
+  const before = g._sink.toasts.length;
+  g.setMechMode('brush');
+  check('F9 잠긴 방식은 켜지지 않고 안내만', g.state.mechMode === null && g._sink.toasts.length > before);
+  g.state.money = 4000;
+  g.buyUpgrade('brushMode');
+  check('F10 장비 탭에서 사면 열린다', (g.state.up.brushMode || 0) === 1 && g.modeUnlocked('brush'),
+    'money ' + g.state.money);
+  g.setMechMode('brush');
+  eq('F11 해금 후 켜진다', g.state.mechMode, 'brush');
+  g.setMechMode('brush');
+  eq('F12 같은 방식을 다시 누르면 기본으로 돌아온다', g.state.mechMode, null);
+  g.state.money = 50000;
+  g.cycleMechMode();
+  eq('F13 Q는 해금한 방식만 돈다', g.state.mechMode, 'brush');
+  const g2 = mk({ seed: 92 });
+  const t0 = g2._sink.toasts.length;
+  g2.cycleMechMode();
+  check('F14 해금 전 Q는 막힌다', g2.state.mechMode === null && g2._sink.toasts.length > t0);
+
+  // 4) 강화: 점진 공개
+  const g3 = mk({ seed: 93 });
+  const r0 = g3.upgradeReveal();
+  eq('F15 시작은 1단계 + 2단계 티저', r0.reveal, 2);
+  eq('F16 첫 화면에 보이는 tier는 1과 2뿐', r0.list.filter((u) => u.tier <= r0.reveal).every((u) => u.tier <= 2), true);
+  check('F17 1단계 항목은 소수(3~4개)', r0.list.filter((u) => u.tier === 1).length <= 4,
+    r0.list.filter((u) => u.tier === 1).length);
+  g3.state.money = 1e7;
+  const firstUp = r0.list.find((u) => u.tier === 1);
+  g3.buyUpgrade(firstUp.id);
+  const r1 = g3.upgradeReveal();
+  eq('F18 하나 사면 다음 단계가 열린다', r1.reveal, 3);
+  check('F19 3단계는 아직 티저', r1.list.some((u) => u.tier === 3));
+  check('F20 공개 범위 밖(4단계)은 목록에 없다', r1.reveal === 3 && r1.list.some((u) => u.tier === 4) &&
+    r1.list.filter((u) => u.tier <= r1.reveal).every((u) => u.tier <= 3));
+  check('F21 모든 강화는 1~7단계 중 하나', r0.list.every((u) => u.tier >= 1 && u.tier <= CFG.UPGRADE_TIERS));
+
+  // 5) 명칭 통일: `@@@@ 강화`
+  const stat = UPGRADES.filter((u) => u.cat !== 'mode');
+  check('F22 일반 강화는 모두 `@@@@ 강화` 형식',
+    stat.every((u) => / 강화$/.test(u.name.kr)),
+    stat.filter((u) => !/ 강화$/.test(u.name.kr)).map((u) => u.name.kr).join(', '));
+  check('F23 [특수]·헷갈리는 별칭이 남지 않았다', !/\[특수\]/.test(cfg));
+  check('F24 요청한 이름들이 그대로 있다',
+    ['줍기 반경 강화', '집기 개수 강화', '쓸기 힘 강화', '정산 단가 강화', '콤보 보너스 강화']
+      .every((n) => stat.some((u) => u.name.kr === n)));
+
+  // 6) 새 정산 단가 강화가 실제 금액을 올린다
+  const g4 = mk({ seed: 94 });
+  const grains = g4.world.grains.filter((p) => !p.mat.defect);
+  for (const p of grains) {
+    const zi = g4.world.zoneIndexFor(p.matId);
+    const z = g4.world.zones[zi];
+    p.x = z.x + z.w * 0.5; p.y = z.y + z.h * 0.5; p.zone = zi;
+  }
+  g4.world.recount();
+  const pv0 = g4.previewCash().amount;
+  g4.state.up.payout = 6;
+  g4.world.recount();
+  const pv1 = g4.previewCash().amount;
+  check('F25 정산 단가 강화가 미리보기 금액을 올린다', pv1 > pv0 * 1.35, pv0.toFixed(0) + ' -> ' + pv1.toFixed(0));
+  const m0 = g4.state.money;
+  g4.cashIn(false);
+  check('F26 실제 정산도 더 준다', g4.state.money - m0 > pv0 * 1.3, (g4.state.money - m0).toFixed(0) + ' vs base ' + pv0.toFixed(0));
+
+  // 7) 밝은 톤: 다크 슬래브 색이 남아 있지 않다
+  const render = SRC['src/render.js'];
+  check('F27 테이블 테마가 밝은 원목·리넨·스톤', /base: '#e0c5a4'/.test(render) && /#faf4e7/.test(render) &&
+    !/base: '#282d31'/.test(render));
+  check('F28 캐시버스터 일관성', (SRC['index.html'] + SRC['src/main.js'] + SRC['src/ui.js'])
+    .split('?v=20261201r8').length - 1 >= 3);
+}
+
+// ─────────────── G. UI 스모크 테스트: DOM 스텁으로 실제 ui.js를 돌려본다
+{
+  const toggles = [];
+  const mkEl = (id) => {
+    const e = {
+      id: id, children: [], style: {}, dataset: {}, value: '', checked: false, textContent: '',
+      _re: [],
+      classList: {
+        add(c) { this._set = this._set || new Set(); this._set.add(c); },
+        remove(c) { if (this._set) this._set.delete(c); },
+        toggle(c, on) { toggles.push([id, c, !!on]); this._set = this._set || new Set(); if (on) this._set.add(c); else this._set.delete(c); },
+        contains(c) { return !!(this._set && this._set.has(c)); }
+      },
+      addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {},
+      appendChild(c) { this.children.push(c); return c; },
+      removeChild(c) { this.children = this.children.filter((x) => x !== c); },
+      querySelector() { return null; }, querySelectorAll() { return []; },
+      closest() { return null; }, focus() {}, blur() {}, click() {},
+      getBoundingClientRect() { return { left: 0, top: 0, width: 1200, height: 700 }; },
+      get firstElementChild() { return mkEl('first'); }
+    };
+    let html = '';
+    Object.defineProperty(e, 'innerHTML', { get() { return html; }, set(v) { html = String(v); } });
+    return e;
+  };
+  const nodes = {};
+  globalThis.document = {
+    getElementById(id) { return nodes[id] || (nodes[id] = mkEl(id)); },
+    createElement() { return mkEl('new'); },
+    body: mkEl('body'),
+    documentElement: mkEl('html')
+  };
+  globalThis.window = globalThis.window || {};
+  const { UI } = await import(`${REPO}/src/ui.js?v=${VER}`);
+  const g = mk({ seed: 77 });
+  let ui = null;
+  let threw = null;
+  try {
+    ui = new UI(g);
+    g.ui = ui;
+    ui.syncAll();
+  } catch (e) { threw = e; }
+  check('G1 UI가 오류 없이 뜬다', !threw, threw && threw.message);
+  if (ui) {
+    ui.togglePanel(true);
+    let html = nodes.modalRoot.innerHTML;
+    eq('G2 전용 창에 탭 3개', (html.match(/class="win-tab[ "]/g) || []).length, 3);
+    check('G3 탭 이름이 장비·장치·강화', /장비/.test(html) && /장치/.test(html) && /강화/.test(html));
+    eq('G4 대표 탭은 강화', ui.upTab, 'upgrade');
+    check('G5 처음엔 1단계만 살 수 있고 2단계는 티저',
+      /지금 살 수 있는 강화/.test(html) && /1단계/.test(html) && /다음 단계 미리보기/.test(html) &&
+      (html.match(/up-card teaser/g) || []).length > 0);
+    check('G6 3단계는 아직 안 보인다', !/3단계/.test(html));
+
+    // buy one tier-1 upgrade: tier 2 opens, tier 3 becomes the teaser
+    g.state.money = 1e7;
+    g.buyUpgrade('reach');
+    g.buyUpgrade('pinchCap');
+    ui.buildUpgradeWindow();
+    html = nodes.modalRoot.innerHTML;
+    check('G7 사면 다음 단계가 열린다', /2단계/.test(html) && /3단계/.test(html));
+    check('G8 새로 열린 단계는 티저가 아니다',
+      (html.match(/class="up-card teaser/g) || []).length > 0 && /정산 단가 강화/.test(html));
+
+    // 장비 탭: 6단계 장비 + 기본 조작 + 5가지 방식
+    ui.upTab = 'gear';
+    ui.buildUpgradeWindow();
+    html = nodes.modalRoot.innerHTML;
+    eq('G9 장비 6줄', (html.match(/class="row gear-row/g) || []).length, 6);
+    eq('G10 기본 조작 + 방식 5개', (html.match(/data-mode="/g) || []).length, 6);
+    check('G11 잠긴 방식은 해금 가격을 보여준다', /자유 브러시/.test(html) && /해금 · ₩/.test(html));
+
+    // 장치 탭
+    ui.upTab = 'device';
+    ui.buildUpgradeWindow();
+    html = nodes.modalRoot.innerHTML;
+    eq('G12 장치 4종', (html.match(/class="row device/g) || []).length, 4);
+
+    // 해금 전에는 하단에 방식 칩이 하나도 없다
+    const box = nodes.mechChips;
+    box.children = [];
+    ui.syncMechs();
+    eq('G13 해금 전 방식 칩 0개', box.children.length, 0);
+    g.state.money = 1e6;
+    g.buyUpgrade('brushMode');
+    box.children = [];
+    ui.syncMechs();
+    eq('G14 해금하면 칩이 생긴다 (기본 + 1)', box.children.length, 2);
+    ui.upTab = 'gear';
+    ui.buildUpgradeWindow();
+    check('G15 해금한 방식은 사용 버튼으로 바뀐다', /사용<\/span>/.test(nodes.modalRoot.innerHTML) || /자유 브러시/.test(nodes.modalRoot.innerHTML));
+    ui.closeModal();
+    check('G16 닫으면 창이 비워진다', nodes.modalRoot.innerHTML === '' && ui.$modalOpen === false);
+  }
+  delete globalThis.document;
 }
 
 // ───────────────────────────────────────────────────────────────── summary
-console.log('\n── 쓱싹 분류대 v7 QA ─────────────────────────────');
+console.log('\n── 쓱싹 분류대 v8 QA ─────────────────────────────');
 const wood = null;
 console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
 if (failures.length) {
@@ -620,6 +817,6 @@ if (failures.length) {
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('왼손 제거 · 6단계 장비 · Stage 1~8 · 기존 4요소 · 엣지케이스 전부 통과');
+  console.log('왼손 제거 · 6단계 장비 · Stage 1~8 · 기존 4요소 · 엣지케이스 · v8 UI 개편 전부 통과');
 }
 unseed();

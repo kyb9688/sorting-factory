@@ -1,17 +1,42 @@
 # 🥢 쓱싹 분류대 · Calm Grain Table — PC Edition
 
 A top-down tabletop ASMR sorting game for **desktop 16:9 / Steam**. Grains are poured onto a
-dark stone table; **one tool, driven by one mouse**, sorts them into the bays etched at the
+**pale wooden table**; **one tool, driven by one mouse**, sorts them into the bays etched at the
 table's edges. Cash the sorted pile in for a grade, spend it on upgrades and table-top
 devices, and evolve that tool from a plain wooden chopstick into a prism sonic aligner.
 
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
+## v8 — 밝은 테이블, 세 탭, 점진 공개 (UI 전면 개편)
+
+The whole interface was rebuilt around one idea: **the table is the game**. Nothing floats
+over the slab except a compact top HUD and the cash-in bar.
+
+1. **업그레이드 전용 창** — `Tab` opens one clean window with exactly three tabs:
+   **장비**(gear + sorting styles) · **장치**(table devices) · **강화**(stat upgrades).
+   The old right-side drawer is gone.
+2. **하단 메커니즘 바 제거** — no more unexplained `자유 브러시 / 동색 자석집기 / 쐐기 /
+   소용돌이 / 튕기기` strip. A fresh save starts with **기본 조작**(집기 + 쓸기) only, and
+   every sorting style is bought in the **장비** tab. Once bought, the style appears as a
+   small, quiet chip on the bottom bar (the default chip is always there).
+3. **점진 공개 (Progressive Reveal)** — the upgrade list shows only what you can buy now plus
+   **one tier of teaser**. Buying anything in a tier opens the next one: 26 upgrades arrive
+   three or four at a time instead of all at once.
+4. **`@@@@ 강화` 명칭** — every stat upgrade is named for what it improves:
+   줍기 반경 강화 · 집기 개수 강화 · 쓸기 힘 강화 · 정산 단가 강화 · 콤보 보너스 강화 …
+   `[특수]` 별칭은 사라졌다.
+5. **밝고 산뜻한 톤** — cream cards, soft shadows, high-contrast ink, and light oak / walnut /
+   brushed steel / blush felt / craft paper / bamboo / lilac / cleanroom tables. Grain
+   palettes and bay purity colours keep their contrast, so sorting stays readable.
+6. **미니멀 HUD** — stage · progress · balance · 업그레이드 · 설정, and a bottom bar with
+   자동 정산, the cash button and the grade-gate line. 기록·도전과제·젠 모드·전체화면·분류 명인·
+   초기화 live inside 설정.
+
 ## PC edition changes (v4)
 
-- **16:9 workbench** — fixed top HUD bar, wide unobstructed table, collapsible right-side
-  **업그레이드 & 장치 drawer**, bottom action bar. Designed for 1280×720 / 1920×1080 / 2560×1440.
+- **16:9 workbench** — compact top HUD bar, wide unobstructed table, the **업그레이드 창**
+  (장비 · 장치 · 강화), and a slim bottom action bar. 1280×720 / 1920×1080 / 2560×1440.
 - **Zen Mode `H`** — hides every piece of HUD, leaving only the table and the chopsticks.
 - **Fullscreen `F11`** — plus the top-right button.
 - **Steam-grade meta** — 15 achievements with bottom-right slide-in toasts, an achievements +
@@ -108,38 +133,42 @@ Payout multiplier per grade: X ×0.06 · D ×0.22 · C ×0.55 · B ×1.0 · A ×
 - **Sorting bays** — etched bays on the table edge with live purity and count.
   Two bays for stages 1–3, three for stages 4 and 6, four corners for stages 5, 7 and 8.
 - **Table-top devices** (`src/game.js`) — air nozzle, vibrating bar, magnet bar,
-  auto-chopstick arm. Drag them by the grip dot while the drawer is open.
-- **Procedural art** (`src/render.js`) — slate, walnut, brushed-steel, velvet and craft-mat
-  textures, baked grain sprites, gem facets, glowing gold, sieve mesh, groove chevrons. No
-  image assets.
+  auto-chopstick arm. Hover a device to see its grip dots, then drag it anywhere.
+- **Procedural art** (`src/render.js`) — a light palette of oak, walnut, brushed-steel, felt,
+  craft paper, bamboo, lilac stone and cleanroom textures; baked grain sprites, gem facets,
+  glowing gold, sieve mesh, groove chevrons. No image assets.
 - **Procedural audio** (`src/audio.js`) — dry granular ASMR noise rustles that follow real
   collision energy, wooden scrape, pour, air stream, magnet hum, FM-bell cash chimes.
 
-## The five sorting mechanisms (`Q`)
+## Sorting styles (bought in 장비 → 분류 방식)
 
-| | name | what it does |
+A new table runs on **기본 조작** — left click picks, right drag sweeps, and the tips turn
+partly with your stroke. The five special styles are purchased, not given:
+
+| style | unlock | what it does |
 |---|---|---|
-| 1 | 자유 브러시 | the tips turn with your drag — a smooth continuous sweep |
-| 2 | 동색 자석집기 | 1.6× pinch reach, +1 grain per grab, still same-kind only |
-| 3 | V자 가르기 | pushes grains left and right of the cursor apart |
-| 4 | 회오리 집결 | swirls nearby grains into one clump you can carry off (unlocked by the 회오리 소용돌이 upgrade) |
-| 5 | 톡! 스냅튕기기 | flicks a cluster along the swipe vector |
+| 자유 브러시 | ₩1,800 | the tips turn fully with your drag, +15 % contact width |
+| 동색 자석집기 | ₩5,200 | 1.6× pinch reach, +1 grain per grab, still same-kind only |
+| V자 가르기 | ₩16,000 | pushes grains left and right of the cursor apart |
+| 회오리 집결 | ₩46,000 | swirls nearby grains into one clump you can carry off |
+| 스냅 튕기기 | ₩120,000 | flicks a cluster along the swipe vector |
 
-Pinching always keeps to the kind you point at; the **[특수] 자석 집게 확장** upgrade widens it
-(+70 % reach, +4 grains).
+Only unlocked styles appear as chips on the bottom bar; `Q` cycles between 기본 조작 and the
+styles you own. Pinching always keeps to the kind you point at, and the **동색 자석집기**
+unlock also widens the pinch (+50 % reach, +4 grains).
 
 ## Stages
 
 | | table | grains (Lv.0) | gimmick | opens at |
 |---|---|---|---|---|
-| 01 | dark slate | 렌틸콩 · 백미 (18) | — | — |
-| 02 | roasted walnut | 커피 원두 · 좁쌀 (30) | 진동 분리 바 | ₩12,000 |
+| 01 | light oak | 렌틸콩 · 백미 (18) | — | — |
+| 02 | honey walnut | 커피 원두 · 좁쌀 (30) | 진동 분리 바 | ₩12,000 |
 | 03 | brushed steel | 검은 모래 · 쇠구슬 (40) | 체 거르기 · 자석 바 · 로봇 | ₩77,000 |
-| 04 | dark velvet | 자갈 · 원석 · 금 (41) | 좁은 슬롯 트레이 | ₩300,000 |
-| 05 | craft mat | 4색 공예 비즈 (48) | 경사 홈 | ₩1,500,000 |
-| 06 | bamboo tea | 히비스커스 꽃잎 · 말차 · 렌틸 (56) | 정전기판 | ₩1,800,000 |
-| 07 | royal vault | 원석 · 사파이어 · 루비 · 황금 (52) | 다중 칸막이 · 무결점 집기 | ₩2,500,000 |
-| 08 | cleanroom | 웨이퍼 · 나노칩 · 쇠구슬 · 코어 (59) | 자석 스윕 | ₩10,000,000 |
+| 04 | blush felt | 자갈 · 원석 · 금 (41) | 좁은 슬롯 트레이 | ₩300,000 |
+| 05 | craft paper | 4색 공예 비즈 (48) | 경사 홈 | ₩1,500,000 |
+| 06 | pale bamboo | 히비스커스 꽃잎 · 말차 · 렌틸 (56) | 정전기판 | ₩1,800,000 |
+| 07 | lilac stone | 원석 · 사파이어 · 루비 · 황금 (52) | 다중 칸막이 · 무결점 집기 | ₩2,500,000 |
+| 08 | bright cleanroom | 웨이퍼 · 나노칩 · 쇠구슬 · 코어 (59) | 자석 스윕 | ₩10,000,000 |
 
 The Lv.0 column is the config base; the pour is that base ×0.85–1.2 depending on the window
 size (stage 1: **21 grains**, each ~1.85× radius, i.e. one grain at a time), and ×1.8 … ×19.5
@@ -156,11 +185,11 @@ the volume level you reach by then (a focused run is still about two hours).
 | **right drag** | 쓸어 밀기 (sweep) |
 | **Shift + right** | V자 (wide plow) |
 | wheel | tool spread (on-cursor ruler) |
-| `Q` | cycle the five sorting mechanisms |
+| `Q` | cycle 기본 조작 + the styles you unlocked |
 | `1` … `6` | 장비 진화 단계 교체 — whichever tiers you own |
 | `Space` | table tap · sieve shake · static charge |
 | `Enter` | cash in sorted trays |
-| `Tab` | open/close the upgrade & device drawer |
+| `Tab` | open/close the 업그레이드 창 (장비 · 장치 · 강화) |
 | `H` | Zen Mode (hide all HUD) |
 | `Esc` | pause / settings |
 | `F3` / `M` / `F11` | FPS counter / mute / fullscreen |
@@ -184,13 +213,13 @@ Static site, no build step. Serve the folder and open `index.html`:
 
 ```bash
 python3 -m http.server 8080
-# gear / stage / physics QA (real modules, Node 20+)
-node test/qa.mjs
+# gear / stage / physics / UI QA (real modules, Node 20+)
+node test/qa.mjs   # 203 checks
 ```
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
 script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The current tag is
-`20261201r7a`.
+`20261201r8`.
 
 ### Desktop / Steam packaging
 
