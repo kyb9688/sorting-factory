@@ -118,15 +118,9 @@ export const MATERIALS = {
   }
 };
 
-// 분류 방식(메커니즘) — v8부터는 전부 [장비] 탭에서 사야 열린다.
-// 기본은 아무 방식도 고르지 않은 '기본 조작'(집기/쓸기)이며, 칩은 해금한 방식만 뜬다.
-export const MECH_MODES = [
-  { id: 'brush', key: 'Q', need: 'brushMode', name: { kr: '자유 브러시', en: 'Free Brush' }, desc: { kr: '초점이 사라지고 마우스 방향으로 부드럽게 쓸기', en: 'Auto-aligns the tips to your stroke' } },
-  { id: 'color_magnet', key: 'Q', need: 'colorMagnetMode', name: { kr: '동색 자석집기', en: 'Colour Magnet' }, desc: { kr: '같은 종류를 멀리서도 한 번에 흡착', en: 'Pulls one kind from further away' } },
-  { id: 'wedge', key: 'Q', need: 'wedgeMode', name: { kr: 'V자 가르기', en: 'V-Wedge Split' }, desc: { kr: '커서 중앙을 기준으로 좌우로 갈라 밀기', en: 'Splits piles left and right' } },
-  { id: 'vortex', key: 'Q', need: 'vortexMode', name: { kr: '회오리 집결', en: 'Vortex Gather' }, desc: { kr: '주변 알갱이를 소용돌이로 모으기', en: 'Swirls nearby grains together' } },
-  { id: 'flick', key: 'Q', need: 'flickMode', name: { kr: '스냅 튕기기', en: 'Snap Flick' }, desc: { kr: '드래그 방향으로 무리를 경쾌하게 튕기기', en: 'Flicks clusters along swipe' } }
-];
+// v11: 분류 방식(자유 브러시·V자·회오리·튕기기…)은 통째로 걷어냈다.
+// 조작은 좌클릭 집기 / 우클릭 쓸기 둘뿐이고, 장비 6단계와 장치 4종이
+// 그 둘을 각자 다른 손맛으로 확장한다 (장비 탭은 진화 트리 하나만 보여 준다).
 
 // Golden variant: a rare grain worth x6 that twinkles.
 export const GOLD_VARIANT = { valueMult: 6, chance: 0.012 };
@@ -183,7 +177,7 @@ export const STAGES = [
     defects: 0.015,
     cap: 1.0, unlockCost: 0,
     gimmick: null,
-    hint: '좌클릭: 콕 집기 · 우클릭 드래그: 쓸기 · 1~6: 장비 진화/교체'
+    hint: '좌클릭: 콕 집기 · 우클릭 드래그: 쓸기 · Space: 정렬 파동 · 1~6: 장비 교체'
   },
   {
     id: 2, key: 's2', theme: 'walnut',
@@ -197,7 +191,7 @@ export const STAGES = [
     defects: 0.018,
     cap: 1.15, unlockCost: 2200,
     gimmick: null,
-    hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
+    hint: '좁쌀이 훨씬 가볍습니다. 진동 선별 레일을 켜면 작은 좁쌀부터 실려 나갑니다.'
   },
   {
     id: 3, key: 's3', theme: 'steel',
@@ -211,7 +205,7 @@ export const STAGES = [
     defects: 0.02,
     cap: 1.3, unlockCost: 36000,
     gimmick: { type: 'sieve' },
-    hint: '체 위에 무리를 올리고 Space — 작은 모래만 아래 베이로 빠집니다.'
+    hint: '체 위에 무리를 올리고 Space — 작은 모래만 아래 베이로 빠집니다. 파동도 함께 터집니다.'
   },
   {
     id: 4, key: 's4', theme: 'velvet',
@@ -257,7 +251,7 @@ export const STAGES = [
     defects: 0.024,
     cap: 1.15, unlockCost: 1350000,
     gimmick: { type: 'static' },
-    hint: '판 위에 Space로 정전기를 충전하면 가벼운 꽃잎·찻잎이 판 쪽으로 빨려 옵니다.'
+    hint: '판 위에서 Space를 누르면 정전기가 충전되고, 가벼운 꽃잎·찻잎이 판 쪽으로 빨려 옵니다.'
   },
   {
     id: 7, key: 's7', theme: 'velvet_jewel',
@@ -273,7 +267,7 @@ export const STAGES = [
     defects: 0.025,
     cap: 1.1, unlockCost: 1875000,
     gimmick: { type: 'dividers' },
-    hint: '모서리 사이 칸막이가 보석이 반대편으로 흘러가는 걸 막습니다. 모두 충격에 약합니다.'
+    hint: '모서리 사이 칸막이가 보석이 반대편으로 흘러가는 걸 막습니다. 모두 충격에 약합니다. 정전기 선별기로 한 종류씩 모아 보세요.'
   },
   {
     id: 8, key: 's8', theme: 'cleanroom',
@@ -289,184 +283,220 @@ export const STAGES = [
     defects: 0.028,
     cap: 1.2, unlockCost: 10000000,
     gimmick: { type: 'magnet' },
-    hint: '젓가락이 자성을 띱니다. 쓸면 나노칩·쇠구슬이 따라붙어요. 2시간 여정의 대미!'
+    hint: '젓가락이 자성을 띱니다. 쓸면 나노칩·쇠구슬이 따라붙어요. 로봇 팔과 정전기 선별기가 함께 일합니다.'
   }
 ];
 
-// ─── 분류 장비 진화 트리 (v7) ─────────────────────────────────────────
-// 한 자루의 젓가락이 돈을 모을수록 상위 장비로 '진화'한다. 각 단계는 단순
-// 스탯만이 아니라 외형(look)·물리/조작 능력(fx)·ASMR 음색(sound)이 함께 바뀐다.
-//   fx.magnet  : 동색 자석 흡착 반경 배율 (핀셋)
-//   fx.heavy   : 블레이드가 알갱이를 싣고 가는 정도 (스크래퍼)
-//   fx.vacuum  : 커서 주변 동색 알갱이를 빨아들이는 반경(px, scale 전)
-//   fx.split   : 커서 주변 알갱이를 제 베이 방향으로 갈라 밀어내는 반경(px)
-// 비용은 기존 2시간 경제(스테이지 해금 1.2만~1,000만)에 맞춰 단계적으로 오른다.
+// ─── 분류 장비 진화 트리 (v11) ─────────────────────────────────────────
+// 한 자루의 젓가락이 돈을 모을수록 상위 장비로 '진화'한다. v11의 원칙:
+//   ① 매 단계가 '이전 단계의 완전한 상위 호환'이다 — 집기 개수(pickup)는 절대
+//      줄지 않고, 쓸기 힘(push)·쓸기 폭(sweepW)·집게 사거리(grab)도 줄지 않는다.
+//   ② 단계마다 새 동작(verb)이 하나씩 붙어 손맛이 달라진다.
+//      fx.magnet : 같은 종류를 커서 쪽으로 끌어당기는 배율 (핀셋)
+//      fx.heavy  : 블레이드가 알갱이를 싣고 가는 시간 (스크래퍼)
+//      fx.gather : 쓸 때 앞쪽 무리를 한데 모으는 반경(px) — 스크래퍼의 '모아 담기'
+//      fx.vacuum : 커서 주변 동종 알갱이를 빨아들이는 반경(px)
+//      fx.split  : 커서 주변을 제 베이 방향으로 갈라 밀어내는 반경(px)
+//   ③ 처리량 = pickup × (0.6 + push) × sweepW 가 단계마다 반드시 커진다 (QA 검증).
 export const GEAR = [
   {
     id: 'wood', tier: 1, cost: 0,
     name: { kr: '나무 젓가락', en: 'Wooden Chopsticks' },
     short: { kr: '나무', en: 'WOOD' },
-    desc: { kr: '1알씩 콕 집고 가볍게 쓸어내는 기본 장비', en: 'Basic: one grain at a time, a light sweep' },
-    trait: { kr: '정밀 집기 1알 · 기본 쓸기', en: 'Precision pick x1 · basic sweep' },
+    desc: { kr: '한 알씩 콕 집어 옮기는 기본 장비 — 손맛과 ASMR의 기준점', en: 'The baseline: one grain at a time, a light sweep' },
+    trait: { kr: '집기 1알 · 기본 쓸기', en: '1 grain per pinch · basic sweep' },
     look: 'wood', sound: 'wood',
-    len: 168, gap: 17, thick: 2.9, push: 1.0, grab: 15, extraCap: 0, blade: 0
+    len: 168, gap: 17, thick: 2.9, push: 1.0, grab: 16, pickup: 1, sweepW: 1.0, blade: 0,
+    verbs: { kr: '집기 · 쓸기', en: 'pick · sweep' }
   },
   {
-    id: 'bamboo', tier: 2, cost: 1200,
+    id: 'bamboo', tier: 2, cost: 900,
     name: { kr: '옻칠 대나무 젓가락', en: 'Lacquered Bamboo Chopsticks' },
     short: { kr: '대나무', en: 'BAMBOO' },
-    desc: { kr: '그립 홈이 파인 넓은 몸체 — 쓸기 반경이 넓어지고 2알까지 집힌다', en: 'Grip grooves: wider sweep, two grains per pinch' },
-    trait: { kr: '쓸기 반경 +45% · 연속 2알 집기', en: 'Wider sweep · 2-grain pinch' },
+    desc: { kr: '그립 홈이 파인 넓은 몸체 — 쓸기 폭이 넓어지고 두 알씩 집힌다', en: 'Grip grooves: a wider sweep and two grains per pinch' },
+    trait: { kr: '집기 2알 · 쓸기 폭 +18%', en: '2 grains per pinch · +18% sweep width' },
     look: 'bamboo', sound: 'bamboo',
-    len: 192, gap: 26, thick: 4.0, push: 1.32, grab: 17, extraCap: 1, blade: 0, glide: 1.25
+    len: 192, gap: 26, thick: 4.0, push: 1.24, grab: 18, pickup: 2, sweepW: 1.18, glide: 1.22, blade: 0,
+    verbs: { kr: '2알 집기 · 넓은 쓸기', en: '2-grain pinch · wider sweep' }
   },
   {
-    id: 'titanium', tier: 3, cost: 8000,
+    id: 'titanium', tier: 3, cost: 6500,
     name: { kr: '정밀 티타늄 핀셋', en: 'Precision Titanium Tweezers' },
     short: { kr: '핀셋', en: 'TWEEZERS' },
-    desc: { kr: '날렵한 메탈 핀셋 — 동색 자석 흡착과 빠른 픽업, 맑은 메탈 틱', en: 'Sharp metal tweezers: same-kind magnet pull, fast pickup, bright tick' },
-    trait: { kr: '동색 자석 흡착 1.9배 · 빠른 픽업', en: 'Same-kind magnet x1.9 · fast pickup' },
+    desc: { kr: '날렵한 메탈 핀셋 — 세 알을 한 번에, 집는 순간이 가장 빠르고 같은 종류가 살짝 따라온다', en: 'Sharp metal tweezers: three grains, the fastest pinch, and a soft same-kind pull' },
+    trait: { kr: '집기 3알 · 집게 속도 최고 · 동종 흡착', en: '3 grains · fastest pinch · same-kind pull' },
     look: 'titanium', sound: 'metal',
-    len: 152, gap: 9, thick: 1.9, push: 0.88, grab: 24, extraCap: 2, blade: 0,
-    pinchSpeed: 30, fx: { magnet: 1.9, magnetCap: 2 }
+    len: 196, gap: 10, thick: 1.9, push: 1.28, grab: 26, pickup: 3, sweepW: 1.20, pinchSpeed: 32, blade: 0,
+    fx: { magnet: 1.45, magnetCap: 1 },
+    verbs: { kr: '빠른 3알 집기 · 동종 흡착', en: 'fast 3-grain pinch · same-kind pull' }
   },
   {
-    id: 'scraper', tier: 4, cost: 26000,
+    id: 'scraper', tier: 4, cost: 24000,
     name: { kr: '실리콘 와이드 스크래퍼', en: 'Silicone Wide Scraper' },
     short: { kr: '스크래퍼', en: 'SCRAPER' },
-    desc: { kr: '넓은 블레이드 — 무더기를 묵직하게 통째로 쓱 밀어내는 쓸기 쾌감', en: 'Wide blade: shove a whole heap with one heavy stroke' },
-    trait: { kr: '한 번에 무더기 쓸기 · 부드러운 실리콘 마찰음', en: 'Whole-pile push · soft silicone friction' },
+    desc: { kr: '넓은 블레이드 — 무더기를 통째로 밀어 모으고, 모인 무리를 네 알씩 담는다', en: 'Wide blade: shove a whole heap together, then carry four grains at once' },
+    trait: { kr: '집기 4알 · 무더기 쓸기 · 모아 담기', en: '4 grains · whole-pile sweep · gather' },
     look: 'silicone', sound: 'silicone',
-    len: 150, gap: 58, thick: 5.0, push: 1.78, grab: 20, extraCap: 2, blade: 1,
-    fx: { heavy: 0.4 }
+    len: 200, gap: 62, thick: 5.2, push: 1.9, grab: 27, pickup: 4, sweepW: 1.34, blade: 1,
+    fx: { heavy: 0.55, gather: 150 },
+    verbs: { kr: '무더기 쓸기 · 모아 담기(4알)', en: 'pile sweep · gather(4)' }
   },
   {
-    id: 'vacuum', tier: 5, cost: 120000,
+    id: 'vacuum', tier: 5, cost: 110000,
     name: { kr: '공압 진공 노즐', en: 'Pneumatic Vacuum Nozzle' },
     short: { kr: '진공', en: 'VACUUM' },
-    desc: { kr: '노즐 흡입 링 — 좌클릭 홀드나 쓸기로 주변 동색 알갱이를 쏙쏙 빨아들여 커서로 모은다', en: 'Intake ring: hold or sweep to suck nearby same-kind grains to the cursor' },
-    trait: { kr: '동색 흡입 · 바람/흡입 ASMR', en: 'Same-kind intake · air ASMR' },
+    desc: { kr: '노즐 흡입 링 — 커서 주변 같은 종류를 빨아들여 여섯 알까지 한 번에 옮긴다', en: 'Intake ring: sucks nearby same-kind grains in and carries six at once' },
+    trait: { kr: '집기 6알 · 동종 흡입 · 조준만으로 정렬', en: '6 grains · same-kind intake · aim to sort' },
     look: 'vacuum', sound: 'air',
-    len: 156, gap: 22, thick: 3.2, push: 1.12, grab: 20, extraCap: 3, blade: 0,
-    fx: { vacuum: 132 }
+    len: 204, gap: 24, thick: 3.2, push: 1.98, grab: 28, pickup: 6, sweepW: 1.42, blade: 0,
+    fx: { vacuum: 150, gather: 90 },
+    verbs: { kr: '동종 흡입 · 6알 집기', en: 'same-kind intake · 6-grain pinch' }
   },
   {
     id: 'prism', tier: 6, cost: 520000,
     name: { kr: '프리즘 음파 정렬기', en: 'Prism Sonic Aligner' },
     short: { kr: '프리즘', en: 'PRISM' },
-    desc: { kr: '빛나는 프리즘 링 — 커서 주변을 훑으면 다른 종류가 좌우 베이로 갈라져 밀려나는 최종 분류 장비', en: 'Prism ring: one pass fans different grains apart toward their bays' },
-    trait: { kr: '음파 분리 · 좌우 베이 자동 정렬', en: 'Sonic split · auto left/right alignment' },
+    desc: { kr: '빛나는 프리즘 링 — 한 번 훑으면 종류가 각자의 베이로 갈라지고 여덟 알까지 담긴다', en: 'Prism ring: one pass fans every kind toward its bay, eight grains per pinch' },
+    trait: { kr: '집기 8알 · 음파 분리 · 자동 정렬', en: '8 grains · sonic split · auto alignment' },
     look: 'prism', sound: 'prism',
-    len: 164, gap: 30, thick: 3.6, push: 1.4, grab: 22, extraCap: 3, blade: 0,
-    fx: { split: 152, splitPush: 420 }
+    len: 210, gap: 32, thick: 3.8, push: 2.10, grab: 30, pickup: 8, sweepW: 1.50, blade: 0,
+    fx: { split: 168, splitPush: 540, magnet: 1.2 },
+    verbs: { kr: '음파 분리 · 8알 집기', en: 'sonic split · 8-grain pinch' }
   }
 ];
 
 // Backwards-compatible alias: older modules/saves still say TOOLS.
 export const TOOLS = GEAR;
 
+// ─── 테이블 위 장치 4종 (v11 전면 재설계) ────────────────────────────────
+// 네 장치는 '자동 분류'를 실제로 나눠 맡는다. 하나도 손으로 옮기는 일을
+// 대신하지 않으면 장치일 이유가 없기 때문에, 각 장치는 자기 몫의 알갱이를
+// 확실히 제 접시 쪽으로 보낸다.
+//   blower   : 가벼운 알갱이·불량을 조준한 방향으로 불어 '떼어낸다'
+//   vibrator : 테이블을 가로지르는 진동 컨베이어 — 뭉침을 풀고 작은 알갱이를
+//              빠르게, 큰 알갱이를 느리게 실어 보내 크기로 갈라 놓는다
+//   magnet   : 정전기 — 한 종류를 골라 그 알갱이만 제 접시로 끌어당긴다
+//   robot    : 알갱이를 실제로 집어 제 접시에 옮겨 담는 자동 일꾼
 export const DEVICES = {
   blower: {
     id: 'blower', unlockStage: 1, hotkey: 'Shift+1', hotkeyCode: 'Digit1',
     name: { kr: '송풍 노즐', en: 'Air Nozzle' },
-    desc: { kr: '아주 가벼운 껍질·작은 알갱이만 부드럽게 밀어낸다', en: 'A soft stream that only nudges very light grains' },
+    desc: { kr: '가벼운 알갱이와 불량을 조준한 방향으로 확실히 불어 분리한다', en: 'Blows light grains and defects away in the direction it points' },
+    role: { kr: '가벼운 것만 떼어내기', en: 'peel off the light stuff' },
     icon: 'breeze',
-    costs: [2400, 7500, 22000, 65000], maxLevel: 4, w: 56, h: 30
+    costs: [1800, 6000, 18000, 54000], maxLevel: 4, w: 56, h: 30
   },
   vibrator: {
     id: 'vibrator', unlockStage: 2, hotkey: 'Shift+2', hotkeyCode: 'Digit2',
-    name: { kr: '진동 분리 바', en: 'Vibrating Bar' },
-    desc: { kr: '작은 알갱이만 틈으로 빠져나간다', en: 'Small grains slip through the gap' },
+    name: { kr: '진동 선별 레일', en: 'Vibrating Sort Rail' },
+    desc: { kr: '테이블을 가로지르는 진동 레일 — 올라온 무리의 뭉침을 풀고, 작은 알갱이일수록 빠르게 제 접시 쪽으로 실어 보낸다', en: 'A table-wide vibrating conveyor: loosens clumps and carries small grains to their tray faster than big ones' },
+    role: { kr: '뭉침 풀기 · 크기별 이송', en: 'de-clump · size conveyor' },
     icon: 'wave',
-    costs: [8500, 24000, 68000, 180000], maxLevel: 4, w: 210, h: 16
+    costs: [7000, 22000, 62000, 170000], maxLevel: 4, w: 0, h: 20
   },
   magnet: {
     id: 'magnet', unlockStage: 3, hotkey: 'Shift+3', hotkeyCode: 'Digit3',
-    name: { kr: '자석 바', en: 'Magnet Bar' },
-    desc: { kr: '쇠붙이만 끌어모은다', en: 'Pulls only metal in' },
+    name: { kr: '정전기 선별기', en: 'Electrostatic Sorter' },
+    desc: { kr: '한 종류를 골라 그 알갱이만 제 접시로 강하게 끌어당긴다 — 대상은 [장치] 탭에서 바꾼다', en: 'Picks one kind and pulls it into its own tray; pick the kind in the Devices tab' },
+    role: { kr: '한 종류 자동 수거', en: 'collect one kind' },
     icon: 'magnet',
-    costs: [28000, 75000, 190000, 480000], maxLevel: 4, w: 26, h: 150
+    costs: [24000, 70000, 180000, 460000], maxLevel: 4, w: 30, h: 130
   },
   robot: {
     id: 'robot', unlockStage: 3, hotkey: 'Shift+4', hotkeyCode: 'Digit4',
-    name: { kr: '보조 로봇 젓가락', en: 'Auto-Chopstick Arm' },
-    desc: { kr: '헤매는 알갱이를 알아서 밀어준다', en: 'Wanders the table fixing strays' },
+    name: { kr: '자동 로봇 팔', en: 'Sorting Robot Arm' },
+    desc: { kr: '알갱이를 집어 제 접시에 옮겨 담는 자동 일꾼 — 레벨마다 팔 수·속도·정확도가 함께 는다', en: 'Picks grains up and drops them in their tray; each level adds arms, speed and accuracy' },
+    role: { kr: '직접 집어 옮기기', en: 'carry and place' },
     icon: 'robot',
-    costs: [45000, 120000, 300000, 750000], maxLevel: 4, w: 64, h: 64
+    costs: [40000, 110000, 280000, 700000], maxLevel: 4, w: 64, h: 64
   }
 };
 
-// ─── 송풍기 튜닝 (v9) ────────────────────────────────────────────────
-// 예전 송풍기는 900+700*Lv 파워에 질량 0.8까지 밀어내서 테이블을 통째로 비웠다.
-// 이제는 '아주 가벼운 것만 살짝' — 질량 게이트 0.46(백미 0.38은 겨우, 렌틸 1.0은
-// 절대 안 움직임), 파워·사거리·폭도 훨씬 작게 시작한다. 강화로만 키운다.
+// ─── 송풍기 튜닝 (v11) ────────────────────────────────────────────────
+// v9의 '아주 가벼운 것만'은 너무 약해서 장치를 놓을 이유가 없었다. v11은
+// 질량 게이트를 조금씩 열어 준다 — Lv.1은 백미·좁쌀·불량까지, 강화하면
+// 콩·비즈까지. 렌틸(1.0)·원두(1.15)는 끝까지 바람에 날아가지 않는다.
 export const BLOWER = {
-  basePower: 980,       // 접근 가속도 계수 (Lv.1 / 강화 0)
-  massGate: 0.46,       // 이 질량 이상은 바람에 반응하지 않는다
-  maxSpeed: 100,        // 바람이 밀어줄 수 있는 최대 속도(px/s) — 확 날아가지 않게
-  lengthBase: 0.34,     // 테이블 대각선 대비 기본 사거리
-  widthBase: 12,        // 노즐 입구 폭(px)
-  widthSlope: 0.055,    // 진행 1px당 퍼지는 폭
-  levelPower: 0.30,     // 장치 레벨당 +30%
-  levelLength: 0.12,
-  levelWidth: 0.09,
+  basePower: 1500,      // 접근 가속도 계수 (Lv.1 / 강화 0)
+  massGate: 0.50,       // Lv.1에서 이 질량 이상은 반응하지 않는다
+  gatePerLevel: 0.15,   // 장치 레벨당 게이트 +0.15
+  maxSpeed: 240,        // 바람이 밀어줄 수 있는 최대 속도(px/s)
+  lengthBase: 0.40,     // 테이블 대각선 대비 기본 사거리
+  widthBase: 15,        // 노즐 입구 폭(px)
+  widthSlope: 0.075,    // 진행 1px당 퍼지는 폭
+  levelPower: 0.34,     // 장치 레벨당 +34%
+  levelLength: 0.14,
+  levelWidth: 0.11,
+  defectBoost: 1.9,     // 불량은 같은 질량이어도 더 세게 밀린다
   wobble: 0.12          // 흔들림(자연스러운 바람결)
 };
 
-// ─── 강화 목록 (v8) ───────────────────────────────────────────────────
-// UI는 이 배열 하나를 세 갈래로 나눠 보여준다.
-//   cat 'mode'  → [장비] 탭의 '분류 방식' 해금 (자유 브러시 · 동색 자석집기 …)
-//   그 외        → [강화] 탭, `tier` 순서대로 점진 공개(Progressive Reveal)
+// ─── 강화 목록 (v11) ──────────────────────────────────────────────────
+// v11 가격 원칙 (QA 검증):
+//   ① 같은 단계(tier) 안의 강화는 '시작 가격'이 서로 1.5배 안쪽이다 — 한 화면에
+//      ₩1,100과 ₩130,000이 나란히 서서 뭘 사야 할지 헷갈리는 일이 없다.
+//   ② 한 강화의 레벨 곡선은 ×2.4~2.8씩만 오른다 (최대/최소 ≤ 20배).
+//   ③ 단계가 오르면 시작 가격이 ×2.5~3.5로 뛴다 — 지금 살 수 있는 것부터 산다.
 // 이름은 예외 없이 `@@@@ 강화` 형식 — 별칭 대신 무엇이 좋아지는지 그대로 쓴다.
 // tier 1 → 7: 앞 단계를 하나라도 사면 다음 tier가 열리고, 그다음 tier는 티저로만 보인다.
 export const UPGRADE_TIERS = 7;
 
+export const TIER_LABEL = {
+  1: { kr: '손맛의 기본', en: 'Hand Feel' },
+  2: { kr: '손에 바로 와닿는 감각', en: 'Feel & Force' },
+  3: { kr: '물량과 수익', en: 'Volume & Payout' },
+  4: { kr: '테이블의 결', en: 'Table Craft' },
+  5: { kr: '자동화의 시작', en: 'Automation' },
+  6: { kr: '판을 바꾸는 특수 강화', en: 'Special' },
+  7: { kr: '최종 설비', en: 'Endgame Works' }
+};
+
 export const UPGRADES = [
   // ── 1단계: 손맛의 기본 ───────────────────────────────────────────────
   {
-    id: 'reach1', group: 'reach', max: 2, costs: [1200, 6000], tier: 1,
+    id: 'reach1', group: 'reach', max: 2, costs: [900, 2600], tier: 1,
     cat: 'mech', icon: 'hand',
     name: { kr: '줍기 반경 강화 1', en: 'Pickup Reach 1' },
     desc: { kr: '도구 끝과 집게가 닿는 반경이 넓어집니다 (1단계)', en: 'The tips and the pinch reach further (tier 1)' },
     values: [1, 1.08, 1.16]
   },
   {
-    id: 'reach2', group: 'reach', max: 2, costs: [26000, 110000], tier: 3,
+    id: 'reach2', group: 'reach', max: 2, costs: [8000, 21000], tier: 3,
     cat: 'mech', icon: 'hand',
     name: { kr: '줍기 반경 강화 2', en: 'Pickup Reach 2' },
     desc: { kr: '한참 뒤에도 계속 넓힐 수 있는 줍기 반경 (2단계)', en: 'Keep widening the reach later on (tier 2)' },
     values: [1, 1.08, 1.16]
   },
   {
-    id: 'reach3', group: 'reach', max: 2, costs: [480000, 2200000], tier: 5,
+    id: 'reach3', group: 'reach', max: 2, costs: [95000, 250000], tier: 5,
     cat: 'mech', icon: 'hand',
     name: { kr: '줍기 반경 강화 3', en: 'Pickup Reach 3' },
     desc: { kr: '최종 구간에서도 계속 커지는 줍기 반경 (3단계)', en: 'The last few reaches of the pickup radius (tier 3)' },
     values: [1, 1.08, 1.16]
   },
   {
-    id: 'pinchCap1', group: 'pinchCap', add: true, max: 2, costs: [1400, 6200], tier: 1,
+    id: 'pinchCap1', group: 'pinchCap', add: true, max: 2, costs: [900, 2700], tier: 1,
     cat: 'mech', icon: 'grab',
     name: { kr: '집기 개수 강화 1', en: 'Grains per Pinch 1' },
-    desc: { kr: '한 번에 집는 알갱이 수가 늘어납니다 (기본 1알 · 1단계)', en: 'Pinch more grains at once (base 1 · tier 1)' },
-    values: [0, 2, 3]
+    desc: { kr: '한 번에 집는 알갱이가 +1알 늘어납니다 (장비 표시 개수에 그대로 더해집니다)', en: '+1 grain per pinch (added to the gear number you see)' },
+    values: [0, 1, 2]
   },
   {
-    id: 'pinchCap2', group: 'pinchCap', add: true, max: 2, costs: [24000, 95000], tier: 4,
+    id: 'pinchCap2', group: 'pinchCap', add: true, max: 2, costs: [28000, 74000], tier: 4,
     cat: 'mech', icon: 'grab',
     name: { kr: '집기 개수 강화 2', en: 'Grains per Pinch 2' },
-    desc: { kr: '중반에도 계속 늘릴 수 있는 집기 개수 (2단계)', en: 'Keep adding grains per pinch (tier 2)' },
-    values: [0, 3, 5]
+    desc: { kr: '중반에도 계속 +1알씩 늘리는 집기 개수', en: 'Keep adding +1 grain per pinch' },
+    values: [0, 1, 2]
   },
   {
-    id: 'pinchCap3', group: 'pinchCap', add: true, max: 2, costs: [380000, 1400000], tier: 6,
+    id: 'pinchCap3', group: 'pinchCap', add: true, max: 2, costs: [360000, 950000], tier: 6,
     cat: 'mech', icon: 'grab',
     name: { kr: '집기 개수 강화 3', en: 'Grains per Pinch 3' },
-    desc: { kr: '마지막까지 계속 늘릴 수 있는 집기 개수 (3단계)', en: 'The last grains per pinch (tier 3)' },
-    values: [0, 4, 6]
+    desc: { kr: '마지막까지 +1알씩 늘리는 집기 개수', en: 'The last +1 grain steps' },
+    values: [0, 1, 2]
   },
   {
-    id: 'sweepWidth', max: 4, costs: [1600, 7200, 28000, 120000], tier: 1,
+    id: 'sweepWidth', max: 4, costs: [1200, 3200, 8600, 23000], tier: 1,
     cat: 'mech', icon: 'sweep',
     name: { kr: '쓸기 힘 강화', en: 'Sweep Force' },
     desc: { kr: '쓸어 밀 때의 폭과 힘이 함께 강해집니다', en: 'Wider, stronger sweeps' },
@@ -475,49 +505,35 @@ export const UPGRADES = [
 
   // ── 2단계: 손에 바로 와닿는 감각 ─────────────────────────────────────
   {
-    id: 'payout', max: 6, costs: [2600, 9800, 36000, 130000, 480000, 1800000], tier: 2,
+    id: 'payout', max: 4, costs: [2400, 6400, 17000, 45000], tier: 2,
     cat: 'economy', icon: 'coin',
     name: { kr: '정산 단가 강화', en: 'Payout Rate' },
-    desc: { kr: '모든 정산 금액이 +6%씩 오릅니다', en: '+6% on every cash-in' },
-    values: [0, 0.06, 0.12, 0.18, 0.25, 0.33, 0.42]
+    desc: { kr: '모든 정산 금액이 한 단계마다 +6~9% 오릅니다', en: '+6~9% on every cash-in' },
+    values: [0, 0.06, 0.13, 0.21, 0.30]
   },
   {
-    id: 'pulse', max: 5, costs: [1100, 4200, 15000, 52000, 190000], tier: 2,
-    cat: 'physics', icon: 'tap',
-    name: { kr: '톡 파동 강화', en: 'Tap Wave' },
-    desc: { kr: 'Space 톡의 반경과 밀어내는 힘이 커집니다', en: 'Wider, stronger table taps' },
-    values: [1, 1.2, 1.45, 1.75, 2.1, 2.5]
+    id: 'pulse', max: 4, costs: [1600, 4300, 11500, 30000], tier: 2,
+    cat: 'skill', icon: 'tap',
+    name: { kr: '정렬 파동 강화', en: 'Sort Wave' },
+    desc: { kr: 'Space 진공 정렬 파동의 반경·밀어내는 힘이 커지고 쿨타임이 짧아집니다', en: 'Wider, stronger Space sort wave with a shorter cooldown' },
+    values: [1, 1.25, 1.55, 1.9, 2.4]
   },
   {
-    id: 'blowerPower', max: 4, costs: [4200, 16000, 62000, 240000], tier: 2,
+    id: 'blowerPower', max: 4, costs: [3200, 8500, 23000, 60000], tier: 2,
     cat: 'device', icon: 'breeze',
     name: { kr: '송풍기 바람 세기 강화', en: 'Blower Air Strength' },
-    desc: { kr: '송풍 노즐이 부는 바람이 조금씩 더 세집니다 — 아주 가벼운 알갱이부터', en: 'The nozzle blows a little harder' },
+    desc: { kr: '송풍 노즐의 바람이 세지고, 더 무거운 알갱이까지 반응합니다', en: 'A harder stream that reaches heavier grains' },
     values: [1, 1.5, 2.1, 2.9, 3.8]
   },
   {
-    id: 'blowerMove', max: 1, costs: [12000], tier: 2,
+    id: 'blowerMove', max: 1, costs: [3000], tier: 2,
     cat: 'device', icon: 'move',
     name: { kr: '송풍기 위치 이동 강화', en: 'Move the Blower' },
     desc: { kr: '테이블 위 송풍기를 마우스로 끌어 옮기고, 끄는 동안 마우스 휠로 각도를 돌립니다', en: 'Drag the nozzle anywhere on the table and turn it with the wheel' },
     values: [0, 1]
   },
   {
-    id: 'blowerReach', max: 4, costs: [5200, 20000, 78000, 300000], tier: 3,
-    cat: 'device', icon: 'xdist',
-    name: { kr: '송풍기 X축 거리 강화', en: 'Blower Reach (X)' },
-    desc: { kr: '바람이 테이블 앞쪽까지 더 멀리 뻗습니다', en: 'The stream reaches further along the table' },
-    values: [1, 1.3, 1.65, 2.05, 2.5]
-  },
-  {
-    id: 'blowerWidth', max: 4, costs: [4800, 18000, 70000, 260000], tier: 3,
-    cat: 'device', icon: 'ywidth',
-    name: { kr: '송풍기 Y축 폭 강화', en: 'Blower Width (Y)' },
-    desc: { kr: '바람 부채가 옆으로 넓게 퍼져 한 번에 더 많은 알갱이를 밀어냅니다', en: 'The air fan spreads wider across the table' },
-    values: [1, 1.35, 1.75, 2.2, 2.7]
-  },
-  {
-    id: 'tableWax', max: 4, costs: [2200, 9500, 38000, 160000], tier: 2,
+    id: 'tableWax', max: 4, costs: [2200, 5900, 15600, 41000], tier: 2,
     cat: 'physics', icon: 'wax',
     name: { kr: '미끄러짐 강화', en: 'Table Wax' },
     desc: { kr: '테이블 마찰이 줄어 알갱이가 더 매끄럽게 흐릅니다', en: 'Grains glide more smoothly' },
@@ -526,35 +542,49 @@ export const UPGRADES = [
 
   // ── 3단계: 물량과 수익 ──────────────────────────────────────────────
   {
-    id: 'batch1', group: 'batch', max: 3, costs: [750, 2800, 9500], tier: 3,
+    id: 'blowerReach', max: 3, costs: [7500, 20000, 52000], tier: 3,
+    cat: 'device', icon: 'xdist',
+    name: { kr: '송풍기 X축 거리 강화', en: 'Blower Reach (X)' },
+    desc: { kr: '바람이 테이블 앞쪽까지 더 멀리 뻗습니다', en: 'The stream reaches further along the table' },
+    values: [1, 1.3, 1.65, 2.05]
+  },
+  {
+    id: 'blowerWidth', max: 3, costs: [8500, 22000, 58000], tier: 3,
+    cat: 'device', icon: 'ywidth',
+    name: { kr: '송풍기 Y축 폭 강화', en: 'Blower Width (Y)' },
+    desc: { kr: '바람 부채가 옆으로 넓게 퍼져 한 번에 더 많은 알갱이를 밀어냅니다', en: 'The air fan spreads wider across the table' },
+    values: [1, 1.35, 1.75, 2.2]
+  },
+  {
+    id: 'batch1', group: 'batch', max: 3, costs: [6500, 17000, 44000], tier: 3,
     cat: 'volume', icon: 'batch',
     name: { kr: '배치 물량 강화 1', en: 'Batch Size 1' },
     desc: { kr: '한 배치에 쏟아지는 알갱이 수가 늘어납니다 (1단계)', en: 'More grains per batch (tier 1)' },
     values: [1, 1.7, 2.6, 3.6]
   },
   {
-    id: 'batch2', group: 'batch', max: 3, costs: [32000, 110000, 380000], tier: 5,
+    id: 'batch2', group: 'batch', max: 2, costs: [100000, 264000], tier: 5,
     cat: 'volume', icon: 'batch',
     name: { kr: '배치 물량 강화 2', en: 'Batch Size 2' },
     desc: { kr: '중반 이후에도 계속 커지는 배치 물량 (2단계)', en: 'Keep growing the batch later on (tier 2)' },
-    values: [1, 1.5, 2.1, 2.8]
+    values: [1, 1.5, 2.1]
   },
   {
-    id: 'batch3', group: 'batch', max: 2, costs: [1400000, 5500000], tier: 7,
+    id: 'batch3', group: 'batch', max: 2, costs: [1400000, 3696000], tier: 7,
     cat: 'volume', icon: 'batch',
     name: { kr: '배치 물량 강화 3', en: 'Batch Size 3' },
     desc: { kr: '마지막 구간의 대량 배치 (3단계)', en: 'The big late-game batches (tier 3)' },
     values: [1, 1.4, 1.9]
   },
   {
-    id: 'gold', max: 5, costs: [3600, 16000, 64000, 260000, 1100000], tier: 3,
+    id: 'gold', max: 3, costs: [9000, 24000, 62000], tier: 3,
     cat: 'economy', icon: 'gold',
     name: { kr: '황금 알갱이 강화', en: 'Golden Grains' },
     desc: { kr: '값이 6배인 황금 알갱이가 더 자주 나옵니다', en: 'Golden grains (×6) show up more' },
-    values: [1, 1.7, 2.6, 3.8, 5.2, 7.0]
+    values: [1, 1.7, 2.6, 3.8]
   },
   {
-    id: 'comboKeep', max: 3, costs: [15000, 62000, 250000], tier: 3,
+    id: 'comboKeep', max: 3, costs: [10000, 27000, 70000], tier: 3,
     cat: 'economy', icon: 'combo',
     name: { kr: '콤보 보너스 강화', en: 'Combo Bonus' },
     desc: { kr: '연속 A등급 정산의 추가 배율이 +25%씩 커집니다', en: '+25% streak payout per level' },
@@ -563,21 +593,21 @@ export const UPGRADES = [
 
   // ── 4단계: 테이블의 결 ──────────────────────────────────────────────
   {
-    id: 'zoneMagnet', max: 4, costs: [4800, 19000, 72000, 280000], tier: 4,
+    id: 'zoneMagnet', max: 3, costs: [26000, 69000, 180000], tier: 4,
     cat: 'physics', icon: 'tray',
     name: { kr: '트레이 흡입 강화', en: 'Tray Edge Pull' },
     desc: { kr: '베이 가장자리에 닿은 알갱이를 안쪽으로 부드럽게 당깁니다', en: 'Pulls rim grains into their bay' },
-    values: [0, 14, 26, 40, 58]
+    values: [0, 14, 26, 40]
   },
   {
-    id: 'defectBounty', max: 3, costs: [6500, 28000, 115000], tier: 4,
+    id: 'defectBounty', max: 3, costs: [28000, 74000, 195000], tier: 4,
     cat: 'economy', icon: 'bin',
     name: { kr: '불량 폐기 보너스 강화', en: 'Defect Bounty' },
     desc: { kr: '탄 알갱이·돌멩이를 버릴 때 받는 보너스가 2배씩 오릅니다', en: 'Doubles the defect disposal bonus' },
     values: [1, 2, 4, 8]
   },
   {
-    id: 'feverCharge', max: 3, costs: [12000, 48000, 210000], tier: 4,
+    id: 'feverCharge', max: 3, costs: [34000, 90000, 235000], tier: 4,
     cat: 'economy', icon: 'fever',
     name: { kr: '피버 충전 강화', en: 'Fever Charge' },
     desc: { kr: '골든 피버 게이지가 더 빨리 찹니다', en: 'Golden Fever charges faster' },
@@ -586,28 +616,28 @@ export const UPGRADES = [
 
   // ── 5단계: 자동화의 시작 ────────────────────────────────────────────
   {
-    id: 'trayCapacity', max: 3, costs: [22000, 92000, 420000], tier: 5,
+    id: 'trayCapacity', max: 2, costs: [120000, 316000], tier: 5,
     cat: 'volume', icon: 'basket',
     name: { kr: '트레이 수납 강화', en: 'Deep Trays' },
     desc: { kr: '베이에 담긴 알갱이의 정산 배율이 +12%씩 오릅니다', en: '+12% payout per tier' },
-    values: [1, 1.12, 1.25, 1.4]
+    values: [1, 1.12, 1.25]
   },
   {
-    id: 'airDensity', max: 3, costs: [8500, 34000, 140000], tier: 5,
+    id: 'airDensity', max: 3, costs: [90000, 238000], tier: 5,
     cat: 'physics', icon: 'air',
     name: { kr: '가벼운 알갱이 강화', en: 'Light Grain Push' },
-    desc: { kr: '가벼운 알갱이가 쓸기와 회오리에 더 잘 반응합니다', en: 'Light grains react faster' },
+    desc: { kr: '가벼운 알갱이가 쓸기와 정렬 파동에 더 잘 반응합니다', en: 'Light grains react faster' },
     values: [1, 1.25, 1.5, 1.8]
   },
   {
-    id: 'smartBin', max: 2, costs: [18000, 88000], tier: 5,
+    id: 'smartBin', max: 2, costs: [105000, 277000], tier: 5,
     cat: 'special', icon: 'bin',
     name: { kr: '불량 흡입 강화', en: 'Smart Bin Vacuum' },
     desc: { kr: '폐기 존 근처를 지나는 불량 알갱이를 자동으로 빨아들입니다', en: 'The bin vacuums nearby defects' },
     values: [0, 1, 2]
   },
   {
-    id: 'autoSortEdge', max: 2, costs: [45000, 240000], tier: 5,
+    id: 'autoSortEdge', max: 2, costs: [130000, 343000], tier: 5,
     cat: 'special', icon: 'gate',
     name: { kr: '자동 분류 강화', en: 'Smart Gate' },
     desc: { kr: '틀린 베이에 들어온 알갱이를 중앙으로 부드럽게 밀어냅니다', en: 'Nudges wrong grains back out' },
@@ -616,35 +646,35 @@ export const UPGRADES = [
 
   // ── 6단계: 판을 바꾸는 특수 강화 ────────────────────────────────────
   {
-    id: 'chainCleanse', max: 1, costs: [75000], tier: 6,
+    id: 'chainCleanse', max: 1, costs: [340000], tier: 6,
     cat: 'special', icon: 'spark',
     name: { kr: '연쇄 정화 강화', en: 'Chain Cleanse' },
     desc: { kr: '불량을 버리면 주변 80px의 불량도 50% 확률로 함께 소각됩니다', en: 'Binning a defect chains nearby ones' },
     values: [0, 1]
   },
   {
-    id: 'doubleDrop', max: 2, costs: [120000, 650000], tier: 6,
+    id: 'doubleDrop', max: 2, costs: [400000, 1056000], tier: 6,
     cat: 'special', icon: 'pour',
     name: { kr: '보너스 물량 강화', en: 'Bonus Cascade' },
     desc: { kr: '배치를 부을 때 15%가 보너스 물량으로 더 쏟아집니다', en: '+15% bonus grains on pour' },
     values: [0, 1, 2]
   },
   {
-    id: 'acousticWave', max: 2, costs: [185000, 920000], tier: 6,
+    id: 'acousticWave', max: 2, costs: [420000, 1108000], tier: 6,
     cat: 'special', icon: 'wave',
     name: { kr: '공명 파동 강화', en: 'Resonance Pulse' },
-    desc: { kr: '톡을 치면 같은 재질이 제 베이 쪽으로 자연스럽게 쏠립니다', en: 'Taps nudge grains to their bays' },
+    desc: { kr: '정렬 파동을 쓰면 같은 재질이 제 베이 쪽으로 더 세게 쏠립니다', en: 'The sort wave pulls each kind to its bay harder' },
     values: [0, 1, 2]
   },
   {
-    id: 'goldenHour', max: 1, costs: [350000], tier: 6,
+    id: 'goldenHour', max: 1, costs: [380000], tier: 6,
     cat: 'special', icon: 'sun',
     name: { kr: '골든 아워 강화', en: 'Golden Hour' },
     desc: { kr: '피버 중 정산이 1.5배가 되고 황금 알갱이가 2배 늘어납니다', en: '1.5x fever payout, more gold' },
     values: [0, 1]
   },
   {
-    id: 'qualityInspector', max: 2, costs: [850000, 4800000], tier: 6,
+    id: 'qualityInspector', max: 2, costs: [450000, 1188000], tier: 6,
     cat: 'special', icon: 'loupe',
     name: { kr: '감별 수당 강화', en: 'Inspector Bonus' },
     desc: { kr: 'S등급 이상 정산에 알갱이당 수당 +25%가 붙습니다', en: '+25% on S-or-better cash-ins' },
@@ -653,79 +683,33 @@ export const UPGRADES = [
 
   // ── 7단계: 최종 설비 ────────────────────────────────────────────────
   {
-    id: 'railGuide', max: 1, costs: [2200000], tier: 7,
+    id: 'railGuide', max: 1, costs: [1300000], tier: 7,
     cat: 'special', icon: 'rail',
     name: { kr: '가이드 레일 강화', en: 'Guide Rails' },
     desc: { kr: '베이 입구 120px 안의 맞는 알갱이를 안쪽으로 안내합니다', en: 'Guides matching grains into bays' },
     values: [0, 1]
   },
   {
-    id: 'timeSlowPinch', max: 1, costs: [5800000], tier: 7,
+    id: 'timeSlowPinch', max: 1, costs: [1600000], tier: 7,
     cat: 'special', icon: 'gem',
     name: { kr: '무중력 집기 강화', en: 'Zero-G Pinch' },
     desc: { kr: '보석을 집어도 깨지지 않고 가치가 +30% 붙습니다', en: 'Gems never crack, +30% value' },
     values: [0, 1]
   },
   {
-    id: 'masteryCore', max: 2, costs: [15000000, 68000000], tier: 7,
+    id: 'masteryCore', max: 2, costs: [1800000, 4750000], tier: 7,
     cat: 'special', icon: 'core',
     name: { kr: '장치 효율 강화', en: 'Device Efficiency' },
-    desc: { kr: '송풍·진동·자석·로봇 장치 효율이 +60%씩 오릅니다', en: '+60% all device efficiency' },
+    desc: { kr: '송풍·진동·정전기·로봇 장치 효율이 +60%씩 오릅니다', en: '+60% all device efficiency' },
     values: [0, 1, 2]
   },
   {
-    id: 'seal', max: 3, costs: [550000, 4200000, 28000000], tier: 7,
+    id: 'seal', max: 3, costs: [1500000, 3960000, 10450000], tier: 7,
     cat: 'economy', icon: 'seal',
     name: { kr: '명인 인장 강화', en: "Master's Seal" },
     desc: { kr: '모든 정산 수익이 +18%씩 복리로 오릅니다', en: '+18% payout per level' },
     values: [0, 1, 2, 3]
-  },
-
-  // ── [장비] 탭: 분류 방식 해금 (tier 0 = 점진 공개 대상 아님) ───────────
-  {
-    id: 'brushMode', max: 1, costs: [1800], tier: 0,
-    cat: 'mode', mode: 'brush', icon: 'brush',
-    name: { kr: '자유 브러시 해금', en: 'Free Brush' },
-    desc: { kr: '마우스가 가는 방향으로 젓가락 각도가 따라 돌며 부드럽게 쓸립니다', en: 'The tips turn with your stroke' },
-    values: [0, 1]
-  },
-  {
-    id: 'colorMagnetMode', max: 1, costs: [5200], tier: 0,
-    cat: 'mode', mode: 'color_magnet', icon: 'magnet',
-    name: { kr: '동색 자석집기 해금', en: 'Colour Magnet Pinch' },
-    desc: { kr: '집게 사거리 1.6배 · 흡착 1알 추가 — 같은 종류를 멀리서 한 번에', en: '1.6x pinch reach, +1 grain' },
-    values: [0, 1]
-  },
-  {
-    id: 'wedgeMode', max: 1, costs: [16000], tier: 0,
-    cat: 'mode', mode: 'wedge', icon: 'wedge',
-    name: { kr: 'V자 가르기 해금', en: 'V-Wedge Split' },
-    desc: { kr: '커서 좌우로 알갱이를 시원하게 갈라 밀어냅니다', en: 'Splits piles left and right' },
-    values: [0, 1]
-  },
-  {
-    id: 'vortexMode', max: 1, costs: [46000], tier: 0,
-    cat: 'mode', mode: 'vortex', icon: 'vortex',
-    name: { kr: '회오리 집결 해금', en: 'Vortex Gather' },
-    desc: { kr: '주변 알갱이를 소용돌이로 모아 한 번에 옮깁니다', en: 'Swirls nearby grains together' },
-    values: [0, 1]
-  },
-  {
-    id: 'flickMode', max: 1, costs: [120000], tier: 0,
-    cat: 'mode', mode: 'flick', icon: 'flick',
-    name: { kr: '스냅 튕기기 해금', en: 'Snap Flick' },
-    desc: { kr: '드래그 방향으로 알갱이 무리를 경쾌하게 튕겨 보냅니다', en: 'Flicks clusters along your swipe' },
-    values: [0, 1]
   }
-];
-
-// 강화 창의 [장비] 탭에 붙는 분류 방식 목록. 잠긴 방식은 `upgrade` 구매로 열린다.
-export const MODE_UNLOCKS = [
-  { id: 'brush', upgrade: 'brushMode', key: 'Q' },
-  { id: 'color_magnet', upgrade: 'colorMagnetMode' },
-  { id: 'wedge', upgrade: 'wedgeMode' },
-  { id: 'vortex', upgrade: 'vortexMode' },
-  { id: 'flick', upgrade: 'flickMode' }
 ];
 
 // Composite grade gates (v6 → v10.6): 정확도(accuracy) 게이트.
@@ -789,9 +773,65 @@ export const TALENT_CARDS = [
   { id: 'tc_clean', title: '무결점 클린룸', desc: '불량 폐기 보너스 3배, 완정리 팁 +25%' }
 ];
 
+// ─── 환생(명인 승급 · 공방 확장) v11 ──────────────────────────────────
+// 인장 1개 = 모든 정산 +15% (영구) + 다음 회차의 '시작 자동화'. 등급이 오를수록
+// 시작 자금·시작 장치·시작 장비가 붙어 2회차가 처음보다 눈에 띄게 빠르다.
 export const PRESTIGE = {
-  baseReq: 650000,
-  bonusPerToken: 0.15
+  baseReq: 650000,        // 첫 인장까지 필요한 '이번 회차 수익'
+  growth: 1.55,           // 인장마다 조건 ×1.55
+  bonusPerToken: 0.15,    // 인장 1개당 정산 +
+  startMoney: 2500        // 1회차 이상이면 시작 자금(등급에 비례해 늘어난다)
+};
+
+// 명인 등급 — 환생 횟수로 열린다. UI의 명인 탭/명인 창이 이 표를 그대로 보여 준다.
+export const MASTER_RANKS = [
+  {
+    at: 1, name: { kr: '장인', en: 'Artisan' },
+    perk: { kr: '시작 자금 ₩2,500 · 정산 +15%', en: 'Start with ₩2,500 · +15% payout' }
+  },
+  {
+    at: 2, name: { kr: '명인', en: 'Master' },
+    perk: { kr: '시작 시 송풍 노즐 Lv.1 자동 설치', en: 'Start with Air Nozzle Lv.1' }
+  },
+  {
+    at: 3, name: { kr: '대명인', en: 'Grand Master' },
+    perk: { kr: '시작 시 진동 선별 레일 Lv.1 자동 설치', en: 'Start with the Sort Rail Lv.1' }
+  },
+  {
+    at: 5, name: { kr: '분류의 신', en: 'Sorting Saint' },
+    perk: { kr: '시작 시 옻칠 대나무 젓가락 · 자동 로봇 팔 Lv.1', en: 'Start with Bamboo gear · Robot Arm Lv.1' }
+  },
+  {
+    at: 8, name: { kr: '테이블의 주인', en: 'Table Sovereign' },
+    perk: { kr: '배치 물량 +25% · 장치 효율 +25% · 시작 정전기 선별기 Lv.1', en: '+25% batch · +25% device power · Electrostatic Sorter Lv.1' }
+  }
+];
+
+// ─── Space 액티브 스킬: 진공 정렬 파동 (v11) ──────────────────────────
+// 몇 초마다 누르고 싶어지는 한 방. 커서를 중심으로 테이블의 알갱이를 각자의
+// 접시 쪽으로 크게 밀어 주고, 피버 게이지를 크게 채운다. 구역 기믹(체·정전기)은
+// 커서가 그 위에 있을 때 함께 발동한다.
+export const SKILL = {
+  name: { kr: '진공 정렬 파동', en: 'Sort Wave' },
+  cooldown: 2.6,          // 초 (강화로 짧아진다)
+  cooldownMin: 1.35,
+  radius: 0.34,           // 테이블 폭 대비 반경
+  impulse: 470,           // 알갱이에 주는 속도(px/s)
+  swirl: 90,              // 소용돌이 성분
+  homePull: 1.0,          // 제 베이 방향 성분 배율
+  fever: 0.18,            // 시전 시 피버 게이지 충전
+  clumpBreak: 520         // 덩어리를 깨는 문턱(충격량)
+};
+
+// ─── 뭉친 덩어리 (v11 변주) ────────────────────────────────────────────
+// 가끔 단단한 덩어리가 함께 쏟아진다. 파동이나 빠른 쓸기로 깨면 안의 알갱이가
+// 한꺼번에 풀리며 보너스가 붙는다 — 손으로 하나씩 집는 단조로움을 끊는 장치.
+export const CLUMP = {
+  minStage: 2,            // 2단계부터 등장
+  chance: 0.5,            // 배치마다 덩어리가 생길 확률
+  count: [3, 6],          // 덩어리 하나에 뭉친 알갱이 수
+  bonus: 90,              // 깰 때 알갱이당 보너스
+  breakSpeed: 320         // 쓸기로 깨는 도구 속도 문턱
 };
 
 // Prestige Perks: game-changing traits unlocked with Master Seals instead of flat % buffs.
@@ -966,14 +1006,14 @@ export const STR = {
     unlockStage: '해금',
     stageNow: '현재',
     help: '조작', helpTitle: '조작 방법',
-    helpBody: '좌클릭을 누르면 도구 끝이 가리킨 알갱이를 콕 집어 손으로 옮기듯 담습니다.\n우클릭으로 드래그하면 두 짝(또는 날)이 미끄러지며 무리를 쓸어 밀어냅니다 (Shift+우클릭 = V자).\n1~6 숫자키로 보유한 장비를 즉시 바꾸고 Q로 해금한 분류 방식을 돌립니다. 장비는 [Tab] 업그레이드 창의 장비 탭에서 순서대로 삽니다.\nShift+1~4로 테이블 위 장치(송풍기·진동·자석·로봇)를 바로 켜고 끕니다. 송풍기는 위치 이동 강화를 사면 몸통을 끌어 옮기고, 끄는 동안 휠로 각도를 돌립니다.\n테이블 톡(Space)은 엉킨 무리를 풀고, 3단계부터는 체·슬롯·경사 홈 같은 기믹을 작동시킵니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스.',
+    helpBody: '좌클릭을 누르면 도구 끝이 가리킨 알갱이를 콕 집어 손으로 옮기듯 담습니다 — 표시된 집기 개수만큼 한 번에 집힙니다.\n우클릭으로 드래그하면 두 짝(또는 날)이 미끄러지며 무리를 쓸어 밀어냅니다. 조작은 이 둘뿐이고, 장비 6단계가 각자 다른 손맛으로 확장합니다.\nSpace는 진공 정렬 파동 — 쿨타임마다 주변 알갱이를 각자의 접시 쪽으로 크게 밀어 주고 피버 게이지를 채웁니다. 체·정전기 위에서 누르면 기믹도 함께 발동합니다.\n1~6 숫자키로 보유한 장비를 즉시 바꾸고, Shift+1~4로 테이블 위 장치(송풍기·진동 레일·정전기·로봇 팔)를 켜고 끕니다. 송풍기는 위치 이동 강화를 사면 몸통을 끌어 옮기고, 끄는 동안 휠로 각도를 돌립니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스. 뭉친 덩어리는 파동이나 빠른 쓸기로 깨면 보너스가 붙습니다.\nTab은 업그레이드 창(장비·장치·강화·명인)을 엽니다. 명인 승급으로 인장을 모으면 다음 회차가 영구히 빨라집니다.',
     close: '닫기',
     reset: '초기화', resetConfirm: '모든 진행을 지우고 처음부터 시작할까요?',
     resetDone: '새 테이블을 차렸습니다',
     prestige: '분류 명인',
     prestigeBody: '테이블을 비우고 명인 인장을 받습니다. 자금과 설비는 초기화되지만, 인장마다 모든 정산이 영구히 +15% 오릅니다.',
     prestigeDo: '인장 받기', prestigeNeed: '누적 {n} 이상 필요',
-    wave: '톡', pinch: '집기', wide: 'V자',
+    wave: '정렬 파동', pinch: '집기', wide: '쓸기',
     hintStrip: '좌클릭 집기 · 우클릭 쓸기 · 휠 각도',
     binLabel: '불량 폐기', binSub: '탄 알갱이 · 돌멩이를 여기로',
     contaminated: '오염됨 · 불순물 제거',
@@ -1094,6 +1134,37 @@ export const STR = {
     introTitle: '이렇게 하면 됩니다',
     introOk: '시작하기',
     introHint: '닫으면 바로 시작합니다 · Esc 로도 닫힙니다',
+    // --- v11: Space 액티브 스킬 · 자동화 · 명인(환생) · 덩어리
+    skillName: '진공 정렬 파동',
+    skillReady: 'Space · 정렬 파동',
+    skillCool: '충전 {s}s',
+    skillCast: '정렬 파동!',
+    skillNoMana: '아직 충전 중입니다',
+    skillCharged: '파동이 피버 게이지를 채웠습니다 +{p}%',
+    autoShare: '자동 처리',
+    autoShareVal: '{p}%',
+    autoNone: '장치를 놓으면 자동 처리가 시작됩니다',
+    clumpBreak: '덩어리 분쇄! +{m}',
+    clumpHint: '뭉친 덩어리는 Space 파동이나 빠른 쓸기로 깨집니다',
+    tabMaster: '명인',
+    masterTitle: '명인 승급 · 공방 확장',
+    masterSub: 'PRESTIGE',
+    masterRank: '명인 등급',
+    masterNext: '다음 등급',
+    masterSeals: '보유 인장 {n}개',
+    masterStart: '시작 자동화',
+    masterPerk: '명인 특성',
+    masterDo: '명인 승급 (+인장 1)',
+    masterNeed: '이번 회차 ₩{n} 더 벌면 승급',
+    masterReady: '지금 승급할 수 있습니다',
+    masterKeep: '장비·설비·자금은 초기화되지만 인장과 특성은 영구히 남습니다',
+    gearPickup: '집기 한 번',
+    gearPickupVal: '{n}알',
+    gearSweepW: '쓸기 폭',
+    gearVerbs: '이 단계가 더해 주는 것',
+    gearChain: '장비 진화 순서',
+    gearChainNote: '1~6 숫자키로 보유 장비를 바로 바꿉니다',
+    pickupChip: '집기 {n}알',
   },
   en: {
     brand: 'Calm Grain Table',
@@ -1249,6 +1320,37 @@ export const STR = {
     introTitle: 'How to play',
     introOk: 'Start',
     introHint: 'Close to begin · Esc also closes',
+    // --- v11
+    skillName: 'Sort Wave',
+    skillReady: 'Space · Sort Wave',
+    skillCool: 'charging {s}s',
+    skillCast: 'Sort Wave!',
+    skillNoMana: 'Still charging',
+    skillCharged: 'The wave charged the fever meter +{p}%',
+    autoShare: 'Auto handled',
+    autoShareVal: '{p}%',
+    autoNone: 'Place a device to start automating',
+    clumpBreak: 'Clump smashed! +{m}',
+    clumpHint: 'Break clumps with the Space wave or a fast sweep',
+    tabMaster: 'Master',
+    masterTitle: 'Mastery · Workshop Expansion',
+    masterSub: 'PRESTIGE',
+    masterRank: 'Master rank',
+    masterNext: 'Next rank',
+    masterSeals: '{n} seals',
+    masterStart: 'Starting automation',
+    masterPerk: 'Master perks',
+    masterDo: 'Ascend (+1 seal)',
+    masterNeed: '₩{n} more this run to ascend',
+    masterReady: 'You can ascend right now',
+    masterKeep: 'Gear, works and money reset; seals and perks stay forever',
+    gearPickup: 'per pinch',
+    gearPickupVal: '{n} grains',
+    gearSweepW: 'sweep width',
+    gearVerbs: 'What this tier adds',
+    gearChain: 'Evolution chain',
+    gearChainNote: 'Press 1~6 to swap the gear you own',
+    pickupChip: '{n} per pinch',
   }
 };
 

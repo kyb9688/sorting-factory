@@ -1,11 +1,11 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r36';
-import { AudioEngine } from './audio.js?v=20261201r36';
-import { Game } from './game.js?v=20261201r36';
-import { UI } from './ui.js?v=20261201r36';
-import { t } from './config.js?v=20261201r36';
-import { preloadAll } from './assets.js?v=20261201r36';
+import { Renderer } from './render.js?v=20261201r37';
+import { AudioEngine } from './audio.js?v=20261201r37';
+import { Game } from './game.js?v=20261201r37';
+import { UI } from './ui.js?v=20261201r37';
+import { t } from './config.js?v=20261201r37';
+import { preloadAll } from './assets.js?v=20261201r37';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -70,6 +70,10 @@ let tapStart = 0;
 let tapX = 0, tapY = 0;
 let touchMode = null;       // touch fallback state
 let touchTimer = 0;
+// v11 입력 상태 머신의 '누가 누르고 있는가' — 잃어버린 pointerup을 스스로 찾아낸다.
+let heldPointer = null;     // 지금 누르고 있는 포인터 id (없으면 null)
+let heldButton = -1;        // 0 = 왼쪽(집기), 2 = 오른쪽(쓸기)
+let lostUpWatch = 0;
 const tapMaxMs = 260, tapMaxPx = 12;
 
 function local(e) {
@@ -129,16 +133,15 @@ function resetInputState() {
   dragDev = null;
   touchMode = null;
   tapStart = 0;
+  heldPointer = null;
+  heldButton = -1;
   if (!tool) return;
-  const wasHolding = tool.pinching;
-  tool.pinching = false;
-  tool.sweeping = false;
-  tool.wide = false;
-  tool.grounded = false;
-  tool.vx = 0;
-  tool.vy = 0;
-  if (wasHolding && game.world && game.world.releaseAll) {
-    try { game.world.releaseAll(); } catch (e) { /* no world yet */ }
+  if (game.resetInput) {
+    try { game.resetInput(); } catch (e) { /* no world yet */ }
+  } else {
+    tool.pinching = false;
+    tool.sweeping = false;
+    tool.wide = false;
   }
 }
 game.resetInput = resetInputState;
@@ -146,7 +149,20 @@ game.resetInput = resetInputState;
 function onPointerDown(e) {
   audio.resume();
   const l = local(e);
-  if (game.paused || ui.$modalOpen) return;
+  if (game.paused || ui.$modalOpen || ui.$popup) return;
+  // ─── v11: 이전 프레임에서 pointerup을 놓쳤다면(창 밖에서 놓기, 오버레이가
+  // 이벤트를 삼킴, alt-tab …) 여기서 먼저 청소하고 새 입력을 받는다.
+  // 예전에는 tool.pinching/dragDev가 true로 남아 모든 클릭이 무시됐다.
+  if (e.button === 0 || (e.pointerType && e.pointerType !== 'mouse')) {
+    if (heldPointer != null && heldPointer !== e.pointerId) resetInputState();
+    if (tool.pinching && !sweepDown) { tool.pinching = false; if (game.world) game.world.releaseAll(); }
+    if (dragDev) { dragDev._dragging = false; dragDev = null; }
+  }
+  if (e.button === 2 && sweepDown) resetInputState();
+  heldPointer = e.pointerId;
+  heldButton = e.button === 2 ? 2 : 0;
+  // 캔버스가 포인터를 붙잡아 두면 창 밖에서 놓아도 pointerup이 반드시 돌아온다
+  try { if (canvas.setPointerCapture && e.pointerId != null) canvas.setPointerCapture(e.pointerId); } catch (err) { /* capture 미지원 */ }
   const touch = e.pointerType && e.pointerType !== 'mouse';
   if (e.button === 2) {
     // RIGHT: sweep (Shift+right = wide V-plow)
@@ -195,6 +211,10 @@ function onPointerDown(e) {
 }
 
 function onPointerUp(e) {
+  if (heldPointer != null && e.pointerId != null && e.pointerId !== heldPointer) return;  // 다른 포인터
+  try { if (canvas.releasePointerCapture && e.pointerId != null && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (err) { /* noop */ }
+  heldPointer = null;
+  heldButton = -1;
   if (dragDev) {
     dragDev._dragging = false;
     dragDev = null;
@@ -244,6 +264,18 @@ function onPointerUp(e) {
 }
 
 canvas.addEventListener('pointermove', (e) => {
+  // v11: 버튼이 하나도 안 눌린 pointermove가 오면, pointerup을 놓친 것이다.
+  // (집은 채 굳은 젓가락·계속 밀리는 쓸기를 여기서 즉시 푼다)
+  if (e.pointerType === 'mouse' && (e.buttons & 3) === 0 && (tool.pinching || sweepDown || dragDev)) {
+    const wasHold = tool.pinching;
+    tool.pinching = false;
+    sweepDown = false;
+    tool.sweeping = false;
+    tool.wide = false;
+    if (dragDev) { dragDev._dragging = false; dragDev = null; game.save(); }
+    heldPointer = null; heldButton = -1;
+    if (wasHold && game.world && game.world.releaseAll) game.world.releaseAll();
+  }
   const l = local(e);
   if (dragDev) {
     game.moveDeviceTo(dragDev, l.x + dragDev._dragOffset.x, l.y + dragDev._dragOffset.y);
@@ -254,7 +286,8 @@ canvas.addEventListener('pointermove', (e) => {
   canvas._lt = now;
 });
 canvas.addEventListener('pointerdown', onPointerDown);
-window.addEventListener('pointerup', onPointerUp);
+window.addEventListener('pointerup', onPointerUp, true);
+window.addEventListener('pointercancel', () => resetInputState(), true);
 // the browser menu must never steal a right-drag sweep
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -338,7 +371,7 @@ window.addEventListener('keydown', (e) => {
   if (k === ' ' || e.code === 'Space') {
     e.preventDefault();
     audio.resume();
-    if (!ui.$modalOpen) game.tableTap(tool.x, tool.y);
+    if (!ui.$modalOpen) game.useSkill();
     return;
   }
   if (k === 'Enter') {
@@ -359,12 +392,6 @@ window.addEventListener('keydown', (e) => {
   if (k === 'h' || k === 'H') {
     e.preventDefault();
     ui.toggleZen();
-    return;
-  }
-  if (k === 'q' || k === 'Q') {
-    e.preventDefault();
-    audio.resume();
-    game.cycleMechMode();
     return;
   }
   if (k === 'm' || k === 'M') {

@@ -1198,3 +1198,165 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
   .tile-tip { width: min(240px, 82vw); }
   .title-keys { display: none; }
 }
+
+/* ═════════════════════════════════════════════════ v11 additions ═══════════
+   ① 명인(환생) HUD 칩   ② 하단 Space 스킬 칩·집기·자동화 칩
+   ③ 명인 탭(등급표·특성)  ④ 장비 타일의 새 정보(동작·집기 개수)          */
+
+/* ① 명인 칩 — 자금 오른쪽, 승급 가능하면 금색으로 빛난다 */
+.master-chip {
+  display: flex; align-items: center; gap: 7px;
+  margin-left: 10px;
+  padding: 5px 11px 5px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: var(--font);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color .16s, color .16s, transform .16s, box-shadow .16s;
+}
+.master-chip:hover { border-color: #dcc6a4; color: var(--accent-ink); transform: translateY(-1px); }
+.master-chip .mc-ico {
+  display: grid; place-items: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: linear-gradient(160deg, #f6e2b4, #d9ae63);
+  color: #6a4a12; font-size: 12px;
+  box-shadow: inset 0 0 0 1px rgba(120, 84, 26, 0.22);
+}
+.master-chip .mc-body { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.12; }
+.master-chip .mc-body b { font-size: 11.5px; color: var(--ink); font-weight: 600; }
+.master-chip .mc-body i { font-style: normal; font-size: 9.5px; color: var(--ink-3); letter-spacing: 0.02em; }
+.master-chip .mc-ready {
+  font-size: 11px; font-weight: 700; color: #b8761d;
+}
+.master-chip.ready {
+  border-color: #e0b878;
+  background: linear-gradient(180deg, #fff8e7, #fbeed3);
+  box-shadow: 0 0 0 3px rgba(224, 184, 120, 0.18), var(--shadow-sm);
+  animation: masterPulse 2.4s ease-in-out infinite;
+}
+@keyframes masterPulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(224, 184, 120, 0.14), var(--shadow-sm); }
+  50% { box-shadow: 0 0 0 7px rgba(224, 184, 120, 0.04), var(--shadow-sm); }
+}
+
+/* ② 하단 칩 — Space 스킬(쿨타임 게이지) · 집기 개수 · 자동 처리 */
+.skill-chip {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 99px;
+  border: 1px solid #cddced;
+  background: linear-gradient(180deg, #f7fbff, #eaf3fb);
+  color: #2f5a7c;
+  font-family: var(--font); font-size: 11.5px; font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform .14s, box-shadow .16s, border-color .16s;
+  box-shadow: var(--shadow-sm);
+}
+.skill-chip kbd {
+  font-family: var(--font); font-size: 9.5px; font-weight: 700;
+  padding: 2px 6px; border-radius: 6px;
+  background: rgba(47, 90, 124, 0.12);
+  color: #2f5a7c;
+}
+.skill-chip .sk-name { position: relative; z-index: 1; white-space: nowrap; }
+.skill-chip .sk-fill {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: 100%;
+  background: linear-gradient(90deg, rgba(120, 196, 255, 0.18), rgba(120, 196, 255, 0.34));
+  transition: width .12s linear;
+  pointer-events: none;
+}
+.skill-chip.ready { border-color: #9cc9ef; box-shadow: 0 0 0 3px rgba(140, 200, 245, 0.16), var(--shadow-sm); }
+.skill-chip.cooling { color: #6c8296; border-color: #d5dde6; background: linear-gradient(180deg, #fbfcfd, #f1f4f7); }
+.skill-chip:hover { transform: translateY(-1px); border-color: #9cc9ef; }
+.hud-chip {
+  font-family: var(--font); font-size: 11px;
+  padding: 6px 10px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--card);
+  color: var(--ink-2); white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+}
+.hud-chip.off { color: var(--ink-3); background: transparent; box-shadow: none; }
+
+/* ④ 장비 타일 — 동작(verbs) 줄과 집기 개수 */
+.tile .t-verbs {
+  display: block; font-size: 9.5px; line-height: 1.25;
+  color: var(--ink-3); margin-top: 1px;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tile .t-cap {
+  display: inline-block; margin-top: 3px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.01em;
+  padding: 1px 6px; border-radius: 99px;
+  background: rgba(90, 130, 90, 0.12); color: #4f7148;
+}
+.tile .t-role { display: block; font-size: 9.5px; color: var(--ink-3); line-height: 1.2; }
+.tile .dev-kind {
+  display: block; margin-top: 2px; font-size: 9.5px;
+  color: #2f5a7c; font-weight: 600;
+}
+.tile .mini.cycle {
+  min-width: 24px; padding: 3px 6px;
+  border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink-2); cursor: pointer;
+}
+.tile .mini.cycle:hover { border-color: #dcc6a4; color: var(--accent-ink); }
+.up-tier-head em {
+  font-style: normal; font-size: 10px; letter-spacing: 0.06em;
+  color: var(--ink-3); margin-left: 8px; text-transform: uppercase;
+}
+
+/* ③ 명인 탭 */
+.master-sec .master-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+  padding: 4px 2px 14px;
+}
+.master-sec .mh-eyebrow { font-size: 9.5px; letter-spacing: 0.16em; color: var(--ink-3); }
+.master-sec .mh-left h3 {
+  font-family: 'Gowun Batang', serif; font-size: 20px; margin: 3px 0 6px; color: var(--ink);
+}
+.master-sec .mh-left p { font-size: 11.5px; color: var(--ink-2); line-height: 1.5; max-width: 520px; margin: 0; }
+.master-sec .mh-right {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+  padding: 8px 14px; border-radius: 14px;
+  background: linear-gradient(180deg, #fffaf0, #f7ecd6);
+  border: 1px solid #e7d4b2;
+}
+.master-sec .mh-right span { font-size: 9.5px; letter-spacing: 0.12em; color: var(--ink-3); }
+.master-sec .mh-right b { font-family: 'Gowun Batang', serif; font-size: 18px; color: #7a5518; }
+.master-sec .mh-right em { font-style: normal; font-size: 10.5px; color: var(--ink-2); }
+.master-bar {
+  height: 8px; border-radius: 99px; background: rgba(120, 96, 60, 0.14);
+  overflow: hidden; margin: 0 2px 8px;
+}
+.master-bar i {
+  display: block; height: 100%; border-radius: 99px;
+  background: linear-gradient(90deg, #e8c68a, #c8913c);
+  transition: width .3s ease-out;
+}
+.master-now {
+  display: flex; align-items: baseline; gap: 10px;
+  font-size: 11.5px; color: var(--ink-2); margin-bottom: 10px; padding: 0 2px;
+}
+.master-now b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.master-now em { font-style: normal; margin-left: auto; color: var(--ink-3); }
+.master-now em.ok { color: #b8761d; font-weight: 700; }
+.rank-list { display: grid; gap: 6px; margin: 12px 0 6px; }
+.rank-row {
+  display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 10px;
+  padding: 9px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--card);
+  font-size: 11.5px;
+}
+.rank-row.got { border-color: #e7d4b2; background: linear-gradient(180deg, #fffdf8, #fbf3e4); }
+.rank-row.next { border-style: dashed; border-color: #dcc6a4; }
+.rank-row .rk-seal { text-align: center; font-size: 14px; color: #b8761d; }
+.rank-row .rk-body { display: flex; flex-direction: column; gap: 1px; }
+.rank-row .rk-body b { color: var(--ink); font-size: 12px; }
+.rank-row .rk-body i { font-style: normal; color: var(--ink-3); font-size: 10.5px; }
+.rank-row .rk-at { font-size: 10px; color: var(--ink-3); letter-spacing: 0.04em; }

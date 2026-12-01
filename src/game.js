@@ -2,11 +2,11 @@
 // Game state, economy, batch loop, stage flow, settings, achievements and records.
 
 import {
-  MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
+  MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
-  MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r36';
-import { World, toolSegments } from './physics.js?v=20261201r36';
+  TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, SKILL, CLUMP, MASTER_RANKS, gradeFor, gradeRank, t, fmt
+} from './config.js?v=20261201r37';
+import { World, toolSegments } from './physics.js?v=20261201r37';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -48,9 +48,12 @@ export class Game {
       pinching: false, wide: false, len: 168, thick: 2.9, push: 1, grab: 15,
       blade: 0, attract: 0, dir: { x: 0, y: 1 }, spreadT: 0, spreadHint: 0,
       angle: 0, angleTarget: 0, angleHint: 0, grounded: false, spreadPct: 0.2,
-      baseGap: 17, look: 'wood', sound: 'wood', gearFx: null, mechMode: 'basic',
-      pinchSpeed: 16, glide: 1, heavy: 0, vacuumCap: 3
+      baseGap: 17, look: 'wood', sound: 'wood', gearFx: null,
+      pinchSpeed: 16, glide: 1, heavy: 0, vacuumCap: 3,
+      pickupCap: 1, reachK: 1
     };
+    // v11: Space 액티브 스킬 쿨타임·연출용 상태
+    this.skill = { cd: 0, max: SKILL.cooldown, casts: 0, lastBreak: 0 };
     this.tap = { t: 0, max: 0.24, moved: false, x: 0, y: 0 };
     this.gimmick = null;
     this.gimmickFx = { slotT: 0, sieveT: 0 };
@@ -74,7 +77,6 @@ export class Game {
       money: 0, total: 0, best: '—', batches: 0, prestige: 0, seals: 0, prestigeMark: 0,
       stageMax: 1, current: 1,
       tool: 'wood', tools: ['wood'],
-      mechMode: null,   // v8: 기본은 '기본 조작' — 방식은 장비 탭에서 산다
       talents: [],
       up: this.blankUpgrades(),
       perks: {},
@@ -116,6 +118,7 @@ export class Game {
     const d = this.defaultState();
     const out = Object.assign(d, s || {});
     out.v = 4;
+    delete out.mechMode;      // v11: 분류 방식은 사라졌다 — 옛 세이브의 값은 버린다
     out.up = this.migrateLegacyUp(Object.assign(this.blankUpgrades(), (s && s.up) || {}));
     out.perks = Object.assign({}, (s && s.perks) || {});
     if (typeof out.seals !== 'number') out.seals = 0;
@@ -143,7 +146,6 @@ export class Game {
     if (out.tools.indexOf(out.tool) < 0) out.tool = out.tools[0];
     out.current = clamp(out.current || 1, 1, STAGES.length);
     out.stageMax = clamp(out.stageMax || 1, 1, STAGES.length);
-    out.mechMode = this.mechAllowed(out);
     return out;
   }
 
@@ -429,7 +431,8 @@ export class Game {
     for (const d of this.state.devices) {
       const def = DEVICES[d.type];
       if (!def) continue;
-      d.w = def.w * k;
+      // v11: 진동 선별 레일은 테이블 폭을 가로지르는 일체형 설비다
+      d.w = d.type === 'vibrator' ? rect.w * 0.86 : def.w * k;
       d.h = def.h * k;
       d.gapW = 31 * clamp(k, 0.75, 1.25);
       d.px = rect.x + rect.w * d.nx;
@@ -458,7 +461,8 @@ export class Game {
 
   // 장치 효율 강화(마지막 tier): 모든 장치 힘 +60%씩
   deviceEfficiency() {
-    return 1 + 0.6 * (this.state.up.masteryCore || 0);
+    const master = (this.state.prestige || 0) >= 8 ? 0.25 : 0;
+    return 1 + 0.6 * (this.state.up.masteryCore || 0) + master;
   }
 
   // 송풍기는 '위치 이동 강화'를 사야 몸통을 잡을 수 있다. 나머지 장치는 예전처럼 그립으로.
@@ -565,7 +569,6 @@ export class Game {
     tool.gearFx = def.fx || null;
     tool.len = def.len * k * reach;
     tool.thick = def.thick * clamp(k, 0.82, 1.2);
-    const pinchAdd = this.upAdd('pinchCap');
     const upVal = (id) => {
       const u = UPGRADES.find((x) => x.id === id);
       if (!u) return 0;
@@ -578,22 +581,21 @@ export class Game {
     // v10.6 — 줍기 반경 강화는 '도구 끝이 닿는 반경(tool.grab)'도 함께 넓힌다.
     // (예전에는 자루 길이만 늘어나서 집기 판정에 아무 영향이 없었다)
     tool.grab = def.grab * reach;
-    // tier capacity + 집기 개수 강화 (여러 티어 노드의 합)
-    tool.grabCap = Math.max(1, 1 + (def.extraCap || 0) + Math.max(0, pinchAdd));
-    // Magnet Grip (colorMagnetMode) widens the pinch instead of unlocking it
-    const grip = this.state.up.colorMagnetMode || 0;
-    tool.gripBoost = grip > 0 ? 1.5 : 1;
-    tool.gripExtra = grip > 0 ? 4 : 0;
+    // ─── v11 집기 개수: '한 곳에서만' 계산한다 (버그 6번 수정) ──────────────
+    // 예전에는 장비 툴팁이 1+extraCap 만 보여 주고, 실제 물리는 여기에
+    // 집기 개수 강화(노드별 +2/+3)와 모드 보너스까지 더해 3~4알을 집었다 —
+    // "표시는 2알인데 3알이 집히는" 그 버그. 이제 화면·물리·툴팁·HUD가 모두
+    // 이 하나의 값(pickupCap)만 읽는다.
+    tool.pickupCap = this.pickupCap();
+    tool.gearSweepW = def.sweepW || 1;   // 장비가 더해 주는 쓸기 폭
     tool.blade = def.blade;
     tool.attract = def.attract || 0;
     tool.pinchSpeed = def.pinchSpeed || 16;
     tool.glide = def.glide || 1;
     tool.heavy = def.fx && def.fx.heavy ? def.fx.heavy : 0;
-    tool.vacuumCap = tool.grabCap + 4;
-    // v10.6: 집기 개수가 늘면 '집게가 닿는 반경'도 같이 넓어진다 —
-    // 14알까지 집을 수 있게 사 놓고 한 알씩만 집히면 강화가 이름뿐이었다.
-    // 화면의 집기 링(render.drawPickupRing)도 같은 값을 쓴다.
-    tool.reachK = 1 + 0.10 * Math.max(0, (tool.grabCap || 1) - 1);
+    tool.vacuumCap = tool.pickupCap + 4;
+    // 집기 개수가 늘면 '집게가 닿는 반경'도 같이 넓어진다 (화면 링도 같은 값)
+    tool.reachK = 1 + 0.10 * Math.max(0, tool.pickupCap - 1);
     tool.targetGap = tool.baseGap;
     tool.gap = tool.baseGap;
     // v10.6: 강화가 물리에 닿는 모든 지점을 한 번에 넘긴다 — 여기 빠진 강화는
@@ -661,7 +663,8 @@ export class Game {
     const maxTotal = Math.round(clamp(area / 620, 600, 1800));
     const spec = st.batch.map((it) => [it[0], it[1]]);
     const total = spec.reduce((a, b) => a + b[1], 0);
-    let target = total * mult * areaK * st.cap;
+    const masterMult = (this.state.prestige || 0) >= 8 ? 1.25 : 1;   // 테이블의 주인: 배치 +25%
+    let target = total * mult * areaK * st.cap * masterMult;
     if (target > maxTotal) target = maxTotal;
     const k = target / total;
     return spec.map((it) => [it[0], Math.max(2, Math.round(it[1] * k))]);
@@ -716,10 +719,24 @@ export class Game {
 
     const feverOn = this.state.feverT > 0;
     const goldBoostFever = feverOn ? FEVER.goldBoost * (this.state.up.goldenHour ? 2 : 1) : 1;
-    const goldBase = GOLD_VARIANT.chance * UPGRADES.find((u) => u.id === 'gold').values[this.state.up.gold || 0]
+    const goldDef = UPGRADES.find((u) => u.id === 'gold');
+    const goldBase = GOLD_VARIANT.chance * (goldDef.values[clamp(this.state.up.gold || 0, 0, goldDef.max)] || 1)
       * goldBoostFever;
     const pa = this.pourArea();
     this.world.grainScale = this.grainScale();
+    // v11 변주: 뭉친 덩어리 — 파동이나 빠른 쓸기로 깨야 속이 나온다
+    const clumps = [];
+    if (this.stage.id >= CLUMP.minStage) {
+      let want = Math.random() < CLUMP.chance ? 1 : 0;
+      if (this.stage.id >= 5 && Math.random() < CLUMP.chance * 0.7) want += 1;
+      for (let i = 0; i < want; i++) {
+        const mat = spec[i % spec.length] ? spec[i % spec.length][0] : 'lentil';
+        const cnt = CLUMP.count[0] + Math.floor(Math.random() * (CLUMP.count[1] - CLUMP.count[0] + 1));
+        const cx = pa.cx + (Math.random() - 0.5) * pa.rx * 1.5;
+        const cy = pa.cy + (Math.random() - 0.5) * pa.ry * 1.4;
+        if (this.world.addClump(mat, cx, cy, cnt)) clumps.push(cnt);
+      }
+    }
     const n = this.world.pourBatch(spec, {
       goldChance: goldBase, goldMult: 1,
       cx: (pa.cx - this.tableRect.x) / this.tableRect.w,
@@ -734,16 +751,17 @@ export class Game {
     }
     const oPick = ORDERS[Math.floor(Math.random() * ORDERS.length)];
     this.state.order = { id: oPick.id, text: oPick.text, tipMult: oPick.tipMult, bonus: oPick.bonus };
+    const clumpGrains = clumps.reduce((a, b) => a + b, 0);
     this.batch = {
-      total: n, poured: n, cleanBonus: 0, defects: dCount, defectsBinned: 0,
-      preciseN: 0, sieveN: 0, elapsed: 0, par: 0
+      total: n + clumpGrains, poured: n, cleanBonus: 0, defects: dCount, defectsBinned: 0,
+      preciseN: 0, sieveN: 0, elapsed: 0, par: 0, clumps: clumps.length, clumpGrains: clumpGrains
     };
     this.batch.par = this.parSeconds();
     this.sinceCash = 0;
     this.autoTimer = 0;
     // the one-time control hint rides on the first stage-1 table
     if (this.state.current === 1 && (!this.state.flags.hintDone || (this.state.batches || 0) < 3) && this.state.batches < 3) this.state.hintT = 15;
-    if (!first) this.audio.pour();
+    if (!first) this.audio.pour(n + clumpGrains);
     this.renderer.addSparkle(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.42, 14, 'rgba(255,240,210,');
     this.ui.syncAll();
   }
@@ -1008,7 +1026,7 @@ export class Game {
       this.state.bestStreak = Math.max(this.state.bestStreak || 0, this.state.streak);
       this.state.comboT = COMBO.hold;
       const before = this.state.feverCharge;
-      const chargeGain = FEVER.chargePerCash * (UPGRADES.find((u) => u.id === 'feverCharge').values[clamp(this.state.up.feverCharge || 0, 0, 3)] || 1);
+      const chargeGain = FEVER.chargePerCash * (this.upVal('feverCharge') || 1);
       this.state.feverCharge = Math.min(1, before + chargeGain);
       if (this.state.feverCharge >= 1 && before < 1 && this.state.feverT <= 0) {
         this.ui.toast(t(this.lang, 'feverCharged'));
@@ -1225,6 +1243,30 @@ export class Game {
     this.checkAchievements();
   }
 
+  // v11: 정전기 선별기가 끌어당길 종류를 돌린다 (장치 탭에서 ↻)
+  magnetKinds() {
+    const out = [];
+    for (const z of this.world.zones) {
+      for (const m of z.mats) if (out.indexOf(m) < 0) out.push(m);
+    }
+    return out;
+  }
+
+  cycleMagnetPick() {
+    const d = this.deviceOf('magnet');
+    if (!d) { this.audio.deny(); return null; }
+    const list = this.magnetKinds();
+    if (!list.length) return null;
+    const i = list.indexOf(d.pick);
+    d.pick = list[(i + 1) % list.length];
+    d._auto = null;
+    const mat = MATERIALS[d.pick];
+    this.ui.toast((this.lang === 'kr' ? '정전기 대상 · ' : 'Static target · ') + (mat ? mat.name[this.lang] : d.pick));
+    this.save();
+    this.ui.syncAll();
+    return d.pick;
+  }
+
   toggleDevice(type) {
     const d = this.deviceOf(type);
     if (!d) return null;
@@ -1254,8 +1296,12 @@ export class Game {
   applyDeviceAudio() {
     const b = this.deviceOf('blower');
     const m = this.deviceOf('magnet');
+    const v = this.deviceOf('vibrator');
+    const r = this.deviceOf('robot');
     this.audio.setBlower(!!(b && b.on), b ? (b.level || 0) / 4 : 0);
     this.audio.setMagnet(!!(m && m.on), m ? (m.level || 0) / 4 : 0);
+    if (this.audio.setVibrator) this.audio.setVibrator(!!(v && v.on), v ? (v.level || 0) / 4 : 0);
+    if (this.audio.setRobot) this.audio.setRobot(!!(r && r.on), r ? (r.level || 0) / 4 : 0);
   }
 
   // --------------------------------------------------------------- upgrades
@@ -1333,69 +1379,27 @@ export class Game {
     this.checkAchievements();
   }
 
-  // v8: 분류 방식은 구매해야 열린다. null = 아무 방식도 쓰지 않는 '기본 조작'.
-  modeUnlocked(id) {
-    const def = MECH_MODES.find((m) => m.id === id);
-    if (!def) return false;
-    return !def.need || (this.state.up[def.need] || 0) > 0;
+  // 강화 값 하나를 안전하게 읽는다 — 레벨이 max를 넘어도(옛 세이브·테스트)
+  // 그 강화의 마지막 값으로 잘라서 NaN이 되지 않게 한다.
+  upVal(id) {
+    const u = UPGRADES.find((x) => x.id === id);
+    if (!u) return 1;
+    return u.values[clamp(this.state.up[id] || 0, 0, u.max)];
   }
 
-  unlockedModes() {
-    return MECH_MODES.filter((m) => this.modeUnlocked(m.id));
+  // ─── v11: 집기 개수의 유일한 계산식 ──────────────────────────────────
+  // 장비의 기본 개수(pickup) + 집기 개수 강화 노드의 합. UI·물리·HUD가 모두
+  // 이 함수를 쓴다. (표시와 실제가 어긋날 여지를 코드에서 없앤다)
+  pickupCap() {
+    const def = this.gearDef(this.state.tool);
+    const add = Math.max(0, this.upAdd('pinchCap'));
+    return Math.max(1, Math.min(22, (def.pickup || 1) + add));
   }
 
-  // 저장된 세이브가 아직 해금하지 않은 방식을 들고 있으면 기본 조작으로 되돌린다
-  // (v8 이전 세이브는 1·2·3·5번 방식을 공짜로 쓰고 있었다).
-  mechAllowed(state) {
-    const id = state && state.mechMode;
-    if (!id) return null;
-    const def = MECH_MODES.find((m) => m.id === id);
-    if (!def) return null;
-    const up = (state && state.up) || {};
-    return (!def.need || (up[def.need] || 0) > 0) ? id : null;
-  }
-
-  setMechMode(id) {
-    if (id == null) {
-      this.state.mechMode = null;
-      this.tool.mechMode = 'basic';
-      this.audio.plink(3, 0.03);
-      this.ui.toast(this.lang === 'kr' ? '분류 방식: 기본 조작' : 'Style: basic controls');
-      this.save();
-      this.ui.syncMechs();
-      return;
-    }
-    const def = MECH_MODES.find((m) => m.id === id);
-    if (!def) return;
-    if (!this.modeUnlocked(id)) {
-      this.audio.deny();
-      this.ui.toast(t(this.lang, 'mechLocked', { name: def.name[this.lang] }));
-      return;
-    }
-    // tapping the active style drops back to basic controls, so the bar can
-    // always be cleared without opening the shop
-    const next = this.state.mechMode === id ? null : id;
-    this.state.mechMode = next;
-    this.tool.mechMode = next || 'basic';
-    this.audio.plink(next ? 4 : 3, 0.04);
-    this.ui.toast((this.lang === 'kr' ? '분류 방식: ' : 'Style: ') +
-      (next ? def.name[this.lang] : t(this.lang, 'modeBasic')));
-    this.save();
-    this.ui.syncMechs();
-  }
-
-  cycleMechMode() {
-    const list = this.unlockedModes();
-    if (!list.length) {
-      this.audio.deny();
-      this.ui.toast(t(this.lang, 'modeLockedToast'));
-      return;
-    }
-    // null (기본 조작) 사이를 함께 돈다
-    const cur = this.state.mechMode || null;
-    const idx = cur ? list.findIndex((m) => m.id === cur) : -1;
-    const next = idx + 1 >= list.length ? null : list[idx + 1];
-    this.setMechMode(next ? next.id : null);
+  // 집기 개수를 이루는 항목 (툴팁에서 '장비 2 + 강화 1 = 3' 처럼 보여 준다)
+  pickupBreakdown() {
+    const def = this.gearDef(this.state.tool);
+    return { gear: def.pickup || 1, up: Math.max(0, this.upAdd('pinchCap')), cap: this.pickupCap() };
   }
 
   buyTool(id) {
@@ -1422,7 +1426,42 @@ export class Game {
 
   // each seal costs more than the last, and only earnings made *since* the last
   // seal count - otherwise standing on a big lifetime total mints free seals
-  prestigeNeed() { return Math.round(PRESTIGE.baseReq * Math.pow(1.55, this.state.prestige || 0)); }
+  prestigeNeed() { return Math.round(PRESTIGE.baseReq * Math.pow(PRESTIGE.growth || 1.55, this.state.prestige || 0)); }
+
+  // ─── v11 명인 등급 · 시작 자동화 ──────────────────────────────────────
+  masterRank() {
+    const p = this.state.prestige || 0;
+    let rank = null;
+    for (const r of MASTER_RANKS) if (p >= r.at) rank = r;
+    return rank;
+  }
+
+  masterNext() {
+    const p = this.state.prestige || 0;
+    for (const r of MASTER_RANKS) if (p < r.at) return r;
+    return null;
+  }
+
+  // 환생 직후의 '공방 확장' — 다음 회차가 처음보다 확실히 빠르게 시작한다.
+  applyMasterStart() {
+    const p = this.state.prestige || 0;
+    if (p <= 0) return;
+    this.state.money += Math.round(PRESTIGE.startMoney * p * (1 + 0.15 * Math.max(0, p - 1)));
+    const give = (type, lvl) => {
+      if (this.deviceOf(type)) return;
+      const dd = DEVICE_DEFAULTS[type];
+      this.state.devices.push({ type: type, level: lvl || 1, nx: dd.nx, ny: dd.ny, angle: dd.angle, on: true });
+    };
+    if (p >= 2) give('blower', 1);
+    if (p >= 3) give('vibrator', 1);
+    if (p >= 5) {
+      give('robot', 1);
+      if (this.state.tools.indexOf('bamboo') < 0) this.state.tools.push('bamboo');
+      this.state.tool = 'bamboo';
+    }
+    if (p >= 8) give('magnet', 1);
+    this.applyTool();
+  }
 
   prestigeEarned() { return (this.state.total || 0) - (this.state.prestigeMark || 0); }
 
@@ -1438,10 +1477,9 @@ export class Game {
     this.state.up = this.blankUpgrades();
     this.state.tools = [GEAR[0].id];
     this.state.tool = GEAR[0].id;
-    this.state.mechMode = null;   // 방식 해금도 함께 초기화된다
-    this.tool.mechMode = 'basic';
     this.state.devices = [];
     this.state.stageMax = keepStage;
+    this.applyMasterStart();
     this.beginStage(this.state.current, true);
     this.pourBatch(false);
     this.ui.closeModal();
@@ -1471,9 +1509,10 @@ export class Game {
   // the money that actually lands agree.
   payoutMult(gi, complete, goldN, orderHit) {
     const streak = this.streakMult();
-    const payMult = 1 + (UPGRADES.find((u) => u.id === 'payout').values[this.state.up.payout || 0] || 0);
+    const payDef = UPGRADES.find((u) => u.id === 'payout');
+    const payMult = 1 + (payDef.values[clamp(this.state.up.payout || 0, 0, payDef.max)] || 0);
     const goldMult = (1 + this.state.prestige * PRESTIGE.bonusPerToken) * Math.pow(1 + 0.18, this.state.up.seal || 0);
-    const trayMult = UPGRADES.find((u) => u.id === 'trayCapacity').values[clamp(this.state.up.trayCapacity || 0, 0, 3)] || 1;
+    const trayMult = this.upVal('trayCapacity') || 1;
     const inspMult = (gi.grade.rank >= 5 && (this.state.up.qualityInspector || 0) > 0) ? (1 + this.state.up.qualityInspector * 0.25) : 1;
     const feverMult = this.state.feverT > 0 ? (1.15 * (this.state.up.goldenHour ? 1.5 : 1)) : 1;
     const comboAmp = 1 + (this.state.up.comboKeep || 0) * 0.25;
@@ -1551,12 +1590,89 @@ export class Game {
         return;
       }
     }
-    const p = UPGRADES.find((u) => u.id === 'pulse').values[this.state.up.pulse || 0];
+    const pulseDef = UPGRADES.find((u) => u.id === 'pulse');
+    const p = pulseDef.values[clamp(this.state.up.pulse || 0, 0, pulseDef.max)] || 1;
     const R = this.tableRect.w * 0.15 * p;
     const power = 230 * p;
     this.world.pulse(x, y, R, power);
     this.audio.tapWave();
     this.renderer.addSparkle(x, y, 6, 'rgba(255,244,214,');
+  }
+
+  // ─── v11: 입력 상태를 강제로 놓는다 ───────────────────────────────────
+  // main.js의 resetInputState가 모든 탈출 경로(pointerup·blur·모달·Tab·장치 드래그)에서
+  // 부른다. 어느 경로로 빠져나가도 '집은 채 굳은 젓가락'이 남지 않게 하는 마지막 그물.
+  resetInput() {
+    const t = this.tool;
+    if (!t) return;
+    t.pinching = false;
+    t.sweeping = false;
+    t.wide = false;
+    t.grounded = false;
+    t.vx = 0;
+    t.vy = 0;
+    if (this.world && this.world.releaseAll) this.world.releaseAll();
+  }
+
+  // ─── v11 Space 액티브 스킬: 진공 정렬 파동 ────────────────────────────
+  skillCooldown() {
+    const u = UPGRADES.find((x) => x.id === 'pulse');
+    const lv = clamp(this.state.up.pulse || 0, 0, u.max);
+    return Math.max(SKILL.cooldownMin, SKILL.cooldown * (1 - 0.09 * lv));
+  }
+
+  skillPower() {
+    const u = UPGRADES.find((x) => x.id === 'pulse');
+    const lv = clamp(this.state.up.pulse || 0, 0, u.max);
+    return u.values[lv] || 1;
+  }
+
+  skillRadius() {
+    const w = this.tableRect ? this.tableRect.w : 1200;
+    return w * SKILL.radius * (0.82 + 0.18 * this.skillPower());
+  }
+
+  // 몇 초마다 누르고 싶어지는 한 방 — 알갱이를 제 접시로 몰아 주고 피버를 채운다.
+  useSkill() {
+    if (this.paused || !this.state.started) return false;
+    if (this.skill.cd > 0) {
+      this.audio.deny();
+      this.ui.toast(t(this.lang, 'skillNoMana'), 'cool');
+      return false;
+    }
+    let gimmick = null;
+    const g = this.gimmick;
+    const sc = this.world.staticCharge;
+    if (g && g.type === 'sieve' && this.world.sieve) {
+      const sv = this.world.sieve;
+      if (Math.hypot(this.tool.x - sv.cx, this.tool.y - sv.cy) < sv.r * 1.45) {
+        const res = this.world.sieveShake();
+        if (this.batch) this.batch.sieveN = (this.batch.sieveN || 0) + (res.drop || 0);
+        if (res.drop > 0) this.renderer.addText(sv.cx, sv.cy - sv.r * 0.45, t(this.lang, 'sieveDrop', { n: res.drop }), '#48697f', 18);
+        gimmick = 'sieve';
+      }
+    } else if (g && g.type === 'static' && sc) {
+      sc.t = 5.5;
+      gimmick = 'static';
+      this.audio.staticCharge();
+    }
+    const R = this.skillRadius();
+    const res = this.world.sortWave(this.tool.x, this.tool.y, R, { power: this.skillPower() });
+    this.skill.cd = this.skillCooldown();
+    this.skill.max = this.skill.cd;
+    this.skill.casts += 1;
+    // 피버 게이지 — 스킬을 쓸수록 피버가 가까워진다
+    const boost = 1 + 0.2 * (this.state.up.acousticWave || 0);
+    const before = this.state.feverCharge || 0;
+    this.state.feverCharge = Math.min(1, before + SKILL.fever * boost);
+    if (this.state.feverCharge >= 1 && before < 1) this.ui.toast(t(this.lang, 'feverCharged'));
+    this.audio.skillCast(this.skillPower());
+    this.renderer.addRing(this.tool.x, this.tool.y, 'rgba(150,214,255,', R * 0.5);
+    this.renderer.addSparkle(this.tool.x, this.tool.y, 14, 'rgba(190,232,255,');
+    this.ui.toast(t(this.lang, 'skillCast') + (res.broken ? ' · ' + (this.lang === 'kr' ? '덩어리 ' + res.broken + '개' : res.broken + ' clumps') : ''));
+    this.ui.syncHud();
+    this.save();
+    return true;
   }
 
   // -------------------------------------------------------------- settings
@@ -1720,9 +1836,8 @@ export class Game {
     tool.grounded = !!(tool.sweeping || tool.wide);
 
     const speed = Math.hypot(tool.vx, tool.vy);
-    tool.mechMode = this.mechAllowed(this.state) || 'basic';
-    tool.sweepWidthMult = (UPGRADES.find((u) => u.id === 'sweepWidth').values[clamp(this.state.up.sweepWidth || 0, 0, 4)] || 1) +
-      (tool.mechMode === 'brush' ? 0.15 : 0) + tool.spreadPct * 0.45;
+    tool.sweepWidthMult = (this.upVal('sweepWidth') || 1) +
+      ((tool.gearSweepW || 1) - 1) + tool.spreadPct * 0.45;
     tool.colorMagnetUnlocked = !!(this.state.up.colorMagnetMode || 0);
     if (this.tableRect) {
       // 수직 기준(angle 0 → 화면 아래로 뻗은 자루)에서 휠로 정한 각도를 더한다.
@@ -1730,12 +1845,9 @@ export class Game {
       // 이동 방향을 따라 자루가 도는 것은 '자유 브러시'를 해금해 고른 경우뿐이다.
       let tx = Math.sin(tool.angle);
       let ty = Math.cos(tool.angle);
-      const trackMotion = tool.mechMode === 'brush';
-      const tilt = (tool.mechMode === 'brush' ? 0.85 : tool.blade ? 0.94 : 0.66) * (Math.abs(tool.angle) > 0.02 ? 0.45 : 1);
-      if (trackMotion && speed > 28 && !tool.pinching) {
-        tx = tx * (1 - tilt) + (-tool.vx / speed) * tilt;
-        ty = ty * (1 - tilt) + (-tool.vy / speed) * tilt;
-      }
+      // 자유 브러시(자동 각도 추적)는 v11에서 사라졌다 — 각도는 휠로만 바뀐다.
+      const tilt = (tool.blade ? 0.94 : 0.66) * (Math.abs(tool.angle) > 0.02 ? 0.45 : 1);
+      void tilt;
       const tl = Math.hypot(tx, ty) || 1;
       tool.dir.x = tx / tl;
       tool.dir.y = ty / tl;
@@ -1772,6 +1884,7 @@ export class Game {
     } else if (this.state.comboT) {
       this.state.comboT = 0;
     }
+    if (this.skill.cd > 0) this.skill.cd = Math.max(0, this.skill.cd - dt);
     if (this.state.hintT > 0) {
       this.state.hintT = Math.max(0, this.state.hintT - dt);
       if (tool.pinching) this.state.hintT = Math.min(this.state.hintT, 4);
@@ -1782,7 +1895,7 @@ export class Game {
     const cleaned = this.world.takeCleaned();
     if (cleaned && cleaned.length) {      let sum = 0;
       if (this.batch) this.batch.defectsBinned = (this.batch.defectsBinned || 0) + cleaned.length;
-      const bounty = (UPGRADES.find((u) => u.id === 'defectBounty').values[clamp(this.state.up.defectBounty || 0, 0, 3)] || 1);
+      const bounty = (this.upVal('defectBounty') || 1);
       for (const c of cleaned) {
         sum += DEFECT_BONUS * bounty;
         this.renderer.addSparkle(c.x, c.y, 5, 'rgba(255,196,150,');
@@ -1845,12 +1958,22 @@ export class Game {
           if (this._landN % 2 === 1) this.renderer.addRing(e.x, e.y, 'rgba(255,248,226,', 8 + e.r * 1.5);
           if (this.renderer.addDebris) this.renderer.addDebris(e.x, e.y, 1, 0, -0.85, 'rgba(196,170,132,');
           const now = (this.state.meta.playMs || 0);
-          if (now - (this._landSnd || -999) > 25) {
+          if (now - (this._landSnd || -999) > 22) {
             this._landSnd = now;
-            if (this.audio.grainLand) this.audio.grainLand(0.7);
+            if (this.audio.grainLand) this.audio.grainLand(0.7, e.h || 0, e.matId);
           }
         } else if (e.type === 'miss') {
           this.renderer.addRing(e.x, e.y, 'rgba(214,120,86,', 14);
+        } else if (e.type === 'clump') {
+          // 덩어리가 깨질 때: 알갱이가 우르르 풀리는 소리 + 보너스
+          this.renderer.addRing(e.x, e.y, 'rgba(236,206,150,', 42);
+          this.renderer.addConfetti(e.x, e.y, 10);
+          if (this.audio.clumpBreak) this.audio.clumpBreak(e.n);
+          const bonus = Math.round(CLUMP.bonus * e.n * (1 + (this.state.prestige || 0) * PRESTIGE.bonusPerToken));
+          this.state.money += bonus;
+          this.state.total += bonus;
+          this.renderer.addText(e.x, e.y - 18, t(this.lang, 'clumpBreak', { m: '₩ ' + fmt(bonus) }), '#8a5c1e', 17);
+          this.ui.syncHud();
         }
       }
     }
@@ -1924,6 +2047,15 @@ export class Game {
     }
     this.updateCashFx(dt);
     this.renderer.frame(this.world, this.state, tool, dt, this.fx);
+  }
+
+  // 이번 배치의 자동화 비율 (0~1) — 장치가 넣은 알갱이 / 전체 담긴 알갱이
+  autoShare() {
+    const w = this.world;
+    const auto = w.autoPlaced || 0;
+    const man = w.playerPlaced || 0;
+    const all = auto + man;
+    return all > 0 ? auto / all : 0;
   }
 
   isBusy() { return !!this.cashFx; }

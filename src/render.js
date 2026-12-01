@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r36';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r36';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r36';
-import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r36';
+import { toolGeometry } from './physics.js?v=20261201r37';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r37';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r37';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r37';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -300,6 +300,7 @@ export class Renderer {
     this.drawGrains(ctx, world);
     this.drawZoneLabels(ctx, world, state);
     this.drawPulse(ctx, world);
+    this.drawSkillFx(ctx, world);
     if (!state || state.started) this.drawTool(ctx, tool, world);
     this.drawJuice(ctx, dt);
     this.drawTexts(ctx, dt);
@@ -984,6 +985,7 @@ export class Renderer {
         }
         continue;
       }
+      if (p.clump) { this.drawClump(ctx, p, world); continue; }
       const sp = this.spriteFor(p.mat, baseR, rot, p.gold, p.cracks > 0);
       const fz = this.fallLift(p);
       const lift = (p.held ? 1.22 : 1) * (1 + Math.min(0.30, fz * 0.0022));
@@ -1050,6 +1052,90 @@ export class Renderer {
     }
   }
 
+  // v11: Space 정렬 파동의 물결 — 시원하게 테이블을 훑고 나가는 두 겹 링
+  drawSkillFx(ctx, world) {
+    const list = world.skillFx || [];
+    for (const f of list) {
+      const k = Math.min(1, f.t / f.life);
+      const e = 1 - Math.pow(1 - k, 3);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 2; i++) {
+        const kk = Math.max(0, e - i * 0.14);
+        if (kk <= 0) continue;
+        const R = f.R * kk;
+        ctx.globalAlpha = (1 - k) * (i ? 0.16 : 0.34);
+        ctx.strokeStyle = i ? 'rgba(180,232,255,1)' : 'rgba(120,196,255,1)';
+        ctx.lineWidth = (i ? 2 : 7) * (1 - kk * 0.4);
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, R, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = (1 - k) * 0.10;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, Math.max(1, f.R * e));
+      g.addColorStop(0, 'rgba(198,238,255,0.55)');
+      g.addColorStop(0.7, 'rgba(150,210,255,0.18)');
+      g.addColorStop(1, 'rgba(120,180,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, Math.max(1, f.R * e), 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // v11: 뭉친 덩어리 — 여러 알갱이가 굳어 붙은 덩이. 깨면 안에서 알갱이가 쏟아진다.
+  drawClump(ctx, p, world) {
+    const mat = p.mat;
+    const pal = mat.pal;
+    const n = p.clump ? p.clump.n : 3;
+    const r = p.r;
+    const wob = 1 + Math.sin(this.time * 2 + p.seed * 9) * 0.02;
+    ctx.save();
+    // 바닥 그림자
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.translate(p.x + r * 0.2, p.y + r * 0.3);
+    ctx.fillStyle = 'rgba(40,26,12,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.05, r * 0.92, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    // 본체 — 둥글게 붙은 알갱이 덩이
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + p.seed * 3;
+      const rr = r * (0.58 + (i % 2) * 0.12);
+      const cx = p.x + Math.cos(a) * r * 0.34;
+      const cy = p.y + Math.sin(a) * r * 0.30;
+      const g = ctx.createRadialGradient(cx - rr * 0.35, cy - rr * 0.4, rr * 0.15, cx, cy, rr);
+      g.addColorStop(0, pal.hi);
+      g.addColorStop(0.55, pal.mid);
+      g.addColorStop(0.85, pal.lo);
+      g.addColorStop(1, pal.rim);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rr * wob, 0, TAU);
+      ctx.fill();
+    }
+    // 굳은 틈 — 어두운 실금
+    ctx.strokeStyle = 'rgba(30,16,6,0.42)';
+    ctx.lineWidth = Math.max(1, r * 0.06);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + p.seed * 3 + 0.6;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + Math.cos(a) * r * 0.8, p.y + Math.sin(a) * r * 0.8);
+      ctx.stroke();
+    }
+    // 끈적한 광택
+    ctx.globalAlpha = 0.36;
+    ctx.fillStyle = pal.shine || '#fff';
+    ctx.beginPath();
+    ctx.ellipse(p.x - r * 0.28, p.y - r * 0.34, r * 0.3, r * 0.19, -0.5, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
   drawPulse(ctx, world) {
     for (const f of world.pulseFX) {
       const k = f.t / f.life;
@@ -1091,6 +1177,8 @@ export class Renderer {
 
   // 생성 이미지 스프라이트로 장치를 그린다. 없으면 캔버스 드로잉으로 폴백.
   drawDeviceArt(ctx, d, art) {
+    // v11: 진동 선별 레일과 정전기 선별기는 모양이 완전히 새로워져서 캔버스로 그린다
+    if (d.type === 'vibrator' || d.type === 'magnet') return false;
     const rs = d.type === 'robot' ? (d.rs || d) : d;
     let w = 0, h = 0;
     if (d.type === 'blower') { w = d.w * 2.05; h = w * (art.height / art.width); }
@@ -1252,75 +1340,157 @@ export class Renderer {
     // (바람 부채는 drawBlowerStream이 물리 기하대로 그린다)
   }
 
+  // v11 진동 선별 레일: 테이블에 박힌 한 줄짜리 금속 레일.
+  //   · 양 끝은 테이블 프레임에 붙어 '일체형'으로 읽힌다
+  //   · 켜지면 레일 위 골이 미세하게 떨리고, 작은 화살표가 제 접시 방향을 가리킨다
   drawVibrator(ctx, d, world) {
-    const off = d._off || 0;
-    ctx.translate(d.x, d.y + off);
-    const half = d.w * 0.5, gap = d.gapW * 0.5;
-    this.shadowEllipse(ctx, 0, 0, half, d.h, 0.42);
-    for (const side of [-1, 1]) {
-      const x0 = side < 0 ? -half : gap;
-      const w = half - gap;
-      const g = ctx.createLinearGradient(0, -d.h / 2, 0, d.h / 2);
-      g.addColorStop(0, d.on ? '#c8b28a' : '#8d8478');
-      g.addColorStop(0.5, d.on ? '#917a52' : '#5f5a52');
-      g.addColorStop(1, '#3a3428');
-      ctx.fillStyle = g;
-      roundRect(ctx, x0, -d.h / 2, w, d.h, d.h * 0.45);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      // brass caps
-      ctx.fillStyle = 'rgba(226,196,132,0.8)';
-      roundRect(ctx, side < 0 ? -half : half - 8, -d.h / 2, 8, d.h, 3);
-      ctx.fill();
-    }
-    if (d.on) {
-      ctx.save();
-      ctx.globalAlpha = 0.28 + 0.16 * Math.sin(this.time * 30);
-      ctx.strokeStyle = 'rgba(255,226,160,0.8)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-gap - 2, -d.h * 0.5);
-      ctx.lineTo(-gap - 2, d.h * 0.5);
-      ctx.moveTo(gap + 2, -d.h * 0.5);
-      ctx.lineTo(gap + 2, d.h * 0.5);
-      ctx.stroke();
-      ctx.restore();
-    }
-    // grip handle sits above the bar (drawn by drawDevices)
-  }
-
-  drawMagnet(ctx, d, world) {
+    const half = (d.w || 200) * 0.5;
+    const h = d.h || 20;
+    const on = !!d.on;
+    const t = this.time;
+    ctx.save();
     ctx.translate(d.x, d.y);
-    this.shadowEllipse(ctx, 0, 0, d.w * 0.7, d.h * 0.55, 0.45);
-    const g = ctx.createLinearGradient(-d.w / 2, 0, d.w / 2, 0);
-    g.addColorStop(0, '#9c6b52');
-    g.addColorStop(0.35, '#d8cdbd');
-    g.addColorStop(0.7, '#7e6a5c');
-    g.addColorStop(1, '#4a3b34');
-    ctx.fillStyle = g;
-    roundRect(ctx, -d.w / 2, -d.h / 2, d.w, d.h, d.w * 0.4);
+    // 레일 아래 그림자 (테이블에 새겨진 홈)
+    const sh = ctx.createLinearGradient(0, -h, 0, h * 1.6);
+    sh.addColorStop(0, 'rgba(60,40,22,0.10)');
+    sh.addColorStop(0.55, 'rgba(52,34,18,0.30)');
+    sh.addColorStop(1, 'rgba(48,30,14,0.02)');
+    ctx.fillStyle = sh;
+    ctx.beginPath();
+    roundRect(ctx, -half, -h * 0.5, half * 2, h * 1.25, h * 0.5);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 1;
+    // 레일 몸통: 황동 + 어두운 홈
+    const body = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
+    body.addColorStop(0, on ? '#e6d3a6' : '#c9bfa9');
+    body.addColorStop(0.45, on ? '#b99a5e' : '#9a907c');
+    body.addColorStop(1, on ? '#6d5327' : '#5d574b');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    roundRect(ctx, -half, -h * 0.5, half * 2, h, h * 0.45);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56,40,18,0.55)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,240,214,0.85)';
-    ctx.fillRect(-d.w * 0.18, -d.h / 2 + 6, d.w * 0.36, 10);
-    ctx.fillStyle = 'rgba(90,130,220,0.9)';
-    ctx.fillRect(-d.w * 0.18, d.h / 2 - 16, d.w * 0.36, 10);
-    if (d.on) {
+    // 안쪽 홈(진동이 지나가는 선)
+    ctx.strokeStyle = on ? 'rgba(38,26,12,0.55)' : 'rgba(60,52,40,0.42)';
+    ctx.lineWidth = h * 0.34;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-half + h * 0.5, 0);
+    ctx.lineTo(half - h * 0.5, 0);
+    ctx.stroke();
+    // 레일 골: 켜지면 좌우로 살짝 떨린다
+    const shake = on ? Math.sin(t * 46) * 0.9 : 0;
+    ctx.strokeStyle = on ? 'rgba(255,236,190,0.55)' : 'rgba(255,248,230,0.18)';
+    ctx.lineWidth = 1;
+    for (let i = -2; i <= 2; i++) {
+      const x = i * (half / 3) + shake;
+      ctx.beginPath();
+      ctx.moveTo(x, -h * 0.28);
+      ctx.lineTo(x, h * 0.28);
+      ctx.stroke();
+    }
+    if (on) {
+      // 진동 파형 — 레일 위로 옅게 퍼진다
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const R = 150 + d.level * 62;
-      const gg = ctx.createRadialGradient(0, 0, 4, 0, 0, R * 0.8);
-      gg.addColorStop(0, 'rgba(150,190,255,0.16)');
-      gg.addColorStop(1, 'rgba(120,160,255,0)');
-      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(this.time * 4);
-      ctx.fillStyle = gg;
-      ctx.beginPath(); ctx.arc(0, 0, R * 0.8, 0, TAU); ctx.fill();
+      const amp = h * (0.9 + 0.4 * Math.sin(t * 22));
+      const grd = ctx.createLinearGradient(0, -amp, 0, amp);
+      grd.addColorStop(0, 'rgba(255,214,140,0)');
+      grd.addColorStop(0.5, 'rgba(255,224,164,0.20)');
+      grd.addColorStop(1, 'rgba(255,214,140,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(-half, -amp, half * 2, amp * 2);
+      ctx.restore();
+      // 양 끝 모터 캡
+      for (const sgn of [-1, 1]) {
+        ctx.fillStyle = 'rgba(226,196,132,0.92)';
+        ctx.beginPath();
+        ctx.arc(sgn * (half - h * 0.4), 0, h * 0.42, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(80,58,26,0.55)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // v11 정전기 선별기: 코일이 감긴 세로 기둥 + 고른 종류 색의 빔.
+  //   가운데 발광창 색 = 지금 끌어당기는 알갱이 종류.
+  drawMagnet(ctx, d, world) {
+    const w = d.w || 30, h = d.h || 130;
+    const on = !!d.on;
+    const t = this.time;
+    const kindCol = (matId) => {
+      const m = (typeof MATERIALS !== 'undefined' && MATERIALS[matId]) || null;
+      return m ? m.pal.mid : '#7fd0ff';
+    };
+    const col = kindCol(d._kind);
+    ctx.save();
+    ctx.translate(d.x, d.y);
+    // 그림자
+    this.shadowEllipse(ctx, 0, 0, w * 0.9, h * 0.5, 0.42);
+    // 코일 기둥
+    const body = ctx.createLinearGradient(-w * 0.5, 0, w * 0.5, 0);
+    body.addColorStop(0, '#4d5666');
+    body.addColorStop(0.35, '#9aa7b8');
+    body.addColorStop(0.62, '#6c7787');
+    body.addColorStop(1, '#333a45');
+    ctx.fillStyle = body;
+    roundRect(ctx, -w * 0.5, -h * 0.5, w, h, w * 0.36);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(20,24,30,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // 감긴 코일 홈
+    ctx.strokeStyle = 'rgba(24,28,34,0.35)';
+    ctx.lineWidth = 1;
+    for (let y = -h * 0.42; y < h * 0.42; y += 7) {
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.42, y);
+      ctx.lineTo(w * 0.42, y + 1.5);
+      ctx.stroke();
+    }
+    // 발광창 — 지금 끌어당기는 종류의 색
+    const glow = on ? 0.55 + 0.3 * Math.sin(t * 4.4) : 0.16;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = col;
+    ctx.globalAlpha = glow;
+    roundRect(ctx, -w * 0.24, -h * 0.2, w * 0.48, h * 0.40, w * 0.2);
+    ctx.fill();
+    ctx.restore();
+    // 위아래 극
+    ctx.fillStyle = 'rgba(255,246,224,0.9)';
+    roundRect(ctx, -w * 0.24, -h * 0.5 + 5, w * 0.48, 7, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(122,168,255,0.95)';
+    roundRect(ctx, -w * 0.24, h * 0.5 - 12, w * 0.48, 7, 3);
+    ctx.fill();
+    // 끌어당기는 알갱이로 향하는 빔 (같은 종류만)
+    if (on && world && d._kind) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      let drawn = 0;
+      for (const p of world.grains) {
+        if (p.leaving || p.held || p.arm || p.matId !== d._kind) continue;
+        const dist = Math.hypot(p.x - d.x, p.y - d.y);
+        if (dist > 320) continue;
+        const a = Math.max(0.05, 0.30 * (1 - dist / 320)) * (0.7 + 0.3 * Math.sin(t * 6 + p.seed * 9));
+        ctx.strokeStyle = col.replace(')', ')');
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.quadraticCurveTo((d.x + p.x) * 0.5 + 12, (d.y + p.y) * 0.5 - 12, p.x, p.y);
+        ctx.stroke();
+        if (++drawn > 26) break;
+      }
       ctx.restore();
     }
+    ctx.restore();
   }
 
   drawRobot(ctx, d, world) {
@@ -1340,11 +1510,13 @@ export class Renderer {
     ctx.fillStyle = 'rgba(160,255,220,' + (d.on ? 0.55 + 0.35 * Math.sin(this.time * 4) : 0.16) + ')';
     ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fill();
     // two arms reaching forward
-    const tgt = rs.target;
+    const tgt = rs.target || (rs.carry && rs.carry[0]);
     let ang = -Math.PI / 2;
     if (tgt && !tgt.dead) ang = Math.atan2(tgt.y - rs.y, tgt.x - rs.x);
     const reach = 34 + (d.level || 1) * 3;
-    for (const s of [-1, 1]) {
+    const arms = Math.min(3, Math.max(1, d.level || 1));
+    for (let ai = 0; ai < arms; ai++) {
+      const s = arms === 1 ? 1 : (ai - (arms - 1) / 2);
       const a = ang + s * 0.16;
       const ex = Math.cos(a) * reach, ey = Math.sin(a) * reach;
       ctx.save();
@@ -1641,7 +1813,7 @@ export class Renderer {
     const gapHalf = tool.gap * 0.5;
     // 집게가 벌어진 폭 + 집게 끝이 닿는 여유 = 실제로 집히는 반경
     // (v10.6: 집기 개수 강화가 집게 반경도 넓힌다 — physics.grab과 같은 식)
-    const margin = Math.max(2.4, (tool.grab || 15) * s * (tool.blade ? 0.72 : 0.62)) * (tool.reachK || 1);
+    const margin = Math.max(3.0, (tool.grab || 16) * s * (tool.blade ? 0.72 : 0.62)) * (tool.reachK || 1);
     const R = Math.max(7, gapHalf + margin);
     ctx.save();
 
@@ -1709,8 +1881,7 @@ export class Renderer {
     const g = toolGeometry(tool);
     const t = this.table;
 
-    // 5가지 메커니즘 모드에 따른 직관적 커서 오라/가이드 링
-    const m = tool.mechMode || 'brush';
+    // v11: 분류 방식(모드)은 없어졌다 — 커서 오라는 '작업 중' 상태만 보여 준다.
     if (world && world.magnetSweep && tool.sweeping) {
       ctx.save();
       const R = 104 * (world.scale || 1);
@@ -1720,21 +1891,6 @@ export class Renderer {
       gg.addColorStop(1, 'rgba(120,170,255,0)');
       ctx.fillStyle = gg;
       ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-    if (m && m !== 'brush' && m !== 'basic') {
-      ctx.save();
-      const col = m === 'color_magnet' ? 'rgba(122, 224, 255, 0.55)'
-        : m === 'wedge' ? 'rgba(255, 198, 120, 0.55)'
-        : m === 'vortex' ? 'rgba(182, 148, 255, 0.55)'
-        : 'rgba(150, 255, 185, 0.55)';
-      const r = m === 'vortex' ? 88 : m === 'wedge' ? 68 : 44;
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash(m === 'vortex' ? [6, 5] : [4, 4]);
-      ctx.beginPath();
-      ctx.arc(tool.x, tool.y, r, 0, Math.PI * 2);
-      ctx.stroke();
       ctx.restore();
     }
 

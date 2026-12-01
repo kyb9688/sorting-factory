@@ -3,12 +3,12 @@
 // exactly three tabs: 장비 / 장치 / 강화. Nothing else floats over the table.
 
 import {
-  STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
-  PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r36';
-import { fmtClock } from './game.js?v=20261201r36';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r36';
-import { drawMiniPlate } from './plates.js?v=20261201r36';
+  STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, BLOWER, MATERIALS,
+  PRESTIGE, PRESTIGE_PERKS, MASTER_RANKS, SKILL, ACHIEVEMENTS, fmt, t
+} from './config.js?v=20261201r37';
+import { fmtClock } from './game.js?v=20261201r37';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r37';
+import { drawMiniPlate } from './plates.js?v=20261201r37';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -21,7 +21,6 @@ function playTime(ms) {
   return s + '초';
 }
 
-const MODE_GLYPH = { brush: '⌇', color_magnet: '⊚', wedge: '∨', vortex: '◎', flick: '↯' };
 const ICON_GLYPH = {
   coin: '₩', tap: '◉', wax: '⋯', batch: '▦', gold: '✦', combo: '»', tray: '◫', bin: '⌫',
   fever: '★', basket: '▤', air: '≋', gate: '⊟', spark: '✳', pour: '⌄', wave: '≈',
@@ -33,7 +32,6 @@ const ICON_GLYPH = {
 };
 
 const SHORT_DEV = { blower: { kr: '송풍', en: 'AIR' }, vibrator: { kr: '진동', en: 'VIBE' }, magnet: { kr: '자석', en: 'MAG' }, robot: { kr: '로봇', en: 'BOT' } };
-const SHORT_MODE = { brush: { kr: '브러시', en: 'BRUSH' }, color_magnet: { kr: '자석집기', en: 'MAGNET' }, wedge: { kr: 'V자', en: 'V' }, vortex: { kr: '회오리', en: 'VORTEX' }, flick: { kr: '튕기기', en: 'FLICK' } };
 
 // 아이콘 타일 하나. 긴 설명은 타일이 아니라 호버 툴팁에만 산다.
 function tileArt(src, glyph) {
@@ -604,7 +602,11 @@ export class UI {
       seed: el('seedLabel'),
       cashGap: el('cashGap'),
       fps: el('fps'),
-      app: el('app')
+      app: el('app'),
+      master: el('btnMaster'),
+      masterRank: el('masterRankName'),
+      masterSeals: el('masterSeals'),
+      masterReady: el('masterReady')
     };
     this.bind();
   }
@@ -624,6 +626,7 @@ export class UI {
     });
     $.btnSettings.addEventListener('click', () => this.openSettings());
     $.btnStage.addEventListener('click', () => this.openStages());
+    if ($.master) $.master.addEventListener('click', () => this.openPrestige());
     $.auto.addEventListener('change', () => {
       g.state.auto = $.auto.checked;
       this.toast(t(this.lang, g.state.auto ? 'autoOn' : 'autoOff'));
@@ -688,7 +691,8 @@ export class UI {
     const tabs = [
       { id: 'gear', label: t(L, 'tabGear'), glyph: '✌' },
       { id: 'device', label: t(L, 'tabDevice'), glyph: '⊞' },
-      { id: 'upgrade', label: t(L, 'tabUpgrade'), glyph: '✦' }
+      { id: 'upgrade', label: t(L, 'tabUpgrade'), glyph: '✦' },
+      { id: 'master', label: t(L, 'tabMaster'), glyph: '♛' }
     ];
     const head =
       '<div class="win-head">' +
@@ -707,6 +711,7 @@ export class UI {
     let body = '';
     if (this.upTab === 'gear') body = this.gearTab();
     else if (this.upTab === 'device') body = this.deviceTab();
+    else if (this.upTab === 'master') body = this.masterTab();
     else body = this.upgradeTab();
     const m = this.openModal(head + '<div class="win-body">' + body + '</div>', 'upgrades', 'upgrades');
     m.querySelectorAll('.win-tab').forEach((b) => {
@@ -719,11 +724,15 @@ export class UI {
     this.panelOpen = true;
   }
 
-  // ---- [장비] : gear evolution + sorting styles, both as icon tiles
+  // ---- [장비] : 6단계 진화 트리 — 그 이상은 없다 (v11 구조 개편)
+  // v11: 의미 없는 '분류 방식' 해금(자유 브러시·V자·회오리·튕기기)은 걷어냈다.
+  // 조작은 좌클릭 집기 / 우클릭 쓸기 둘뿐이고, 이 탭은 그 둘을 어떻게 키우는지만
+  // 보여 준다. 각 타일의 '집기 N알'은 실제 물리와 같은 값(pickupCap)이다.
   gearTab() {
     const g = this.game;
     const st = g.state;
     const L = this.lang;
+    const bk = g.pickupBreakdown ? g.pickupBreakdown() : { gear: 1, up: 0, cap: 1 };
     let tiles = '';
     GEAR.forEach((tool) => {
       const owned = g.hasGear(tool.id);
@@ -735,6 +744,7 @@ export class UI {
       else if (owned) price = t(L, 'gearSelect');
       else if (needPrev) price = t(L, 'tipLockedPrev', { prev: prev.short[L] });
       else price = '₩ ' + fmt(tool.cost);
+      const cap = Math.min(22, (tool.pickup || 1) + (owned && using ? bk.up : bk.up));
       tiles += '<div class="tile gear-tile tier-' + tool.tier +
         (using ? ' active' : '') + (owned ? ' owned' : needPrev ? ' locked' : (st.money >= tool.cost ? ' buyable afford' : ' buyable poor')) + '"' +
         ' data-gear="' + tool.id + '" data-tip-kind="gear" data-tip-id="' + tool.id + '"' +
@@ -742,37 +752,17 @@ export class UI {
         '<span class="t-tier">' + tool.tier + '</span>' +
         tileArt(GEAR_SRC[tool.id], tool.tier) +
         '<span class="t-label">' + (tool.short ? tool.short[L] : tool.name[L]) + '</span>' +
+        '<span class="t-verbs">' + tool.verbs[L] + '</span>' +
+        '<span class="t-cap">' + t(L, 'pickupChip', { n: cap }) + '</span>' +
         '<span class="t-state ' + (using ? 'on' : owned ? '' : 'off') + '">' + price + '</span></div>';
     });
-
-    let modes = '';
-    const cur = st.mechMode || null;
-    modes += '<div class="tile mode-tile' + (cur == null ? ' active' : '') + '" data-mode="__basic"' +
-      ' data-tip-kind="mode" data-tip-id="__basic" role="button" tabindex="0">' +
-      tileArt(null, '◦') +
-      '<span class="t-label">' + t(L, 'modeBasic') + '</span>' +
-      '<span class="t-state">' + (cur == null ? t(L, 'modeInUse') : t(L, 'modeEquip')) + '</span></div>';
-    MODE_UNLOCKS.forEach((mu) => {
-      const def = MECH_MODES.find((x) => x.id === mu.id);
-      const up = UPGRADES.find((u) => u.id === mu.upgrade);
-      const owned = (st.up[mu.upgrade] || 0) > 0;
-      const active = cur === mu.id;
-      const cost = up.costs[0];
-      const price = active ? t(L, 'modeInUse') : owned ? t(L, 'modeEquip') : '₩ ' + fmt(cost);
-      modes += '<div class="tile mode-tile' + (active ? ' active' : '') + (owned ? '' : ' locked') +
-        '" data-mode="' + mu.id + '" data-unlock="' + mu.upgrade + '"' +
-        ' data-tip-kind="mode" data-tip-id="' + mu.id + '" role="button" tabindex="0">' +
-        tileArt(ICON_SRC[up.icon], MODE_GLYPH[mu.id] || '◦') +
-        '<span class="t-label">' + (SHORT_MODE[mu.id] ? SHORT_MODE[mu.id][L] : def.name[L]) + '</span>' +
-        '<span class="t-state' + (owned ? '' : ' off') + '">' + price + '</span></div>';
-    });
-
     return '<section class="win-sec">' +
-      '<div class="sec-head"><h3>' + t(L, 'gearSection') + '</h3><span>' + t(L, 'tileHint') + '</span></div>' +
-      '<div class="tile-grid gear-grid">' + tiles + '</div></section>' +
-      '<section class="win-sec">' +
-      '<div class="sec-head"><h3>' + t(L, 'modeSection') + '</h3><span>' + t(L, 'modeSectionSub') + '</span></div>' +
-      '<div class="tile-grid mode-grid">' + modes + '</div></section>';
+      '<div class="sec-head"><h3>' + t(L, 'gearSection') + ' · ' + t(L, 'gearChain') + '</h3><span>' + t(L, 'gearChainNote') + '</span></div>' +
+      '<div class="tile-grid gear-grid">' + tiles + '</div>' +
+      '<p class="tile-note">' + (L === 'kr'
+        ? '지금 집기 한 번에 <b>' + t(L, 'pickupChip', { n: bk.cap }) + '</b> — 장비 ' + bk.gear + '알 + 집기 개수 강화 ' + bk.up + '알. 표시된 숫자가 곧 실제로 집히는 숫자입니다.'
+        : 'You carry <b>' + t(L, 'pickupChip', { n: bk.cap }) + '</b> right now — gear ' + bk.gear + ' + pinch upgrades ' + bk.up + '. The number you see is the number you get.') +
+      '</p></section>';
   }
 
   // ---- [장치] : table devices as tiles with ON/OFF + price + hotkey
@@ -797,10 +787,13 @@ export class UI {
         tileArt(DEVICE_SRC[key], ICON_GLYPH[def.icon] || '⊞') +
         '<span class="t-key">' + def.hotkey + '</span>' +
         '<span class="t-label">' + (SHORT_DEV[key] ? SHORT_DEV[key][L] : def.name[L]) + '</span>' +
+        '<span class="t-role">' + (def.role ? def.role[L] : '') + '</span>' +
         pips(lv, def.maxLevel) +
+        (key === 'magnet' && d ? '<span class="dev-kind">' + t(L, 'tipNow') + ' · ' + (MATERIALS[d.pick] ? MATERIALS[d.pick].name[L] : t(L, 'autoNone')) + '</span>' : '') +
         '<span class="t-state">' + (d ? (d.on ? 'ON' : 'OFF') : (L === 'kr' ? '미설치' : 'OFF')) + '</span>' +
         '<span class="t-acts">' +
         '<button class="mini buy" ' + (locked || cost == null ? 'disabled' : '') + '>' + priceTxt + '</button>' +
+        (d && key === 'magnet' ? '<button class="mini cycle" title="대상 순환">↻</button>' : '') +
         (d ? '<button class="mini toggle ' + (d.on ? 'on' : '') + '" title="' + def.hotkey + '">' + (d.on ? 'ON' : 'OFF') + '</button>' : '') +
         '</span></div>';
     });
@@ -849,7 +842,9 @@ export class UI {
             '</div>';
         }
       });
+      const tl = TIER_LABEL[tier] ? TIER_LABEL[tier][L] : '';
       const head = '<div class="up-tier-head"><b>' + t(L, 'upTier', { n: tier }) + '</b>' +
+        (tl ? '<em>' + tl + '</em>' : '') +
         '<span>' + (teaser ? t(L, 'upTeaserLock') : '') + '</span></div>';
       if (teaser) teaserRows += '<div class="up-group teaser">' + head + '<div class="tile-grid up-grid">' + group + '</div></div>';
       else nowRows += '<div class="up-group">' + head + '<div class="tile-grid up-grid">' + group + '</div></div>';
@@ -864,29 +859,105 @@ export class UI {
       '</section>';
   }
 
-  syncMechs() {
-    const box = this.$.mechChips;
-    if (!box) return;
+  // ---- [명인] : 환생(명인 승급 · 공방 확장) — v11에서 창 안으로 되살렸다
+  masterTab() {
     const g = this.game;
     const L = this.lang;
-    const unlocked = g.unlockedModes();
-    const cur = g.state.mechMode || null;
-    box.innerHTML = '';
-    box.classList.toggle('empty', unlocked.length === 0);
-    if (!unlocked.length) return;
-    const basic = document.createElement('button');
-    basic.className = 'mech-chip' + (cur == null ? ' on' : '');
-    basic.textContent = t(L, 'modeBasic');
-    basic.addEventListener('click', () => g.setMechMode(null));
-    box.appendChild(basic);
-    unlocked.forEach((m) => {
-      const b = document.createElement('button');
-      b.className = 'mech-chip' + (cur === m.id ? ' on' : '');
-      b.title = m.desc[L];
-      b.textContent = m.name[L];
-      b.addEventListener('click', () => g.setMechMode(m.id));
-      box.appendChild(b);
+    const st = g.state;
+    const p = st.prestige || 0;
+    const seals = st.seals || 0;
+    const need = g.prestigeNeed();
+    const earned = Math.max(0, g.prestigeEarned());
+    const ready = g.prestigeReady();
+    const pct = Math.min(1, earned / Math.max(1, need));
+    const rank = g.masterRank();
+    const next = g.masterNext();
+    let ranks = '';
+    MASTER_RANKS.forEach((rk) => {
+      const got = p >= rk.at;
+      const isNext = next && rk.at === next.at;
+      ranks += '<div class="rank-row' + (got ? ' got' : '') + (isNext ? ' next' : '') + '">' +
+        '<span class="rk-seal">' + (got ? '♛' : '·') + '</span>' +
+        '<span class="rk-body"><b>' + rk.name[L] + '</b><i>' + rk.perk[L] + '</i></span>' +
+        '<span class="rk-at">' + (got ? t(L, 'stageNow') : (L === 'kr' ? '인장 ' + rk.at : 'seal ' + rk.at)) + '</span></div>';
     });
+    const perks = PRESTIGE_PERKS.map((pk) => {
+      const owned = !!(st.perks && st.perks[pk.id]);
+      const canBuy = !owned && seals >= pk.cost;
+      return '<button class="perk-card' + (owned ? ' owned' : '') + (canBuy ? ' buyable' : '') + '" data-perk="' + pk.id + '">' +
+        '<span class="pk-ico">' + pk.icon + '</span>' +
+        '<span class="pk-body"><b>' + pk.name[L] + '</b><i>' + pk.desc[L] + '</i></span>' +
+        '<span class="pk-cost">' + (owned ? (L === 'kr' ? '해금됨' : 'owned') : (L === 'kr' ? '인장 ' + pk.cost : 'seal ' + pk.cost)) + '</span></button>';
+    }).join('');
+    return '<section class="win-sec master-sec">' +
+      '<div class="master-head">' +
+      '<div class="mh-left"><span class="mh-eyebrow">' + t(L, 'masterSub') + '</span>' +
+      '<h3>' + t(L, 'masterTitle') + '</h3>' +
+      '<p>' + t(L, 'masterKeep') + '</p></div>' +
+      '<div class="mh-right"><span>' + t(L, 'masterRank') + '</span><b>' + (rank ? rank.name[L] : (L === 'kr' ? '견습' : 'Apprentice')) + '</b>' +
+      '<em>' + t(L, 'masterSeals', { n: seals }) + '</em></div></div>' +
+      '<div class="master-bar"><i style="width:' + (pct * 100).toFixed(1) + '%"></i></div>' +
+      '<div class="master-now"><span>' + (L === 'kr' ? '이번 회차 수익' : 'this run') + '</span>' +
+      '<b>₩ ' + fmt(earned) + ' / ₩ ' + fmt(need) + '</b>' +
+      '<em class="' + (ready ? 'ok' : '') + '">' + (ready ? t(L, 'masterReady') : t(L, 'masterNeed', { n: fmt(Math.max(0, need - earned)) })) + '</em></div>' +
+      '<button class="primary-btn wide" id="doMaster" ' + (ready ? '' : 'disabled') + '>' + t(L, 'masterDo') + '</button>' +
+      '<div class="rank-list">' + ranks + '</div>' +
+      '<div class="sec-head"><h3>' + t(L, 'masterPerk') + '</h3><span>' + t(L, 'masterSeals', { n: seals }) + '</span></div>' +
+      '<div class="perk-grid">' + perks + '</div>' +
+      '</section>';
+  }
+
+  // ─── v11 하단 칩: Space 스킬 쿨타임 · 집기 개수 · 자동화 비율 ─────────
+  syncMechs() {
+    const box = this.$.mechChips;
+    if (!box || typeof document === 'undefined') return;
+    const g = this.game;
+    const L = this.lang;
+    box.innerHTML = '';
+    box.classList.remove('empty');
+    const sk = document.createElement('button');
+    sk.className = 'skill-chip';
+    sk.id = 'skillChip';
+    sk.innerHTML = '<kbd>Space</kbd><span class="sk-name">' + SKILL.name[L] + '</span><i class="sk-fill"></i>';
+    sk.addEventListener('click', () => { g.audio.resume(); g.useSkill(); });
+    box.appendChild(sk);
+    const pc = document.createElement('span');
+    pc.className = 'hud-chip pick-chip';
+    pc.id = 'pickChip';
+    box.appendChild(pc);
+    const ac = document.createElement('span');
+    ac.className = 'hud-chip auto-chip';
+    ac.id = 'autoChip';
+    box.appendChild(ac);
+    this.syncSkillChip();
+  }
+
+  // 쿨타임·집기 개수·자동화 비율은 매 프레임 갱신되는 syncHud에서 함께 갱신한다.
+  syncSkillChip() {
+    if (typeof document === 'undefined') return;
+    const g = this.game;
+    const L = this.lang;
+    const sk = document.getElementById('skillChip');
+    if (sk) {
+      const cd = g.skill ? g.skill.cd : 0;
+      const max = (g.skill && g.skill.max) || SKILL.cooldown;
+      const ratio = cd > 0 ? Math.min(1, cd / Math.max(0.001, max)) : 0;
+      sk.classList.toggle('cooling', cd > 0);
+      sk.classList.toggle('ready', cd <= 0);
+      const fill = sk.querySelector('.sk-fill');
+      if (fill) fill.style.width = (cd > 0 ? (1 - ratio) * 100 : 100).toFixed(1) + '%';
+      const name = sk.querySelector('.sk-name');
+      if (name) name.textContent = cd > 0 ? t(L, 'skillCool', { s: cd.toFixed(1) }) : SKILL.name[L];
+    }
+    const pc = document.getElementById('pickChip');
+    if (pc) pc.textContent = t(L, 'pickupChip', { n: g.pickupCap ? g.pickupCap() : 1 });
+    const ac = document.getElementById('autoChip');
+    if (ac) {
+      const has = (g.state.devices || []).some((d) => d.level > 0);
+      const share = g.autoShare ? g.autoShare() : 0;
+      ac.textContent = has ? t(L, 'autoShare') + ' ' + Math.round(share * 100) + '%' : t(L, 'autoNone');
+      ac.classList.toggle('off', !has);
+    }
   }
 
   // ------------------------------------------------------------- zen / full
@@ -968,6 +1039,17 @@ export class UI {
     $.batchLabel.textContent = g.batch && g.batch.total ? fmt(Math.max(0, sortable - left)) + ' / ' + fmt(Math.max(0, sortable)) : '—';
     const pct = sortable > 0 ? Math.min(1, Math.max(0, sortable - left) / sortable) : 0;
     $.batchFill.style.width = (pct * 100).toFixed(1) + '%';
+
+    if (this.syncSkillChip) this.syncSkillChip();
+    // 명인(환생) 칩 — 등급·인장·승급 가능 표시
+    if ($.master) {
+      const rank = g.masterRank ? g.masterRank() : null;
+      if ($.masterRank) $.masterRank.textContent = rank ? rank.name[this.lang] : (this.lang === 'kr' ? '견습' : 'Apprentice');
+      if ($.masterSeals) $.masterSeals.textContent = t(this.lang, 'masterSeals', { n: st.seals || 0 });
+      const ready = g.prestigeReady ? g.prestigeReady() : false;
+      $.master.classList.toggle('ready', ready);
+      if ($.masterReady) $.masterReady.textContent = ready ? '!' : '';
+    }
 
     // cash preview
     const pv = g.previewCash();
@@ -1256,23 +1338,6 @@ export class UI {
         this.buildUpgradeWindow();
       });
     });
-    m.querySelectorAll('[data-mode]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const id = b.dataset.mode;
-        if (id === '__basic') { g.setMechMode(null); this.buildUpgradeWindow(); return; }
-        const unlock = b.dataset.unlock;
-        if (unlock && (g.state.up[unlock] || 0) === 0) {
-          const u = UPGRADES.find((x) => x.id === unlock);
-          const cost = g.upgradeCost(unlock);
-          if (u && cost != null && g.state.money < cost) { g.audio.deny(); this.moneyAlert(cost, g.state.money); return; }
-          g.buyUpgrade(unlock);
-          if ((g.state.up[unlock] || 0) > 0) g.setMechMode(id);
-        } else {
-          g.setMechMode(id);
-        }
-        this.buildUpgradeWindow();
-      });
-    });
     m.querySelectorAll('.up-tile[data-up]').forEach((card) => {
       const id = card.dataset.up;
       card.addEventListener('click', () => {
@@ -1301,6 +1366,9 @@ export class UI {
         this.buildUpgradeWindow();
       });
     });
+    m.querySelectorAll('.dev-tile .mini.cycle').forEach((btn) => {
+      btn.addEventListener('click', (e) => { e.stopPropagation(); g.cycleMagnetPick(); this.buildUpgradeWindow(); });
+    });
     m.querySelectorAll('.dev-tile .mini.toggle').forEach((btn) => {
       const row = btn.closest('.dev-tile');
       const key = row ? row.dataset.dev : null;
@@ -1314,6 +1382,11 @@ export class UI {
         g.toggleDevice(el.dataset.dev);
         this.buildUpgradeWindow();
       });
+    });
+    const dm = m.querySelector('#doMaster');
+    if (dm) dm.addEventListener('click', () => { if (g.prestigeReady()) { g.doPrestige(); this.upTab = 'master'; this.buildUpgradeWindow(); } });
+    m.querySelectorAll('.perk-card[data-perk]').forEach((b) => {
+      b.addEventListener('click', () => { g.buyPerk(b.dataset.perk); this.upTab = 'master'; this.buildUpgradeWindow(); });
     });
     this.bindTiles(m);
     // 이미지가 없거나 깨지면 글리프 폴백으로 자연스럽게 되돌아간다
@@ -1383,38 +1456,14 @@ export class UI {
         title: tool.name[L], sub: t(L, 'gearTier', { n: tool.tier }),
         desc: tool.desc[L] + ' · ' + tool.trait[L],
         rows: [
+          [t(L, 'gearPickup'), t(L, 'gearPickupVal', { n: Math.min(22, (tool.pickup || 1) + (g.upAdd ? g.upAdd('pinchCap') : 0)) })],
+          [t(L, 'gearSweepW'), '×' + (tool.sweepW || 1)],
           [L === 'kr' ? '사거리' : 'reach', Math.round(tool.len) + 'px'],
-          [L === 'kr' ? '집기 한 번' : 'per pinch', Math.max(1, 1 + (tool.extraCap || 0)) + (L === 'kr' ? '알' : '')],
-          [L === 'kr' ? '쓸기 힘' : 'sweep', '×' + tool.push]
+          [t(L, 'gearVerbs'), tool.verbs ? tool.verbs[L] : '']
         ],
         foot: using ? t(L, 'tipEquipped') : owned ? t(L, 'tipClickEquip')
           : cost != null ? t(L, 'tipClickBuy') + ' · ₩ ' + fmt(cost)
             : (prev ? t(L, 'tipLockedPrev', { prev: prev.short[L] }) : '')
-      };
-    }
-    if (kind === 'mode') {
-      if (id === '__basic') {
-        return {
-          kind: kind, id: id, art: null, glyph: '◦',
-          title: t(L, 'modeBasic'), sub: t(L, 'modeSection'),
-          desc: t(L, 'modeBasicDesc'),
-          rows: [[L === 'kr' ? '집기' : 'pinch', L === 'kr' ? '기본' : 'default'], [L === 'kr' ? '쓸기' : 'sweep', L === 'kr' ? '기본' : 'default']],
-          foot: st.mechMode == null ? t(L, 'modeInUse') : t(L, 'modeEquip')
-        };
-      }
-      const def = MECH_MODES.find((m) => m.id === id);
-      const mu = MODE_UNLOCKS.find((m) => m.id === id);
-      if (!def || !mu) return null;
-      const u = UPGRADES.find((x) => x.id === mu.upgrade);
-      const owned = (st.up[mu.upgrade] || 0) > 0;
-      return {
-        kind: kind, id: id, art: ICON_SRC[u.icon], glyph: MODE_GLYPH[id] || '◦',
-        title: def.name[L], sub: t(L, 'modeSection'),
-        desc: def.desc[L],
-        rows: [[t(L, 'tipNow'), owned ? (L === 'kr' ? '해금' : 'ON') : (L === 'kr' ? '잠금' : 'OFF')],
-          [L === 'kr' ? '단축키' : 'key', 'Q']],
-        foot: st.mechMode === id ? t(L, 'modeInUse') : owned ? t(L, 'tipClickEquip')
-          : t(L, 'tipClickBuy') + ' · ₩ ' + fmt(u.costs[0])
       };
     }
     if (kind === 'dev') {
@@ -1431,6 +1480,20 @@ export class UI {
         rows.push([L === 'kr' ? '바람 세기' : 'air', '×' + (Math.round((1 + BLOWER.levelPower * lvl) * t2.power * 100) / 100)]);
         rows.push([L === 'kr' ? '사거리(X)' : 'reach X', Math.round(diag * BLOWER.lengthBase * (1 + BLOWER.levelLength * lvl) * t2.len) + 'px']);
         rows.push([L === 'kr' ? '폭(Y)' : 'width Y', '×' + (Math.round((1 + BLOWER.levelWidth * lvl) * t2.width * 100) / 100)]);
+      } else if (id === 'vibrator') {
+        const lv1 = Math.max(1, lv || 1);
+        rows.push([t(L, 'tipLevel', { lv: lv, max: def.maxLevel }), lv ? 'Lv ' + lv : (L === 'kr' ? '미설치' : 'not placed')]);
+        rows.push([L === 'kr' ? '이송력' : 'carry', '×' + (1 + 0.42 * (lv1 - 1)).toFixed(2)]);
+        rows.push([L === 'kr' ? '작은 알 통과' : 'small pass', (4.4 + 0.85 * lv1).toFixed(1) + 'r']);
+      } else if (id === 'magnet') {
+        rows.push([t(L, 'tipLevel', { lv: lv, max: def.maxLevel }), lv ? 'Lv ' + lv : (L === 'kr' ? '미설치' : 'not placed')]);
+        rows.push([L === 'kr' ? '인식 반경' : 'radius', Math.round(190 + Math.max(1, lv) * 80) + 'px']);
+        rows.push([L === 'kr' ? '대상' : 'target', d && MATERIALS[d.pick] ? MATERIALS[d.pick].name[L] : (L === 'kr' ? '자동' : 'auto')]);
+      } else if (id === 'robot') {
+        rows.push([t(L, 'tipLevel', { lv: lv, max: def.maxLevel }), lv ? 'Lv ' + lv : (L === 'kr' ? '미설치' : 'not placed')]);
+        rows.push([L === 'kr' ? '팔 수' : 'arms', String(Math.min(3, Math.max(1, lv || 1)))]);
+        rows.push([L === 'kr' ? '한 번에' : 'per trip', String(1 + (lv >= 3 ? 1 : 0) + (lv >= 4 ? 1 : 0)) + (L === 'kr' ? '알' : '')]);
+        rows.push([L === 'kr' ? '이동 속도' : 'speed', Math.round(170 + Math.max(1, lv) * 70) + 'px/s']);
       } else {
         rows.push([t(L, 'tipLevel', { lv: lv, max: def.maxLevel }), lv ? 'Lv ' + lv : (L === 'kr' ? '미설치' : 'not placed')]);
       }
@@ -1486,6 +1549,7 @@ export class UI {
   }
 
   closeModal() {
+    const wasPaused = !!(this.game && this.game.paused);
     this.hideTip();
     this.closePopup();
     this.$.modal.classList.add('hidden');
@@ -1493,6 +1557,11 @@ export class UI {
     this.$modalOpen = false;
     this.modalKind = '';
     this.panelOpen = false;
+    // ─── v11 버그 수정 (젓가락 먹통의 큰 원인) ────────────────────────────
+    // 설정 창은 열면서 game.setPaused(true)를 한다. 그런데 닫을 때 다시 풀어
+    // 주는 곳이 없어서, Esc로 설정을 열었다가 닫으면 게임이 '영원히 일시정지'
+    // 상태로 남았다 — 화면은 멀쩡한데 좌클릭·우클릭·Space·정산이 모두 무시된다.
+    if (wasPaused) this.game.setPaused(false);
     if (this.game && this.game.resetInput) this.game.resetInput();
   }
 
@@ -1558,39 +1627,12 @@ export class UI {
     });
   }
 
+  // v11: 환생 창구는 [업그레이드 창 → 명인] 탭 하나로 통일했다.
   openPrestige() {
-    const g = this.game;
-    const L = this.lang;
-    const need = g.prestigeNeed ? g.prestigeNeed() : PRESTIGE.baseReq;
-    const earned = g.prestigeEarned ? g.prestigeEarned() : g.state.total;
-    const req = t(L, 'prestigeNeed', { n: '₩ ' + fmt(need) });
-    const seals = g.state.seals || 0;
-    const perksHtml = PRESTIGE_PERKS.map((pk) => {
-      const owned = !!(g.state.perks && g.state.perks[pk.id]);
-      const canBuy = !owned && seals >= pk.cost;
-      return '<button class="perk-card' + (owned ? ' owned' : '') + (canBuy ? ' buyable' : '') + '" data-perk="' + pk.id + '">' +
-        '<span class="pk-ico">' + pk.icon + '</span>' +
-        '<span class="pk-body"><b>' + pk.name[L] + '</b><i>' + pk.desc[L] + '</i></span>' +
-        '<span class="pk-cost">' + (owned ? '해금됨' : '인장 ' + pk.cost) + '</span>' +
-        '</button>';
-    }).join('');
-    const html =
-      '<h2>' + t(L, 'prestige') + '</h2><div class="modal-sub">MASTERY PERKS · 보유 인장 ' + seals + '개</div>' +
-      '<p>인장을 받으면 설비가 초기화되지만, 인장마다 모든 정산이 영구히 +15% 오릅니다. 인장을 받을수록 다음 인장의 조건이 높아집니다.</p>' +
-      '<div class="kv"><span>누적 환생 ×' + g.state.prestige + ' · 이번 인장까지</span><b>' + req + '</b></div>' +
-      '<div class="kv"><span>인장 이후 번 돈</span><b>₩ ' + fmt(Math.max(0, earned)) + ' / ₩ ' + fmt(need) + '</b></div>' +
-      '<div class="perk-grid">' + perksHtml + '</div>' +
-      '<button class="primary-btn wide" id="doPrestige" ' + (g.prestigeReady() ? '' : 'disabled') + '>' + t(L, 'prestigeDo') + ' (+인장 1)</button>' +
-      '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
-    const m = this.openModal(html, 'prestige', 'prestige');
-    const b = m.querySelector('#doPrestige');
-    if (b) b.addEventListener('click', () => g.doPrestige());
-    m.querySelectorAll('.perk-card').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        g.buyPerk(btn.dataset.perk);
-        this.openPrestige();
-      });
-    });
+    this.upTab = 'master';
+    if (this.modalKind === 'upgrades') { this.buildUpgradeWindow(); return; }
+    this.closeModal();
+    this.buildUpgradeWindow();
   }
 
   openReset() {
