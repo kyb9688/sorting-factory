@@ -5,8 +5,8 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r9c';
-import { fmtClock } from './game.js?v=20261201r9c';
+} from './config.js?v=20261201r9d';
+import { fmtClock } from './game.js?v=20261201r9d';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

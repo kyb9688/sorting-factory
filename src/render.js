@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r9c';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r9c';
+import { toolGeometry } from './physics.js?v=20261201r9d';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r9d';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -402,8 +402,8 @@ export class Renderer {
       ctx.save();
       roundRect(ctx, z.x, z.y, z.w, z.h, 22);
       const g = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
-      g.addColorStop(0, warm ? 'rgba(' + tint.rgb + ',0.20)' : cont ? 'rgba(' + tint.rgb + ',0.16)' : 'rgba(255,252,245,0.58)');
-      g.addColorStop(1, warm ? 'rgba(' + tint.rgb + ',0.07)' : cont ? 'rgba(' + tint.rgb + ',0.06)' : 'rgba(255,252,245,0.24)');
+      g.addColorStop(0, warm ? 'rgba(' + tint.rgb + ',0.14)' : cont ? 'rgba(' + tint.rgb + ',0.13)' : 'rgba(255,252,245,0.58)');
+      g.addColorStop(1, warm ? 'rgba(' + tint.rgb + ',0.05)' : cont ? 'rgba(' + tint.rgb + ',0.05)' : 'rgba(255,252,245,0.24)');
       ctx.fillStyle = g;
       ctx.fill();
 
@@ -1600,8 +1600,9 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
     g.beginPath();
     g.ellipse(0, 0, rx, ry, 0, 0, TAU);
     g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.20)';
-    g.lineWidth = 0.8;
+    // 백미는 크림색 테이블 위에서도 또렷하게: 살짝 진한 테두리
+    g.strokeStyle = 'rgba(96,74,48,0.46)';
+    g.lineWidth = 1.1;
     g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.75)';
     g.beginPath();
@@ -1780,8 +1781,8 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
   g.beginPath();
   g.ellipse(0, 0, r, r * squash, 0, 0, TAU);
   g.fill();
-  g.strokeStyle = 'rgba(0,0,0,0.18)';
-  g.lineWidth = 0.7;
+  g.strokeStyle = 'rgba(96,74,48,0.34)';
+  g.lineWidth = 0.9;
   g.stroke();
   g.fillStyle = 'rgba(255,255,255,0.55)';
   g.beginPath();
