@@ -415,7 +415,7 @@ export class AudioEngine {
       og.connect(this.amb);
       osc.start(t0);
       lfo.start(t0);
-    }).map(() => 0);
+    });
     // 아주 옅은 바람
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
