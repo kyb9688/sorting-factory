@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v13 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v14.7';
-import { NodeTreeView } from './tree.js?v=20261202v14.7';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v14.8';
+import { NodeTreeView } from './tree.js?v=20261202v14.8';
 
 const $id = (id) => document.getElementById(id);
 
@@ -474,7 +474,8 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
     if (g.mode === 'run') {
       if (g.collected > 0 || g.runTime > 1.2) d.startHint.classList.add('gone');
     } else {
-      d.startHint.classList.remove('gone');
+      // 타이틀·정산·별자리 위에서는 시작 힌트를 띄우지 않는다(오버레이에 비친다).
+      d.startHint.classList.add('gone');
     }
 
     // 충격파 힌트

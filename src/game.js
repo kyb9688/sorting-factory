@@ -9,7 +9,7 @@ import {
   BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
-} from './config.js?v=20261202v14.7';
+} from './config.js?v=20261202v14.8';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
