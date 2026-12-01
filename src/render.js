@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r9';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r9';
+import { toolGeometry } from './physics.js?v=20261201r9a';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r9a';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1314,9 +1314,9 @@ export class Renderer {
       ctx.closePath();
       const grd = ctx.createLinearGradient(g.base.x - pp.x * hw, g.base.y - pp.y * hw, g.base.x + pp.x * hw, g.base.y + pp.y * hw);
       if (look === 'silicone') {
-        grd.addColorStop(0, '#4a5560');
-        grd.addColorStop(0.42, '#aab6c1');
-        grd.addColorStop(1, '#39424b');
+        grd.addColorStop(0, '#39424b');
+        grd.addColorStop(0.42, '#8b98a4');
+        grd.addColorStop(1, '#2b323a');
       } else {
         grd.addColorStop(0, '#2c2f33');
         grd.addColorStop(0.4, '#6e747c');
@@ -1324,9 +1324,13 @@ export class Renderer {
       }
       ctx.fillStyle = grd;
       ctx.fill();
+      // a darker rim keeps the blade from melting into a pale table
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = 'rgba(38,46,54,0.55)';
+      ctx.stroke();
       // soft silicone lip along the working edge
       ctx.lineWidth = look === 'silicone' ? 6.5 : 5;
-      ctx.strokeStyle = look === 'silicone' ? '#eef3f7' : '#d9cfc0';
+      ctx.strokeStyle = look === 'silicone' ? '#cdd8e0' : '#d9cfc0';
       ctx.beginPath();
       ctx.moveTo(g.tips[0].x, g.tips[0].y);
       ctx.lineTo(g.tips[1].x, g.tips[1].y);
