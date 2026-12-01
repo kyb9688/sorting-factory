@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r18';
-import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r18';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r18';
+import { toolGeometry } from './physics.js?v=20261201r19';
+import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r19';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r19';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -754,10 +754,15 @@ export class Renderer {
       }
       const baseR = p.mat.r * world.scale;
       const art = GRAIN_SRC[p.matId] ? grainImage(p.matId) : null;
-      if (art && baseR >= 9) {
-        const lift = p.held ? 1.16 : 1;
-        const sc = (p.r / baseR) * lift;
-        const size = (baseR * 4.1) * sc;
+      // v10.3: 생성 스프라이트(128px)는 '줄여서' 그릴 때만 쓴다. 화면 배율(dpr)까지
+      // 계산해 원본 픽셀보다 크게 늘려 그리면 그게 바로 흐릿함의 원인 — 그럴 땐
+      // 해상도에 독립적인 벡터 드로잉이 훨씬 또렷하다.
+      const artSc = (p.r / baseR) * (p.held ? 1.16 : 1);
+      const artSize = (baseR * 4.1) * artSc;
+      const artNative = art ? Math.min(art.naturalWidth || art.width || 0, art.naturalHeight || art.height || 0) : 0;
+      if (art && baseR >= 9 && artSize * this.dpr <= artNative) {
+        const sc = artSc;
+        const size = artSize;
         if (p.held) {
           ctx.save();
           const sg = ctx.createRadialGradient(p.x + 4, p.y + 8, 1, p.x + 4, p.y + 8, p.r * 2.0);
@@ -2015,7 +2020,7 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
     g.ellipse(0, 0, rx, ry, 0, 0, TAU);
     g.fill();
     // 백미는 크림색 테이블 위에서도 또렷하게: 검은 선 대신 얇은 살색 경계
-    g.strokeStyle = 'rgba(124,96,66,0.30)';
+    g.strokeStyle = 'rgba(124,96,66,0.38)';
     g.lineWidth = 0.9;
     g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.75)';
@@ -2195,7 +2200,7 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
   g.beginPath();
   g.ellipse(0, 0, r, r * squash, 0, 0, TAU);
   g.fill();
-  g.strokeStyle = 'rgba(110,84,56,0.24)';
+  g.strokeStyle = 'rgba(110,84,56,0.30)';
   g.lineWidth = 0.9;
   g.stroke();
   g.fillStyle = 'rgba(255,255,255,0.55)';

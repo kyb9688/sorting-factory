@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r18';
+const VER = process.env.SF_VER || '20261201r19';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
@@ -1363,7 +1363,7 @@ function streamProbe(matId, opts) {
       /softShadowSprite\(\)/.test(renderSrc) && /ctx\.drawImage\(sh, -sx \/ 2, -sy \/ 2, sx, sy\)/.test(renderSrc));
     const shapeSrc = renderSrc.slice(renderSrc.indexOf('function drawGrainShape'));
     check('J3 알갱이 모양에 검은 외곽선이 없다', !/rgba\(0,0,0,0\.3/.test(shapeSrc) && !/rgba\(0,0,0,0\.4/.test(shapeSrc));
-    check('J4 백미 경계도 얇은 살색 (검은 선 아님)', /rgba\(124,96,66,0\.30\)/.test(shapeSrc));
+    check('J4 백미 경계도 얇은 살색 (검은 선 아님)', /rgba\(124,96,66,0\.3[0-9]\)/.test(shapeSrc));
   }
 
   // ── 23. 집기 범위는 정원 하나 ---------------------------------------------
@@ -1381,6 +1381,7 @@ function streamProbe(matId, opts) {
     check('J8 알갱이 앞에서 블러 필터를 끈다',
       /ctx\.filter = 'none';\s*\n\s*ctx\.imageSmoothingEnabled = true;/.test(renderSrc));
     check('J9 기기 배율(dpr)을 3배까지 그대로 쓴다', /Math\.min\(3, window\.devicePixelRatio/.test(mainSrc));
+    check('J9b 스프라이트는 축소할 때만 — 늘리면 벡터로', /artSize \* this\.dpr <= artNative/.test(renderSrc));
   }
 
   // ── 25. 우클릭 쓸기는 각도 고정, 회전은 휠로만 ----------------------------
@@ -1460,6 +1461,6 @@ if (failures.length) {
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('v9 기존 243 + v10 87 + v10.3 18 — 전부 통과');
+  console.log('v9 기존 243 + v10 87 + v10.3 19 — 전부 통과');
 }
 unseed();
