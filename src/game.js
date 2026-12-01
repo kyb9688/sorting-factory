@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r1b';
-import { World } from './physics.js?v=20261201r1b';
+} from './config.js?v=20261201r2';
+import { World } from './physics.js?v=20261201r2';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -57,10 +57,16 @@ export class Game {
     this.cleanBonus = 0;
   }
 
+  blankUpgrades() {
+    const up = {};
+    for (const u of UPGRADES) up[u.id] = 0;
+    return up;
+  }
+
   defaultState() {
     return {
       v: 4,
-      money: 0, total: 0, best: '—', batches: 0, prestige: 0, seals: 0,
+      money: 0, total: 0, best: '—', batches: 0, prestige: 0, seals: 0, prestigeMark: 0,
       stageMax: 1, current: 1,
       tool: 'wood', tools: ['wood'],
       mechMode: 'brush',
@@ -90,9 +96,10 @@ export class Game {
     const d = this.defaultState();
     const out = Object.assign(d, s || {});
     out.v = 4;
-    out.up = Object.assign({ batch: 0, pulse: 0, pinchCap: 0, tableWax: 0, zoneMagnet: 0, gold: 0, reach: 0, seal: 0 }, (s && s.up) || {});
+    out.up = Object.assign(this.blankUpgrades(), (s && s.up) || {});
     out.perks = Object.assign({}, (s && s.perks) || {});
     if (typeof out.seals !== 'number') out.seals = 0;
+    if (typeof out.prestigeMark !== 'number') out.prestigeMark = 0;
     out.settings = Object.assign({}, SETTINGS_DEFAULT, (s && s.settings) || {});
     out.meta = Object.assign(
       { playMs: 0, sortedTotal: 0, goldTotal: 0, perfects: 0, zenMs: 0, defects: 0, stages: {} },
@@ -514,7 +521,7 @@ export class Game {
     // visual: money float + grade stamp above the table
     const cx = this.tableRect.x + this.tableRect.w * 0.5;
     const cy = this.tableRect.y + this.tableRect.h * 0.5;
-    const contaminated = gi.grade.mult <= 0;
+    const contaminated = gi.grade.key === 'X';
     if (contaminated) {
       this.renderer.addText(cx, cy, t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }), '#e08a72', 26);
       this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, gi.grade.key + '  ' + Math.round(gi.purity * 100) + '%', gi.grade.color, 40);
@@ -563,7 +570,12 @@ export class Game {
   }
 
   toStage(id) {
-    if (id > this.state.stageMax) { this.audio.deny(); return; }
+    if (id > this.state.stageMax) {
+      this.audio.deny();
+      const st = STAGES[id - 1];
+      if (st) this.ui.toast(t(this.lang, 'stageNeed', { n: '₩ ' + fmt(st.unlockCost) }));
+      return;
+    }
     if (id === this.state.current) { this.ui.closeModal(); return; }
     this.state.current = id;
     this.save();
@@ -689,15 +701,22 @@ export class Game {
     this.ui.syncAll();
   }
 
-  prestigeReady() { return this.state.total >= PRESTIGE.baseReq; }
+  // each seal costs more than the last, and only earnings made *since* the last
+  // seal count - otherwise standing on a big lifetime total mints free seals
+  prestigeNeed() { return Math.round(PRESTIGE.baseReq * Math.pow(1.55, this.state.prestige || 0)); }
+
+  prestigeEarned() { return (this.state.total || 0) - (this.state.prestigeMark || 0); }
+
+  prestigeReady() { return this.prestigeEarned() >= this.prestigeNeed(); }
 
   doPrestige() {
     if (!this.prestigeReady()) return;
     this.state.prestige += 1;
     this.state.seals = (this.state.seals || 0) + 1;
+    this.state.prestigeMark = this.state.total;
     const keepStage = this.state.stageMax;
     this.state.money = 0;
-    this.state.up = { batch: 0, pulse: 0, pinchCap: 0, tableWax: 0, zoneMagnet: 0, gold: 0, reach: 0, seal: 0 };
+    this.state.up = this.blankUpgrades();
     this.state.tools = ['wood'];
     this.state.tool = 'wood';
     this.state.devices = [];
@@ -989,7 +1008,8 @@ export class Game {
 
     // audio feedback
     if (this.world.contactNoise > 0.05) this.audio.rustle(this.world.contactNoise, this.stage && this.stage.theme);
-    if (speed > 220 && (this.tool.sweeping || this.tool.wide)) this.audio.scrape(speed);
+    // a slow, careful ASMR stroke still drags wood over stone: keep it audible
+    if (speed > 60 && (this.tool.sweeping || this.tool.wide)) this.audio.scrape(speed);
     if (this.world.damaged && !this._dmgNoted) {
       this._dmgNoted = true;
       this.audio.crack();

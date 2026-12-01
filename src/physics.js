@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r1b';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r2';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -94,7 +94,7 @@ export class World {
       ang: Math.random() * TAU, spin: 0,
       gold: !!o.gold, held: false, dead: false,
       appear: o.appear == null ? 1 : o.appear,
-      sleep: 0, zone: -1, leaving: null,
+      sleep: 0, zone: -1, leaving: null, slick: 0,
       cracks: 0, tilt: (Math.random() * 2 - 1) * 0.22,
       seed: Math.random()
     };
@@ -328,13 +328,16 @@ export class World {
           // bring the grain up to the speed the shaft is moving at along the
           // contact normal (rather than adding every frame, which would rocket
           // a grain that stays in contact for several frames)
-          const target = Math.min(vn * 0.78 * push, 900);
+          const target = Math.min(vn * 1.0 * push, 1500);
           const cur = p.vx * nx + p.vy * ny;
           if (target > cur) {
             const add = target - cur;
             p.vx += nx * add;
             p.vy += ny * add;
           }
+          // the shaft glides the grain along the stone for a moment after the
+          // hit, so a committed stroke carries it instead of nudging it 20px
+          p.slick = Math.max(p.slick || 0, 0.16 + Math.min(0.18, speed / 6000));
           // shaft friction drags grains along the sweep direction
           p.vx += tvx * 0.06; p.vy += tvy * 0.06;
           p.spin += (tvx * ny - tvy * nx) * 0.0009;
@@ -740,6 +743,7 @@ export class World {
         const s = 0.55 + 0.45 * p.appear;
         p.r = p.mat.r * this.scale * s;
       }
+      if (p.slick > 0) p.slick = Math.max(0, p.slick - dt);
       const speed = Math.hypot(p.vx, p.vy);
       if (speed < 3.2) {
         p.sleep += dt;
@@ -747,7 +751,8 @@ export class World {
       } else {
         p.sleep = 0;
         // table friction with a hard stop
-        const decel = 320 + p.mat.friction * 2700 + speed * 2.0;
+        const slick = p.slick > 0 ? 0.16 : 1;
+        const decel = (320 + p.mat.friction * 2700 + speed * 2.0) * slick;
         const k = Math.max(0, 1 - (decel / Math.max(1, speed)) * dt);
         p.vx *= k; p.vy *= k;
       }
