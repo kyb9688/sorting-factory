@@ -1,7 +1,7 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r6a';
-import { fmtClock } from './game.js?v=20261201r6a';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r6b';
+import { fmtClock } from './game.js?v=20261201r6b';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry, handGeometry } from './physics.js?v=20261201r6a';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r6a';
+import { toolGeometry, handGeometry } from './physics.js?v=20261201r6b';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r6b';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -610,9 +610,9 @@ export class Renderer {
 
   // One-time control hint strip, shown on the very first stage-1 table.
   drawHintStrip(ctx, state) {
-    const t = this.table;
-    const cx = t.x + t.w * 0.5;
-    const y = t.y + t.h * 0.105;
+    const tb = this.table;
+    const cx = tb.x + tb.w * 0.5;
+    const y = tb.y + tb.h * 0.105;
     const a = Math.min(1, state.hintT / 1.6);
     ctx.save();
     ctx.globalAlpha = 0.92 * a;
