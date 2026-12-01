@@ -345,8 +345,7 @@ export class Renderer {
     const wood = image(TABLE_SRC);
     if (wood) {
       g.save();
-      g.globalAlpha = 0.26;
-      g.globalCompositeOperation = 'multiply';
+      g.globalAlpha = 0.30;
       g.drawImage(wood, t.x, t.y, t.w, t.h);
       g.restore();
     }

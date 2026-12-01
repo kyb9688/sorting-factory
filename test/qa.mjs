@@ -950,7 +950,7 @@ function streamProbe(matId, opts) {
     let missG = GEAR.filter((x) => !existsSync(join(REPO, 'assets/generated/gear/' + x.id + '.png'))).map((x) => x.id);
     let missD = Object.keys(DEVICES).filter((x) => !existsSync(join(REPO, 'assets/generated/devices/' + x + '.png')));
     check('H33 장비·장치 스프라이트가 있다', missG.length === 0 && missD.length === 0, missG.concat(missD).join(','));
-    const grainFiles = ASSETS ? ['lentil', 'coffee', 'millet', 'sand', 'burnt', 'stone', 'steel'] : [];
+    const grainFiles = ['lentil', 'coffee', 'burnt', 'stone', 'steel'];
     check('H34 곡물 스프라이트가 있다', grainFiles.every((x) => existsSync(join(REPO, 'assets/generated/grains/' + x + '.png'))));
     check('H35 테이블 질감·HUD 장식이 있다',
       existsSync(join(REPO, 'assets/generated/table/wood.jpg')) && existsSync(join(REPO, 'assets/generated/ui/plaque.png')));

@@ -60,11 +60,11 @@ export const DEVICE_SRC = {
 
 // 큰 알갱이(초반 배치)에만 쓰는 스프라이트. 아주 작게 그려지는 알갱이는
 // 캔버스 드로잉이 더 또렷해서 그쪽을 그대로 쓴다.
+// 아주 낱알이 큰 초반 배치에서만 쓴다(작을 때는 캔버스 드로잉이 더 또렷하다).
+// 여러 알이 뭉쳐 그려진 밀·모래 스프라이트는 일부러 넣지 않았다 — 한 알로 그려야 한다.
 export const GRAIN_SRC = {
   lentil: BASE + 'grains/lentil.png',
   coffee: BASE + 'grains/coffee.png',
-  millet: BASE + 'grains/millet.png',
-  sand: BASE + 'grains/sand.png',
   burnt: BASE + 'grains/burnt.png',
   stone: BASE + 'grains/stone.png',
   steel: BASE + 'grains/steel.png'
