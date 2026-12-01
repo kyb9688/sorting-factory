@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.9';
+import { COLORS, STAGES } from './config.js?v=20261202v13.10';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -491,7 +491,7 @@ export class Renderer {
     const last = tr[tr.length - 1];
     if (!last || Math.hypot(last.x - c.x, last.y - c.y) > 3) tr.push({ x: c.x, y: c.y, t: 0 });
     for (const p of tr) p.t += 0.016;
-    while (tr.length && tr[0].t > 0.55) tr.shift();
+    while (tr.length && tr[0].t > 0.4) tr.shift();
     if (tr.length > 2) {
       // 한 줄로 이어 그려 '구슬'처럼 끊기지 않게
       ctx.save();
@@ -504,13 +504,13 @@ export class Renderer {
       }
       const lastT = tr[tr.length - 1];
       ctx.lineTo(lastT.x, lastT.y);
-      ctx.strokeStyle = fever ? 'rgba(255,222,160,.16)' : 'rgba(205,240,255,.14)';
-      ctx.lineWidth = Math.max(7, R * 0.2);
+      ctx.strokeStyle = fever ? 'rgba(255,226,168,.10)' : 'rgba(214,244,255,.09)';
+      ctx.lineWidth = Math.max(5, R * 0.14);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
-      ctx.strokeStyle = fever ? 'rgba(255,238,196,.30)' : 'rgba(232,250,255,.26)';
-      ctx.lineWidth = Math.max(2, R * 0.05);
+      ctx.strokeStyle = fever ? 'rgba(255,242,204,.20)' : 'rgba(238,252,255,.17)';
+      ctx.lineWidth = Math.max(1.6, R * 0.035);
       ctx.stroke();
       ctx.restore();
     }
