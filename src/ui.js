@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r24';
-import { fmtClock } from './game.js?v=20261201r24';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r24';
+} from './config.js?v=20261201r25';
+import { fmtClock } from './game.js?v=20261201r25';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r25';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -403,9 +403,8 @@ function demoAngle(g, p) {
   g.beginPath(); g.moveTo(172 - gap * 0.5 - 5, y); g.lineTo(172 - gap * 0.5 - 9, y - 2.4); g.stroke();
   g.beginPath(); g.moveTo(172 + gap * 0.5 + 5, y); g.lineTo(172 + gap * 0.5 + 9, y - 2.4); g.stroke();
   g.restore();
-  iiTag(g, 172, 136, 'Shift+휠 · 벌림', true);
+  iiTag(g, 90, 134, 'Shift+휠 · 벌림', true);
 }
-
 // ── 데모 4: 불량 알갱이는 폐기함으로 ─────────────────────────────────────
 function demoBin(g, p) {
   iiWood(g);
