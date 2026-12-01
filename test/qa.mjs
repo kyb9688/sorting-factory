@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r19';
+const VER = process.env.SF_VER || '20261201r20';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
@@ -1118,7 +1118,7 @@ function streamProbe(matId, opts) {
   // ── 7. 픽업 반경 링 (v10.3: 타원 → 정원) ---------------------------------
   {
     check('I24 집히는 범위 링을 그린다', /drawPickupRing/.test(renderSrc) && /this\.drawPickupRing\(ctx, tool, world\)/.test(renderSrc));
-    check('I25 집는 동안 링이 진해진다', /const baseA = grabbing \? 0\.9/.test(renderSrc));
+    check('I25 집는 동안 링이 맥동하며 진해진다', /const pulse = 0\.5 \+ 0\.5 \* Math\.sin\(this\.time \* 14\)/.test(renderSrc) && /globalAlpha = 0\.95 \* \(0\.74 \+ pulse \* 0\.26\)/.test(renderSrc));
     check('I26 링은 벌림 폭을 따라 넓어진다', /const R = Math\.max\(7, gapHalf \+ margin\)/.test(renderSrc));
   }
 
@@ -1373,6 +1373,16 @@ function streamProbe(matId, opts) {
     check('J5 집기 범위를 정원(ctx.arc)으로 그린다',
       (ringSrc.match(/ctx\.arc\(tool\.x, tool\.y, R, 0, TAU\)/g) || []).length >= 2);
     check('J6 타원(ellipse) 가이드는 사라졌다', !/ctx\.ellipse/.test(ringSrc));
+    check('J16 평상시 링은 고대비 3중(헤일로·브라운 외곽 점선·크림 점선)',
+      /헤일로/.test(ringSrc) && /rgba\(56,32,10,1\)/.test(ringSrc) &&
+      /rgba\(255,250,226,1\)/.test(ringSrc) && /lineWidth = 4\.4/.test(ringSrc) &&
+      /const dash = \[7, 6\]/.test(ringSrc));
+    check('J17 집는 중에는 금색 실선으로 구분한다',
+      /rgba\(255,214,120,0\.98\)/.test(ringSrc) &&
+      /if \(grabbing\) \{[\s\S]*?setLineDash\(\[\]\)/.test(ringSrc) &&
+      /setLineDash\(dash\)/.test(ringSrc));
+    check('J18 평상시에도 옅은 내부 틴트로 면적을 보인다',
+      /rgba\(255,244,206,0\.10\)/.test(ringSrc));
   }
 
   // ── 24. 선명도: 고품질 리샘플링 · 블러 미전염 · dpr ----------------------

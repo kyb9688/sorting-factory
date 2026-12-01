@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r19';
-import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r19';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r19';
+import { toolGeometry } from './physics.js?v=20261201r20';
+import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r20';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r20';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1451,32 +1451,62 @@ export class Renderer {
     const margin = Math.max(2.4, (tool.grab || 15) * s * (tool.blade ? 0.72 : 0.62));
     const R = Math.max(7, gapHalf + margin);
     ctx.save();
-    const baseA = grabbing ? 0.95 : (tool.sweeping ? 0.8 : 0.66);
-    const pulse = grabbing ? 0.5 + 0.5 * Math.sin(this.time * 14) : 0;
-    ctx.globalAlpha = baseA * (0.72 + pulse * 0.28);
-    // 아주 얇은 안쪽 틴트: 원이 어느 쪽으로 열려 있는지가 아니라 '면적'으로 보이게
+
+    // ── 집는 중: 금색 실선이 맥동 — 평상시 점선 링과 한눈에 구분된다 ────────
     if (grabbing) {
-      ctx.fillStyle = 'rgba(255,226,150,0.10)';
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 14);
+      ctx.globalAlpha = 0.95 * (0.74 + pulse * 0.26);
+      ctx.fillStyle = 'rgba(255,226,150,0.14)';
       ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(72,44,12,0.44)';
+      ctx.lineWidth = 5.0;
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,214,120,0.98)';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255,240,196,0.98)';
+      ctx.beginPath(); ctx.arc(tool.x, tool.y, 3.0, 0, TAU); ctx.fill();
+      ctx.restore();
+      return R;
     }
-    // 두 겹: 밝은 테이블에도 어두운 테이블에도 읽히게 어두운 받침 + 밝은 선
-    ctx.strokeStyle = 'rgba(58,42,26,0.30)';
-    ctx.lineWidth = grabbing ? 3.4 : 3.0;
-    ctx.setLineDash(grabbing ? [] : [6, 6]);
-    ctx.beginPath();
-    ctx.arc(tool.x, tool.y, R, 0, TAU);
-    ctx.stroke();
-    ctx.strokeStyle = grabbing ? 'rgba(255,226,150,0.98)' : 'rgba(255,253,244,0.96)';
-    ctx.lineWidth = grabbing ? 2.2 : 1.5;
-    ctx.setLineDash(grabbing ? [] : [6, 6]);
-    ctx.beginPath();
-    ctx.arc(tool.x, tool.y, R, 0, TAU);
-    ctx.stroke();
+
+    // ── 평상시(idle): 어떤 밝기/색의 테이블 위에서도 또렷한 고대비 2중 링 ────
+    //   바깥 얇은 크림 헤일로 + 진한 브라운 외곽 점선 + 그 위의 선명한 크림 점선
+    const a = tool.sweeping ? 1 : 0.92;
+    const dash = [7, 6];
+    // 옅은 내부 틴트: 원이 배경에 묻히지 않고 '면적'으로 떠 보이게
+    ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(255,244,206,0.10)';
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, TAU); ctx.fill();
+    // 1) 바깥 헤일로: 크림빛이 부드럽게 번지는 테두리 (어두운 테이블에서 경계를 만든다)
+    ctx.globalAlpha = 0.30 * a;
+    ctx.strokeStyle = 'rgba(255,252,236,1)';
+    ctx.lineWidth = 9;
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, R + 1.5, 0, TAU); ctx.stroke();
+    // 2) 바깥쪽 얇은 크림 링: 원의 끝을 또렷하게 잡아 준다
+    ctx.globalAlpha = 0.75 * a;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, R + 4.2, 0, TAU); ctx.stroke();
+    // 3) 진한 브라운 점선 외곽: 밝은 나무/리넨 위에서도 대비가 살아 있다
+    ctx.globalAlpha = 0.74 * a;
+    ctx.strokeStyle = 'rgba(56,32,10,1)';
+    ctx.lineWidth = 4.4;
+    ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, TAU); ctx.stroke();
+    // 4) 그 위의 선명한 크림 점선: 어두운 테이블에서도 밝게 읽힌다
+    ctx.globalAlpha = 0.98 * a;
+    ctx.strokeStyle = 'rgba(255,250,226,1)';
+    ctx.lineWidth = 2.1;
+    ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, TAU); ctx.stroke();
     ctx.setLineDash([]);
     // 접점의 작은 점: 집게가 닿는 중심
-    ctx.globalAlpha = grabbing ? 1 : 0.8;
-    ctx.fillStyle = grabbing ? 'rgba(255,238,190,0.95)' : 'rgba(255,250,232,0.9)';
-    ctx.beginPath(); ctx.arc(tool.x, tool.y, grabbing ? 2.8 : 2.0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = 'rgba(255,250,228,1)';
+    ctx.beginPath(); ctx.arc(tool.x, tool.y, 2.2, 0, TAU); ctx.fill();
     ctx.restore();
     return R;
   }
