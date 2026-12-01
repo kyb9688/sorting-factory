@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r5';
-import { World } from './physics.js?v=20261201r5';
+} from './config.js?v=20261201r5b';
+import { World } from './physics.js?v=20261201r5b';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -493,8 +493,11 @@ export class Game {
     // streak / fever bookkeeping first: this cash counts toward the chain it
     // is completing, so an A-or-better result gets the multiplier it earned
     const aPlus = gi.grade.rank >= 4;
+    // a two-grain "perfect" tray must not keep a ×2 streak and the fever meter
+    // alive - the streak belongs to real batches
+    const tinyTray = done < 12 || complete < 0.2;
     const prevStreak = this.state.streak || 0;
-    if (aPlus) {
+    if (aPlus && !tinyTray) {
       this.state.streak = prevStreak + 1;
       this.state.bestStreak = Math.max(this.state.bestStreak || 0, this.state.streak);
       const before = this.state.feverCharge;
@@ -502,6 +505,8 @@ export class Game {
       if (this.state.feverCharge >= 1 && before < 1 && this.state.feverT <= 0) {
         this.ui.toast(t(this.lang, 'feverCharged'));
       }
+    } else if (aPlus && tinyTray) {
+      if (done >= 3) this.ui.toast(t(this.lang, 'tinyTray'));
     } else {
       this.state.streak = 0;
       this.state.feverCharge = Math.max(0, (this.state.feverCharge || 0) - FEVER.chargeDecay);
