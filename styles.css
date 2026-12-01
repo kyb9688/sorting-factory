@@ -746,9 +746,9 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
   padding: 1px 4px; border-radius: 5px;
   background: #efe3cf; color: var(--ink-3);
 }
-.t-pips { display: inline-flex; gap: 3px; align-items: center; height: 8px; }
-.t-pips i { width: 7px; height: 7px; border-radius: 99px; background: #e6dac4; box-shadow: inset 0 0 0 1px rgba(150, 120, 80, 0.28); }
-.t-pips i.on { background: var(--sage); box-shadow: inset 0 0 0 1px rgba(60, 96, 52, 0.35); }
+.t-pips { display: inline-flex; gap: 4px; align-items: center; height: 10px; }
+.t-pips i { width: 8px; height: 8px; border-radius: 99px; background: #efe5d4; box-shadow: inset 0 0 0 1.2px rgba(140, 110, 72, 0.45); }
+.t-pips i.on { background: var(--sage); box-shadow: inset 0 0 0 1px rgba(52, 84, 46, 0.55), 0 0 0 1px rgba(255,255,255,0.6); }
 .t-pips em { font-style: normal; font-size: 8.5px; color: var(--ink-3); margin-left: 2px; }
 .t-acts { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 .t-acts .mini { font-size: 9.5px; padding: 3px 6px; border-radius: 7px; }
