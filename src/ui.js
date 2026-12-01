@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r2';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r3';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -392,20 +392,24 @@ export class UI {
   openHelp() {
     const L = this.lang;
     const body = t(L, 'helpBody').split('\n').map((line) => '<p>' + line + '</p>').join('');
+    const rows = [
+      ['마우스 이동', L === 'kr' ? '젓가락 조준 (닿지 않으면 밀리지 않음)' : 'aim the chopsticks (hover never pushes)'],
+      ['좌클릭 드래그', L === 'kr' ? '쓸어 밀기 — 이동 방향으로 각도가 따라 돈다' : 'sweep — the tips turn with your drag'],
+      ['우클릭 홀드', L === 'kr' ? '콕 집어 옮기기 (가리킨 종류만)' : 'pinch & carry (same kind only)'],
+      ['Shift + 좌클릭', L === 'kr' ? 'V자로 넓게 밀기' : 'wide V-plow'],
+      ['휠 · E', L === 'kr' ? '젓가락 벌림 조절' : 'spread the tips'],
+      ['Q', L === 'kr' ? '분류 방식 전환 (5종)' : 'cycle the 5 sorting mechanisms'],
+      ['Space', L === 'kr' ? '테이블 톡 — 무리가 풀린다' : 'table tap — loosens the pile'],
+      ['Enter', L === 'kr' ? '정산' : 'cash in'],
+      ['Tab', L === 'kr' ? '업그레이드 & 장치' : 'upgrades & devices'],
+      ['H', L === 'kr' ? '젠 모드 (HUD 숨김)' : 'zen mode'],
+      ['Esc', L === 'kr' ? '설정 · 일시정지' : 'settings / pause']
+    ];
     const html =
       '<h2>' + t(L, 'helpTitle') + '</h2>' +
       '<div class="modal-sub">KEYBOARD &amp; MOUSE</div>' +
       '<div class="help-grid">' +
-      '<div><kbd>마우스</kbd><span>' + (L === 'kr' ? '쓸기' : 'sweep') + '</span></div>' +
-      '<div><kbd>' + (L === 'kr' ? '왼쪽 홀드' : 'LMB hold') + '</kbd><span>' + (L === 'kr' ? '집기' : 'pinch') + '</span></div>' +
-      '<div><kbd>' + (L === 'kr' ? '오른쪽 홀드' : 'RMB hold') + '</kbd><span>' + (L === 'kr' ? 'V자 넓은 밀기' : 'V-plow') + '</span></div>' +
-      '<div><kbd>휠</kbd><span>' + (L === 'kr' ? '벌림' : 'spread') + '</span></div>' +
-      '<div><kbd>1 - 4</kbd><span>' + (L === 'kr' ? '도구 교체' : 'tools') + '</span></div>' +
-      '<div><kbd>Space</kbd><span>' + (L === 'kr' ? '테이블 톡' : 'table tap') + '</span></div>' +
-      '<div><kbd>Enter</kbd><span>' + (L === 'kr' ? '정산' : 'cash in') + '</span></div>' +
-      '<div><kbd>Tab</kbd><span>' + (L === 'kr' ? '설비 패널' : 'drawer') + '</span></div>' +
-      '<div><kbd>H</kbd><span>' + (L === 'kr' ? '젠 모드' : 'zen') + '</span></div>' +
-      '<div><kbd>Esc</kbd><span>' + (L === 'kr' ? '설정' : 'settings') + '</span></div>' +
+      rows.map((r) => '<div><kbd>' + r[0] + '</kbd><span>' + r[1] + '</span></div>').join('') +
       '</div>' + body +
       '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
     this.openModal(html, 'help', 'help');
@@ -516,7 +520,8 @@ export class UI {
       '<div><kbd>H</kbd><span>' + (L === 'kr' ? '젠 모드' : 'zen') + '</span></div>' +
       '<div><kbd>F11</kbd><span>' + (L === 'kr' ? '전체화면' : 'fullscreen') + '</span></div>' +
       '</div>' +
-      '<div class="modal-actions"><button class="ghost-btn danger" id="btnReset2">' + t(L, 'reset') + '</button>' +
+      '<div class="modal-actions"><button class="ghost-btn" id="btnHelp2">' + t(L, 'help') + '</button>' +
+      '<button class="ghost-btn danger" id="btnReset2">' + t(L, 'reset') + '</button>' +
       '<button class="primary-btn" id="btnResume"><span class="pb-main">' + t(L, 'resume') + '</span></button></div>';
 
     g.setPaused(true);
@@ -585,6 +590,7 @@ export class UI {
     });
 
     m.querySelector('#btnResume').addEventListener('click', () => this.closeModal());
+    m.querySelector('#btnHelp2').addEventListener('click', () => this.openHelp());
     m.querySelector('#btnReset2').addEventListener('click', () => { this.openReset(); });
     setTimeout(() => { const r = m.querySelector('#btnResume'); if (r) r.focus(); }, 30);
   }

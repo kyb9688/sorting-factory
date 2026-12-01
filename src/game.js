@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r2';
-import { World } from './physics.js?v=20261201r2';
+} from './config.js?v=20261201r3';
+import { World } from './physics.js?v=20261201r3';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -352,7 +352,7 @@ export class Game {
       return;
     }
     this.audio.deny();
-    this.ui.toast(t(this.lang, 'toolLocked', { name: def.name[this.lang] }));
+    this.ui.toast(t(this.lang, 'toolLockedPrice', { name: def.name[this.lang], n: '₩ ' + fmt(def.cost) }));
   }
 
   // ------------------------------------------------------------------ batch
@@ -428,7 +428,7 @@ export class Game {
     this.sinceCash = 0;
     this.autoTimer = 0;
     // the one-time control hint rides on the first stage-1 table
-    if (this.state.current === 1 && !this.state.flags.hintDone) this.state.hintT = 15;
+    if (this.state.current === 1 && (!this.state.flags.hintDone || (this.state.batches || 0) < 3) && this.state.batches < 3) this.state.hintT = 15;
     if (!first) this.audio.pour();
     this.renderer.addSparkle(this.tableRect.x + this.tableRect.w * 0.5, this.tableRect.y + this.tableRect.h * 0.42, 14, 'rgba(255,240,210,');
     this.ui.syncAll();

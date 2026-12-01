@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r2';
-import { AudioEngine } from './audio.js?v=20261201r2';
-import { Game } from './game.js?v=20261201r2';
-import { UI } from './ui.js?v=20261201r2';
+import { Renderer } from './render.js?v=20261201r3';
+import { AudioEngine } from './audio.js?v=20261201r3';
+import { Game } from './game.js?v=20261201r3';
+import { UI } from './ui.js?v=20261201r3';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -267,16 +267,15 @@ window.addEventListener('keydown', (e) => {
     game.toolAt(Number(k) - 1);
     return;
   }
-  if (k === 'q' || k === 'Q') {
-    tool.spread = Math.max(-0.35, tool.spread - 0.12);
-    tool.spreadHint = 1.7;
-  } else if (k === 'e' || k === 'E') {
+  // Q belongs to the mechanism switch above; E opens the tips up
+  if (k === 'e' || k === 'E') {
     tool.spread = Math.min(1.4, tool.spread + 0.12);
+    tool.spreadHint = 1.7;
+  } else if (k === 'w' || k === 'W') {
+    tool.spread = Math.max(-0.35, tool.spread - 0.12);
     tool.spreadHint = 1.7;
   } else if (k === 'Shift') {
     tool.wide = true;
-  } else if (k === 'p' || k === 'P') {
-    tool.pinching = !tool.pinching;
   }
 });
 window.addEventListener('keyup', (e) => {
