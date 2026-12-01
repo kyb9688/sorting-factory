@@ -10,7 +10,7 @@ next run plays visibly differently. One run ≈ one minute.
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
 ```bash
-node test/qa.mjs      # PASS 207 / FAIL 0
+node test/qa.mjs      # PASS 210 / FAIL 0
 npm run serve         # http://localhost:8080
 ```
 
@@ -83,11 +83,11 @@ src/audio.js        WebAudio 합성: 착지 아르페지오·바람·충격파·
 src/tree.js         별자리 팬/줌/히트테스트/그리기
 src/ui.js           HUD·정산·별자리 패널·설정, DOM 스텁으로 테스트 가능
 src/main.js         부트·입력·메인 루프
-test/qa.mjs         207 checks (Node에서 실제 모듈 실행, 캔버스/DOM만 스텁)
+test/qa.mjs         210 checks (Node에서 실제 모듈 실행, 캔버스/DOM만 스텁)
 ```
 
 ## 배포
-`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v13.x`를
+`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v13.10`을
 `index.html`·`src/*.js`·`test/qa.mjs`에서 일괄 갱신한다.
 
 ## AI 루프
