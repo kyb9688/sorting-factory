@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.2';
+import { COLORS, STAGES } from './config.js?v=20261202v13.3';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -384,13 +384,15 @@ export class Renderer {
         ctx.globalAlpha = 1;
       }
 
-      // 라벨
+      // 라벨 — 그릇 색 밝기에 따라 잉크를 바꾼다
+      const lum = luminance(col.fill);
+      const ink = lum > 0.6 ? 'rgba(28,20,12,.82)' : 'rgba(255,252,244,.92)';
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(20,16,12,.72)';
+      ctx.fillStyle = ink;
       ctx.font = `600 ${11 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
       ctx.fillText(col.name, h.x, y + hh * 0.66);
       ctx.font = `700 ${13 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
-      ctx.fillStyle = '#fffdf6';
+      ctx.fillStyle = lum > 0.6 ? '#fffdf6' : ink;
       ctx.shadowColor = 'rgba(0,0,0,.5)';
       ctx.shadowBlur = 4;
       ctx.fillText(String(h.count || 0), h.x, y + hh * 0.88);
@@ -449,10 +451,39 @@ export class Renderer {
     const fever = game.feverTime > 0;
     const t = this.time;
 
-    // 소용돌이 그림자 웅덩이
+    // 쓸고 지나간 자리 — 마지막 몇 초의 궤적이 옅게 남는다
+    if (!this._trail) this._trail = [];
+    const tr = this._trail;
+    const last = tr[tr.length - 1];
+    if (!last || Math.hypot(last.x - c.x, last.y - c.y) > 3) tr.push({ x: c.x, y: c.y, t: 0 });
+    for (const p of tr) p.t += 0.016;
+    while (tr.length && tr[0].t > 0.55) tr.shift();
+    if (tr.length > 2) {
+      for (let i = 1; i < tr.length; i++) {
+        const a = (1 - tr[i].t / 0.55) * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(tr[i - 1].x, tr[i - 1].y);
+        ctx.lineTo(tr[i].x, tr[i].y);
+        ctx.strokeStyle = fever ? `rgba(255,220,150,${a})` : `rgba(190,235,255,${a})`;
+        ctx.lineWidth = (R * 0.5) * (1 - i / tr.length) + 2;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+    }
+
+    // 소용돌이 그림자 웅덩이 (테이블에서 살짝 떠 보이게)
+    const shadow = ctx.createRadialGradient(c.x, c.y + R * 0.12, R * 0.1, c.x, c.y + R * 0.12, R * 1.05);
+    shadow.addColorStop(0, 'rgba(20,10,4,.20)');
+    shadow.addColorStop(0.7, 'rgba(20,10,4,.08)');
+    shadow.addColorStop(1, 'rgba(20,10,4,0)');
+    ctx.fillStyle = shadow;
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y + R * 0.12, R * 1.05, R * 0.92, 0, 0, TAU);
+    ctx.fill();
+
     const grad = ctx.createRadialGradient(c.x, c.y, R * 0.08, c.x, c.y, R);
-    grad.addColorStop(0, fever ? 'rgba(255,214,120,.42)' : 'rgba(190,235,255,.30)');
-    grad.addColorStop(0.55, fever ? 'rgba(255,170,80,.12)' : 'rgba(160,210,255,.10)');
+    grad.addColorStop(0, fever ? 'rgba(255,224,150,.55)' : 'rgba(210,245,255,.42)');
+    grad.addColorStop(0.5, fever ? 'rgba(255,170,80,.20)' : 'rgba(170,225,255,.16)');
     grad.addColorStop(1, 'rgba(160,210,255,0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -460,11 +491,12 @@ export class Renderer {
     ctx.fill();
 
     // 회전하는 나선 팔
-    const arms = fever ? 6 : 4;
+    const arms = fever ? 6 : 5;
     const spin = t * (fever ? 4.6 : 3.2);
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.lineCap = 'round';
+    ctx.globalCompositeOperation = 'lighter';
     for (let a = 0; a < arms; a++) {
       const base = spin + (a / arms) * TAU;
       ctx.beginPath();
@@ -477,8 +509,8 @@ export class Renderer {
         if (k === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = fever ? `rgba(255,214,120,${0.5 - a * 0.05})` : `rgba(200,240,255,${0.34 - a * 0.045})`;
-      ctx.lineWidth = (2.4 - a * 0.15) * s;
+      ctx.strokeStyle = fever ? `rgba(255,214,120,${0.72 - a * 0.07})` : `rgba(205,243,255,${0.55 - a * 0.06})`;
+      ctx.lineWidth = (3.4 - a * 0.25) * s;
       ctx.stroke();
     }
     // 중심
@@ -487,8 +519,20 @@ export class Renderer {
     core.addColorStop(1, 'rgba(200,240,255,0)');
     ctx.fillStyle = core;
     ctx.beginPath();
-    ctx.arc(0, 0, R * 0.26, 0, TAU);
+    ctx.arc(0, 0, R * 0.3, 0, TAU);
     ctx.fill();
+    // 소용돌이에 휘감긴 빛 티끌
+    for (let i = 0; i < 14; i++) {
+      const a = spin * 1.6 + (i / 14) * TAU;
+      const rad = R * (0.24 + (i % 7) * 0.1);
+      const tw = 0.35 + 0.65 * Math.sin(t * 5 + i);
+      ctx.globalAlpha = 0.18 + tw * 0.4;
+      ctx.fillStyle = fever ? '#ffe6a8' : '#d8f6ff';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rad, Math.sin(a) * rad * 0.92, 1.3 + tw * 1.4, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     ctx.restore();
 
     // 궤도에 붙잡힌 알갱이
@@ -957,5 +1001,14 @@ function hexRgb(hex) {
 }
 
 function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
+
+function luminance(hex) {
+  const h = hex.replace('#', '');
+  const n = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const r = parseInt(n.slice(0, 2), 16) / 255;
+  const g = parseInt(n.slice(2, 4), 16) / 255;
+  const b = parseInt(n.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
 
 export { shade, hexRgb };

@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v13 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.2';
-import { NodeTreeView } from './tree.js?v=20261202v13.2';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v13.3';
+import { NodeTreeView } from './tree.js?v=20261202v13.3';
 
 const $id = (id) => document.getElementById(id);
 
@@ -22,6 +22,8 @@ export class UI {
       feverFill: $id('feverFill'),
       comboBlock: $id('comboBlock'),
       manaValue: $id('manaValue'),
+      scoreValue: $id('scoreValue'),
+      bestValue: $id('bestValue'),
       stageNum: $id('stageNum'),
       stageName: $id('stageName'),
       stageGoal: $id('stageGoal'),
@@ -382,7 +384,10 @@ export class UI {
 d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 100).toFixed(1) + '%';
     d.comboBlock.classList.toggle('full', g.feverGauge > 0.85);
 
-    // 마력
+    // 점수 / 마력
+    if (L.score !== g.score) { d.scoreValue.textContent = fmt(g.score); L.score = g.score; }
+    const best = g.state.best[g.state.stage] || 0;
+    if (L.best !== best) { d.bestValue.textContent = best ? '최고 ' + fmt(best) : ''; L.best = best; }
     if (L.mana !== g.state.mana) { d.manaValue.textContent = fmt(g.state.mana); L.mana = g.state.mana; }
 
     // 스테이지
@@ -476,6 +481,9 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
     const g = this.game;
     this.last = {};
     this.dom.manaValue.textContent = fmt(g.state.mana);
+    this.dom.scoreValue.textContent = fmt(g.score || 0);
+    const best0 = g.state.best[g.state.stage] || 0;
+    this.dom.bestValue.textContent = best0 ? '최고 ' + fmt(best0) : '';
     this.dom.treeMana.textContent = fmt(g.state.mana);
     const st = g.stage();
     this.dom.stageNum.textContent = String(st.idx).padStart(2, '0');

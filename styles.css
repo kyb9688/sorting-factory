@@ -1,4 +1,4 @@
-/* 쓱싹 분류대 v13 (20261202v13.2) — 소용돌이 스위퍼 UI
+/* 쓱싹 분류대 v13 (20261202v13.3) — 소용돌이 스위퍼 UI
    어두운 우주 + 따뜻한 나무 테이블의 대비. 숫자는 크고 또렷하게. */
 
 :root {
@@ -161,7 +161,12 @@ kbd {
 }
 .hud-combo.full .hc-fever i { background: linear-gradient(90deg, #ffd75e, #ff8a5c); }
 
-.hud-mana { margin-left: auto; text-align: right; line-height: 1.1; white-space: nowrap; }
+.hud-score { text-align: right; line-height: 1.05; min-width: 92px; }
+.hud-score .hs-label { display: block; font-size: 9.5px; letter-spacing: 1.4px; color: var(--ink-dim); }
+.hud-score b { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -0.4px; color: #fff6df; }
+.hud-score small { display: block; font-size: 9.5px; color: rgba(255, 215, 94, 0.85); font-variant-numeric: tabular-nums; }
+
+.hud-mana { margin-left: 4px; text-align: right; line-height: 1.1; white-space: nowrap; }
 .hm-label { display: block; font-size: 9.5px; letter-spacing: 1.4px; color: var(--ink-dim); }
 .hud-mana b { font-size: 20px; color: var(--gold); font-variant-numeric: tabular-nums; letter-spacing: -0.4px; }
 .hud-mana b::before { content: "✦ "; font-size: 13px; opacity: 0.75; }
@@ -420,11 +425,16 @@ body.muted .icon-btn .ico-off { display: block; }
 .st-stage i { font-style: normal; font-size: 11px; color: var(--ink-dim); }
 .st-rank {
   font-family: var(--serif);
-  font-size: 58px; font-weight: 700; line-height: 1;
+  font-size: 46px; font-weight: 700; line-height: 1;
   color: var(--gold);
   text-shadow: 0 0 30px rgba(255, 215, 94, 0.4);
-  transform: rotate(-6deg);
-  padding: 0 8px;
+  transform: rotate(-7deg);
+  padding: 10px 16px 6px;
+  min-width: 86px;
+  text-align: center;
+  border: 3px double currentColor;
+  border-radius: 14px;
+  opacity: 0.92;
 }
 .st-score { margin: 14px 0 4px; display: flex; flex-direction: column; gap: 2px; }
 .st-score span { font-size: 11px; letter-spacing: 1px; color: var(--ink-dim); }
@@ -483,6 +493,10 @@ body.muted .icon-btn .ico-off { display: block; }
   backdrop-filter: blur(4px);
   display: grid;
   grid-template-rows: 64px 1fr 74px;
+  grid-template-columns: 100%;
+  align-items: stretch;
+  justify-content: stretch;
+  justify-items: stretch;
   padding: 0;
   animation: fadeIn 0.2s;
 }

@@ -7,7 +7,7 @@
 // 이 파일은 게임의 모든 '숫자와 데이터'를 담는다. game.js(시뮬레이션),
 // render.js(그리기), ui.js(화면), tree.js(노드 별자리)가 여기서만 값을 읽는다.
 
-export const VERSION = '20261202v13.2';
+export const VERSION = '20261202v13.3';
 export const VERSION_LABEL = 'v13 · SWEEPER REBOOT';
 
 // ────────────────────────────────────────────────────────────────── 런 규칙
@@ -27,15 +27,15 @@ export const RUN = {
 
 // ──────────────────────────────────────────────────────────── 소용돌이 코어
 export const VORTEX = {
-  baseRadius: 82,        // 기준 해상도(1280×720)에서의 흡입 반경(px)
+  baseRadius: 104,        // 기준 해상도(1280×720)에서의 흡입 반경(px)
   coreRatio: 0.30,       // 반경 대비 '빨려 들어가는 중심' 비율
   orbitRatio: 0.46,      // 중심에 잡힌 알갱이가 도는 궤도 반경 비율
   suction: 2050,         // 중심으로 당기는 가속(px/s²)
   spin: 4.2,             // 회전(소용돌이) 가속
   drag: 2.6,             // 알갱이 감쇠
   orbitSpeed: 5.4,       // 궤도 회전 속도(rad/s)
-  baseRate: 9,           // 초당 발사 수(기본)
-  radiusGrow: 0.22,      // 빠르게 휘두를 때 반경이 커지는 비율
+  baseRate: 11,          // 초당 발사 수(기본)
+  radiusGrow: 0.3,      // 빠르게 휘두를 때 반경이 커지는 비율
   radiusSpeedRef: 900,   // 위 성장이 최대가 되는 커서 속도(px/s)
   idleRadius: 0.86,      // 멈춰 있을 때 반경 배율
   launchMin: 0.06,       // 발사 간격 하한(초)
@@ -127,7 +127,7 @@ export const SPECIAL = {
   goldChance: 0.035,
   goldMult: 5,
   giantChance: 0.02,
-  giantRadius: 21,
+  giantRadius: 24,
   giantCharge: 1.5,      // 소용돌이에 이만큼 붙잡혀 있으면 스스로 깨진다(초)
   giantFragments: 10,
   resonanceChance: 0.012,
@@ -142,23 +142,23 @@ export const SPECIAL = {
 // value는 스테이지 배율과 곱해진다. shape는 render.js가 쓰는 그림 종류.
 export const COLORS = [
   {
-    id: 'amber', name: '렌틸콩', en: 'LENTIL', value: 10, radius: 6.2,
+    id: 'amber', name: '렌틸콩', en: 'LENTIL', value: 10, radius: 7.8,
     fill: '#e9a447', dark: '#b96f22', light: '#ffd79a', glow: 'rgba(233,164,71,.55)', shape: 'lentil'
   },
   {
-    id: 'ivory', name: '백미', en: 'RICE', value: 12, radius: 6.8,
+    id: 'ivory', name: '백미', en: 'RICE', value: 12, radius: 8.4,
     fill: '#f6efdf', dark: '#c9bda2', light: '#fffdf6', glow: 'rgba(246,239,223,.6)', shape: 'rice'
   },
   {
-    id: 'jade', name: '청보리', en: 'BARLEY', value: 17, radius: 6.6,
+    id: 'jade', name: '청보리', en: 'BARLEY', value: 17, radius: 8.2,
     fill: '#79c08c', dark: '#3f8256', light: '#c6f0cd', glow: 'rgba(121,192,140,.55)', shape: 'barley'
   },
   {
-    id: 'amethyst', name: '보라밀', en: 'VIOLET WHEAT', value: 24, radius: 6.9,
+    id: 'amethyst', name: '보라밀', en: 'VIOLET WHEAT', value: 24, radius: 8.6,
     fill: '#a98be6', dark: '#6a4cb0', light: '#e2d4ff', glow: 'rgba(169,139,230,.6)', shape: 'wheat'
   },
   {
-    id: 'cosmic', name: '별가루', en: 'STARDUST', value: 34, radius: 7.2,
+    id: 'cosmic', name: '별가루', en: 'STARDUST', value: 34, radius: 8.8,
     fill: '#7cd4ea', dark: '#2f8ba6', light: '#d6f8ff', glow: 'rgba(124,212,234,.65)', shape: 'star'
   }
 ];
@@ -170,7 +170,7 @@ export const STAGES = [
   {
     id: 'wood', idx: 1, name: '원목 작업대', en: 'WOODEN BENCH',
     tagline: '처음 쏟아진 렌틸콩과 쌀알',
-    drop: 150, valueMul: 1.0, timeAdd: 0, mix: [0.58, 0.42],
+    drop: 200, valueMul: 1.0, timeAdd: 0, mix: [0.58, 0.42],
     palette: {
       table: '#b98b58', table2: '#a67a49', grain1: '#c79a67', grain2: '#8f6539',
       rim: '#e7cfa8', ink: '#4b3220', glow: 'rgba(255,205,130,.5)', sky: '#f7ecd9'
@@ -180,7 +180,7 @@ export const STAGES = [
   {
     id: 'jewel', idx: 2, name: '보석 공방', en: 'JEWEL ATELIER',
     tagline: '청보리가 섞이고 원석이 굴러다닌다',
-    drop: 195, valueMul: 1.7, timeAdd: 0, mix: [0.42, 0.3, 0.28],
+    drop: 260, valueMul: 1.7, timeAdd: 0, mix: [0.42, 0.3, 0.28],
     palette: {
       table: '#4d6a74', table2: '#3d5860', grain1: '#5f7f89', grain2: '#2f464e',
       rim: '#bfe6ee', ink: '#10262c', glow: 'rgba(140,235,255,.5)', sky: '#dfeef2'
@@ -190,7 +190,7 @@ export const STAGES = [
   {
     id: 'alchemy', idx: 3, name: '연금술 선반', en: 'ALCHEMY SHELF',
     tagline: '보라밀이 피어오르는 마법의 선반',
-    drop: 250, valueMul: 2.7, timeAdd: 0, mix: [0.3, 0.26, 0.24, 0.2],
+    drop: 330, valueMul: 2.7, timeAdd: 0, mix: [0.3, 0.26, 0.24, 0.2],
     palette: {
       table: '#5b4a78', table2: '#463862', grain1: '#6f5c8e', grain2: '#382b52',
       rim: '#d9c6ff', ink: '#1d1430', glow: 'rgba(196,150,255,.55)', sky: '#ece4fa'
@@ -200,7 +200,7 @@ export const STAGES = [
   {
     id: 'nebula', idx: 4, name: '수정 성운', en: 'CRYSTAL NEBULA',
     tagline: '별가루가 흐르는 결정 성운',
-    drop: 320, valueMul: 4.6, timeAdd: 0, mix: [0.22, 0.2, 0.2, 0.2, 0.18],
+    drop: 410, valueMul: 4.6, timeAdd: 0, mix: [0.22, 0.2, 0.2, 0.2, 0.18],
     palette: {
       table: '#243357', table2: '#1a2744', grain1: '#33467a', grain2: '#131d35',
       rim: '#9fd7ff', ink: '#e8f3ff', glow: 'rgba(130,200,255,.6)', sky: '#dce9fb'
@@ -210,7 +210,7 @@ export const STAGES = [
   {
     id: 'galaxy', idx: 5, name: '은하수 대혼돈', en: 'GALACTIC CHAOS',
     tagline: '다섯 빛이 뒤섞인 은하수의 대혼돈',
-    drop: 420, valueMul: 8.0, timeAdd: 0, mix: [0.18, 0.18, 0.2, 0.22, 0.22],
+    drop: 520, valueMul: 8.0, timeAdd: 0, mix: [0.18, 0.18, 0.2, 0.22, 0.22],
     palette: {
       table: '#0f1330', table2: '#080b1e', grain1: '#1c2450', grain2: '#05070f',
       rim: '#8ee6ff', ink: '#f2f8ff', glow: 'rgba(160,220,255,.7)', sky: '#cfe6ff'
