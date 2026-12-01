@@ -4,9 +4,9 @@
 import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
-  MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, COMBO, SIEVE_BONUS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r33';
-import { World, toolSegments } from './physics.js?v=20261201r33';
+  MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, gradeFor, gradeRank, t, fmt
+} from './config.js?v=20261201r34';
+import { World, toolSegments } from './physics.js?v=20261201r34';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -566,11 +566,18 @@ export class Game {
     tool.len = def.len * k * reach;
     tool.thick = def.thick * clamp(k, 0.82, 1.2);
     const pinchAdd = this.upAdd('pinchCap');
-    const wax = UPGRADES.find((u) => u.id === 'tableWax').values[this.state.up.tableWax || 0];
-    const edgePull = UPGRADES.find((u) => u.id === 'zoneMagnet').values[this.state.up.zoneMagnet || 0];
+    const upVal = (id) => {
+      const u = UPGRADES.find((x) => x.id === id);
+      if (!u) return 0;
+      return u.values[clamp(this.state.up[id] || 0, 0, u.max)];
+    };
+    const wax = upVal('tableWax') || 1;
+    const edgePull = upVal('zoneMagnet') || 0;
     tool.baseGap = def.gap * clamp(k, 0.8, 1.18);
     tool.push = def.push;
-    tool.grab = def.grab;
+    // v10.6 — 줍기 반경 강화는 '도구 끝이 닿는 반경(tool.grab)'도 함께 넓힌다.
+    // (예전에는 자루 길이만 늘어나서 집기 판정에 아무 영향이 없었다)
+    tool.grab = def.grab * reach;
     // tier capacity + 집기 개수 강화 (여러 티어 노드의 합)
     tool.grabCap = Math.max(1, 1 + (def.extraCap || 0) + Math.max(0, pinchAdd));
     // Magnet Grip (colorMagnetMode) widens the pinch instead of unlocking it
@@ -583,9 +590,27 @@ export class Game {
     tool.glide = def.glide || 1;
     tool.heavy = def.fx && def.fx.heavy ? def.fx.heavy : 0;
     tool.vacuumCap = tool.grabCap + 4;
+    // v10.6: 집기 개수가 늘면 '집게가 닿는 반경'도 같이 넓어진다 —
+    // 14알까지 집을 수 있게 사 놓고 한 알씩만 집히면 강화가 이름뿐이었다.
+    // 화면의 집기 링(render.drawPickupRing)도 같은 값을 쓴다.
+    tool.reachK = 1 + 0.10 * Math.max(0, (tool.grabCap || 1) - 1);
     tool.targetGap = tool.baseGap;
     tool.gap = tool.baseGap;
-    this.world.setMods({ wax: wax, edgePull: edgePull, perks: this.state.perks || {} });
+    // v10.6: 강화가 물리에 닿는 모든 지점을 한 번에 넘긴다 — 여기 빠진 강화는
+    // 화면에만 보이고 게임에는 아무 일도 일어나지 않는다.
+    this.world.setMods({
+      wax: wax,
+      edgePull: edgePull,
+      perks: this.state.perks || {},
+      light: upVal('airDensity') || 1,
+      smartBin: this.state.up.smartBin || 0,
+      autoSort: this.state.up.autoSortEdge || 0,
+      railGuide: this.state.up.railGuide || 0,
+      chain: this.state.up.chainCleanse || 0,
+      acoustic: this.state.up.acousticWave || 0,
+      gemSafe: this.state.up.timeSlowPinch || 0,
+      gemBonus: (this.state.up.timeSlowPinch || 0) > 0 ? 1.3 : 1
+    });
   }
 
   setTool(id, quiet) {
@@ -669,6 +694,16 @@ export class Game {
       this.audio.fever();
     }
     const spec = this.batchSpec();
+    // v10.6 보너스 물량 강화: 배치를 부을 때 15%씩 보너스 알갱이가 더 쏟아진다
+    const dd = this.state.up.doubleDrop || 0;
+    if (dd > 0) {
+      let base0 = 0;
+      for (const it of spec) base0 += it[1];
+      const extra = Math.max(1, Math.round(base0 * 0.15 * dd));
+      for (let i = 0; i < spec.length; i++) {
+        spec[i][1] += Math.floor(extra / spec.length) + (i < extra % spec.length ? 1 : 0);
+      }
+    }
     // defect grains ride along as a percentage of the batch
     const defectRate = this.stage.defects || 0;
     let nBase = 0;
@@ -680,8 +715,9 @@ export class Game {
     if (nStone) spec.push(['stone', nStone]);
 
     const feverOn = this.state.feverT > 0;
+    const goldBoostFever = feverOn ? FEVER.goldBoost * (this.state.up.goldenHour ? 2 : 1) : 1;
     const goldBase = GOLD_VARIANT.chance * UPGRADES.find((u) => u.id === 'gold').values[this.state.up.gold || 0]
-      * (feverOn ? FEVER.goldBoost : 1);
+      * goldBoostFever;
     const pa = this.pourArea();
     this.world.grainScale = this.grainScale();
     const n = this.world.pourBatch(spec, {
@@ -773,55 +809,85 @@ export class Game {
     };
   }
 
+  // v10.6: 목표 시간은 '알갱이 수 ÷ 목표 처리량' — 물량이 늘면 컷도 같은 비율로 는다.
+  // (예전에는 고정 여유(45초)를 더해서, 알갱이가 적은 배치가 훨씬 이득이었다)
   parSeconds() {
     const b = this.batch || { total: 0, defects: 0 };
-    const sortable = Math.max(0, (b.total || 0) - (b.defects || 0));
-    return Math.round(clamp(PAR.base + sortable * PAR.perGrain, PAR.min, PAR.max));
+    const total = Math.max(1, b.total || 0);
+    return total / PACE.S;
+  }
+
+  rushSeconds() {
+    const b = this.batch || { total: 0 };
+    return Math.max(1, b.total || 0) / PACE.SS;
+  }
+
+  blitzSeconds() {
+    const b = this.batch || { total: 0 };
+    return Math.max(1, b.total || 0) / PACE.SSS;
+  }
+
+  // 이번 배치를 '몇 알/초'로 처리하고 있는지 (등급의 속도 컷과 같은 자로 잰다)
+  processRate() {
+    const elapsed = this.batch ? (this.batch.elapsed || 0) : 0;
+    const st = this.batchStats();
+    const done = st.placed + st.defectInBay;
+    if (elapsed <= 0.001) return done > 0 ? Infinity : 0;
+    return done / elapsed;
   }
 
   timeClause() {
     const elapsed = this.batch ? (this.batch.elapsed || 0) : 0;
-    const par = (this.batch && this.batch.par) || this.parSeconds();
-    const rush = par * (PAR.rushMult || 0.62);
+    const par = this.parSeconds();
+    const rush = this.rushSeconds();
+    const blitz = this.blitzSeconds();
+    const rate = this.processRate();
     return {
-      par: par, rush: rush, elapsed: elapsed,
-      inTime: elapsed <= par, inRush: elapsed <= rush,
+      par: par, rush: rush, blitz: blitz, elapsed: elapsed, rate: rate,
+      inTime: rate >= PACE.S, inRush: rate >= PACE.SS, inBlitz: rate >= PACE.SSS,
       combo: (this.state.streak || 0) >= PAR.comboAt
     };
   }
 
-  // v10.5 등급 — '깐깐한' 기준.
-  //   A   : 예전 SSS급 완성도(물량 90%·오분류 0·불량 100%)만 충족.
-  //   S   : 완성도 + 목표 시간(par) 안.
-  //   SS  : 완성도 + 순도 99% + 쾌속 목표(par × 0.62) 안.
-  //   SSS : SS의 속도 + 순도 99.5% + 클릭 실수 0 + 반대 접시 오입 0.
+  // v10.6 등급 — '정확도 등급'과 '속도 등급' 중 낮은 쪽.
+  //   정확도: 물량·순도·오분류·불량 폐기 (+ SSS는 헛집기 0·오입 0)
+  //   속도  : 초당 처리량(PACE) — 배치 알갱이 수와 무관한 같은 자
+  //   → 초반 나무 젓가락(≈0.8알/초)은 정확해도 C, 집기/장비가 붙으면 A→S,
+  //     중후반 장비에서 쾌속 + 무실수면 SS→SSS.
+  accuracyGrade(s) {
+    const G = GRADE_GATES;
+    const ok = (g) =>
+      s.volume >= g.volume && s.misplaced <= g.misplaced &&
+      s.binRate >= g.defectBin && s.purity >= g.purity;
+    if (ok(G.SSS) && s.clickMiss <= G.SSS.clickMiss && s.wrongEntries <= G.SSS.wrongBay) return 'SSS';
+    if (ok(G.SS)) return 'SS';
+    if (ok(G.S)) return 'S';
+    if (ok(G.A)) return 'A';
+    if (ok(G.B)) return 'B';
+    if (ok(G.C)) return 'C';
+    if (ok(G.D)) return 'D';
+    return 'X';
+  }
+
+  speedGrade(rate) {
+    if (rate >= PACE.SSS) return 'SSS';
+    if (rate >= PACE.SS) return 'SS';
+    if (rate >= PACE.S) return 'S';
+    if (rate >= PACE.A) return 'A';
+    if (rate >= PACE.B) return 'B';
+    if (rate >= PACE.C) return 'C';
+    return 'D';
+  }
+
   compositeGrade(s) {
     const st = s || this.batchStats();
     if (!st.placed) return GRADES[GRADES.length - 1];
-    const tc = this.timeClause();
-    const G = GRADE_GATES;
     const key = (k) => GRADES.find((g) => g.key === k);
-    if (st.volume >= G.SSS.volume && st.misplaced <= G.SSS.misplaced &&
-        st.binRate >= G.SSS.defectBin && st.purity >= G.SSS.purity &&
-        tc.inRush && st.clickMiss <= G.SSS.clickMiss && st.wrongEntries <= G.SSS.wrongBay) {
-      return key('SSS');
-    }
-    if (st.volume >= G.SS.volume && st.misplaced <= G.SS.misplaced &&
-        st.binRate >= G.SS.defectBin && st.purity >= G.SS.purity && tc.inRush) {
-      return key('SS');
-    }
-    if (st.volume >= G.S.volume && st.misplaced <= G.S.misplaced &&
-        st.binRate >= G.S.defectBin && st.purity >= G.S.purity && tc.inTime) {
-      return key('S');
-    }
-    if (st.volume >= G.A.volume && st.misplaced <= G.A.misplaced &&
-        st.binRate >= G.A.defectBin && st.purity >= G.A.purity) {
-      return key('A');
-    }
-    // 시간·무실수 조건을 못 채우면 순도만으로는 B를 넘지 못한다
-    const base = gradeFor(st.purity);
-    if (base.rank > 3) return key('B');
-    return base;
+    const acc = this.accuracyGrade(st);
+    if (acc === 'X') return key('X');
+    const spd = this.speedGrade(this.processRate());
+    // 둘 중 낮은 등급이 최종 등급
+    return gradeRank(acc) <= gradeRank(spd) ? key(acc) : key(spd);
   }
 
   gradeInfo() {
@@ -831,40 +897,46 @@ export class Game {
   }
 
   // 조건표 + "SSS까지 무엇이 모자란가" 한 줄.
+  // v10.6: 각 줄에 '속도(알/초)' 컷을 넣어, 왜 지금 C/D인지와 S/SS/SSS까지
+  // 얼마나 더 빨라야 하는지가 한눈에 보이게 한다.
   gradeConditions() {
     const s = this.batchStats();
     const tc = this.timeClause();
     const G = GRADE_GATES;
     const pct = (v) => Math.round(v * 100);
+    const spd = (k) => ({ key: 'speed', ok: tc.rate >= PACE[k], cur: tc.rate.toFixed(2), need: PACE[k].toFixed(2) + (this.lang === 'kr' ? '알/초' : '/s'), tier: k });
     const rows = [
       { tier: 'A', items: [
         { key: 'volume', ok: s.volume >= G.A.volume, cur: pct(s.volume) + '%', need: pct(G.A.volume) + '%' },
         { key: 'misplace', ok: s.misplaced <= G.A.misplaced, cur: String(s.misplaced), need: '≤' + G.A.misplaced },
-        { key: 'defect', ok: s.binRate >= G.A.defectBin, cur: pct(s.binRate) + '%', need: pct(G.A.defectBin) + '%' }
+        { key: 'defect', ok: s.binRate >= G.A.defectBin, cur: pct(s.binRate) + '%', need: pct(G.A.defectBin) + '%' },
+        spd('A')
       ] },
       { tier: 'S', items: [
         { key: 'volume', ok: s.volume >= G.S.volume, cur: pct(s.volume) + '%', need: pct(G.S.volume) + '%' },
         { key: 'purity', ok: s.purity >= G.S.purity, cur: pct(s.purity) + '%', need: pct(G.S.purity) + '%' },
-        { key: 'time', ok: tc.inTime, cur: fmtClock(tc.elapsed), need: fmtClock(tc.par) }
+        spd('S')
       ] },
       { tier: 'SS', items: [
-        { key: 'volume', ok: s.volume >= G.SS.volume, cur: pct(s.volume) + '%', need: pct(G.SS.volume) + '%' },
         { key: 'purity', ok: s.purity >= G.SS.purity, cur: pct(s.purity) + '%', need: pct(G.SS.purity) + '%' },
-        { key: 'rush', ok: tc.inRush, cur: fmtClock(tc.elapsed), need: fmtClock(tc.rush) }
+        { key: 'misplace', ok: s.misplaced <= G.SS.misplaced, cur: String(s.misplaced), need: '≤' + G.SS.misplaced },
+        spd('SS')
       ] },
       { tier: 'SSS', items: [
         { key: 'purity', ok: s.purity >= G.SSS.purity, cur: pct(s.purity) + '%', need: pct(G.SSS.purity) + '%' },
-        { key: 'rush', ok: tc.inRush, cur: fmtClock(tc.elapsed), need: fmtClock(tc.rush) },
         { key: 'miss', ok: s.clickMiss <= G.SSS.clickMiss, cur: String(s.clickMiss), need: '0' },
-        { key: 'wrong', ok: s.wrongEntries <= G.SSS.wrongBay, cur: String(s.wrongEntries), need: '0' }
+        { key: 'wrong', ok: s.wrongEntries <= G.SSS.wrongBay, cur: String(s.wrongEntries), need: '0' },
+        spd('SSS')
       ] }
     ];
     return {
-      now: s, par: tc.par, rush: tc.rush, elapsed: tc.elapsed,
-      inTime: tc.inTime, inRush: tc.inRush, combo: tc.combo, rows: rows
+      now: s, par: tc.par, rush: tc.rush, blitz: tc.blitz, elapsed: tc.elapsed,
+      rate: tc.rate, inTime: tc.inTime, inRush: tc.inRush, inBlitz: tc.inBlitz,
+      combo: tc.combo, rows: rows
     };
   }
 
+  // "SSS까지 무엇이 모자란가" — 정확도 조건과 속도(알/초) 조건을 함께 보여 준다.
   gradeGapText() {
     const c = this.gradeConditions();
     const s = c.now;
@@ -878,10 +950,8 @@ export class Game {
       else if (f.key === 'purity') parts.push(t(L, 'condPurity') + ' ' + f.cur + '→' + f.need);
       else if (f.key === 'miss') parts.push(t(L, 'condMiss') + ' ' + f.cur + (L === 'kr' ? '회' : '') + '→0');
       else if (f.key === 'wrong') parts.push(t(L, 'condWrong') + ' ' + f.cur + (L === 'kr' ? '회' : '') + '→0');
-      else if (f.key === 'time' || f.key === 'rush') {
-        const over = Math.max(0, Math.round(c.elapsed - c.rush));
-        parts.push(t(L, 'condRush') + ' ' + fmtClock(c.rush) + (over ? ' (−' + over + (L === 'kr' ? '초' : 's') + ')' : ''));
-      } else if (f.key === 'defect') {
+      else if (f.key === 'speed') parts.push(t(L, 'condSpeed') + ' ' + f.cur + '→' + f.need);
+      else if (f.key === 'defect') {
         const left = Math.max(0, s.defects - s.defectBinned);
         parts.push(t(L, 'condDefect') + ' ' + left + (L === 'kr' ? '개' : ''));
       }
@@ -938,7 +1008,8 @@ export class Game {
       this.state.bestStreak = Math.max(this.state.bestStreak || 0, this.state.streak);
       this.state.comboT = COMBO.hold;
       const before = this.state.feverCharge;
-      this.state.feverCharge = Math.min(1, before + FEVER.chargePerCash);
+      const chargeGain = FEVER.chargePerCash * (UPGRADES.find((u) => u.id === 'feverCharge').values[clamp(this.state.up.feverCharge || 0, 0, 3)] || 1);
+      this.state.feverCharge = Math.min(1, before + chargeGain);
       if (this.state.feverCharge >= 1 && before < 1 && this.state.feverT <= 0) {
         this.ui.toast(t(this.lang, 'feverCharged'));
       }
@@ -1254,9 +1325,9 @@ export class Game {
     this.state.up[id] = (this.state.up[id] || 0) + 1;
     this.audio.buy();
     this.ui.toast(t(this.lang, 'upgraded', { name: u.name[this.lang], lv: this.state.up[id] }));
-    if (id === 'tableWax' || id === 'zoneMagnet' ||
-        u.cat === 'mode' || id === 'colorMagnetMode' || u.group) this.applyTool();
-    if (u.cat === 'device') this.layoutDevices();
+    // 어떤 강화든 산 직후 물리·도구 모드에 바로 반영한다 (setMods 포함)
+    this.applyTool();
+    if (u.cat === 'device' || id === 'masteryCore') this.layoutDevices();
     this.save();
     this.ui.syncAll();
     this.checkAchievements();
@@ -1401,8 +1472,8 @@ export class Game {
   payoutMult(gi, complete, goldN, orderHit) {
     const streak = this.streakMult();
     const payMult = 1 + (UPGRADES.find((u) => u.id === 'payout').values[this.state.up.payout || 0] || 0);
-    const goldMult = 1 + this.state.prestige * PRESTIGE.bonusPerToken + (this.state.up.seal || 0) * 0.18;
-    const trayMult = 1 + (this.state.up.trayCapacity || 0) * 0.12;
+    const goldMult = (1 + this.state.prestige * PRESTIGE.bonusPerToken) * Math.pow(1 + 0.18, this.state.up.seal || 0);
+    const trayMult = UPGRADES.find((u) => u.id === 'trayCapacity').values[clamp(this.state.up.trayCapacity || 0, 0, 3)] || 1;
     const inspMult = (gi.grade.rank >= 5 && (this.state.up.qualityInspector || 0) > 0) ? (1 + this.state.up.qualityInspector * 0.25) : 1;
     const feverMult = this.state.feverT > 0 ? (1.15 * (this.state.up.goldenHour ? 1.5 : 1)) : 1;
     const comboAmp = 1 + (this.state.up.comboKeep || 0) * 0.25;
@@ -1650,7 +1721,7 @@ export class Game {
 
     const speed = Math.hypot(tool.vx, tool.vy);
     tool.mechMode = this.mechAllowed(this.state) || 'basic';
-    tool.sweepWidthMult = 1 + (this.state.up.sweepWidth || 0) * 0.18 +
+    tool.sweepWidthMult = (UPGRADES.find((u) => u.id === 'sweepWidth').values[clamp(this.state.up.sweepWidth || 0, 0, 4)] || 1) +
       (tool.mechMode === 'brush' ? 0.15 : 0) + tool.spreadPct * 0.45;
     tool.colorMagnetUnlocked = !!(this.state.up.colorMagnetMode || 0);
     if (this.tableRect) {
@@ -1707,12 +1778,13 @@ export class Game {
       if (this.state.hintT === 0 && this.state.flags) this.state.flags.hintDone = true;
     }
 
-    // defect grains flicked into the bin pay a small clean-up bonus right away
+    // clean-up bonus for binning defects — 불량 폐기 보너스 강화가 배율을 올린다
     const cleaned = this.world.takeCleaned();
     if (cleaned && cleaned.length) {      let sum = 0;
       if (this.batch) this.batch.defectsBinned = (this.batch.defectsBinned || 0) + cleaned.length;
+      const bounty = (UPGRADES.find((u) => u.id === 'defectBounty').values[clamp(this.state.up.defectBounty || 0, 0, 3)] || 1);
       for (const c of cleaned) {
-        sum += DEFECT_BONUS;
+        sum += DEFECT_BONUS * bounty;
         this.renderer.addSparkle(c.x, c.y, 5, 'rgba(255,196,150,');
       }
       this.state.money += sum;

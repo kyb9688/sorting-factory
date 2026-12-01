@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r33';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r33';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r33';
-import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r33';
+import { toolGeometry } from './physics.js?v=20261201r34';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r34';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r34';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r34';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1640,7 +1640,8 @@ export class Renderer {
     const grabbing = !!tool.pinching;
     const gapHalf = tool.gap * 0.5;
     // 집게가 벌어진 폭 + 집게 끝이 닿는 여유 = 실제로 집히는 반경
-    const margin = Math.max(2.4, (tool.grab || 15) * s * (tool.blade ? 0.72 : 0.62));
+    // (v10.6: 집기 개수 강화가 집게 반경도 넓힌다 — physics.grab과 같은 식)
+    const margin = Math.max(2.4, (tool.grab || 15) * s * (tool.blade ? 0.72 : 0.62)) * (tool.reachK || 1);
     const R = Math.max(7, gapHalf + margin);
     ctx.save();
 

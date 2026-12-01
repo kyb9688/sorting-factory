@@ -195,7 +195,7 @@ export const STAGES = [
     ],
     batch: [['coffee', 10], ['millet', 20]],
     defects: 0.018,
-    cap: 1.15, unlockCost: 12000,
+    cap: 1.15, unlockCost: 2200,
     gimmick: null,
     hint: '좁쌀이 훨씬 가볍습니다. 진동 분리 바를 세워 보세요.'
   },
@@ -209,7 +209,7 @@ export const STAGES = [
     ],
     batch: [['sand', 24], ['steel', 16]],
     defects: 0.02,
-    cap: 1.3, unlockCost: 77000,
+    cap: 1.3, unlockCost: 36000,
     gimmick: { type: 'sieve' },
     hint: '체 위에 무리를 올리고 Space — 작은 모래만 아래 베이로 빠집니다.'
   },
@@ -224,7 +224,7 @@ export const STAGES = [
     ],
     batch: [['gravel', 20], ['diamond', 16], ['gold', 5]],
     defects: 0.022,
-    cap: 1.2, unlockCost: 300000,
+    cap: 1.2, unlockCost: 215000,
     gimmick: { type: 'slots' },
     hint: '베이 입구가 좁은 슬롯입니다. 정확히 밀어 넣거나 집어서 내려놓으세요.'
   },
@@ -240,7 +240,7 @@ export const STAGES = [
     ],
     batch: [['beadB', 12], ['beadY', 12], ['beadC', 12], ['beadM', 12]],
     defects: 0.02,
-    cap: 1.1, unlockCost: 1500000,
+    cap: 1.1, unlockCost: 1080000,
     gimmick: { type: 'rails' },
     hint: '홈에 비즈를 올리면 경사를 따라 모서리 베이로 굴러갑니다. 색을 가려 넣으세요.'
   },
@@ -255,7 +255,7 @@ export const STAGES = [
     ],
     batch: [['hibiscus', 18], ['matcha', 24], ['lentil', 14]],
     defects: 0.024,
-    cap: 1.15, unlockCost: 1800000,
+    cap: 1.15, unlockCost: 1350000,
     gimmick: { type: 'static' },
     hint: '판 위에 Space로 정전기를 충전하면 가벼운 꽃잎·찻잎이 판 쪽으로 빨려 옵니다.'
   },
@@ -271,7 +271,7 @@ export const STAGES = [
     ],
     batch: [['diamond', 14], ['sapphire', 14], ['ruby', 14], ['gold', 10]],
     defects: 0.025,
-    cap: 1.1, unlockCost: 2500000,
+    cap: 1.1, unlockCost: 1875000,
     gimmick: { type: 'dividers' },
     hint: '모서리 사이 칸막이가 보석이 반대편으로 흘러가는 걸 막습니다. 모두 충격에 약합니다.'
   },
@@ -728,40 +728,55 @@ export const MODE_UNLOCKS = [
   { id: 'flick', upgrade: 'flickMode' }
 ];
 
-// Composite grade gates (v6): purity alone no longer earns S or better.
-//   S   : volume >= 60% sorted, purity >= 94%
-//   SS  : volume >= 75%, misplaced <= 2, defects binned >= 80%
-//   SSS : volume >= 90%, misplaced == 0, defects binned == 100%, and either
-//         inside par time or on a live streak.
-// Volume is measured against the batch's *sortable* grains (defects excluded),
-// so two grains dropped in a tray can never buy a streak or a grade again.
-// v10.5 등급 개편 — "완벽한 배치"의 기준을 크게 올렸다.
-//   A   : 예전 SSS급(물량 90%·오분류 0·불량 100% 폐기·순도 96%)만 맞춘 상태.
-//         시간이나 무실수 조건은 보지 않는다.
-//   S   : A 조건(조금 완화) + 목표 시간(par) 안에 정산.
-//   SS  : 더 빠른 목표 시간(par × rushMult) 안에 정산 + 순도 99%.
-//   SSS : SS의 속도 + 클릭 실수 0 + 반대 칸 오입 0 + 순도 99.5% + 오분류 0.
-// `rushMult`는 '더 빠른 목표 시간'의 배율, `clickMiss`/`wrongBay`는 SSS 전용
-// 무실수 조건이다 (헛집기 0회, 반대 접시에 한 번도 들어가지 않음).
+// Composite grade gates (v6 → v10.6): 정확도(accuracy) 게이트.
+//   v10.6부터 등급은 '정확도 등급'과 '속도 등급(PACE)' 중 낮은 쪽으로 정해진다.
+//   → 순도 100%로 완벽하게 분류해도, 기본 나무 젓가락으로 느릿느릿 옮기면 C~D.
+//     집기 개수·줍기 반경·장비 진화·장치로 초당 처리량이 올라야 A → S,
+//     중후반 장비에서 쾌속 + 무실수 + 무오입이면 SS~SSS가 열린다.
+//   volume   : 배치 물량 중 베이에 넣은 비율
+//   misplaced: 반대 베이에 들어간 알갱이 수
+//   defectBin: 불량 폐기율
+//   purity   : 순도 (불량 2.4배 가중)
+//   clickMiss: 헛집기 횟수 (SSS 전용)
+//   wrongBay : 반대 칸 오입 횟수 (SSS 전용)
 export const GRADE_GATES = {
-  SSS: { volume: 0.90, misplaced: 0, defectBin: 1.0, purity: 0.995, timeMult: 0.62, clickMiss: 0, wrongBay: 0 },
-  SS: { volume: 0.90, misplaced: 1, defectBin: 1.0, purity: 0.99, timeMult: 0.62 },
-  S: { volume: 0.88, misplaced: 1, defectBin: 0.95, purity: 0.97, timeMult: 1.0 },
-  A: { volume: 0.90, misplaced: 0, defectBin: 1.0, purity: 0.96, timeMult: null }
+  SSS: { volume: 0.90, misplaced: 0, defectBin: 1.0, purity: 0.995, clickMiss: 0, wrongBay: 0 },
+  SS: { volume: 0.90, misplaced: 1, defectBin: 1.0, purity: 0.99 },
+  S: { volume: 0.88, misplaced: 1, defectBin: 0.95, purity: 0.97 },
+  A: { volume: 0.90, misplaced: 0, defectBin: 1.0, purity: 0.96 },
+  B: { volume: 0.80, misplaced: 2, defectBin: 0.80, purity: 0.90 },
+  C: { volume: 0.55, misplaced: 4, defectBin: 0.50, purity: 0.85 },
+  D: { volume: 0.30, misplaced: 99, defectBin: 0.0, purity: 0.72 }
 };
 
-// Par time: the speed clause. Generous for a handful of big grains, longer for a
-// dense late-game batch. SS/SSS must beat par × rushMult.
-export const PAR = { base: 45, perGrain: 0.5, min: 52, max: 240, comboAt: 2, rushMult: 0.62 };
+// ─── 속도 컷 (v10.6) ──────────────────────────────────────────────────
+// 등급별 '초당 처리한 알갱이 수(개/초)'. 배치 알갱이 수와 무관한 같은 기준이라
+// 물량 강화로 배치가 커져도 목표 시간이 같은 비율로 늘어 불이익이 없다.
+// (예전처럼 고정 여유 시간을 두면 알갱이가 적은 배치가 이득을 봤다)
+//   S  1.55개/초 : 초중반(집기 3~4알·장비 진화)부터 현실적으로 닿는 선
+//   SS 2.50개/초 : 중반 이후 장비·강화가 쌓여야
+//   SSS 3.70개/초 : 중후반 + 무실수·무오입·순도 99.5%의 완벽한 정산
+export const PACE = {
+  SSS: 3.70,
+  SS: 2.50,
+  S: 1.55,
+  A: 1.05,
+  B: 0.82,
+  C: 0.60
+};
+
+// 목표 시간(par) = 알갱이 수 / PACE.S — 초 단위로 환산한 한 줄 목표.
+// comboAt은 연속 정산(콤보)이 시작되는 A등급 연속 횟수.
+export const PAR = { comboAt: 2 };
 
 export const GRADES = [
   { key: 'SSS', min: 0.995, mult: 4.8, rank: 7, color: '#a87a12', note: { kr: '완전 무결', en: 'Spotless' } },
   { key: 'SS', min: 0.99, mult: 3.6, rank: 6, color: '#b0811f', note: { kr: '흠 없음', en: 'Flawless' } },
   { key: 'S', min: 0.96, mult: 2.6, rank: 5, color: '#9b6f1c', note: { kr: '아주 깨끗', en: 'Very clean' } },
   { key: 'A', min: 0.92, mult: 1.7, rank: 4, color: '#5c7a37', note: { kr: '깨끗', en: 'Clean' } },
-  { key: 'B', min: 0.85, mult: 1.0, rank: 3, color: '#7a6244', note: { kr: '흠 있음', en: 'Smudged' } },
-  { key: 'C', min: 0.75, mult: 0.55, rank: 2, color: '#87694a', note: { kr: '지저분', en: 'Dirty' } },
-  { key: 'D', min: 0.60, mult: 0.22, rank: 1, color: '#8a7355', note: { kr: '저순도 소액', en: 'Low purity' } },
+  { key: 'B', min: 0.85, mult: 1.15, rank: 3, color: '#7a6244', note: { kr: '흠 있음', en: 'Smudged' } },
+  { key: 'C', min: 0.75, mult: 0.85, rank: 2, color: '#87694a', note: { kr: '느긋한 정리', en: 'Slow but tidy' } },
+  { key: 'D', min: 0.60, mult: 0.55, rank: 1, color: '#8a7355', note: { kr: '느린 정리', en: 'Slow' } },
   { key: 'X', min: 0, mult: 0.06, rank: 0, color: '#b0522f', note: { kr: '혼합 폐기', en: 'Mixed scrap' } }
 ];
 
@@ -1026,6 +1041,8 @@ export const STR = {
     condTitle: '정산 등급 조건', condSub: 'GRADE REQUIREMENTS',
     condVolume: '배치 물량', condMisplace: '오분류', condDefect: '불량 폐기',
     condPurity: '순도', condTime: '목표 시간', condCombo: '연속 정산',
+    condSpeed: '처리 속도', condRateNow: '{n}알/초', condParBlitz: '최속 {t} 이내',
+    condHelp: '등급은 정확도 등급과 속도 등급 중 낮은 쪽입니다. 정확도는 물량·순도·오분류·불량 폐기(SSS는 헛집기 0·오입 0)로, 속도는 초당 처리한 알갱이 수(개/초)로 정합니다. 목표 시간은 알갱이 수에 비례해서 늘어나므로 물량이 많아도 불이익이 없습니다. 초반 나무 젓가락은 아무리 깨끗해도 C~D, 집기 개수·줍기 반경·장비 진화·장치로 처리량이 오르면 A→S, 중후반 장비에서 무실수·무오입으로 밀어붙이면 SS~SSS입니다.',
     condLeft: '남은 조건', condDone: '등급 조건 충족',
     condNow: '현재 예상', condPar: '목표 {t} · 경과 {e}',
     condOk: '충족', condNo: '미달',
@@ -1179,6 +1196,8 @@ export const STR = {
     condTitle: 'Grade requirements', condSub: 'GRADE REQUIREMENTS',
     condVolume: 'Batch volume', condMisplace: 'Misplaced', condDefect: 'Defects binned',
     condPurity: 'Purity', condTime: 'Par time', condCombo: 'Streak',
+    condSpeed: 'Throughput', condRateNow: '{n}/s', condParBlitz: 'blitz {t}',
+    condHelp: 'Your grade is the lower of your accuracy grade and your speed grade. Accuracy comes from volume, purity, misplacement and defects binned (SSS also needs zero click misses and zero wrong-plate entries); speed is grains sorted per second. The time target scales with the number of grains, so a bigger batch is never a penalty. Wooden chopsticks stay at C~D however clean you are; pinch count, pickup reach, gear tiers and devices lift you to A then S, and the late-game kit plus a flawless rush opens SS~SSS.',
     condLeft: 'Still needed', condDone: 'All conditions met',
     condNow: 'Projected', condPar: 'par {t} · elapsed {e}',
     condOk: 'OK', condNo: 'short',

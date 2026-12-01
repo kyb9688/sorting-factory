@@ -5,10 +5,10 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r33';
-import { fmtClock } from './game.js?v=20261201r33';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r33';
-import { drawMiniPlate } from './plates.js?v=20261201r33';
+} from './config.js?v=20261201r34';
+import { fmtClock } from './game.js?v=20261201r34';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r34';
+import { drawMiniPlate } from './plates.js?v=20261201r34';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -979,7 +979,8 @@ export class UI {
     // v10.5: 등급 판정에 쓰이는 시간·클릭 실수·오입을 정산 바에서 바로 보여 준다
     const tc = g.timeClause();
     const bs = g.batchStats();
-    const timeTag = fmtClock(tc.elapsed) + (tc.inRush ? '⚡' : tc.inTime ? '' : '⌛');
+    const timeTag = fmtClock(tc.elapsed) + ' · ' + tc.rate.toFixed(2) + (this.lang === 'kr' ? '알/초 ' : '/s ') +
+      (tc.inBlitz ? '⚡⚡' : tc.inRush ? '⚡' : tc.inTime ? '' : '⌛');
     const missTag = (bs.clickMiss || bs.wrongEntries)
       ? ' · ✕' + (bs.clickMiss || 0) + (bs.wrongEntries ? '/' + bs.wrongEntries : '')
       : '';
@@ -1010,8 +1011,12 @@ export class UI {
     const pv = g.previewCash();
     const label = (k) => t(L, k === 'volume' ? 'condVolume' : k === 'misplace' ? 'condMisplace'
       : k === 'defect' ? 'condDefect' : k === 'purity' ? 'condPurity'
-      : k === 'rush' ? 'condRush' : k === 'miss' ? 'condMiss' : k === 'wrong' ? 'condWrong' : 'condTime');
+      : k === 'rush' ? 'condRush' : k === 'miss' ? 'condMiss' : k === 'wrong' ? 'condWrong'
+      : k === 'speed' ? 'condSpeed' : 'condTime');
     const itemText = (i) => {
+      if (i.key === 'speed') {
+        return i.cur + ' / ' + i.need + (i.ok ? ' ✓' : '');
+      }
       if (i.key === 'time') {
         return t(L, 'condPar', { t: fmtClock(c.par), e: fmtClock(c.elapsed) }) + (c.inTime ? ' ✓' : '');
       }
@@ -1037,14 +1042,13 @@ export class UI {
       '<h2>' + t(L, 'condTitle') + '</h2><div class="modal-sub">' + t(L, 'condSub') + '</div>' +
       '<div class="gc-now"><span>' + t(L, 'condNow') + '</span>' +
       '<b style="color:' + (gi.grade ? gi.grade.color : '#fff') + '">' + (gi.grade ? gi.grade.key : '—') + '</b>' +
-      '<em>₩ ' + fmt(pv.amount) + ' · ' + fmt(pv.n) + (L === 'kr' ? '알' : '') + '</em></div>' +
+      '<em>₩ ' + fmt(pv.amount) + ' · ' + fmt(pv.n) + (L === 'kr' ? '알' : '') +
+      ' · ' + t(L, 'condRateNow', { n: c.rate.toFixed(2) }) + '</em></div>' +
       (ord ? '<div class="gc-order"><b>' + (L === 'kr' ? '배치 의뢰' : 'Order') + '</b><span>' + ord.text[L] + '</span>' +
         '<em>' + (ord.tipMult ? '+' + Math.round(ord.tipMult * 100) + '%' : '') + (ord.bonus ? ' +₩' + fmt(ord.bonus) : '') + '</em></div>' : '') +
       '<div class="gc-list">' + tiers + '</div>' +
       '<div class="gc-note">' + (gap || '') + '</div>' +
-      '<p class="gc-help">' + (L === 'kr'
-        ? 'A는 예전 SSS급 완성도(물량 90%·오분류 0·불량 전부 폐기)입니다. S는 목표 시간 안, SS는 쾌속 목표(목표의 62%) 안에 끝내야 하고, SSS는 여기에 클릭 실수 0회와 반대 접시 오입 0회까지 더해야 합니다. 시간은 정산을 누르는 순간까지 셉니다.'
-        : 'A is the old SSS bar (90% volume, no misplacement, all defects binned). S needs par time, SS needs the rush target (62% of par), and SSS adds zero click misses and zero wrong-plate entries. The clock runs until you cash in.') + '</p>' +
+      '<p class="gc-help">' + t(L, 'condHelp') + '</p>' +
       '<button class="ghost-btn modal-close">' + t(L, 'close') + '</button>';
     this.openModal(html, 'cashinfo', 'cashinfo');
   }

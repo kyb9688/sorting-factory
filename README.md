@@ -129,6 +129,36 @@ over the slab except a compact top HUD and the cash-in bar.
 6. **인트로 안내 데모** — 1~2페이지의 좌우 트레이도 같은 미니 접시로 그려 본편과 톤을
    맞췄습니다.
 
+## v10.6 — 업그레이드 전수검사 · 속도 등급(처리량) · 등급 성장 곡선
+
+1. **업그레이드 100% 전수검사** — 장비 6단계 · 장치 4종 · 분류 방식 5종 · 강화 40개를
+   하나씩 `사기 전 → 산 뒤`로 실제 숫자와 물리 결과를 비교했습니다. 이름만 바뀌고 아무도
+   읽지 않던 강화 12개(`송풍기 위치 이동 · 트레이 수납 · 불량 흡입 · 자동 분류 · 연쇄 정화 ·
+   보너스 물량 · 공명 파동 · 골든 아워 · 감별 수당 · 가이드 레일 · 무중력 집기 · 명인 인장`)에
+   실제 효과를 붙였고, **줍기 반경**(자루만 길어지고 집기 판정은 그대로),
+   **미끄러짐·트레이 흡입**(값만 넘기고 물리가 안 읽음), **쓸기 힘**(표시 1.9배 vs 실제 1.72배),
+   **트레이 수납**(표시 1.4배 vs 실제 1.36배), **장치 효율**(송풍·자석만 적용) 같은
+   '표시와 실제가 다른' 버그를 고쳤습니다. QA에 `N0~N29` 항목별 검증이 들어갔습니다.
+2. **집기 개수가 진짜로 여러 알을 집는다** — 예전에는 집게 끝 반경이 고정이라 14알까지
+   사도 한두 알만 집혔습니다. 이제 집기 개수에 비례해 집게 반경(화면의 집기 링)도 넓어져,
+   제대로 모아 놓은 무더기에서 한 번에 20알까지 집힙니다. 회오리·V자·튕기기 모드도
+   정지한 알갱이에 힘이 닿도록 손봤습니다.
+3. **등급 = 정확도 등급 × 속도 등급** — 등급은 이제 **순도·물량·오분류·불량 폐기**로 정해지는
+   정확도 등급과, **초당 처리한 알갱이 수(개/초)** 로 정해지는 속도 등급 중 **낮은 쪽**입니다.
+   초반 나무 젓가락(≈0.7~0.8알/초)은 100% 순도로 옮겨도 **C~D**, 집기 개수·줍기 반경·
+   장비 진화·장치로 처리량이 오르면 **A(1.05알/초) → S(1.55알/초)**, 중후반 장비에서
+   **SS(2.5알/초)**, 무실수·무오입까지 갖춘 **SSS(3.7알/초)** 가 열립니다.
+4. **물량 역설 제거** — 목표 시간이 `알갱이 수 ÷ 1.55` 로 **배치 알갱이 수에 정비례**합니다.
+   배치 물량 강화로 알갱이가 늘어도 목표 시간이 같은 비율로 늘어 등급에서 불이익이 없고,
+   알갱이가 적은 배치가 이득을 보던 고정 여유(45초)도 사라졌습니다.
+5. **왜 C/D인지 화면에서 알 수 있게** — 하단 정산 바에 `경과 · 알/초 · ⚡` 를 표시하고,
+   등급 조건 팝업의 A/S/SS/SSS 네 줄에 **지금 처리량 → 필요한 처리량(알/초)** 을 함께
+   보여 줍니다. 한 줄 요약도 "SSS까지 — 처리 속도 1.20→3.70알/초 · 순도 98%→99.5%"처럼
+   무엇이 모자란지 그대로 말합니다.
+6. **경제 재정박** — 등급이 엄격해져 초반 정산이 SSS(×4.8)에서 C(×0.85)로 내려가므로,
+   스테이지 해금 비용을 '기대 등급 배율 비율'만큼 낮춰(Stage 2 12,000→2,200 …
+   Stage 7 2,500,000→1,875,000) 스테이지당 진행 페이스를 그대로 유지했습니다.
+
 ## PC edition changes (v4)
 
 - **16:9 workbench** — compact top HUD bar, wide unobstructed table, the **업그레이드 창**
@@ -200,22 +230,33 @@ Tiers unlock in order (you must own the previous one), the cost curve is tuned f
 Each gimmick has its own voice: sieve rattle, rolling beads, static crackle, brass slot
 clinks, magnet hum.
 
-### 5. S / SS / SSS are earned, not given
+### 5. S / SS / SSS are earned, not given (v10.6: 등급 = 정확도 × 속도)
 
-Purity alone no longer buys S or better.
+A grade is the **lower of an accuracy grade and a speed grade**. Accuracy is the old purity /
+volume / misplacement / defect gate; speed is measured as **grains sorted per second**, so it
+means the same thing for a 20-grain starter batch and a 900-grain late batch.
 
-| grade | requirement |
-|---|---|
-| **SSS** | 90 %+ of the sortable batch placed · **0 misplaced** · **100 % of defects binned** · *and* inside par time **or** on a 2+ streak |
-| **SS** | 75 %+ placed · ≤ 2 misplaced · 80 %+ of defects binned |
-| **S** | 60 %+ placed · 94 %+ purity |
-| A · B · C · D · X | purity 92 % · 85 % · 75 % · 60 % · below (the old curve) |
+| grade | accuracy gate | speed gate |
+|---|---|---|
+| **SSS** | 90 %+ volume · **0 misplaced** · 100 % defects binned · purity 99.5 % · **0 click misses** · **0 wrong-plate entries** | **3.70 grains/s** |
+| **SS** | 90 %+ volume · ≤ 1 misplaced · 100 % binned · purity 99 % | 2.50 grains/s |
+| **S** | 88 %+ volume · ≤ 1 misplaced · 95 % binned · purity 97 % | 1.55 grains/s |
+| **A** | 90 %+ volume · 0 misplaced · 100 % binned · purity 96 % | 1.05 grains/s |
+| **B** | 80 %+ · ≤ 2 misplaced · 80 % binned · purity 90 % | 0.82 grains/s |
+| **C** | 55 %+ · purity 85 % | 0.60 grains/s |
+| **D** | 30 %+ · purity 72 % | below |
+
+The par time shown in the UI is just `batch grains ÷ 1.55` — proportional to the pile, so a
+bigger batch is never a penalty. Stage 1 with plain wooden chopsticks is roughly 0.7 grains/s:
+a perfect batch is **C~D**. Pinch count / pickup reach / gear tiers / devices lift you to
+**A → S**; the late-game kit plus a flawless rush opens **SS ~ SSS**.
 
 Volume is measured against the batch's *sortable* grains, so a two-grain tray can never reach
 a grade or keep a streak alive. The line under the cash button always says what is missing
-("SSS까지 — 배치 물량 82%→90% · 오분류 1→0"), and clicking it opens the full requirement sheet.
+("SSS까지 — 처리 속도 1.20→3.70알/초 · 순도 98%→99.5%"), and clicking it opens the full
+requirement sheet.
 
-Payout multiplier per grade: X ×0.06 · D ×0.22 · C ×0.55 · B ×1.0 · A ×1.7 · S ×2.6 · SS ×3.6 · SSS ×4.8.
+Payout multiplier per grade: X ×0.06 · D ×0.55 · C ×0.85 · B ×1.15 · A ×1.7 · S ×2.6 · SS ×3.6 · SSS ×4.8.
 
 ## What is inside
 
@@ -313,12 +354,12 @@ Static site, no build step. Serve the folder and open `index.html`:
 ```bash
 python3 -m http.server 8080
 # gear / stage / physics / UI QA (real modules, Node 20+)
-node test/qa.mjs   # 388 checks
+node test/qa.mjs   # 467 checks
 ```
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
 script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The current tag is
-`20261201r33` (v10.5).
+`20261201r34` (v10.5).
 
 ### Desktop / Steam packaging
 

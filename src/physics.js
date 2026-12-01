@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER } from './config.js?v=20261201r33';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER } from './config.js?v=20261201r34';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -54,6 +54,18 @@ export class World {
     this.vacuumNoise = 0;       // gear tier 5 intake
     this.splitNoise = 0;        // gear tier 6 sonic fan
     this.blowerStream = null;   // last blower cone, for the renderer
+    // v10.6: 강화가 물리에 닿는 지점 — applyTool의 setMods가 갱신한다.
+    //   wax      미끄러짐 강화(마찰 배율, 낮을수록 잘 미끄러짐)
+    //   edgePull 트레이 흡입 강화(베이 가장자리 당김 거리 px)
+    //   light    가벼운 알갱이 강화(쓸기·회오리 배율)
+    //   smartBin 불량 흡입 강화(폐기 존 흡입 반경 px)
+    //   autoSort 자동 분류 강화(틀린 알갱이 밀어내기 레벨)
+    //   railGuide 가이드 레일 강화(0/1)
+    //   chain    연쇄 정화 강화(0/1)
+    //   acoustic 공명 파동 강화(톡에 제 베이로 쏠림 레벨)
+    //   gemSafe  무중력 집기(보석 파손 방지)
+    //   gemBonus 무중력 집기(보석 가치 배율)
+    this.mods = { wax: 1, edgePull: 0, light: 1, smartBin: 0, autoSort: 0, railGuide: 0, chain: 0, acoustic: 0, gemSafe: 0, gemBonus: 1, perks: {} };
   }
 
   // ─── v6 gimmick plumbing ──────────────────────────────────────────────
@@ -124,7 +136,12 @@ export class World {
 
   setZones(zones) { this.zones = zones; }
 
-  setMods(mods) { this.mods = Object.assign({ wax: 1, edgePull: 0, perks: {} }, mods || {}); }
+  setMods(mods) {
+    this.mods = Object.assign({
+      wax: 1, edgePull: 0, light: 1, smartBin: 0, autoSort: 0,
+      railGuide: 0, chain: 0, acoustic: 0, gemSafe: 0, gemBonus: 1, perks: {}
+    }, mods || {});
+  }
 
   clear() {
     this.grains.length = 0;
@@ -302,6 +319,14 @@ export class World {
     }
   }
 
+  // 가벼운 알갱이 강화 — 질량이 작을수록 쓸기·회오리에 더 세게 반응한다.
+  lightK(mat) {
+    const lv = (this.mods && this.mods.light) || 1;
+    if (lv <= 1) return 1;
+    const lum = clamp(1 - (mat ? mat.mass : 1) / 1.6, 0, 1);
+    return 1 + (lv - 1) * lum;
+  }
+
   // ---------------------------------------------------------------- the tool
   applyTool(tool) {
     if (!tool || !tool.active || (!tool.sweeping && !tool.wide)) {
@@ -326,9 +351,10 @@ export class World {
         if (d2 > R * R || d2 < 1) continue;
         const d = Math.sqrt(d2);
         const side = dx >= 0 ? 1 : -1;
-        const f = (1 - d / R) * 620 * push;
+        const f = (1 - d / R) * 620 * push * this.lightK(p.mat);
         p.vx += side * f * 0.06;
         p.vy += (dy / d) * f * 0.025;
+        p.slick = Math.max(p.slick || 0, 0.28);
         p.sleep = 0;
       }
       return;
@@ -344,9 +370,10 @@ export class World {
         if (d2 > R * R || d2 < 9) continue;
         const d = Math.sqrt(d2);
         const nx = dx / d, ny = dy / d;
-        const pull = (1 - d / R) * 480 * push;
+        const pull = (1 - d / R) * 480 * push * this.lightK(p.mat);
         p.vx += (nx * pull - ny * pull * 0.45) * 0.05;
         p.vy += (ny * pull + nx * pull * 0.45) * 0.05;
+        p.slick = Math.max(p.slick || 0, 0.3);
         p.sleep = 0;
       }
       return;
@@ -364,6 +391,7 @@ export class World {
         const falloff = 1 - d / R;
         p.vx += dirX * boost * falloff * 0.32;
         p.vy += dirY * boost * falloff * 0.32;
+        p.slick = Math.max(p.slick || 0, 0.3);
         p.sleep = 0;
       }
       return;
@@ -414,7 +442,7 @@ export class World {
           // bring the grain up to the speed the shaft is moving at along the
           // contact normal (rather than adding every frame, which would rocket
           // a grain that stays in contact for several frames)
-          const target = Math.min(vn * 1.0 * push, 1500);
+          const target = Math.min(vn * 1.0 * push * this.lightK(p.mat), 1500);
           const cur = p.vx * nx + p.vy * ny;
           if (target > cur) {
             const add = target - cur;
@@ -707,8 +735,10 @@ export class World {
     const g = toolGeometry(tool);
     const ax = g.tips[0].x, ay = g.tips[0].y, bx = g.tips[1].x, by = g.tips[1].y;
     // 집게가 벌어진 폭이 곧 '집을 수 있는 폭'이다 (벌림 %가 실제로 반영된다)
-    const margin = Math.max(2.4, (tool.grab || 15) * this.scale * 0.62) * (autoKind ? 1.9 : 1);
-    const autoR = (tool.grab || 18) * this.scale * 2.1 * (magnet ? 1.6 : 1) * (tool.gripBoost || 1) * gearMagnet;
+    // v10.6: 집기 개수 강화(reachK)가 집게 반경도 함께 넓혀, 여러 알을 한 번에 집는다.
+    const reachK = tool.reachK || 1;
+    const margin = Math.max(2.4, (tool.grab || 15) * this.scale * 0.62 * reachK) * (autoKind ? 1.9 : 1);
+    const autoR = (tool.grab || 18) * this.scale * 2.1 * reachK * (magnet ? 1.6 : 1) * (tool.gripBoost || 1) * gearMagnet;
     const cand = [];
     for (const p of this.grains) {
       if (p.leaving || p.held) continue;
@@ -829,7 +859,22 @@ export class World {
       }
       p.spin += (Math.random() - 0.5) * 0.5;
       p.sleep = 0;
-      if (p.mat.fragile) {
+      // 공명 파동 강화: 같은 재질이 제 베이 쪽으로 자연스럽게 쏠린다
+      const acoustic = (this.mods && this.mods.acoustic) || 0;
+      if (acoustic > 0) {
+        const zi = this.zoneIndexFor(p.matId);
+        const z2 = zi >= 0 ? this.zones[zi] : null;
+        if (z2 && p.zone !== zi) {
+          const zx = z2.x + z2.w * 0.5, zy = z2.y + z2.h * 0.5;
+          const zl = Math.max(1, Math.hypot(zx - p.x, zy - p.y));
+          const k2 = f * 0.95 * acoustic;
+          p.vx += ((zx - p.x) / zl) * k2;
+          p.vy += ((zy - p.y) / zl) * k2;
+          p.slick = Math.max(p.slick || 0, 0.3);
+        }
+      }
+      // 무중력 집기: 보석은 톡에도 깨지지 않는다
+      if (p.mat.fragile && !(this.mods && this.mods.gemSafe)) {
         const hit = f * p.mat.mass * sizeK;
         if (hit > 330) { this.crackGrain(p); }
         else if (hit > 200) { p.cracks = Math.min(2, p.cracks + 1); }
@@ -928,7 +973,7 @@ export class World {
 
   deviceVibrator(d, dt, t) {
     const lvl = d.level || 1;
-    const boost = 0.55 + 0.45 * lvl;   // higher levels sieve faster
+    const boost = (0.55 + 0.45 * lvl) * (d.eff || 1);   // higher levels sieve faster
     const amp = 1.4 + d.level * 0.7;
     const off = Math.sin(t * 54) * amp;
     d._off = off;
@@ -999,7 +1044,7 @@ export class World {
   deviceRobot(d, dt) {
     if (!d.rs) d.rs = { x: d.x, y: d.y, tx: d.x, ty: d.y, wait: 0, target: null, scan: 0 };
     const rs = d.rs;
-    const speed = 120 + d.level * 55;
+    const speed = (120 + d.level * 55) * (d.eff || 1);
     rs.scan -= dt;
     if (rs.scan <= 0) {
       rs.scan = 0.35;
@@ -1060,7 +1105,7 @@ export class World {
         if (zone) {
           const zx = zone.x + zone.w * 0.5, zy = zone.y + zone.h * 0.5;
           const zl = Math.max(1, Math.hypot(zx - p.x, zy - p.y));
-          const f = 260 + d.level * 130;
+          const f = (260 + d.level * 130) * (d.eff || 1);
           p.vx += ((zx - p.x) / zl) * f;
           p.vy += ((zy - p.y) / zl) * f;
           p.sleep = 0;
@@ -1092,6 +1137,7 @@ export class World {
     this.applyRails(dt);
     this.applyStatic(dt);
     this.applyDevices(dt, this.time);
+    this.applyZoneMods(dt);
 
     const b = this.bounds;
     const grains = this.grains;
@@ -1122,9 +1168,10 @@ export class World {
         if (p.sleep > 0.25) { p.vx = 0; p.vy = 0; p.spin *= 0.7; }
       } else {
         p.sleep = 0;
-        // table friction with a hard stop
+        // table friction with a hard stop — 미끄러짐 강화(wax)가 마찰을 줄인다
         const slick = p.slick > 0 ? 0.16 : 1;
-        const decel = (320 + p.mat.friction * 2700 + speed * 2.0) * slick;
+        const wax = (this.mods && this.mods.wax) || 1;
+        const decel = (320 + p.mat.friction * 2700 + speed * 2.0) * slick * wax;
         const k = Math.max(0, 1 - (decel / Math.max(1, speed)) * dt);
         p.vx *= k; p.vy *= k;
       }
@@ -1150,7 +1197,7 @@ export class World {
     }
     this.resolvePairs();
     this.resolveBarriers();
-    this.sweepDefects();
+    this.sweepDefects(dt);
     // keep a hard cap on speed after everything
     for (const p of grains) {
       if (p.leaving) continue;
@@ -1167,17 +1214,127 @@ export class World {
   }
 
   // Defect grains dropped into the bin are whisked off the table and counted.
-  sweepDefects() {
+  // v10.6: 불량 흡입 강화(smartBin)가 폐기 존 근처의 불량을 스스로 빨아들이고,
+  //        연쇄 정화 강화(chain)가 버린 불량 주변 80px의 불량을 함께 소각한다.
+  sweepDefects(dt) {
     const b = this.bin;
     if (!b || !this.grains.length) return;
+    dt = Math.min(0.05, dt || 0.016);
+    const m = this.mods || {};
+    const smart = m.smartBin || 0;
+    const bcx = b.x + b.w * 0.5, bcy = b.y + b.h * 0.5;
+    const justBinned = [];
     for (const p of this.grains) {
       if (p.leaving || !p.mat.defect) continue;
+      // 스마트 빈: 폐기 존 주변의 불량을 부드럽게 끌어당긴다
+      if (smart > 0) {
+        const R = 70 + 46 * smart;
+        const dx = bcx - p.x, dy = bcy - p.y;
+        const d = Math.hypot(dx, dy);
+        if (d < R && d > 2) {
+          const f = (1 - d / R) * (520 + 260 * smart);
+          const cur = p.vx * (dx / d) + p.vy * (dy / d);
+          if (cur < 320) {
+            p.vx += (dx / d) * f * dt;
+            p.vy += (dy / d) * f * dt;
+          }
+          p.slick = Math.max(p.slick || 0, 0.25);
+          p.sleep = 0;
+        }
+      }
       if (p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) continue;
-      p.leaving = { t: 0, dur: 0.3, fx: p.x, fy: p.y, tx: b.x + b.w * 0.5, ty: b.y + b.h * 0.62 };
+      p.leaving = { t: 0, dur: 0.3, fx: p.x, fy: p.y, tx: bcx, ty: b.y + b.h * 0.62 };
       p.held = false;
       this.cleaned.push({ matId: p.matId, x: p.x, y: p.y });
+      justBinned.push(p);
+    }
+    // 연쇄 정화: 방금 버린 불량 주변 80px의 불량도 50% 확률로 함께 소각
+    if (m.chain && justBinned.length) {
+      for (const src of justBinned) {
+        for (const p of this.grains) {
+          if (p.leaving || !p.mat.defect) continue;
+          if (Math.hypot(p.x - src.x, p.y - src.y) > 80) continue;
+          if (Math.random() > 0.5) continue;
+          p.leaving = { t: 0, dur: 0.26, fx: p.x, fy: p.y, tx: p.x, ty: p.y - 16 };
+          p.held = false;
+          this.cleaned.push({ matId: p.matId, x: p.x, y: p.y });
+          this.fxQueue.push({ type: 'zap', x: p.x, y: p.y, matId: p.matId });
+        }
+      }
     }
     if (this.cleaned.length > 40) this.cleaned.splice(0, this.cleaned.length - 40);
+  }
+
+  // ─── v10.6: 베이 관련 강화 — 트레이 흡입 · 가이드 레일 · 자동 분류
+  applyZoneMods(dt) {
+    const m = this.mods || {};
+    const pull = m.edgePull || 0;
+    const guide = m.railGuide ? 120 : 0;
+    const auto = m.autoSort || 0;
+    if (!pull && !guide && !auto) return;
+    const zs = this.zones;
+    if (!zs.length) return;
+    for (const p of this.grains) {
+      if (p.leaving || p.held) continue;
+      const home = this.zoneIndexFor(p.matId);
+      const z = p.zone >= 0 ? zs[p.zone] : null;
+      if (z) {
+        const good = z.mats.indexOf(p.matId) >= 0;
+        if (good) {
+          // 베이 가장자리에 닿은 알갱이를 안쪽으로 부드럽게 당긴다
+          if (pull > 0) {
+            const edge = Math.min(p.x - z.x, z.x + z.w - p.x, p.y - z.y, z.y + z.h - p.y);
+            if (edge < pull) {
+              const k = 1 - Math.max(0, edge) / pull;
+              const cx = z.bx != null ? z.bx : z.x + z.w * 0.5;
+              const cy = z.by != null ? z.by : z.y + z.h * 0.5;
+              const dx = cx - p.x, dy = cy - p.y;
+              const d = Math.hypot(dx, dy) || 1;
+              const f = 1500 * k;
+              const cur = p.vx * (dx / d) + p.vy * (dy / d);
+              if (cur < 260) {
+                p.vx += (dx / d) * f * dt;
+                p.vy += (dy / d) * f * dt;
+                p.slick = Math.max(p.slick || 0, 0.22);
+                p.sleep = 0;
+              }
+            }
+          }
+        } else if (!p.mat.defect && auto > 0) {
+          // 틀린 베이에 들어온 알갱이를 중앙(테이블 가운데) 쪽으로 밀어낸다
+          const cx = z.x + z.w * 0.5, cy = z.y + z.h * 0.5;
+          let dx = p.x - cx, dy = p.y - cy;
+          let d = Math.hypot(dx, dy);
+          if (d < 1) { dx = 1; dy = 0; d = 1; }
+          const f = 2400 * auto;
+          p.vx += (dx / d) * f * dt;
+          p.vy += (dy / d) * f * dt;
+          p.slick = Math.max(p.slick || 0, 0.3);
+          p.sleep = 0;
+        }
+        continue;
+      }
+      if (guide > 0 && home >= 0) {
+        // 베이 입구 120px 안의 맞는 알갱이를 안쪽으로 안내
+        const g = zs[home];
+        const dx = Math.max(g.x - p.x, 0, p.x - (g.x + g.w));
+        const dy = Math.max(g.y - p.y, 0, p.y - (g.y + g.h));
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0 && dist < guide) {
+          const cx = g.x + g.w * 0.5, cy = g.y + g.h * 0.5;
+          const vx = cx - p.x, vy = cy - p.y;
+          const vl = Math.hypot(vx, vy) || 1;
+          const f = 1800 * (1 - dist / guide);
+          const cur = p.vx * (vx / vl) + p.vy * (vy / vl);
+          if (cur < 300) {
+            p.vx += (vx / vl) * f * dt;
+            p.vy += (vy / vl) * f * dt;
+            p.slick = Math.max(p.slick || 0, 0.22);
+            p.sleep = 0;
+          }
+        }
+      }
+    }
   }
 
   takeCleaned() {
@@ -1284,6 +1441,8 @@ export class World {
       if (good) {
         let v = p.mat.value * (p.gold ? 6 : 1);
         if (p.cracks) v *= 0.5;
+        // 무중력 집기: 보석 가치 +30%
+        if (p.mat.gem && this.mods && this.mods.gemBonus > 1) v *= this.mods.gemBonus;
         if (p.precise) { v *= PRECISE_BONUS; perZone[z].precise++; precise++; }
         // v10: 체를 통과해 이미 걸러진 알갱이는 분류 속도 보너스를 받는다
         if (p.sievePass) { v *= SIEVE_BONUS; perZone[z].sieve++; sieve++; }
