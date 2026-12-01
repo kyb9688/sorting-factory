@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r22';
-import { fmtClock } from './game.js?v=20261201r22';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r22';
+} from './config.js?v=20261201r23';
+import { fmtClock } from './game.js?v=20261201r23';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r23';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -166,7 +166,7 @@ function iiStick(g, tx, ty, bx, by, wTip, wTop, tone) {
 
 // 젓가락 한 쌍: (x,y)는 집게 끝 중심, gap은 벌림, ang은 자루 각도
 function iiSticks(g, x, y, gap, ang) {
-  const len = 66;
+  const len = 74;
   const dx = Math.sin(ang), dy = -Math.cos(ang);
   const bx = x - dx * len, by = y - dy * len;
   const px = -dy, py = dx;
@@ -1077,7 +1077,6 @@ export class UI {
     host.className = 'sf-popup intro';
     host.innerHTML =
       '<div class="sf-popup-card intro-deck" role="dialog" aria-modal="true" aria-label="' + title + '">' +
-      '<button class="intro-skip" type="button">' + (L === 'kr' ? '건너뛰기' : 'Skip') + '</button>' +
       '<div class="intro-demo-wrap">' +
       '<canvas class="intro-demo" width="' + IW * 2 + '" height="' + IH * 2 + '"></canvas>' +
       '</div>' +
@@ -1087,6 +1086,7 @@ export class UI {
       '<div class="intro-dots">' +
       pages.map(() => '<button class="intro-dot" type="button" tabindex="-1"></button>').join('') +
       '</div>' +
+      '<button class="intro-skip" type="button">' + (L === 'kr' ? '건너뛰기' : 'Skip') + '</button>' +
       '</div>' +
       '<div class="intro-nav">' +
       '<button class="ghost-btn intro-prev" type="button">' + (L === 'kr' ? '이전' : 'Back') + '</button>' +
