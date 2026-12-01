@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, SKILL, CLUMP, MASTER_RANKS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r39';
-import { World, toolSegments } from './physics.js?v=20261201r39';
+} from './config.js?v=20261201r40';
+import { World, toolSegments } from './physics.js?v=20261201r40';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -353,7 +353,7 @@ export class Game {
         list.push({
           ax: cx + ux * l * 0.26, ay: cy + uy * l * 0.26,
           bx: cx + ux * l * 0.96, by: cy + uy * l * 0.96,
-          w: 54 * s, g: 520, mats: z.mats.slice()
+          w: 30 * s, g: 520, mats: z.mats.slice()
         });
       }
       this.world.setRails(list);

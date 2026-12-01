@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r39';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r39';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r39';
-import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r39';
+import { toolGeometry } from './physics.js?v=20261201r40';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r40';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r40';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r40';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1493,45 +1493,66 @@ export class Renderer {
     ctx.restore();
   }
 
+  // v11 자동 로봇 팔: 받침 원판 + 관절 기둥 + 뻗는 팔. 들고 있는 알갱이가
+  // 팔 끝에 매달려 접시로 옮겨진다 (실제로 집어 나르는 일꾼).
   drawRobot(ctx, d, world) {
     const rs = d.rs || { x: d.x, y: d.y };
+    const on = !!d.on;
+    const t = this.time;
+    ctx.save();
     ctx.translate(rs.x, rs.y);
-    this.shadowEllipse(ctx, 0, 0, 30, 26, 0.5);
-    // base
-    const g = ctx.createRadialGradient(-6, -8, 3, 0, 0, 30);
-    g.addColorStop(0, '#9fb0bd');
-    g.addColorStop(0.55, '#5b6873');
-    g.addColorStop(1, '#252c33');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(0, 0, 24, 0, TAU); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    this.shadowEllipse(ctx, 0, 0, 34, 28, 0.48);
+    // 받침 원판
+    const base = ctx.createRadialGradient(-6, -8, 3, 0, 0, 30);
+    base.addColorStop(0, '#aab8c4');
+    base.addColorStop(0.55, '#616e7a');
+    base.addColorStop(1, '#252c33');
+    ctx.fillStyle = base;
+    ctx.beginPath(); ctx.arc(0, 0, 26, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(160,255,220,' + (d.on ? 0.55 + 0.35 * Math.sin(this.time * 4) : 0.16) + ')';
-    ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fill();
-    // two arms reaching forward
+    // 받침 홈
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 0, 18, 0, TAU); ctx.stroke();
+    // 중앙 기둥 + 상태등
+    const eye = on ? 0.5 + 0.5 * Math.sin(t * 4.2) : 0.2;
+    ctx.fillStyle = 'rgba(150,255,220,' + (0.25 + eye * 0.6) + ')';
+    ctx.beginPath(); ctx.arc(0, 0, 7, 0, TAU); ctx.fill();
+    // 팔 (레벨만큼)
     const tgt = rs.target || (rs.carry && rs.carry[0]);
     let ang = -Math.PI / 2;
     if (tgt && !tgt.dead) ang = Math.atan2(tgt.y - rs.y, tgt.x - rs.x);
-    const reach = 34 + (d.level || 1) * 3;
+    const reach = 30 + (d.level || 1) * 5;
     const arms = Math.min(3, Math.max(1, d.level || 1));
     for (let ai = 0; ai < arms; ai++) {
-      const s = arms === 1 ? 1 : (ai - (arms - 1) / 2);
-      const a = ang + s * 0.16;
+      const s = arms === 1 ? 0 : (ai - (arms - 1) / 2);
+      const a = ang + s * 0.26;
       const ex = Math.cos(a) * reach, ey = Math.sin(a) * reach;
-      ctx.save();
-      ctx.strokeStyle = '#c8b28a';
+      const mx = Math.cos(a) * reach * 0.55 - Math.sin(a) * s * 10;
+      const my = Math.sin(a) * reach * 0.55 + Math.cos(a) * s * 10;
       ctx.lineCap = 'round';
-      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = 'rgba(18,20,24,0.5)';
+      ctx.lineWidth = 6.4;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+      ctx.strokeStyle = ai === 0 ? '#d9c49a' : '#bfa87e';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+      // 관절
+      ctx.fillStyle = '#8b9aa6';
+      ctx.beginPath(); ctx.arc(mx, my, 2.6, 0, TAU); ctx.fill();
+      // 집게 손
+      ctx.strokeStyle = on ? 'rgba(180,240,255,0.9)' : 'rgba(180,200,210,0.5)';
+      ctx.lineWidth = 1.8;
+      const gx = Math.cos(a) * 4, gy = Math.sin(a) * 4;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(Math.cos(a) * reach * 0.5 - Math.sin(a) * s * 8, Math.sin(a) * reach * 0.5 + Math.cos(a) * s * 8, ex, ey);
+      ctx.moveTo(ex - gy, ey + gx);
+      ctx.lineTo(ex + Math.cos(a) * 5, ey + Math.sin(a) * 5);
+      ctx.lineTo(ex + gy, ey - gx);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   gripHandle(ctx, d, x, y) {
@@ -1569,9 +1590,9 @@ export class Renderer {
       // ① 골의 깊이 — 가장자리에서 0, 가운데에서 가장 어둡게 (부드러운 그라디언트)
       const g = ctx.createLinearGradient(r.ax + px * hw, r.ay + py * hw, r.ax - px * hw, r.ay - py * hw);
       g.addColorStop(0, 'rgba(60,38,16,0)');
-      g.addColorStop(0.28, 'rgba(52,32,12,0.16)');
-      g.addColorStop(0.5, 'rgba(44,26,9,0.24)');
-      g.addColorStop(0.72, 'rgba(52,32,12,0.16)');
+      g.addColorStop(0.22, 'rgba(52,32,12,0.10)');
+      g.addColorStop(0.5, 'rgba(40,24,8,0.30)');
+      g.addColorStop(0.78, 'rgba(52,32,12,0.10)');
       g.addColorStop(1, 'rgba(60,38,16,0)');
       ctx.beginPath();
       ctx.moveTo(r.ax + px * hw, r.ay + py * hw);
