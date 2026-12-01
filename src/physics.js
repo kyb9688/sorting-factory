@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r7a';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r7c';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -452,6 +452,7 @@ export class World {
         for (let i = 0; i < grains.length; i++) {
           const p = grains[i];
           if (p.leaving || p.held || p.mat.defect) continue;
+          if (p.zone >= 0 && p.zone === this.zoneIndexFor(p.matId)) continue;  // already home
           const d = Math.hypot(p.x - tool.x, p.y - tool.y);
           if (d < bd) { bd = d; kind = p.matId; }
         }
@@ -462,6 +463,7 @@ export class World {
       for (let i = 0; i < grains.length; i++) {
         const p = grains[i];
         if (p.leaving || p.held || p.mat.defect || p.matId !== kind) continue;
+        if (p.zone >= 0 && p.zone === this.zoneIndexFor(p.matId)) continue;
         const dx = tool.x - p.x, dy = tool.y - p.y;
         const d2 = dx * dx + dy * dy;
         if (d2 > R * R || d2 < 4) continue;
@@ -489,6 +491,8 @@ export class World {
       for (let i = 0; i < grains.length; i++) {
         const p = grains[i];
         if (p.leaving || p.held) continue;
+        const home0 = this.zoneIndexFor(p.matId);
+        if (p.zone >= 0 && p.zone === home0) continue;   // stay in its own bay
         const dx = p.x - tool.x, dy = p.y - tool.y;
         const d2 = dx * dx + dy * dy;
         if (d2 > R * R || d2 < 9) continue;
