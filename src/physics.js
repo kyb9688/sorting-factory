@@ -3,7 +3,7 @@
 // The chopsticks are two capsules sweeping the surface; grains are pushed by the
 // shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r3';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r4';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -36,6 +36,7 @@ export class World {
     this.cleaned = [];
     this.preciseDrops = [];
     this.goldGrabs = [];
+    this.zoneTicks = [];
   }
 
   // The defect bin: a small tray in the free middle-bottom of the table.
@@ -74,6 +75,7 @@ export class World {
     this.cleaned.length = 0;
     this.preciseDrops.length = 0;
     this.goldGrabs.length = 0;
+    this.zoneTicks.length = 0;
     // devices is the game's own array by reference: detach instead of emptying
     // it, or a stage change would wipe the player's placed devices.
     this.devices = [];
@@ -766,7 +768,13 @@ export class World {
       else if (p.x > b.x + b.w - r) { p.x = b.x + b.w - r; p.vx = -Math.abs(p.vx) * 0.25; }
       if (p.y < b.y + r) { p.y = b.y + r; p.vy = Math.abs(p.vy) * 0.25; }
       else if (p.y > b.y + b.h - r) { p.y = b.y + b.h - r; p.vy = -Math.abs(p.vy) * 0.25; }
+      const zPrev = p.zone;
       p.zone = this.zoneAt(p.x, p.y);
+      if (p.zone !== zPrev && p.zone >= 0) {
+        const zz = this.zones[p.zone];
+        const good = zz && zz.mats.indexOf(p.matId) >= 0;
+        if (this.zoneTicks.length < 12) this.zoneTicks.push({ x: p.x, y: p.y, wrong: !good });
+      }
     }
     this.resolvePairs();
     this.sweepDefects();
@@ -803,6 +811,13 @@ export class World {
     if (!this.cleaned.length) return null;
     const out = this.cleaned.slice();
     this.cleaned.length = 0;
+    return out;
+  }
+
+  takeZoneTicks() {
+    if (!this.zoneTicks.length) return null;
+    const out = this.zoneTicks.slice();
+    this.zoneTicks.length = 0;
     return out;
   }
 

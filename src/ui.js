@@ -1,6 +1,6 @@
 // 쓱싹 분류대 — PC edition DOM interface: HUD bar, docked drawer, modals, toasts.
 
-import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r3';
+import { STAGES, TOOLS, DEVICES, UPGRADES, PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, MECH_MODES, fmt, t } from './config.js?v=20261201r4';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -214,10 +214,13 @@ export class UI {
 
     const stats = g.world.stats;
     const done = stats.ok + stats.bad;
-    const left = Math.max(0, (g.batch ? g.batch.total : 0) - done);
+    // the meter follows the sortable grains, so defect litter left on the stone
+    // does not pin it below 100%
+    const sortable = g.batch ? (g.batch.total - (g.batch.defects || 0)) : 0;
+    const left = g.sortableLeft ? g.sortableLeft() : Math.max(0, (g.batch ? g.batch.total : 0) - done);
     $.left.textContent = g.batch && g.batch.total ? fmt(left) : '—';
-    $.batchLabel.textContent = g.batch && g.batch.total ? fmt(done) + ' / ' + fmt(g.batch.total) : '—';
-    const pct = g.batch && g.batch.total ? Math.min(1, done / g.batch.total) : 0;
+    $.batchLabel.textContent = g.batch && g.batch.total ? fmt(Math.max(0, sortable - left)) + ' / ' + fmt(Math.max(0, sortable)) : '—';
+    const pct = sortable > 0 ? Math.min(1, Math.max(0, sortable - left) / sortable) : 0;
     $.batchFill.style.width = (pct * 100).toFixed(1) + '%';
 
     // order badge

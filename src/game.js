@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, TOOLS, DEVICES, UPGRADES, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r3';
-import { World } from './physics.js?v=20261201r3';
+} from './config.js?v=20261201r4';
+import { World } from './physics.js?v=20261201r4';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -435,8 +435,21 @@ export class Game {
   }
 
   remaining() {
-    const st = this.world.stats;
-    return Math.max(0, this.batch.total - st.sorted);
+    return this.sortableLeft();
+  }
+
+  // Grains that still need the player: defect litter is not "unsorted work",
+  // otherwise the batch meter can never reach the end.
+  sortableLeft() {
+    let n = 0;
+    for (const p of this.world.grains) {
+      if (p.leaving || p.held || p.mat.defect) continue;
+      const zi = this.world.zoneIndexFor(p.matId);
+      if (zi < 0) continue;
+      if (p.zone === zi) continue;
+      n++;
+    }
+    return n;
   }
 
   // ---------------------------------------------------------------- cash in
@@ -982,6 +995,16 @@ export class Game {
       this.audio.cleanup();
       this.checkAchievements();
       this.ui.syncHud();
+    }
+
+    // every grain that lands in a bay gets a quiet tick (a dull knock if it is
+    // the wrong bay) so the table answers the player without looking up
+    const ticks = this.world.takeZoneTicks();
+    if (ticks) {
+      let wrong = false, tx = 0, ty = 0;
+      for (const tk of ticks) { if (tk.wrong) wrong = true; tx = tk.x; ty = tk.y; }
+      this.audio.bayTick(wrong);
+      if (wrong) this.renderer.addText(tx, ty - 14, t(this.lang, 'wrongBay'), '#e0a08a', 12);
     }
 
     // pinch-placed grains in their own bay: a quiet "precise" tick

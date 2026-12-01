@@ -219,6 +219,20 @@ export class AudioEngine {
     this.burst(280 + Math.random() * 140, 1.4, 0.045, 0.005 + Math.min(0.014, speed * 0.00002), 'lowpass', 0.7);
   }
 
+  // a grain settling into a bay: a soft tick, or a dull knock if it landed wrong
+  bayTick(wrong) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this.lastBayTick || 0) < 0.055) return;
+    this.lastBayTick = now;
+    if (wrong) {
+      this.note(196, 0.09, 0.018, 'sine');
+      this.note(146, 0.12, 0.012, 'triangle');
+    } else {
+      this.note(1120 + Math.random() * 320, 0.05, 0.011, 'sine');
+    }
+  }
+
   woodTap() {
     this.burst(390, 1.8, 0.095, 0.055, 'bandpass', 0.7, this.sfxGain);
     this.burst(1850, 2.4, 0.03, 0.018, 'bandpass', 1.1, this.sfxGain);
