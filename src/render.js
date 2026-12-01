@@ -1,8 +1,8 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r9a';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r9a';
+import { toolGeometry } from './physics.js?v=20261201r9b';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r9b';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1276,13 +1276,12 @@ export class Renderer {
     ctx.fillStyle = 'rgba(92,64,38,0.36)';
     if (this.q.shadows === 2) ctx.filter = 'blur(4px)';
     if (tool.blade) {
-      const pp = g.perp;
+      const d = g.d;
       ctx.beginPath();
-      const w = tool.gap;
-      ctx.moveTo(g.tips[0].x - pp.x * 7, g.tips[0].y - pp.y * 7);
-      ctx.lineTo(g.tips[1].x - pp.x * 7, g.tips[1].y - pp.y * 7);
-      ctx.lineTo(g.tips[1].x + pp.x * 14, g.tips[1].y + pp.y * 14);
-      ctx.lineTo(g.tips[0].x + pp.x * 14, g.tips[0].y + pp.y * 14);
+      ctx.moveTo(g.tips[0].x - d.x * 7, g.tips[0].y - d.y * 7);
+      ctx.lineTo(g.tips[1].x - d.x * 7, g.tips[1].y - d.y * 7);
+      ctx.lineTo(g.tips[1].x + d.x * 14, g.tips[1].y + d.y * 14);
+      ctx.lineTo(g.tips[0].x + d.x * 14, g.tips[0].y + d.y * 14);
       ctx.closePath();
       ctx.fill();
     } else {
@@ -1303,16 +1302,16 @@ export class Renderer {
     // ─── v7: the silhouette follows the equipped tier
     const look = tool.look || 'wood';
     if (tool.blade) {
-      const pp = g.perp;
+      const d = g.d;
       const hw = look === 'silicone' ? 15 : 13;
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(g.tips[0].x - pp.x * hw, g.tips[0].y - pp.y * hw);
-      ctx.lineTo(g.tips[1].x - pp.x * hw, g.tips[1].y - pp.y * hw);
-      ctx.lineTo(g.tips[1].x + pp.x * hw, g.tips[1].y + pp.y * hw);
-      ctx.lineTo(g.tips[0].x + pp.x * hw, g.tips[0].y + pp.y * hw);
+      ctx.moveTo(g.tips[0].x - d.x * hw, g.tips[0].y - d.y * hw);
+      ctx.lineTo(g.tips[1].x - d.x * hw, g.tips[1].y - d.y * hw);
+      ctx.lineTo(g.tips[1].x + d.x * hw, g.tips[1].y + d.y * hw);
+      ctx.lineTo(g.tips[0].x + d.x * hw, g.tips[0].y + d.y * hw);
       ctx.closePath();
-      const grd = ctx.createLinearGradient(g.base.x - pp.x * hw, g.base.y - pp.y * hw, g.base.x + pp.x * hw, g.base.y + pp.y * hw);
+      const grd = ctx.createLinearGradient(g.tips[0].x - d.x * hw, g.tips[0].y - d.y * hw, g.tips[0].x + d.x * hw, g.tips[0].y + d.y * hw);
       if (look === 'silicone') {
         grd.addColorStop(0, '#39424b');
         grd.addColorStop(0.42, '#8b98a4');

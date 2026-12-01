@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r9a';
+const VER = process.env.SF_VER || '20261201r9b';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
@@ -711,7 +711,7 @@ for (const st of STAGES) {
   check('F27 테이블 테마가 밝은 원목·리넨·스톤', /base: '#e0c5a4'/.test(render) && /#faf4e7/.test(render) &&
     !/base: '#282d31'/.test(render));
   check('F28 캐시버스터 일관성', (SRC['index.html'] + SRC['src/main.js'] + SRC['src/ui.js'])
-    .split('?v=20261201r9a').length - 1 >= 3);
+    .split('?v=20261201r9b').length - 1 >= 3);
 }
 
 // ─────────────── G. UI 스모크 테스트: DOM 스텁으로 실제 ui.js를 돌려본다
