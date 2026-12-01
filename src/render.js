@@ -777,6 +777,22 @@ export class Renderer {
 
   drawFlights(ctx, game, s) {
     const lightTable = game.stage().idx === 1;
+    // 폭주 순간에는 궤적/티끌/스프라이트를 포기하고 가벼운 점으로 그린다.
+    const swarm = game.flying.length > 300;
+    if (swarm) {
+      for (const f of game.flying) {
+        const u = clamp(f.t / f.dur, 0, 1);
+        const p = game.flightPoint(f, u);
+        const col = COLORS[f.color];
+        ctx.fillStyle = lightTable ? col.dark : col.light;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3.1 * s, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
     for (const f of game.flying) {
       const u = clamp(f.t / f.dur, 0, 1);
       const col = COLORS[f.color];

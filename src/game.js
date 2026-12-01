@@ -673,7 +673,10 @@ export class Game {
     const x1 = hop.x + (this.rng() - 0.5) * hop.w * 0.42;
     const y1 = hop.mouthY - 4 * s;
     const dist = Math.hypot(x1 - x0, y1 - y0);
-    const dur = clamp(dist / (1050 * s), 0.16, 0.46);
+    let dur = clamp(dist / (1050 * s), 0.16, 0.46);
+    // 공중에 알갱이가 너무 많으면 비행을 빠르게 끝내 프레임을 지킨다.
+    const crowd = this.flying.length;
+    if (crowd > 240) dur *= Math.max(0.32, 1 - (crowd - 240) / 560);
     const mx = (x0 + x1) / 2;
     const my = (y0 + y1) / 2;
     const arc = (46 + dist * 0.28) * s;
