@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v14.4';
+import { COLORS, STAGES } from './config.js?v=20261202v14.5';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -111,6 +111,10 @@ export class Renderer {
   }
 
   banner(text, sub, color) {
+    // 새 배너가 오면 이전 배너는 빠르게 흐려져 겹침이 남지 않게 한다.
+    for (const b of this.banners) {
+      if (b.life - b.t > 0.22) b.t = b.life - 0.22;
+    }
     this.banners.push({ text, sub: sub || '', color: color || '#ffd75e', t: 0, life: 1.5 });
     if (this.banners.length > 3) this.banners.shift();
   }
@@ -1061,7 +1065,7 @@ export class Renderer {
       const inK = Math.min(1, b.t / 0.18);
       const outK = k > 0.78 ? (1 - k) / 0.22 : 1;
       const alpha = Math.min(inK, outK) * (n > 2 && bi < n - 2 ? 0.35 : 1);
-      const cy = this.h * 0.3 - k * 16 * s + (bi - (n - 1)) * 62 * s;
+      const cy = this.h * 0.22 - k * 16 * s + (bi - (n - 1)) * 58 * s;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';

@@ -9,7 +9,7 @@ import {
   BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
-} from './config.js?v=20261202v14.4';
+} from './config.js?v=20261202v14.5';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -964,7 +964,7 @@ export class Game {
     const hp = Math.max(24, Math.round((BOSS.hpBase + BOSS.hpPerWave * this.wave) * (this.fx.bossHpMul || 1)));
     this.boss = {
       x: t.x + t.w * (0.3 + this.rng() * 0.4),
-      y: t.y + t.h * (0.28 + this.rng() * 0.34),
+      y: t.y + t.h * (0.46 + this.rng() * 0.24),
       r: BOSS.radius * s,
       hp,
       maxHp: hp,
