@@ -2303,6 +2303,17 @@ export class Game {
         } else if (e.type === 'robotPick') {
           // R1: 로봇 팔이 알갱이를 집는 순간의 짧은 기계 클릭 (ASMR의 '톡')
           if (this.audio.servoTick) this.audio.servoTick(0.7);
+        } else if (e.type === 'synergy') {
+          // v12 AGY: 장치↔장치 공장 연쇄 시너지 (송풍→레일 기류 가속 / 레일→로봇 오버클럭 + 체인 유지)
+          if (e.kind === 'railRobot') {
+            if (this.renderer.addRing) this.renderer.addRing(e.x, e.y, 'rgba(255,214,132,', 26);
+            if (this.renderer.addSparkle) this.renderer.addSparkle(e.x, e.y, 4, 'rgba(255,232,164,');
+            if (this.audio.synergyTick) this.audio.synergyTick('railRobot');
+            if (this.addChain && this.state.feverT <= 0) this.addChain(1);
+          } else {
+            if (this.renderer.addRing) this.renderer.addRing(e.x, e.y, 'rgba(162,226,246,', 22);
+            if (this.audio.synergyTick) this.audio.synergyTick('windRail');
+          }
         } else if (e.type === 'rim') {
           // v12: 접시 턱에 막혔다 — '턱!' 소리와 작은 링 (쓸어 넣기가 안 된다는 손맛)
           this.renderer.addRing(e.x, e.y, e.wrong ? 'rgba(228,150,110,' : 'rgba(226,210,176,', 12);

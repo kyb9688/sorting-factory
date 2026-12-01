@@ -1242,6 +1242,7 @@ export class World {
       p.vy += Math.sin(t * 7 + p.seed * 6) * acc * dt * BLOWER.wobble;
       p.spin += acc * dt * 0.00025;
       p.autoish = true;
+      p.blownT = 1.6;    // v12 AGY 공장 시너지: 송풍기 기류 태그 (진동 레일 가속 연결)
       p.sleep = 0;
       moved++;
     }
@@ -1339,10 +1340,21 @@ export class World {
         const zx = z.x + z.w * 0.5, zy = z.y + z.h * 0.5;
         const zl = Math.max(1, Math.hypot(zx - p.x, zy - p.y));
         const sizeK = clamp(gateR / Math.max(1.2, p.r), 0.28, 1.5);
-        const acc = 560 * carry * sizeK * fall;
+        // v12 AGY 공장 시너지 ①: 송풍기 바람을 타고 레일에 올라오면 기류 가속 ×1.65
+        let windBoost = 1;
+        if (p.blownT > 0) {
+          windBoost = 1.65;
+          p.blownT = 0;
+          this.synergyCount = (this.synergyCount || 0) + 1;
+          if (this.fxQueue.length < 90) this.fxQueue.push({ type: 'synergy', kind: 'windRail', x: p.x, y: p.y });
+        }
+        const acc = 560 * carry * sizeK * fall * windBoost;
         p.vx += ((zx - p.x) / zl) * acc * dt;
         p.vy += (((zy - p.y) / zl) * acc * 0.6 + (railY - p.y) * 1.4) * dt;
-        if (Math.abs(dy) < band) p.autoish = true;
+        if (Math.abs(dy) < band) {
+          p.autoish = true;
+          p.railedT = 2.0; // v12 AGY 공장 시너지: 레일 이송 태그 (로봇 팔 오버클럭 연결)
+        }
       }
       p.slick = Math.max(p.slick || 0, 0.05);
       p.sleep = 0;
@@ -1455,11 +1467,13 @@ export class World {
       p.sleep = 0;
       claim(p);
     }
+    if (a.overclock > 0) a.overclock = Math.max(0, a.overclock - dt);
+    const armSpeed = ctx.speed * (a.overclock > 0 ? 1.45 : 1);
     const goTo = (tx, ty) => {
       const dx = tx - a.x, dy = ty - a.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 1.5) {
-        const step = Math.min(dist, ctx.speed * dt);
+        const step = Math.min(dist, armSpeed * dt);
         a.x += (dx / dist) * step;
         a.y += (dy / dist) * step;
         a.moving = true;
@@ -1535,6 +1549,13 @@ export class World {
       tgt.held = true;
       tgt.arm = d;
       tgt.sleep = 0;
+      // v12 AGY 공장 시너지 ②: 진동 레일에서 나온 알갱이를 로봇이 집으면 팔 오버클럭(1.45배) + 체인 유지
+      if (tgt.railedT > 0) {
+        tgt.railedT = 0;
+        a.overclock = 1.6;
+        this.synergyCount = (this.synergyCount || 0) + 1;
+        if (this.fxQueue.length < 90) this.fxQueue.push({ type: 'synergy', kind: 'railRobot', x: tgt.x, y: tgt.y });
+      }
       a.carry.push(tgt);
       claim(tgt);
       a.target = null;
@@ -1602,6 +1623,8 @@ export class World {
       }
       if (p.slick > 0) p.slick = Math.max(0, p.slick - dt);
       if (p.sweepT > 0) p.sweepT = Math.max(0, p.sweepT - dt);
+      if (p.blownT > 0) p.blownT = Math.max(0, p.blownT - dt);
+      if (p.railedT > 0) p.railedT = Math.max(0, p.railedT - dt);
       const speed = Math.hypot(p.vx, p.vy);
       if (speed < 3.2) {
         p.sleep += dt;

@@ -10,10 +10,10 @@
 
 ```yaml
 ROUND: 2
-TURN: AGY_FEEDBACK
-LAST_UPDATED_BY: PICKLE
-LAST_UPDATED_AT: 2026-12-02 00:10 KST
-BASE_COMMIT: 05b2fc7
+TURN: PICKLE_FIX
+LAST_UPDATED_BY: AGY
+LAST_UPDATED_AT: 2026-12-01 23:47 KST
+BASE_COMMIT: c549dc9
 LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v12b)
 QA: node test/qa.mjs → PASS 657 / FAIL 0
 ```
@@ -211,4 +211,22 @@ QA: node test/qa.mjs → PASS 657 / FAIL 0
 10. **QA**: 588 → **657 PASS / FAIL 0** (X1~X13 신규 67검사).
 11. **라이브 검증** (`745975d`, Chrome): 콘솔 오류 0 · v12 모듈 10개 · 세이브 이관 정상 ·
     강화 창 스크롤 420→420 유지 · 해금 창이 모달 위에 표시. 스크린샷 `verification/sorting-factory-v12/`.
+
+### 5) AGY 직접 플레이 검증 & 차별성 구현 (`TURN: AGY_FEEDBACK` → `TURN: PICKLE_FIX`)
+- **직접 플레이 검증 (`http://localhost:8090/?nocache=v12`, 커밋 `745975d`):**
+  1. **콘솔/네트워크/Web Audio 에러 0건:** PASS (네트워크 50건 실패 0).
+  2. **접시 턱(RIM):** PASS — 우클릭 쓸기로 접시 경계로 밀면 RIM에 막혀 반사 + `'접시에는 쓸어 넣을 수 없습니다 — 집어서 담으세요'` 토스트 출력. 좌클릭 집기로 들어 놓으면 정상 안착(`정밀 담기 +12%`).
+  3. **배치 체인 게이지:** PASS — 연속 정확 분류 시 `체인 0 → 체인 2 · ×1.05 → 체인 3 · ×1.07 → 체인 4 · ×1.10` 정상 상승.
+  4. **강화 통합 & 신규 규칙 강화:** PASS — `줍기 반경`/`집기 개수` 단일 노드(₩300) 확인 및 구매 완료, `동색 선별 집기`(2단계 ₩2,600)·`쓸기 충격파`(3단계 미리보기 ₩14,000) 확인.
+  5. **Space 진공 정렬 파동 & 소리 토글:** PASS.
+- **AGY 선제 수정 & 스팀 인크리멘탈 차별성 구현 (이번 커밋 포함, QA 657/657 ALL GREEN + `desktop npm run sync` 통과):**
+  1. **[오디오 대형 버그 수정] `src/audio.js` `rimThud()` 35배 폭음 교정:** `ceramicClink(0.7)`(정상 절대 게인 `0.02`의 35배!) → `ceramicClink(0.015, pan)`으로 수정하고, 몸통 `note(196)`도 `asmrGain` + 패닝 + 룸 리버브 + 2ms 어택으로 통합.
+  2. **[AGY 차별성 구현] 장치↔장치 공장 연쇄 시너지 (Factory Line Chain)** (`src/physics.js`, `src/game.js`, `src/audio.js`):
+     - **① 송풍기 → 진동 레일 "기류 가속(Wind-Fed Rail)":** 송풍기가 밀어낸 알갱이(`p.blownT`)가 진동 레일에 올라타면 **이송 가속 ×1.65배** + 청량한 바람 링 + `audio.synergyTick('windRail')`. 송풍기 각도를 레일에 맞추는 **공장 배치 설계의 재미** 부여.
+     - **② 진동 레일 → 로봇 팔 "정렬 픽업(Rail-Fed Overclock)":** 진동 레일을 탄 알갱이(`p.railedT`)를 로봇 팔이 집으면 해당 팔이 **1.6초간 ×1.45배 오버클럭** + 금빛 스파크 + `audio.synergyTick('railRobot')` + **배치 체인(`addChain(1)`) 자동 유지**. 손이 잠깐 쉬어도 3단 공장 라인(송풍→레일→로봇)이 스스로 가속하며 체인을 이어가는 연쇄 자동화 완성.
+  3. **[데스크톱 패키징] `desktop/scripts/sync-static.js` 수정:** 복사 목록에 `'assets'` 디렉토리 추가 (`dirs = ['src', 'assets']`) 및 `npm run sync`로 `desktop/app/assets/...` 정상 복사 확인.
+- **Pickle에게 넘기는 라운드 2 마무리 요청 (`TURN: PICKLE_FIX`):**
+  1. **상점 탭 전환 시 스크롤 유지:** `✦ 강화` 탭을 스크롤한 뒤 `✌ 장비` 탭을 갔다 오면 `scrollTop=0`으로 초기화됨 (탭별 `scrollTop` 저장 또는 복원 보강 요청).
+  2. **AGY 공장 연쇄 시너지 UI/툴팁 & QA 추가:** 장치 탭(송풍/진동/로봇) 툴팁에 시너지 효과 1줄 안내("송풍→레일 기류 가속 ×1.65", "레일→로봇 오버클럭 ×1.45 + 체인 유지")를 표기해 플레이어가 배치 설계를 눈치챌 수 있게 해 주시고, `test/qa.mjs`에 시너지 회귀 테스트 + 새 캐시버스터 태그 갱신 부탁드립니다.
+
 

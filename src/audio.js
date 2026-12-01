@@ -696,8 +696,26 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     if (now - (this._lastRim || 0) < 0.06) return;
     this._lastRim = now;
-    this.ceramicClink && this.ceramicClink(0.7);
-    this.note(196, 0.09, 0.016, 'triangle', 0, { pan: (Math.random() - 0.5) * 0.6, pitchDrop: 1.08 });
+    const pan = (Math.random() - 0.5) * 0.6;
+    // ceramicClink 첫 인자는 절대 게인(기본 0.02) — 과도한 폭음 방지를 위해 0.015 사용
+    if (this.ceramicClink) this.ceramicClink(0.015, pan);
+    this.note(196, 0.09, 0.014, 'triangle', 0, { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.002, pitchDrop: 1.25 });
+  }
+
+  // v12 AGY: 장치↔장치 공장 연쇄 시너지 틱 (송풍→레일 / 레일→로봇)
+  synergyTick(kind) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastSynergy || 0) < 0.09) return;
+    this._lastSynergy = now;
+    const pan = (Math.random() - 0.5) * 0.8;
+    if (kind === 'railRobot') {
+      this.note(587.33, 0.08, 0.014, 'sine', 0, { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.0015, pitchDrop: 1.35 });
+      this.note(880, 0.09, 0.010, 'triangle', 0.028, { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.0015, pitchDrop: 1.2 });
+    } else {
+      this.burst(2800 + Math.random() * 900, 2.0, 0.032, 0.012, 'bandpass', 1.15, null, { pan: pan, light: true });
+      this.note(440, 0.065, 0.011, 'sine', 0, { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.0015, pitchDrop: 1.4 });
+    }
   }
 
   // 쓸기 충격파 — 낮게 깔리는 '움찔' + 공기 터짐
