@@ -5,10 +5,10 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r34';
-import { fmtClock } from './game.js?v=20261201r34';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r34';
-import { drawMiniPlate } from './plates.js?v=20261201r34';
+} from './config.js?v=20261201r35';
+import { fmtClock } from './game.js?v=20261201r35';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r35';
+import { drawMiniPlate } from './plates.js?v=20261201r35';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

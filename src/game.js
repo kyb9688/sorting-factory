@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r34';
-import { World, toolSegments } from './physics.js?v=20261201r34';
+} from './config.js?v=20261201r35';
+import { World, toolSegments } from './physics.js?v=20261201r35';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -903,7 +903,7 @@ export class Game {
     const s = this.batchStats();
     const tc = this.timeClause();
     const G = GRADE_GATES;
-    const pct = (v) => Math.round(v * 100);
+    const pct = (v) => { const n = v * 100; return String(Math.abs(n - Math.round(n)) < 0.05 ? Math.round(n) : Math.round(n * 10) / 10); };
     const spd = (k) => ({ key: 'speed', ok: tc.rate >= PACE[k], cur: tc.rate.toFixed(2), need: PACE[k].toFixed(2) + (this.lang === 'kr' ? '알/초' : '/s'), tier: k });
     const rows = [
       { tier: 'A', items: [
