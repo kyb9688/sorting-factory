@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS } from './config.js?v=20261201r9d';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, BLOWER } from './config.js?v=20261201r10';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -48,6 +48,7 @@ export class World {
     this.sieveFx = [];
     this.vacuumNoise = 0;       // gear tier 5 intake
     this.splitNoise = 0;        // gear tier 6 sonic fan
+    this.blowerStream = null;   // last blower cone, for the renderer
   }
 
   // ─── v6 gimmick plumbing ──────────────────────────────────────────────
@@ -131,6 +132,7 @@ export class World {
     // it, or a stage change would wipe the player's placed devices.
     this.devices = [];
     this.robotState = [];
+    this.blowerStream = null;
   }
 
   addGrain(matId, x, y, opts) {
@@ -775,6 +777,7 @@ export class World {
 
   // ---------------------------------------------------------------- devices
   applyDevices(dt, t) {
+    this.blowerStream = null;
     if (!this.devices.length) return;
     for (const d of this.devices) {
       if (!d.on) continue;
@@ -785,42 +788,58 @@ export class World {
     }
   }
 
-  // Air nozzle: a drag force that falls off a cliff with grain mass, so only
-  // genuinely light grains (rice, millet, sand) ride the stream. Lentils,
-  // coffee beans, gravel, steel and gold get no push at all.
+  // Air nozzle (v9): a soft, short stream that only lifts genuinely light
+  // grains. The mass gate is hard — a lentil or a coffee bean never moves, and
+  // white rice only starts to creep once the air is heavily upgraded. The
+  // cone is drawn from this exact geometry, so the picture is the physics.
   deviceBlower(d, dt, t) {
-    const power = 900 + d.level * 700;
-    const THRESH = 0.80;            // heavier than this never moves
-    const dirx = Math.cos(d.angle == null ? Math.PI : d.angle);
-    const diry = Math.sin(d.angle == null ? Math.PI : d.angle);
+    const tune = d.tune || { power: 1, len: 1, width: 1 };
+    const lvl = Math.max(0, (d.level || 1) - 1);
+    const eff = d.eff || 1;
+    const power = BLOWER.basePower * (1 + BLOWER.levelPower * lvl) * (tune.power || 1) * eff;
+    const gate = BLOWER.massGate;
+    const ang = d.angle == null ? Math.PI : d.angle;
+    const dirx = Math.cos(ang);
+    const diry = Math.sin(ang);
     const ox = d.x + dirx * (d.w * 0.5 + 4);
     const oy = d.y + diry * (d.h * 0.5 + 4);
-    const len = Math.hypot(this.bounds.w, this.bounds.h) * 0.95;
-    const wob = Math.sin(t * 5.2) * 0.045;
+    const len = Math.hypot(this.bounds.w, this.bounds.h) * BLOWER.lengthBase
+      * (1 + BLOWER.levelLength * lvl) * (tune.len || 1);
+    const width0 = (BLOWER.widthBase * (1 + BLOWER.levelWidth * lvl) * (tune.width || 1)) * this.scale;
+    const wob = Math.sin(t * 3.1) * BLOWER.wobble * width0;
+    this.blowerStream = { ox: ox, oy: oy, dirx: dirx, diry: diry, len: len, width: width0, wob: wob, on: !!d.on, ang: ang };
+    if (!d.on) return;
     for (const p of this.grains) {
-      if (p.leaving) continue;
+      if (p.leaving || p.held) continue;
       const m = p.mat.mass;
-      const ratio = 1 - m / THRESH;
-      if (ratio <= 0.06) continue;              // heavy: dead calm
-      const drag = ratio * ratio * ratio;       // steep aerodynamic cutoff
+      if (m >= gate) continue;                        // heavy: dead calm
+      const ratio = (gate - m) / gate;                // 0..1
       const dx = p.x - ox, dy = p.y - oy;
       const along = dx * dirx + dy * diry;
-      if (along < 0 || along > len) continue;
+      if (along < -4 || along > len) continue;
       const side = Math.abs(dx * -diry + dy * dirx);
-      const spread = 26 + along * 0.42 + Math.abs(wob) * 220;
+      const spread = width0 + Math.max(0, along) * BLOWER.widthSlope + wob;
       if (side > spread) continue;
-      const fat = Math.pow(1 - along / len, 0.6) * (1 - side / spread);
-      const acc = power * fat * drag * 26;
-      p.vx += dirx * acc * dt;
-      p.vy += diry * acc * dt + Math.sin(t * 9 + p.seed * 6) * acc * dt * 0.18;
-      p.spin += acc * dt * 0.0004;
+      const fat = Math.pow(1 - Math.max(0, along) / len, 0.7) * (1 - side / spread);
+      const acc = power * Math.pow(ratio, 1.1) * fat / Math.pow(Math.max(0.15, m), 0.6);
+      // a soft speed ceiling keeps the stream a breeze, not a jet
+      const cap = BLOWER.maxSpeed * (0.45 + 0.55 * ratio);
+      const cur = p.vx * dirx + p.vy * diry;
+      if (cur < cap) {
+        const add = Math.min(acc * dt, cap - cur);
+        p.vx += dirx * add;
+        p.vy += diry * add;
+      }
+      p.vy += Math.sin(t * 7 + p.seed * 6) * acc * dt * BLOWER.wobble;
+      p.spin += acc * dt * 0.00025;
       p.sleep = 0;
     }
   }
 
   deviceMagnet(d, dt) {
+    const eff = d.eff || 1;
     const R = 150 + d.level * 62;
-    const str = 900 + d.level * 900;
+    const str = (900 + d.level * 900) * eff;
     const tx = d.x, ty = d.y;
     for (const p of this.grains) {
       if (p.leaving) continue;

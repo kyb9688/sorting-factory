@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r9d';
-import { World } from './physics.js?v=20261201r9d';
+} from './config.js?v=20261201r10';
+import { World } from './physics.js?v=20261201r10';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -366,6 +366,8 @@ export class Game {
     const rect = this.tableRect;
     if (!rect) return;
     const k = clamp(Math.min(rect.w, rect.h) / 900, 0.7, 1.3);
+    const tune = this.blowerTuning();
+    const eff = this.deviceEfficiency();
     for (const d of this.state.devices) {
       const def = DEVICES[d.type];
       if (!def) continue;
@@ -374,11 +376,71 @@ export class Game {
       d.gapW = 31 * clamp(k, 0.75, 1.25);
       d.px = rect.x + rect.w * d.nx;
       d.py = rect.y + rect.h * d.ny;
+      d.eff = eff;
+      d.hotkey = def.hotkey;
+      d.hotkeyCode = def.hotkeyCode;
+      if (d.type === 'blower') d.tune = tune;
       if (d.type === 'robot') { d.restX = d.px; d.restY = d.py; d.x = d.px; d.y = d.py; if (!d.rs) d.rs = null; }
       else { d.x = d.px; d.y = d.py; }
     }
     this.world.devices = this.state.devices;
     this.applyDeviceAudio();
+  }
+
+  // 바람 세기 · X축 거리 · Y축 폭 (강화) — 송풍기 물리가 그대로 읽는다.
+  blowerTuning() {
+    const up = this.state.up || {};
+    const val = (id) => {
+      const u = UPGRADES.find((x) => x.id === id);
+      if (!u) return 1;
+      return u.values[clamp(up[id] || 0, 0, u.max)];
+    };
+    return { power: val('blowerPower'), len: val('blowerReach'), width: val('blowerWidth') };
+  }
+
+  // 장치 효율 강화(마지막 tier): 모든 장치 힘 +60%씩
+  deviceEfficiency() {
+    return 1 + 0.6 * (this.state.up.masteryCore || 0);
+  }
+
+  // 송풍기는 '위치 이동 강화'를 사야 몸통을 잡을 수 있다. 나머지 장치는 예전처럼 그립으로.
+  canMoveDevice(d) {
+    if (!d) return false;
+    if (d.type === 'blower') return (this.state.up.blowerMove || 0) > 0;
+    return true;
+  }
+
+  // 송풍기 몸통 클릭 판정 (각도대로 누운 타원)
+  deviceBodyAt(x, y) {
+    for (let i = this.state.devices.length - 1; i >= 0; i--) {
+      const d = this.state.devices[i];
+      if (d.type !== 'blower') continue;
+      const ang = d.angle || 0;
+      const dx = x - d.x, dy = y - d.y;
+      const c = Math.cos(-ang), s = Math.sin(-ang);
+      const lx = dx * c - dy * s, ly = dx * s + dy * c;
+      if (Math.abs(lx) <= d.w * 0.62 && Math.abs(ly) <= d.h * 0.78) return d;
+    }
+    return null;
+  }
+
+  moveDeviceTo(d, x, y) {
+    const r = this.tableRect;
+    if (!d || !r) return;
+    d.nx = clamp((x - r.x) / r.w, 0.05, 0.95);
+    d.ny = clamp((y - r.y) / r.h, 0.05, 0.95);
+    this.layoutDevices();
+  }
+
+  rotateDevice(d, delta) {
+    if (!d) return;
+    d.angle = (d.angle || 0) + delta;
+    if (d.type === 'blower') {
+      const deg = Math.round((((d.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) * 180 / Math.PI);
+      this.ui.toast(t(this.lang, 'blowerTurned', { n: deg }));
+    }
+    this.layoutDevices();
+    this.save();
   }
 
   restoreDevices() {
@@ -911,11 +973,28 @@ export class Game {
 
   toggleDevice(type) {
     const d = this.deviceOf(type);
-    if (!d) return;
+    if (!d) return null;
     d.on = !d.on;
     this.applyDeviceAudio();
+    const def = DEVICES[type];
+    if (def) this.ui.toast(t(this.lang, d.on ? 'deviceOn' : 'deviceOff', { name: def.name[this.lang] }));
     this.save();
     this.ui.syncAll();
+    return d.on;
+  }
+
+  // Shift+1~4: 테이블 위 장치를 바로 켜고 끈다 (없는 장치는 안내만).
+  toggleDeviceByIndex(i) {
+    const key = Object.keys(DEVICES)[i];
+    if (!key) return null;
+    const def = DEVICES[key];
+    const d = this.deviceOf(key);
+    if (!d) {
+      this.audio.deny();
+      this.ui.toast(t(this.lang, 'deviceNotOwned', { name: def.name[this.lang] }));
+      return null;
+    }
+    return this.toggleDevice(key);
   }
 
   applyDeviceAudio() {
@@ -962,6 +1041,7 @@ export class Game {
     this.ui.toast(t(this.lang, 'upgraded', { name: u.name[this.lang], lv: this.state.up[id] }));
     if (id === 'reach' || id === 'pinchCap' || id === 'tableWax' || id === 'zoneMagnet' ||
         u.cat === 'mode' || id === 'colorMagnetMode') this.applyTool();
+    if (u.cat === 'device') this.layoutDevices();
     this.save();
     this.ui.syncAll();
     this.checkAchievements();

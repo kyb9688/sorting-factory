@@ -33,6 +33,28 @@ over the slab except a compact top HUD and the cash-in bar.
    자동 정산, the cash button and the grade-gate line. 기록·도전과제·젠 모드·전체화면·분류 명인·
    초기화 live inside 설정.
 
+## v9 — 아이콘 타일 · 송풍기 개편 · AI 그래픽
+
+1. **업그레이드 창이 아이콘 타일 그리드로** — 장비 · 분류 방식 · 장치 · 강화가 모두
+   정사각 아이콘 타일이 되었습니다. 타일에는 **아이콘 + 레벨/장착 상태 + 가격**만 남기고,
+   이름 · 설명 · 현재/다음 수치는 **타일에 마우스를 올리면 뜨는 전용 툴팁**이 맡습니다.
+   점진 해금(Progressive Reveal)과 `@@@@ 강화` 명칭 규칙은 그대로입니다.
+2. **송풍기가 약해지고 세밀해졌습니다** — 예전에는 질량 0.8까지 밀어내 테이블을 통째로
+   비웠지만, 이제 질량 게이트는 0.46, 최대 속도는 100px/s. 렌틸콩 · 원두 · 쇠구슬은
+   **전혀** 움직이지 않고, 좁쌀 · 모래 · 꽃잎만 부드럽게 밀립니다. 백미는 강화를 끝까지
+   올려야 겨우 밀리기 시작합니다.
+3. **장치 단축키** — `Shift+1`~`Shift+4`로 송풍기 · 진동 · 자석 · 로봇을 바로 켜고 끕니다
+   (1~6 장비 교체와 겹치지 않게 Shift). 장치 타일과 툴팁, 조작 안내, 인게임 장치 위
+   배지에 단축키가 표시됩니다.
+4. **송풍기 강화 4종** — 송풍기 바람 세기 강화 · 송풍기 X축 거리 강화 · 송풍기 Y축 폭
+   강화 · 송풍기 위치 이동 강화. 세기/거리/폭은 물리 상수에 바로 반영되고, 위치 이동을
+   사면 테이블 위 송풍기를 **마우스로 끌어 옮기고 끄는 동안 휠로 각도**를 돌릴 수 있습니다.
+   바람 부채는 실제 물리 콘과 같은 기하로 그려집니다.
+5. **AI 그래픽** — Google AI Studio(Gemini 이미지 모델)로 만든 코지 수채/구아슈 톤 에셋
+   52개: 강화·장치 아이콘 33종, 장비 스프라이트 6종, 장치 스프라이트 4종, 곡물 스프라이트,
+   원목 테이블 질감, HUD 명판. 모두 흰 배경을 지우고 알파로 잘라 `assets/generated/`에
+   정적 파일로 넣었습니다. 이미지가 없거나 깨지면 기존 캔버스 드로잉이 그대로 동작합니다.
+
 ## PC edition changes (v4)
 
 - **16:9 workbench** — compact top HUD bar, wide unobstructed table, the **업그레이드 창**
@@ -187,6 +209,8 @@ the volume level you reach by then (a focused run is still about two hours).
 | wheel | tool spread (on-cursor ruler) |
 | `Q` | cycle 기본 조작 + the styles you unlocked |
 | `1` … `6` | 장비 진화 단계 교체 — whichever tiers you own |
+| `Shift` + `1` … `4` | 장치 ON/OFF — 송풍기 · 진동 · 자석 · 로봇 |
+| wheel while dragging the blower | 송풍기 각도 (송풍기 위치 이동 강화 후) |
 | `Space` | table tap · sieve shake · static charge |
 | `Enter` | cash in sorted trays |
 | `Tab` | open/close the 업그레이드 창 (장비 · 장치 · 강화) |
@@ -214,12 +238,12 @@ Static site, no build step. Serve the folder and open `index.html`:
 ```bash
 python3 -m http.server 8080
 # gear / stage / physics / UI QA (real modules, Node 20+)
-node test/qa.mjs   # 204 checks
+node test/qa.mjs   # 243 checks
 ```
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
 script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The current tag is
-`20261201r9d`.
+`20261201r10`.
 
 ### Desktop / Steam packaging
 

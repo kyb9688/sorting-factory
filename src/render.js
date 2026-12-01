@@ -1,8 +1,9 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r9d';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r9d';
+import { toolGeometry } from './physics.js?v=20261201r10';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r10';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r10';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -340,6 +341,15 @@ export class Renderer {
     roundRect(g, t.x, t.y, t.w, t.h, t.r);
     g.clip();
     if (this.tex) g.drawImage(this.tex.canvas, t.x, t.y, t.w, t.h);
+    // v9: AI로 만든 원목 결을 아주 옅게 겹쳐 표면을 따뜻하게
+    const wood = image(TABLE_SRC);
+    if (wood) {
+      g.save();
+      g.globalAlpha = 0.26;
+      g.globalCompositeOperation = 'multiply';
+      g.drawImage(wood, t.x, t.y, t.w, t.h);
+      g.restore();
+    }
     // soft inner top light
     const il = g.createLinearGradient(t.x, t.y, t.x + t.w * 0.25, t.y + t.h);
     il.addColorStop(0, 'rgba(255,255,252,0.22)');
@@ -683,6 +693,41 @@ export class Renderer {
         rot = ((Math.round((p.ang / TAU) * 8) % 8) + 8) % 8;
       }
       const baseR = p.mat.r * world.scale;
+      const art = GRAIN_SRC[p.matId] ? grainImage(p.matId) : null;
+      if (art && baseR >= 9) {
+        const lift = p.held ? 1.16 : 1;
+        const sc = (p.r / baseR) * lift;
+        const size = (baseR * 4.1) * sc;
+        if (p.held) {
+          ctx.save();
+          const sg = ctx.createRadialGradient(p.x + 4, p.y + 8, 1, p.x + 4, p.y + 8, p.r * 2.0);
+          sg.addColorStop(0, 'rgba(0,0,0,0.5)');
+          sg.addColorStop(0.65, 'rgba(0,0,0,0.18)');
+          sg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.ellipse(p.x + 4, p.y + 8, p.r * 1.9, p.r * 1.6, 0, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.save();
+        ctx.translate(p.x, p.y - (p.held ? 3.5 : 0));
+        if (p.gold || p.mat.shape === 'rice' || p.mat.shape === 'bean' || p.mat.shape === 'chunk') ctx.rotate(p.ang || 0);
+        ctx.globalAlpha = p.appear < 1 ? 0.35 + 0.65 * p.appear : 1;
+        ctx.drawImage(art, -size / 2, -size / 2, size, size);
+        ctx.restore();
+        if (p.mat.defect && p.zone >= 0) {
+          const pulse = 0.5 + 0.5 * Math.sin(this.time * 5 + p.seed * 8);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,116,84,' + (0.32 + pulse * 0.38) + ')';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r + 4 + pulse * 2.4, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+        }
+        continue;
+      }
       const sp = this.spriteFor(p.mat, baseR, rot, p.gold, p.cracks > 0);
       const lift = p.held ? 1.22 : 1;
       const sc = (p.r / baseR) * lift * (p.appear < 1 ? 0.55 + 0.45 * p.appear : 1);
@@ -771,13 +816,128 @@ export class Renderer {
   drawDevices(ctx, world) {
     for (const d of world.devices) {
       ctx.save();
-      if (d.type === 'blower') this.drawBlower(ctx, d, world);
-      else if (d.type === 'vibrator') this.drawVibrator(ctx, d, world);
-      else if (d.type === 'magnet') this.drawMagnet(ctx, d, world);
-      else if (d.type === 'robot') this.drawRobot(ctx, d, world);
+      const art = deviceImage(d.type);
+      const painted = art ? this.drawDeviceArt(ctx, d, art) : false;
+      if (!painted) {
+        if (d.type === 'blower') this.drawBlower(ctx, d, world);
+        else if (d.type === 'vibrator') this.drawVibrator(ctx, d, world);
+        else if (d.type === 'magnet') this.drawMagnet(ctx, d, world);
+        else if (d.type === 'robot') this.drawRobot(ctx, d, world);
+      }
       ctx.restore();
       const gp = gripPos(d);
       this.gripHandle(ctx, d, gp.x, gp.y);
+    }
+    this.drawBlowerStream(ctx, world);
+    this.drawDeviceHotkeys(ctx, world);
+  }
+
+  // 생성 이미지 스프라이트로 장치를 그린다. 없으면 캔버스 드로잉으로 폴백.
+  drawDeviceArt(ctx, d, art) {
+    const rs = d.type === 'robot' ? (d.rs || d) : d;
+    let w = 0, h = 0;
+    if (d.type === 'blower') { w = d.w * 2.05; h = w * (art.height / art.width); }
+    else if (d.type === 'vibrator') { w = d.w * 1.16; h = w * (art.height / art.width); }
+    else if (d.type === 'magnet') { h = d.h * 1.08; w = h * (art.width / art.height); }
+    else if (d.type === 'robot') { w = d.w * 1.28; h = w * (art.height / art.width); }
+    else return false;
+    const cy = rs.y + (d.type === 'vibrator' ? (d._off || 0) : 0);
+    ctx.save();
+    // soft contact shadow under the real object
+    this.shadowEllipse(ctx, rs.x, cy, w * 0.36, h * 0.3, 0.34);
+    ctx.translate(rs.x, cy);
+    if (d.type === 'blower') ctx.rotate(d.angle == null ? 0 : d.angle);
+    if (!d.on && d.type !== 'robot') ctx.globalAlpha = 0.82;
+    ctx.drawImage(art, -w / 2, -h / 2, w, h);
+    ctx.restore();
+    if (!d.on) {
+      // 꺼진 장치는 살짝 잿빛으로 — 상태가 한눈에 보이게
+      ctx.save();
+      ctx.globalAlpha = 0.10;
+      ctx.fillStyle = '#5b6270';
+      ctx.beginPath(); ctx.ellipse(rs.x, cy, w * 0.34, h * 0.3, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    return true;
+  }
+
+  // 바람 부채는 물리와 같은 기하로 그린다: 보이는 만큼만 밀린다.
+  drawBlowerStream(ctx, world) {
+    const s = world.blowerStream;
+    if (!s || !s.on) return;
+    const px = -s.diry, py = s.dirx;
+    const tipW = s.width + s.len * 0.085;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const grd = ctx.createLinearGradient(s.ox, s.oy, s.ox + s.dirx * s.len, s.oy + s.diry * s.len);
+    grd.addColorStop(0, 'rgba(206,228,255,0.30)');
+    grd.addColorStop(0.45, 'rgba(200,224,255,0.12)');
+    grd.addColorStop(1, 'rgba(200,224,255,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.moveTo(s.ox + px * s.width, s.oy + py * s.width);
+    ctx.lineTo(s.ox + s.dirx * s.len + px * tipW, s.oy + s.diry * s.len + py * tipW);
+    ctx.lineTo(s.ox + s.dirx * s.len - px * tipW, s.oy + s.diry * s.len - py * tipW);
+    ctx.lineTo(s.ox - px * s.width, s.oy - py * s.width);
+    ctx.closePath();
+    ctx.fill();
+    // 흐르는 결
+    ctx.strokeStyle = 'rgba(214,236,255,0.28)';
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 5; i++) {
+      const k = ((this.time * 0.35 + i * 0.21) % 1);
+      const along = k * s.len;
+      const half = s.width + along * 0.085;
+      const wob = Math.sin(this.time * 2.2 + i * 1.8) * half * 0.55 + s.wob;
+      const x0 = s.ox + s.dirx * along + px * wob;
+      const y0 = s.oy + s.diry * along + py * wob;
+      const x1 = s.ox + s.dirx * (along + s.len * 0.12) + px * wob * 1.15;
+      const y1 = s.oy + s.diry * (along + s.len * 0.12) + py * wob * 1.15;
+      ctx.globalAlpha = 0.55 * (1 - k);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 장치 위에 마우스를 올리면 그 장치의 단축키를 테이블 위에 바로 보여준다.
+  drawDeviceHotkeys(ctx, world) {
+    for (const d of world.devices) {
+      if (!d.showGrip || !d.hotkey) continue;
+      const gp = gripPos(d);
+      const label = d.hotkey + (d.on ? '' : ' · OFF');
+      ctx.save();
+      ctx.font = '700 10px "IBM Plex Sans KR", system-ui, sans-serif';
+      const w = ctx.measureText(label).width + 14;
+      const x = gp.x - w / 2;
+      const y = gp.y - 24;
+      roundRect(ctx, x, y, w, 16, 8);
+      ctx.fillStyle = 'rgba(255,252,244,0.94)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(198,170,130,0.75)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(62,44,26,0.9)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, gp.x, y + 8.5);
+      ctx.restore();
+      if (d._dragging && d.type === 'blower') {
+        // 각도 가이드
+        const ang = d.angle == null ? 0 : d.angle;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(196,132,52,0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, 46, ang - 0.42, ang + 0.42);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x + Math.cos(ang) * 58, d.y + Math.sin(ang) * 58);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
@@ -823,30 +983,7 @@ export class Renderer {
     ctx.fillStyle = 'rgba(20,24,28,0.9)';
     roundRect(ctx, d.w * 0.28, -d.h * 0.32, d.w * 0.2, d.h * 0.64, 3);
     ctx.fill();
-    // air stream
-    if (d.on && (d.level || 0) > 0) {
-      const len = world.bounds.w * 0.56;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const stream = ctx.createLinearGradient(d.w * 0.4, 0, len, 0);
-      stream.addColorStop(0, 'rgba(214,232,255,0.26)');
-      stream.addColorStop(0.35, 'rgba(206,226,255,0.11)');
-      stream.addColorStop(0.72, 'rgba(200,220,255,0.035)');
-      stream.addColorStop(1, 'rgba(200,220,255,0)');
-      for (let i = 0; i < 7; i++) {
-        const ph = (this.time * 0.55 + i * 0.16) % 1;
-        const a = (1 - ph) * 0.9 + 0.1;
-        ctx.strokeStyle = stream;
-        ctx.globalAlpha = a;
-        ctx.lineWidth = 0.9 + (i % 3) * 0.5;
-        ctx.beginPath();
-        const off = Math.sin(this.time * 2.4 + i * 1.7) * 10;
-        ctx.moveTo(d.w * 0.42, off * 0.25);
-        ctx.quadraticCurveTo(len * 0.45, off * 1.6, len, off * 0.6 + Math.sin(i) * 6);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    // (바람 부채는 drawBlowerStream이 물리 기하대로 그린다)
   }
 
   drawVibrator(ctx, d, world) {

@@ -1,9 +1,11 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r9d';
-import { AudioEngine } from './audio.js?v=20261201r9d';
-import { Game } from './game.js?v=20261201r9d';
-import { UI } from './ui.js?v=20261201r9d';
+import { Renderer } from './render.js?v=20261201r10';
+import { AudioEngine } from './audio.js?v=20261201r10';
+import { Game } from './game.js?v=20261201r10';
+import { UI } from './ui.js?v=20261201r10';
+import { t } from './config.js?v=20261201r10';
+import { preloadAll } from './assets.js?v=20261201r10';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -131,10 +133,18 @@ function onPointerDown(e) {
   }
   if (e.button !== 0 && !touch) return;
   // grabbing a device by its grip handle takes priority over the chopsticks
-  const dev = game.deviceAtGrip(l.x, l.y);
+  const body = game.deviceBodyAt(l.x, l.y);
+  const dev = body || game.deviceAtGrip(l.x, l.y);
   if (dev) {
+    if (!game.canMoveDevice(dev)) {
+      // 송풍기는 '위치 이동 강화' 전에는 고정 — 왜 못 옮기는지 한 번 알려 준다
+      game.ui.toast(t(ui.lang, 'tipMoveLocked'));
+      game.audio.deny();
+      return;
+    }
     dragDev = dev;
     dev._dragOffset = { x: dev.x - l.x, y: dev.y - l.y };
+    dev._dragging = true;
     tool.pinching = false;
     return;
   }
@@ -159,6 +169,7 @@ function onPointerDown(e) {
 
 function onPointerUp(e) {
   if (dragDev) {
+    dragDev._dragging = false;
     dragDev = null;
     game.save();
     return;
@@ -208,12 +219,7 @@ function onPointerUp(e) {
 canvas.addEventListener('pointermove', (e) => {
   const l = local(e);
   if (dragDev) {
-    const r = game.tableRect;
-    const nx = (l.x + dragDev._dragOffset.x - r.x) / r.w;
-    const ny = (l.y + dragDev._dragOffset.y - r.y) / r.h;
-    dragDev.nx = Math.max(0.04, Math.min(0.96, nx));
-    dragDev.ny = Math.max(0.04, Math.min(0.96, ny));
-    game.layoutDevices();
+    game.moveDeviceTo(dragDev, l.x + dragDev._dragOffset.x, l.y + dragDev._dragOffset.y);
     return;
   }
   const now = performance.now();
@@ -229,6 +235,11 @@ canvas.addEventListener('pointerleave', () => { tool.vx *= 0.3; tool.vy *= 0.3; 
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  // 끌고 있는 송풍기는 휠로 각도를 돌린다 (15°씩)
+  if (dragDev && dragDev.type === 'blower') {
+    game.rotateDevice(dragDev, (e.deltaY > 0 ? 1 : -1) * Math.PI / 12);
+    return;
+  }
   tool.spread = Math.max(-0.35, Math.min(1.4, tool.spread - e.deltaY * 0.0012));
   tool.spreadHint = 1.7;
 }, { passive: false });
@@ -317,6 +328,13 @@ window.addEventListener('keydown', (e) => {
     game.save();
     return;
   }
+  // v9: Shift+1~4 — 테이블 위 장치 ON/OFF (1~6 장비 교체와 겹치지 않게 Shift)
+  if (e.shiftKey && /^Digit[1-4]$/.test(e.code || '')) {
+    e.preventDefault();
+    audio.resume();
+    game.toggleDeviceByIndex(Number(e.code.slice(5)) - 1);
+    return;
+  }
   if (k >= '1' && k <= '6') {
     e.preventDefault();
     audio.resume();
@@ -333,6 +351,7 @@ window.addEventListener('blur', () => {
   tool.wide = false;
   tool.pinching = false;
   sweepDown = false;
+  if (dragDev) dragDev._dragging = false;
   dragDev = null;
 });
 
@@ -366,6 +385,8 @@ function loop(now) {
 // -------------------------------------------------------------------- start
 measureAndResize();
 const hadSave = game.load();
+// 생성 이미지 에셋은 비동기로 붙는다 — 없으면 각 드로잉이 캔버스 폴백.
+preloadAll(() => { game.layout(game.viewW, game.viewH); ui.syncAll(); });
 game.state.started = false; // the table stays still until the player pours
 ui.syncAll();
 ui.setFps(!!game.state.settings.fps, window.__fps || 60);

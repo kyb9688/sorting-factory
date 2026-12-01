@@ -354,33 +354,50 @@ export const TOOLS = GEAR;
 
 export const DEVICES = {
   blower: {
-    id: 'blower', unlockStage: 1,
+    id: 'blower', unlockStage: 1, hotkey: 'Shift+1', hotkeyCode: 'Digit1',
     name: { kr: '송풍 노즐', en: 'Air Nozzle' },
-    desc: { kr: '가벼운 알갱이만 밀어낸다', en: 'A stream that moves light grains' },
-    icon: 'wind',
+    desc: { kr: '아주 가벼운 껍질·작은 알갱이만 부드럽게 밀어낸다', en: 'A soft stream that only nudges very light grains' },
+    icon: 'breeze',
     costs: [2400, 7500, 22000, 65000], maxLevel: 4, w: 56, h: 30
   },
   vibrator: {
-    id: 'vibrator', unlockStage: 2,
+    id: 'vibrator', unlockStage: 2, hotkey: 'Shift+2', hotkeyCode: 'Digit2',
     name: { kr: '진동 분리 바', en: 'Vibrating Bar' },
     desc: { kr: '작은 알갱이만 틈으로 빠져나간다', en: 'Small grains slip through the gap' },
     icon: 'wave',
     costs: [8500, 24000, 68000, 180000], maxLevel: 4, w: 210, h: 16
   },
   magnet: {
-    id: 'magnet', unlockStage: 3,
+    id: 'magnet', unlockStage: 3, hotkey: 'Shift+3', hotkeyCode: 'Digit3',
     name: { kr: '자석 바', en: 'Magnet Bar' },
     desc: { kr: '쇠붙이만 끌어모은다', en: 'Pulls only metal in' },
     icon: 'magnet',
     costs: [28000, 75000, 190000, 480000], maxLevel: 4, w: 26, h: 150
   },
   robot: {
-    id: 'robot', unlockStage: 3,
+    id: 'robot', unlockStage: 3, hotkey: 'Shift+4', hotkeyCode: 'Digit4',
     name: { kr: '보조 로봇 젓가락', en: 'Auto-Chopstick Arm' },
     desc: { kr: '헤매는 알갱이를 알아서 밀어준다', en: 'Wanders the table fixing strays' },
     icon: 'robot',
     costs: [45000, 120000, 300000, 750000], maxLevel: 4, w: 64, h: 64
   }
+};
+
+// ─── 송풍기 튜닝 (v9) ────────────────────────────────────────────────
+// 예전 송풍기는 900+700*Lv 파워에 질량 0.8까지 밀어내서 테이블을 통째로 비웠다.
+// 이제는 '아주 가벼운 것만 살짝' — 질량 게이트 0.46(백미 0.38은 겨우, 렌틸 1.0은
+// 절대 안 움직임), 파워·사거리·폭도 훨씬 작게 시작한다. 강화로만 키운다.
+export const BLOWER = {
+  basePower: 980,       // 접근 가속도 계수 (Lv.1 / 강화 0)
+  massGate: 0.46,       // 이 질량 이상은 바람에 반응하지 않는다
+  maxSpeed: 100,        // 바람이 밀어줄 수 있는 최대 속도(px/s) — 확 날아가지 않게
+  lengthBase: 0.34,     // 테이블 대각선 대비 기본 사거리
+  widthBase: 12,        // 노즐 입구 폭(px)
+  widthSlope: 0.085,    // 진행 1px당 퍼지는 폭
+  levelPower: 0.30,     // 장치 레벨당 +30%
+  levelLength: 0.12,
+  levelWidth: 0.09,
+  wobble: 0.12          // 흔들림(자연스러운 바람결)
 };
 
 // ─── 강화 목록 (v8) ───────────────────────────────────────────────────
@@ -429,6 +446,34 @@ export const UPGRADES = [
     name: { kr: '톡 파동 강화', en: 'Tap Wave' },
     desc: { kr: 'Space 톡의 반경과 밀어내는 힘이 커집니다', en: 'Wider, stronger table taps' },
     values: [1, 1.2, 1.45, 1.75, 2.1, 2.5]
+  },
+  {
+    id: 'blowerPower', max: 4, costs: [4200, 16000, 62000, 240000], tier: 2,
+    cat: 'device', icon: 'breeze',
+    name: { kr: '송풍기 바람 세기 강화', en: 'Blower Air Strength' },
+    desc: { kr: '송풍 노즐이 부는 바람이 조금씩 더 세집니다 — 아주 가벼운 알갱이부터', en: 'The nozzle blows a little harder' },
+    values: [1, 1.5, 2.1, 2.9, 3.8]
+  },
+  {
+    id: 'blowerMove', max: 1, costs: [12000], tier: 2,
+    cat: 'device', icon: 'move',
+    name: { kr: '송풍기 위치 이동 강화', en: 'Move the Blower' },
+    desc: { kr: '테이블 위 송풍기를 마우스로 끌어 옮기고, 끄는 동안 마우스 휠로 각도를 돌립니다', en: 'Drag the nozzle anywhere on the table and turn it with the wheel' },
+    values: [0, 1]
+  },
+  {
+    id: 'blowerReach', max: 4, costs: [5200, 20000, 78000, 300000], tier: 3,
+    cat: 'device', icon: 'xdist',
+    name: { kr: '송풍기 X축 거리 강화', en: 'Blower Reach (X)' },
+    desc: { kr: '바람이 테이블 앞쪽까지 더 멀리 뻗습니다', en: 'The stream reaches further along the table' },
+    values: [1, 1.3, 1.65, 2.05, 2.5]
+  },
+  {
+    id: 'blowerWidth', max: 4, costs: [4800, 18000, 70000, 260000], tier: 3,
+    cat: 'device', icon: 'ywidth',
+    name: { kr: '송풍기 Y축 폭 강화', en: 'Blower Width (Y)' },
+    desc: { kr: '바람 부채가 옆으로 넓게 퍼져 한 번에 더 많은 알갱이를 밀어냅니다', en: 'The air fan spreads wider across the table' },
+    values: [1, 1.35, 1.75, 2.2, 2.7]
   },
   {
     id: 'tableWax', max: 4, costs: [2200, 9500, 38000, 160000], tier: 2,
@@ -842,7 +887,7 @@ export const STR = {
     unlockStage: '해금',
     stageNow: '현재',
     help: '조작', helpTitle: '조작 방법',
-    helpBody: '좌클릭을 누르면 도구 끝이 가리킨 알갱이를 콕 집어 손으로 옮기듯 담습니다.\n우클릭으로 드래그하면 두 짝(또는 날)이 미끄러지며 무리를 쓸어 밀어냅니다 (Shift+우클릭 = V자).\n1~6 숫자키나 하단 장비 칩으로 보유한 장비를 즉시 바꿉니다. 장비는 [Tab] 설비의 장비 진화에서 순서대로 사서 진화시키고, 단계마다 외형·물리·소리가 달라집니다.\n테이블 톡(Space)은 엉킨 무리를 풀고, 3단계부터는 체·슬롯·경사 홈 같은 기믹을 작동시킵니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스.',
+    helpBody: '좌클릭을 누르면 도구 끝이 가리킨 알갱이를 콕 집어 손으로 옮기듯 담습니다.\n우클릭으로 드래그하면 두 짝(또는 날)이 미끄러지며 무리를 쓸어 밀어냅니다 (Shift+우클릭 = V자).\n1~6 숫자키로 보유한 장비를 즉시 바꾸고 Q로 해금한 분류 방식을 돌립니다. 장비는 [Tab] 업그레이드 창의 장비 탭에서 순서대로 삽니다.\nShift+1~4로 테이블 위 장치(송풍기·진동·자석·로봇)를 바로 켜고 끕니다. 송풍기는 위치 이동 강화를 사면 몸통을 끌어 옮기고, 끄는 동안 휠로 각도를 돌립니다.\n테이블 톡(Space)은 엉킨 무리를 풀고, 3단계부터는 체·슬롯·경사 홈 같은 기믹을 작동시킵니다.\n불량(탄 알갱이·돌멩이)은 베이에 두면 순도를 깎고, 가운데 폐기 존에 넣으면 보너스.',
     close: '닫기',
     reset: '초기화', resetConfirm: '모든 진행을 지우고 처음부터 시작할까요?',
     resetDone: '새 테이블을 차렸습니다',
@@ -935,6 +980,20 @@ export const STR = {
     upAllSeen: '모든 강화를 확인했습니다',
     upEmpty: '지금은 살 수 있는 강화가 없습니다',
     upLeft: '다음 단계까지 {n}개 더 사면 새 강화가 열립니다',
+    // --- v9: 아이콘 타일 · 호버 툴팁 · 송풍기
+    tileHint: '아이콘에 마우스를 올리면 자세한 설명이 뜹니다',
+    tipNow: '현재', tipNext: '다음', tipMaxed: '최대', tipLevel: 'Lv.{lv} / {max}',
+    tipHotkey: '단축키', tipClickBuy: '클릭해서 구매', tipClickEquip: '클릭해서 장착',
+    tipEquipped: '장착 중', tipOwned: '보유', tipLockedPrev: '{prev} 필요',
+    tipMoveLocked: '송풍기 위치 이동 강화를 사면 끌어서 옮길 수 있습니다',
+    tipMoveOn: '몸통을 끌어서 옮기고, 끄는 동안 휠로 각도를 돌립니다',
+    tipDeviceOn: '켜짐 — 클릭하거나 {k} 로 끕니다',
+    tipDeviceOff: '꺼짐 — 클릭하거나 {k} 로 켭니다',
+    tipBuyStage: 'STAGE {n} 에서 구매할 수 있습니다',
+    deviceOn: '{name} 켜짐', deviceOff: '{name} 꺼짐',
+    deviceNotOwned: '{name} — 장치 탭에서 먼저 구매하세요',
+    deviceMovedTip: '드래그로 옮기고 휠로 돌려 보세요',
+    blowerTurned: '송풍기 각도 {n}°',
   },
   en: {
     brand: 'Calm Grain Table',
@@ -962,7 +1021,7 @@ export const STR = {
     unlockStage: 'Unlock',
     stageNow: 'Current',
     help: 'Controls', helpTitle: 'How to play',
-    helpBody: 'Left-click to pinch exactly what the tool tip points at and carry it over.\nRight-drag to sweep the pair (or the blade) across the stone and shove the pile along (Shift+right = wide V).\nKeys 1-6 or the gear chips swap between the gear you own. Buy the next tier in [Tab] drawer > Gear evolution; every tier changes the look, the physics and the sound.\nSpace taps the table to loosen a clump; from stage 3 it also works the sieve, slots, grooves and plates.\nDefect grains poison a bay; drop them in the middle bin for a bonus.',
+    helpBody: 'Left-click to pinch exactly what the tool tip points at and carry it over.\nRight-drag to sweep the pair (or the blade) across the stone and shove the pile along (Shift+right = wide V).\nKeys 1-6 swap the gear you own; Q cycles the styles you unlocked. Buy the next tier in [Tab] > Gear.\nShift+1~4 toggle the table devices (blower, vibrator, magnet, robot). With Move the Blower you can drag the nozzle around and wheel to turn it.\nSpace taps the table to loosen a clump; from stage 3 it also works the sieve, slots, grooves and plates.\nDefect grains poison a bay; drop them in the middle bin for a bonus.',
     close: 'Close',
     reset: 'Reset', resetConfirm: 'Erase all progress and start over?',
     resetDone: 'A fresh table is set',
@@ -1055,6 +1114,20 @@ export const STR = {
     upAllSeen: 'Every upgrade is on the table',
     upEmpty: 'Nothing to buy right now',
     upLeft: '{n} more in this tier opens the next',
+    // --- v9: icon tiles, hover tooltips, blower
+    tileHint: 'Hover an icon for the full story',
+    tipNow: 'Now', tipNext: 'Next', tipMaxed: 'MAX', tipLevel: 'Lv.{lv} / {max}',
+    tipHotkey: 'Hotkey', tipClickBuy: 'Click to buy', tipClickEquip: 'Click to equip',
+    tipEquipped: 'Equipped', tipOwned: 'Owned', tipLockedPrev: 'needs {prev}',
+    tipMoveLocked: 'Buy Move the Blower to drag it around the table',
+    tipMoveOn: 'Drag the body to move it, wheel while dragging to turn it',
+    tipDeviceOn: 'On — click or press {k} to switch off',
+    tipDeviceOff: 'Off — click or press {k} to switch on',
+    tipBuyStage: 'Available at STAGE {n}',
+    deviceOn: '{name} on', deviceOff: '{name} off',
+    deviceNotOwned: '{name} — buy it in the Devices tab first',
+    deviceMovedTip: 'Drag to move, wheel to turn',
+    blowerTurned: 'Blower angle {n}°',
   }
 };
 

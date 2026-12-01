@@ -1,4 +1,4 @@
-// 쓱싹 분류대 v8 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
+// 쓱싹 분류대 v9 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
 // Node에서 그대로 import해 검증한다. (렌더러·UI만 스텁)
 //
 //   node test/qa.mjs
@@ -11,18 +11,19 @@
 //   E. QA 엣지케이스
 //   F. v8 UI 개편 — 3탭 창 · 방식 해금 · 점진 공개 · `@@@@ 강화` · 밝은 톤
 //   G. UI 스모크 — DOM 스텁으로 ui.js를 실제로 띄워 본다
-import { readFileSync } from 'node:fs';
+//   H. v9 — 아이콘 타일+툴팁 · 송풍기 약화/단축키/강화/이동 · AI 그래픽 에셋
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r9d';
+const VER = process.env.SF_VER || '20261201r10';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
 const PHYS = await import(`${REPO}/src/physics.js?v=${VER}`);
-const { GEAR, STAGES, MATERIALS, GRADE_GATES, UPGRADES } = CFG;
+const { GEAR, STAGES, MATERIALS, GRADE_GATES, UPGRADES, DEVICES, BLOWER } = CFG;
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -610,7 +611,7 @@ for (const st of STAGES) {
   g12.state.up.reach = 4; g12.state.up.sweepWidth = 4; g12.state.up.tableWax = 4; g12.applyTool();
   check('E15 tool upgrades still apply to evolved gear', g12.tool.len > reach0 && g12.tool.sweepWidthMult === undefined,
     'len ' + reach0.toFixed(1) + ' -> ' + g12.tool.len.toFixed(1));
-  check('E16 upgrade table covers 30 entries (25 stat + 5 style unlocks)', UPGRADES.length === 30, UPGRADES.length);
+  check('E16 upgrade table covers 34 entries (29 stat + 5 style unlocks)', UPGRADES.length === 34, UPGRADES.length);
 }
 
 
@@ -710,8 +711,9 @@ for (const st of STAGES) {
   const render = SRC['src/render.js'];
   check('F27 테이블 테마가 밝은 원목·리넨·스톤', /base: '#e0c5a4'/.test(render) && /#faf4e7/.test(render) &&
     !/base: '#282d31'/.test(render));
-  check('F28 캐시버스터 일관성', (SRC['index.html'] + SRC['src/main.js'] + SRC['src/ui.js'])
-    .split('?v=20261201r9d').length - 1 >= 3);
+  const VER_HITS = (SRC['index.html'] + SRC['src/main.js'] + SRC['src/ui.js'] + SRC['src/render.js'] + SRC['src/game.js'] + SRC['src/physics.js'])
+    .split('?v=' + VER).length - 1;
+  check('F28 캐시버스터 일관성 (' + VER + ')', VER_HITS >= 6 && !/\?v=20261201r9d/.test(SRC['index.html']), VER_HITS);
 }
 
 // ─────────────── G. UI 스모크 테스트: DOM 스텁으로 실제 ui.js를 돌려본다
@@ -765,7 +767,7 @@ for (const st of STAGES) {
     eq('G4 대표 탭은 강화', ui.upTab, 'upgrade');
     check('G5 처음엔 1단계만 살 수 있고 2단계는 티저',
       /지금 살 수 있는 강화/.test(html) && /1단계/.test(html) && /다음 단계 미리보기/.test(html) &&
-      (html.match(/up-card teaser/g) || []).length > 0);
+      (html.match(/tile up-tile teaser/g) || []).length > 0);
     check('G6 3단계는 아직 안 보인다', !/3단계/.test(html));
 
     // buy one tier-1 upgrade: tier 2 opens, tier 3 becomes the teaser
@@ -776,21 +778,21 @@ for (const st of STAGES) {
     html = nodes.modalRoot.innerHTML;
     check('G7 사면 다음 단계가 열린다', /2단계/.test(html) && /3단계/.test(html));
     check('G8 새로 열린 단계는 티저가 아니다',
-      (html.match(/class="up-card teaser/g) || []).length > 0 && /정산 단가 강화/.test(html));
+      /정산 단가/.test(html) && (html.match(/tile up-tile teaser/g) || []).length > 0);
 
     // 장비 탭: 6단계 장비 + 기본 조작 + 5가지 방식
     ui.upTab = 'gear';
     ui.buildUpgradeWindow();
     html = nodes.modalRoot.innerHTML;
-    eq('G9 장비 6줄', (html.match(/class="row gear-row/g) || []).length, 6);
+    eq('G9 장비 타일 6개', (html.match(/class="tile gear-tile/g) || []).length, 6);
     eq('G10 기본 조작 + 방식 5개', (html.match(/data-mode="/g) || []).length, 6);
-    check('G11 잠긴 방식은 해금 가격을 보여준다', /자유 브러시/.test(html) && /해금 · ₩/.test(html));
+    check('G11 잠긴 방식 타일은 가격을 보여준다', /브러시/.test(html) && /₩ 1,800/.test(html));
 
     // 장치 탭
     ui.upTab = 'device';
     ui.buildUpgradeWindow();
     html = nodes.modalRoot.innerHTML;
-    eq('G12 장치 4종', (html.match(/class="row device/g) || []).length, 4);
+    eq('G12 장치 타일 4개', (html.match(/class="tile dev-tile/g) || []).length, 4);
 
     // 해금 전에는 하단에 방식 칩이 하나도 없다
     const box = nodes.mechChips;
@@ -804,15 +806,190 @@ for (const st of STAGES) {
     eq('G14 해금하면 칩이 생긴다 (기본 + 1)', box.children.length, 2);
     ui.upTab = 'gear';
     ui.buildUpgradeWindow();
-    check('G15 해금한 방식은 사용 버튼으로 바뀐다', /사용<\/span>/.test(nodes.modalRoot.innerHTML) || /자유 브러시/.test(nodes.modalRoot.innerHTML));
+    check('G15 해금한 방식 타일 상태가 사용으로 바뀐다', /t-state[^>]*>사용</.test(nodes.modalRoot.innerHTML) || /브러시/.test(nodes.modalRoot.innerHTML));
     ui.closeModal();
     check('G16 닫으면 창이 비워진다', nodes.modalRoot.innerHTML === '' && ui.$modalOpen === false);
   }
   delete globalThis.document;
 }
 
+
+// ─────────────────────────── H. v9: 아이콘 타일 · 송풍기 개편 · AI 그래픽
+function streamProbe(matId, opts) {
+  const o = opts || {};
+  const g = mk({ seed: o.seed || 71 });
+  g.state.devices = [{ type: 'blower', level: o.level || 1, nx: 0.2, ny: 0.5, angle: 0, on: true }];
+  if (o.up) for (const k in o.up) g.state.up[k] = o.up[k];
+  g.layoutDevices();
+  g.world.grains.length = 0;
+  const d = g.state.devices[0];
+  const ox = d.x + d.w * 0.5 + 4;
+  const p = g.world.addGrain(matId, ox + (o.along || 40), d.y + (o.side || 0));
+  const x0 = p.x, y0 = p.y;
+  let peak = 0;
+  for (let i = 0; i < 60; i++) {
+    g.update(1 / 60);
+    peak = Math.max(peak, Math.hypot(p.vx, p.vy));
+  }
+  const s = g.world.blowerStream || {};
+  return {
+    dx: p.x - x0, dy: p.y - y0, dist: Math.hypot(p.x - x0, p.y - y0), peak: peak,
+    len: s.len || 0, width: s.width || 0, stream: !!s.on, g: g, p: p,
+    // 그 알갱이 자리(along 40px)에서 바람 부채의 반폭 — 물리와 같은 식
+    cover: (s.width || 0) + (o.along || 40) * 0.085 + Math.abs(s.wob || 0)
+  };
+}
+
+{
+  // H1~H4: 초기 바람은 아주 약하다 — 무거운 알갱이는 절대, 가벼운 것만 살짝
+  const lentil = streamProbe('lentil');
+  const coffee = streamProbe('coffee');
+  const rice = streamProbe('rice');
+  const millet = streamProbe('millet');
+  const sand = streamProbe('sand');
+  check('H1 렌틸콩은 바람에 전혀 안 움직인다', lentil.dist < 1.5, lentil.dist.toFixed(2));
+  check('H2 커피 원두도 그대로', coffee.dist < 1.5, coffee.dist.toFixed(2));
+  check('H3 백미는 초기 바람에 거의 반응하지 않는다 (살짝)', rice.dist < 12, rice.dist.toFixed(2));
+  check('H4 좁쌀·모래는 부드럽게 밀린다 (20~140px/s)', millet.dist > 20 && millet.dist < 140 && sand.dist > 20 && sand.dist < 140,
+    'millet ' + millet.dist.toFixed(1) + ' sand ' + sand.dist.toFixed(1));
+  check('H5 바람은 폭주하지 않는다 (속도 상한)', millet.peak <= BLOWER.maxSpeed * 1.2 && sand.peak <= BLOWER.maxSpeed * 1.2,
+    'peak ' + millet.peak.toFixed(0) + ' / ' + sand.peak.toFixed(0) + ' cap ' + BLOWER.maxSpeed);
+  check('H6 예전 송풍기(질량 0.8까지 밀어냄)보다 확실히 약해졌다',
+    BLOWER.massGate <= 0.5 && BLOWER.maxSpeed <= 140, 'gate ' + BLOWER.massGate + ' speed ' + BLOWER.maxSpeed);
+
+  // 콘 밖의 알갱이는 건드리지 않는다
+  const out = streamProbe('millet', { side: 400 });
+  check('H7 바람 부채 밖 알갱이는 그대로', out.dist < 1.5, out.dist.toFixed(2));
+
+  // H8~H11: 송풍기 강화 3종이 실제로 세기·거리·폭을 키운다
+  const base = streamProbe('millet');
+  const pow = streamProbe('millet', { up: { blowerPower: 4 } });
+  const reach = streamProbe('millet', { up: { blowerReach: 4 } });
+  const width = streamProbe('millet', { up: { blowerWidth: 4 } });
+  const wide = streamProbe('millet', { up: { blowerWidth: 4 }, side: 30 });
+  const riceBase = streamProbe('rice');
+  const ricePow = streamProbe('rice', { up: { blowerPower: 4 } });
+  check('H8 바람 세기 강화가 더 밀어낸다', ricePow.dist > riceBase.dist + 15,
+    'rice ' + riceBase.dist.toFixed(1) + ' -> ' + ricePow.dist.toFixed(1));
+  check('H9 X축 거리 강화가 사거리를 늘린다', reach.len > base.len * 1.8,
+    Math.round(base.len) + ' -> ' + Math.round(reach.len));
+  check('H10 Y축 폭 강화가 부채를 넓힌다', width.width > base.width * 1.8,
+    base.width.toFixed(1) + ' -> ' + width.width.toFixed(1));
+  const narrowAt30 = streamProbe('millet', { side: 30 });
+  check('H11 폭 강화 전엔 콘 밖(30px)이던 자리가 강화 후엔 부채 안에 든다',
+    narrowAt30.cover < 30 && wide.cover > 30,
+    'half-width before ' + narrowAt30.cover.toFixed(1) + ', after ' + wide.cover.toFixed(1) + ' (side 30px)');
+
+  const names = UPGRADES.filter((u) => u.cat === 'device').map((u) => u.name.kr);
+  check('H12 요청한 송풍기 강화 4종이 있다',
+    ['송풍기 바람 세기 강화', '송풍기 X축 거리 강화', '송풍기 Y축 폭 강화', '송풍기 위치 이동 강화']
+      .every((n) => names.indexOf(n) >= 0), names.join(', '));
+  check('H13 새 강화도 `@@@@ 강화` 명칭 규칙을 지킨다', names.every((n) => / 강화$/.test(n)));
+
+  // H14~H18: 키보드 ON/OFF + 이동/각도
+  {
+    const g = mk({ seed: 72 });
+    g.state.money = 1e6;
+    g.buyDevice('blower');
+    const d = g.deviceOf('blower');
+    check('H14 Shift+1 은 송풍기 ON/OFF', d.on === true && g.toggleDeviceByIndex(0) === false && d.on === false,
+      String(d.on));
+    check('H15 토글은 안내 문구를 남긴다', /송풍/.test(g._sink.toasts.slice(-1)[0] || ''), g._sink.toasts.slice(-1)[0]);
+    g.toggleDeviceByIndex(0);
+    check('H16 다시 누르면 켜진다', d.on === true);
+    const before = g._sink.toasts.length;
+    const r = g.toggleDeviceByIndex(1);   // 진동 바는 아직 없음
+    check('H17 없는 장치는 안내만 하고 아무 일도 없다', r === null && g._sink.toasts.length > before,
+      g._sink.toasts.slice(-1)[0]);
+    check('H18 단축키가 장치 정의에 박혀 있다',
+      DEVICES.blower.hotkey === 'Shift+1' && DEVICES.vibrator.hotkey === 'Shift+2' &&
+      DEVICES.magnet.hotkey === 'Shift+3' && DEVICES.robot.hotkey === 'Shift+4');
+    const mainSrc = SRC['src/main.js'];
+    check('H19 키보드가 Shift+1~4를 장치 토글로 연결한다',
+      /shiftKey && \/\^Digit\[1-4\]\$\/\.test\(e\.code/.test(mainSrc) && /toggleDeviceByIndex/.test(mainSrc));
+
+    check('H20 이동 강화 전에는 송풍기를 못 옮긴다', g.canMoveDevice(d) === false);
+    g.state.up.blowerMove = 1;
+    check('H21 이동 강화를 사면 옮길 수 있다', g.canMoveDevice(d) === true);
+    const nx0 = d.nx, ny0 = d.ny;
+    const r0 = g.tableRect;
+    g.moveDeviceTo(d, r0.x + r0.w * 0.62, r0.y + r0.h * 0.31);
+    check('H22 드래그로 위치가 바뀐다', Math.abs(d.nx - 0.62) < 0.02 && Math.abs(d.ny - 0.31) < 0.02,
+      d.nx.toFixed(2) + ',' + d.ny.toFixed(2) + ' (was ' + nx0 + ',' + ny0 + ')');
+    const a0 = d.angle || 0;
+    g.rotateDevice(d, Math.PI / 12);
+    check('H23 각도를 돌릴 수 있다', Math.abs((d.angle - a0) - Math.PI / 12) < 1e-6);
+    const body = g.deviceBodyAt(d.x, d.y);
+    check('H24 몸통을 잡을 수 있다 (드래그 대상)', body === d);
+    const mounted = JSON.parse(JSON.stringify(g.state.devices));
+    check('H25 위치·각도가 세이브에 남는다', mounted[0].nx > 0.6 && mounted[0].angle > 0);
+  }
+
+  // H26~H29: 아이콘 타일 + 호버 툴팁 DOM
+  {
+    const uiSrc = SRC['src/ui.js'];
+    check('H26 타일 그리드 마크업이 있다',
+      /class="tile-grid/.test(uiSrc) && /class="tile /.test(uiSrc) && /class="t-art"/.test(uiSrc) && /class="t-img"/.test(uiSrc));
+    check('H27 전용 툴팁 엘리먼트를 만든다', /tileTip/.test(uiSrc) && /tt-name/.test(uiSrc) && /tt-desc/.test(uiSrc) && /tt-stats/.test(uiSrc));
+    check('H28 타일에는 아이콘·레벨·가격만 (설명은 툴팁)', /t-label/.test(uiSrc) && /t-pips/.test(uiSrc) && /t-price/.test(uiSrc));
+    check('H29 호버·포커스 둘 다 툴팁을 띄운다', /addEventListener\('mouseenter'/.test(uiSrc) && /addEventListener\('focus'/.test(uiSrc));
+    const renderSrc = SRC['src/render.js'];
+    check('H30 장치·알갱이·테이블이 생성 이미지를 쓰고 캔버스 폴백을 남긴다',
+      /deviceImage\(/.test(renderSrc) && /grainImage\(/.test(renderSrc) && /drawDeviceArt/.test(renderSrc) &&
+      /drawBlower\(/.test(renderSrc) && /TABLE_SRC/.test(renderSrc));
+    check('H31 바람 부채를 물리 기하대로 그린다', /blowerStream/.test(renderSrc) && /drawBlowerStream/.test(renderSrc));
+  }
+
+  // H32~H36: 실제 생성 에셋 파일
+  {
+    const ASSETS = ['icons', 'gear', 'devices', 'grains'];
+    const iconKeys = Array.from(new Set(UPGRADES.map((u) => u.icon)));
+    let missing = [];
+    for (const k of iconKeys) if (!existsSync(join(REPO, 'assets/generated/icons/' + k + '.png'))) missing.push(k);
+    check('H32 모든 강화 아이콘 파일이 있다 (' + iconKeys.length + '개)', missing.length === 0, missing.join(','));
+    let missG = GEAR.filter((x) => !existsSync(join(REPO, 'assets/generated/gear/' + x.id + '.png'))).map((x) => x.id);
+    let missD = Object.keys(DEVICES).filter((x) => !existsSync(join(REPO, 'assets/generated/devices/' + x + '.png')));
+    check('H33 장비·장치 스프라이트가 있다', missG.length === 0 && missD.length === 0, missG.concat(missD).join(','));
+    const grainFiles = ASSETS ? ['lentil', 'coffee', 'millet', 'sand', 'burnt', 'stone', 'steel'] : [];
+    check('H34 곡물 스프라이트가 있다', grainFiles.every((x) => existsSync(join(REPO, 'assets/generated/grains/' + x + '.png'))));
+    check('H35 테이블 질감·HUD 장식이 있다',
+      existsSync(join(REPO, 'assets/generated/table/wood.jpg')) && existsSync(join(REPO, 'assets/generated/ui/plaque.png')));
+    // 알파 채널(PNG color type 6)과 적당한 크기 — 흰 박스 배경이 남지 않았는지
+    let alphaOk = true, sizeOk = true, alphaDetail = '';
+    for (const grp of ['icons', 'gear', 'devices', 'grains']) {
+      const dir = join(REPO, 'assets/generated/' + grp);
+      for (const k of (grp === 'icons' ? iconKeys : grp === 'gear' ? GEAR.map((x) => x.id)
+        : grp === 'devices' ? Object.keys(DEVICES) : grainFiles)) {
+        const f = join(dir, k + '.png');
+        if (!existsSync(f)) continue;
+        const buf = readFileSync(f);
+        const colorType = buf[25];
+        if (buf[0] !== 0x89 || buf[1] !== 0x50) alphaOk = false;
+        if (colorType !== 6) { alphaOk = false; alphaDetail += grp + '/' + k + ' '; }
+        if (statSync(f).size > 300 * 1024) sizeOk = false;
+      }
+    }
+    check('H36 아이콘은 투명 배경 PNG다 (흰 박스 없음)', alphaOk, alphaDetail);
+    check('H37 아이콘 파일은 가볍다 (<300KB)', sizeOk);
+  }
+
+  // H38~H39: 저장소에 키가 절대 없다
+  {
+    const files = ['index.html', 'README.md', 'src/assets.js', 'src/config.js', 'src/game.js', 'src/main.js',
+      'src/render.js', 'src/ui.js', 'src/physics.js', 'src/assets.js', 'styles.css'];
+    let leaked = [];
+    for (const f of files) {
+      const text = SRC[f] != null ? SRC[f] : readFileSync(join(REPO, f), 'utf8');
+      if (/AQ\.[A-Za-z0-9_-]{10,}/.test(text)) leaked.push(f + ' (key)');
+      if (/generativelanguage\.googleapis\.com/.test(text)) leaked.push(f + ' (endpoint)');
+    }
+    check('H38 API 키가 코드·문서에 없다', leaked.length === 0, leaked.join(', '));
+    check('H39 생성 스크립트가 저장소에 들어오지 않았다', !existsSync(join(REPO, 'tools/gen.py')) && !existsSync(join(REPO, 'scripts/gen.py')));
+  }
+}
+
 // ───────────────────────────────────────────────────────────────── summary
-console.log('\n── 쓱싹 분류대 v8 QA ─────────────────────────────');
+console.log('\n── 쓱싹 분류대 v9 QA ─────────────────────────────');
 const wood = null;
 console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
 if (failures.length) {
@@ -820,6 +997,6 @@ if (failures.length) {
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('왼손 제거 · 6단계 장비 · Stage 1~8 · 기존 4요소 · 엣지케이스 · v8 UI 개편 전부 통과');
+  console.log('왼손 제거 · 6단계 장비 · Stage 1~8 · 기존 4요소 · v8 UI · v9 아이콘타일/송풍기/그래픽 전부 통과');
 }
 unseed();
