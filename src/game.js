@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, COMBO, SIEVE_BONUS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r20';
-import { World, toolSegments } from './physics.js?v=20261201r20';
+} from './config.js?v=20261201r21';
+import { World, toolSegments } from './physics.js?v=20261201r21';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];

@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r20';
-import { fmtClock } from './game.js?v=20261201r20';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r20';
+} from './config.js?v=20261201r21';
+import { fmtClock } from './game.js?v=20261201r21';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r21';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -71,6 +71,516 @@ function shortName(u, L) {
   const n = u.name[L] || u.name.kr;
   return n.replace(/ 강화$/, '').replace(/\s*\/\s*.*$/, '');
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// v10.5: 첫 안내 — 1항목 = 1페이지. 페이지마다 미니 Canvas 데모가 실제 조작을
+//         그대로 보여 준다 (젓가락이 집고, 쓸고, 벌리고, 버리고, 정산한다).
+// ─────────────────────────────────────────────────────────────────────────────
+const IW = 376, IH = 152;
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const seg01 = (p, a, b) => clamp01((p - a) / (b - a));
+const easeIO = (v) => (v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2);
+const mix = (a, b, t) => a + (b - a) * t;
+const FONT = '"Pretendard", system-ui, -apple-system, sans-serif';
+
+function iiRect(g, x, y, w, h, r) {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  g.beginPath();
+  g.moveTo(x + rr, y);
+  g.arcTo(x + w, y, x + w, y + h, rr);
+  g.arcTo(x + w, y + h, x, y + h, rr);
+  g.arcTo(x, y + h, x, y, rr);
+  g.arcTo(x, y, x + w, y, rr);
+  g.closePath();
+}
+
+function iiWood(g) {
+  const lg = g.createLinearGradient(0, 0, 0, IH);
+  lg.addColorStop(0, '#ead2ae');
+  lg.addColorStop(1, '#d3b189');
+  g.fillStyle = lg;
+  g.fillRect(0, 0, IW, IH);
+  g.save();
+  g.globalAlpha = 0.12;
+  g.strokeStyle = '#966f42';
+  g.lineWidth = 1;
+  for (let i = 0; i < 7; i++) {
+    const y = 10 + i * 21;
+    g.beginPath();
+    g.moveTo(-8, y);
+    for (let x = 0; x <= IW + 8; x += 48) g.quadraticCurveTo(x + 24, y - 3 + (i % 3) * 2, x + 48, y);
+    g.stroke();
+  }
+  g.restore();
+}
+
+function iiGrain(g, x, y, kind, s, rot) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(rot || 0);
+  if (kind === 'rice') {
+    g.fillStyle = 'rgba(120,92,58,0.16)';
+    g.beginPath(); g.ellipse(0.8, 1.6, 6.4 * s, 2.8 * s, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fdfaf1';
+    g.beginPath(); g.ellipse(0, 0, 6.2 * s, 2.6 * s, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(150,124,86,0.32)';
+    g.lineWidth = 0.7;
+    g.stroke();
+  } else if (kind === 'burnt') {
+    g.fillStyle = 'rgba(60,40,20,0.18)';
+    g.beginPath(); g.arc(0.6, 1.4, 4.5 * s, 0, Math.PI * 2); g.fill();
+    const rg = g.createRadialGradient(-1.2 * s, -1.4 * s, 0.4 * s, 0, 0, 4.4 * s);
+    rg.addColorStop(0, '#6b5340');
+    rg.addColorStop(1, '#3a2a1d');
+    g.fillStyle = rg;
+    g.beginPath(); g.arc(0, 0, 4.4 * s, 0, Math.PI * 2); g.fill();
+  } else {
+    g.fillStyle = 'rgba(120,70,20,0.16)';
+    g.beginPath(); g.arc(0.8, 1.6, 4.5 * s, 0, Math.PI * 2); g.fill();
+    const rg = g.createRadialGradient(-1.5 * s, -1.7 * s, 0.5 * s, 0, 0, 4.8 * s);
+    rg.addColorStop(0, '#e8a860');
+    rg.addColorStop(0.65, '#cf8339');
+    rg.addColorStop(1, '#b2621f');
+    g.fillStyle = rg;
+    g.beginPath(); g.arc(0, 0, 4.4 * s, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+
+function iiStick(g, tx, ty, bx, by, wTip, wTop, tone) {
+  const dx = bx - tx, dy = by - ty;
+  const L = Math.hypot(dx, dy) || 1;
+  const px = -dy / L, py = dx / L;
+  g.beginPath();
+  g.moveTo(tx + px * wTip * 0.5, ty + py * wTip * 0.5);
+  g.lineTo(bx + px * wTop * 0.5, by + py * wTop * 0.5);
+  g.lineTo(bx - px * wTop * 0.5, by - py * wTop * 0.5);
+  g.lineTo(tx - px * wTip * 0.5, ty - py * wTip * 0.5);
+  g.closePath();
+  g.fillStyle = tone;
+  g.fill();
+  g.strokeStyle = 'rgba(255,246,228,0.55)';
+  g.lineWidth = 0.6;
+  g.stroke();
+}
+
+// 젓가락 한 쌍: (x,y)는 집게 끝 중심, gap은 벌림, ang은 자루 각도
+function iiSticks(g, x, y, gap, ang) {
+  const len = 66;
+  const dx = Math.sin(ang), dy = -Math.cos(ang);
+  const bx = x - dx * len, by = y - dy * len;
+  const px = -dy, py = dx;
+  g.save();
+  g.globalAlpha = 0.15;
+  g.fillStyle = '#5b3f22';
+  g.beginPath();
+  g.ellipse(x + 7, y + 9, gap * 0.7 + 11, 6, 0, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  for (const s of [-1, 1]) {
+    const ox = px * gap * 0.5 * s, oy = py * gap * 0.5 * s;
+    iiStick(g, x + ox, y + oy, bx + ox * 0.3, by + oy * 0.3, 1.9, 4.8, s < 0 ? '#cda274' : '#b7854f');
+  }
+  g.fillStyle = 'rgba(255,250,232,0.92)';
+  g.beginPath(); g.arc(x, y, 1.7, 0, Math.PI * 2); g.fill();
+}
+
+function iiTray(g, x, y, w, h, label) {
+  g.save();
+  iiRect(g, x, y, w, h, 8);
+  g.fillStyle = 'rgba(255,251,242,0.66)';
+  g.fill();
+  g.strokeStyle = 'rgba(186,152,110,0.75)';
+  g.lineWidth = 1;
+  g.stroke();
+  g.setLineDash([3, 3]);
+  iiRect(g, x + 5, y + 15, w - 10, h - 20, 5);
+  g.strokeStyle = 'rgba(186,152,110,0.45)';
+  g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = '#8a6844';
+  g.font = '700 8.5px ' + FONT;
+  g.textAlign = 'center';
+  g.fillText(label, x + w / 2, y + 11);
+  g.restore();
+}
+
+function iiBin(g, x, y, w, h, flash) {
+  g.save();
+  iiRect(g, x, y, w, h, 6);
+  g.fillStyle = flash ? '#6a5030' : '#4e3d2c';
+  g.fill();
+  g.strokeStyle = flash ? 'rgba(255,226,150,0.95)' : 'rgba(255,236,205,0.45)';
+  g.lineWidth = flash ? 2 : 1;
+  g.stroke();
+  g.save();
+  g.beginPath();
+  iiRect(g, x + 2, y + 2, w - 4, h - 4, 5);
+  g.clip();
+  g.strokeStyle = 'rgba(255,240,214,0.14)';
+  g.lineWidth = 1;
+  for (let i = -h; i < w; i += 7) {
+    g.beginPath(); g.moveTo(x + i, y + h); g.lineTo(x + i + h, y); g.stroke();
+  }
+  g.restore();
+  g.fillStyle = 'rgba(255,244,222,0.9)';
+  g.font = '700 8.5px ' + FONT;
+  g.textAlign = 'center';
+  g.fillText('폐기', x + w / 2, y + h / 2 + 3);
+  g.restore();
+}
+
+function iiTag(g, x, y, text, on) {
+  g.save();
+  g.font = '700 9px ' + FONT;
+  const w = g.measureText(text).width + 14;
+  iiRect(g, x - w / 2, y - 9, w, 18, 9);
+  g.fillStyle = on ? '#fff6e2' : 'rgba(255,252,244,0.72)';
+  g.fill();
+  g.strokeStyle = on ? 'rgba(196,142,58,0.9)' : 'rgba(178,146,104,0.5)';
+  g.lineWidth = 1;
+  g.stroke();
+  g.fillStyle = on ? '#8a5410' : '#8a6a44';
+  g.textAlign = 'center';
+  g.fillText(text, x, y + 3.2);
+  g.restore();
+}
+
+function iiKey(g, x, y, label, press) {
+  g.save();
+  g.font = '700 9px ' + FONT;
+  const w = Math.max(34, g.measureText(label).width + 16);
+  const dy = press * 2.2;
+  iiRect(g, x - w / 2, y - 9 + dy, w, 18, 5);
+  g.fillStyle = press > 0.5 ? '#eddcc2' : '#fdf7ec';
+  g.fill();
+  g.strokeStyle = press > 0.5 ? 'rgba(196,142,58,0.95)' : '#d6bd9b';
+  g.lineWidth = 1;
+  g.stroke();
+  g.fillStyle = '#6d5233';
+  g.textAlign = 'center';
+  g.fillText(label, x, y + 3.2 + dy);
+  g.restore();
+}
+
+// 옅은 집기 반경 점선 (게임 본편 링과 같은 결)
+function iiRadius(g, x, y, R) {
+  g.save();
+  g.setLineDash([5, 4]);
+  g.strokeStyle = 'rgba(56,32,10,0.55)';
+  g.lineWidth = 3.4;
+  g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(255,250,226,0.95)';
+  g.lineWidth = 1.6;
+  g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.stroke();
+  g.setLineDash([]);
+  g.restore();
+}
+
+// ── 데모 1: 좌클릭으로 집어 트레이에 놓기 ─────────────────────────────────
+function demoPick(g, p) {
+  iiWood(g);
+  iiTray(g, 10, 32, 80, 106, '렌틸콩');
+  iiTray(g, 286, 32, 80, 106, '백미');
+  const rest = [[138,60, 'r'], [120,86, 'l'], [150,112, 'l'], [196,54, 'r'], [214,82, 'r'], [190,122, 'r'], [228,104, 'l'], [160,132, 'l']];
+  for (const r of rest) iiGrain(g, r[0], r[1], r[2], 1, r[0] * 0.7);
+  const tx = 170, ty = 102;
+  const start = [104, 28], over = [318, 84];
+  let x = start[0], y = start[1], gap = 24, held = false, inTray = false;
+  if (p < 0.20) {
+    const k = easeIO(seg01(p, 0.03, 0.20));
+    x = mix(start[0], tx, k); y = mix(start[1], ty - 6, k);
+  } else if (p < 0.32) {
+    x = tx; y = ty - 6;
+    gap = mix(24, 7, easeIO(seg01(p, 0.20, 0.30)));
+    held = p >= 0.28;
+    gap = held ? 7 : gap;
+  } else if (p < 0.48) {
+    x = tx; y = mix(ty - 6, 44, easeIO(seg01(p, 0.32, 0.48)));
+    gap = 7; held = true;
+  } else if (p < 0.74) {
+    const k = easeIO(seg01(p, 0.48, 0.74));
+    x = mix(tx, over[0], k); y = mix(44, 66, k);
+    gap = 7; held = true;
+  } else if (p < 0.86) {
+    const k = seg01(p, 0.76, 0.86);
+    x = over[0]; y = 66 + k * 10;
+    gap = mix(7, 26, easeIO(k));
+    held = p < 0.81;
+    inTray = p >= 0.81;
+  } else {
+    const k = easeIO(seg01(p, 0.86, 1));
+    x = mix(over[0], start[0], k); y = mix(76, start[1], k);
+    gap = mix(26, 24, k);
+  }
+  // 클릭 물결 + 집는 순간 표시
+  const rp = seg01(p, 0.16, 0.38);
+  if (rp > 0 && rp < 1) {
+    g.save();
+    g.globalAlpha = (1 - rp) * 0.55;
+    g.strokeStyle = '#fffaea';
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(tx, ty, 5 + rp * 20, 0, Math.PI * 2); g.stroke();
+    g.restore();
+  }
+  if (inTray) iiGrain(g, 314, 96, 'l', 1, 0.4);
+  if (held) iiGrain(g, x, y + 6, 'l', 1, 0.25);
+  iiSticks(g, x, y, gap, 0);
+  const pp = seg01(p, 0.81, 1);
+  if (pp > 0 && pp < 1) {
+    g.save();
+    g.globalAlpha = 1 - pp;
+    g.fillStyle = '#7a4d18';
+    g.font = '700 12px ' + FONT;
+    g.textAlign = 'center';
+    g.fillText('+1', 314, 92 - pp * 16);
+    g.restore();
+  }
+}
+
+// ── 데모 2: 우클릭 드래그로 쓸어 밀기 ─────────────────────────────────────
+function demoSweep(g, p) {
+  iiWood(g);
+  iiTray(g, 10, 32, 66, 106, '렌틸콩');
+  iiTray(g, 300, 32, 66, 106, '백미');
+  const base = [[168, 58], [186, 78], [158, 94], [198, 102], [176, 118], [208, 66], [150, 70], [214, 90], [184, 132], [166, 46], [222, 78], [202, 120], [146, 116], [192, 44]];
+  const k = easeIO(seg01(p, 0.12, 0.70));
+  for (let i = 0; i < base.length; i++) {
+    const bx = base[i][0], by = base[i][1];
+    const push = k * (34 + (i % 4) * 6);
+    const wob = Math.sin(p * Math.PI * 4 + i) * 1.8;
+    iiGrain(g, bx - push + wob, by + Math.sin(p * Math.PI * 2 + i) * 1.2,
+      i % 2 ? 'r' : 'l', 1, bx * 0.5 + k * 1.6 + (i % 3));
+  }
+  const sx = mix(272, 100, easeIO(seg01(p, 0.08, 0.74)));
+  const sy = 84;
+  if (p > 0.10 && p < 0.76) {
+    g.save();
+    g.globalAlpha = 0.30 * (1 - Math.abs(p - 0.4) * 1.2);
+    g.strokeStyle = '#fff6e2';
+    g.lineWidth = 1.6;
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.moveTo(sx + 18 + i * 6, sy - 10 + i * 9);
+      g.lineTo(sx + 44 + i * 6, sy - 10 + i * 9);
+      g.stroke();
+    }
+    g.restore();
+  }
+  iiSticks(g, sx, sy, 20, -0.20);
+  iiTag(g, 60, 22, '우클릭 드래그', p > 0.1 && p < 0.8);
+}
+
+// ── 데모 3: 휠로 각도, Shift+휠로 벌림 ────────────────────────────────────
+function demoAngle(g, p) {
+  iiWood(g);
+  const grains = [[150, 52, 'l'], [182, 70, 'r'], [166, 96, 'l'], [200, 108, 'r'], [138, 82, 'r'], [186, 40, 'l'], [214, 60, 'l']];
+  for (const r of grains) iiGrain(g, r[0], r[1], r[2], 1, r[0]);
+  const ang = Math.sin(p * Math.PI * 2) * 0.32;
+  const gap = 12 + (0.5 - 0.5 * Math.cos(p * Math.PI * 2)) * 26;
+  iiRadius(g, 172, 84, 9 + gap * 0.82);
+  iiSticks(g, 172, 84, gap, ang);
+  // 각도 눈금
+  g.save();
+  g.globalAlpha = 0.7;
+  g.strokeStyle = 'rgba(120,86,44,0.8)';
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.arc(172, 84 - 62, 30, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42);
+  g.stroke();
+  g.restore();
+  g.save();
+  g.translate(238, 44);
+  g.rotate(p * Math.PI * 2);
+  g.strokeStyle = '#8a6a44';
+  g.lineWidth = 1.6;
+  g.beginPath(); g.arc(0, 0, 9, 0, Math.PI * 1.2); g.stroke();
+  g.beginPath(); g.moveTo(-9, 0); g.lineTo(-4.5, -4); g.moveTo(-9, 0); g.lineTo(-13, -3); g.stroke();
+  g.restore();
+  iiTag(g, 62, 24, '휠 · 각도', true);
+  iiTag(g, 300, 24, 'Shift+휠 · 벌림', true);
+  // 벌림 화살표
+  const fa = 0.5 + 0.5 * Math.sin(p * Math.PI * 2);
+  g.save();
+  g.globalAlpha = 0.35 + fa * 0.45;
+  g.strokeStyle = '#7a4d18';
+  g.lineWidth = 1.4;
+  const y = 112;
+  g.beginPath(); g.moveTo(172 - 6, y); g.lineTo(172 - gap * 0.5 - 4, y); g.stroke();
+  g.beginPath(); g.moveTo(172 + 6, y); g.lineTo(172 + gap * 0.5 + 4, y); g.stroke();
+  g.restore();
+}
+
+// ── 데모 4: 불량 알갱이는 폐기함으로 ─────────────────────────────────────
+function demoBin(g, p) {
+  iiWood(g);
+  iiTray(g, 8, 24, 74, 82, '렌틸콩');
+  iiTray(g, 294, 24, 74, 82, '백미');
+  for (const r of [[126, 44, 'l'], [246, 48, 'r'], [138, 68, 'l'], [232, 74, 'r'], [118, 86, 'l'], [256, 92, 'r'], [150, 92, 'l']]) {
+    iiGrain(g, r[0], r[1], r[2], 1, r[0]);
+  }
+  const tx = 190, ty = 56;
+  const binX = 150, binY = 122, binW = 76, binH = 24;
+  const start = [110, 16], over = [188, 96];
+  let x = start[0], y = start[1], gap = 24, held = false, drop = 0;
+  if (p < 0.20) {
+    const k = easeIO(seg01(p, 0.03, 0.20));
+    x = mix(start[0], tx, k); y = mix(start[1], ty - 6, k);
+  } else if (p < 0.34) {
+    x = tx; y = ty - 6; gap = mix(24, 8, easeIO(seg01(p, 0.20, 0.31))); held = p >= 0.30;
+  } else if (p < 0.52) {
+    x = tx; y = mix(ty - 6, 34, easeIO(seg01(p, 0.34, 0.52))); gap = 8; held = true;
+  } else if (p < 0.80) {
+    const k = easeIO(seg01(p, 0.52, 0.80));
+    x = mix(tx, over[0], k); y = mix(34, over[1] - 40, k); gap = 8; held = true;
+  } else if (p < 0.90) {
+    const k = seg01(p, 0.82, 0.90);
+    x = over[0]; y = over[1] - 40 + k * 34; gap = mix(8, 26, easeIO(k));
+    held = p < 0.86; drop = p >= 0.86 ? k : 0;
+  } else {
+    const k = easeIO(seg01(p, 0.90, 1));
+    x = mix(over[0], start[0], k); y = mix(over[1] - 6, start[1], k); gap = mix(26, 24, k);
+  }
+  iiBin(g, binX, binY, binW, binH, drop > 0 && drop < 0.5);
+  if (held) iiGrain(g, x, y + 6, 'burnt', 1, 0.2);
+  iiSticks(g, x, y, gap, 0);
+  // 떨어지는 불량 알갱이 + 연기
+  const fp = seg01(p, 0.86, 1);
+  if (fp > 0 && fp < 1) {
+    iiGrain(g, 188, mix(over[1] - 8, binY + 8, Math.min(1, fp * 2.2)), 'burnt', 1, fp * 2);
+    g.save();
+    g.globalAlpha = 0.35 * (1 - fp);
+    g.fillStyle = '#6b5340';
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.arc(188 + (i - 1) * 9, binY - 4 - fp * 18, 5 + fp * 6, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+  const bp = seg01(p, 0.88, 1);
+  if (bp > 0 && bp < 1) {
+    g.save();
+    g.globalAlpha = 1 - bp;
+    g.fillStyle = '#8a5410';
+    g.font = '700 11px ' + FONT;
+    g.textAlign = 'center';
+    g.fillText('보너스 +', 188, binY - 12 - bp * 12);
+    g.restore();
+  }
+}
+
+// ── 데모 5: Enter 정산 · Tab 업그레이드 ──────────────────────────────────
+function demoCash(g, p) {
+  iiWood(g);
+  iiTray(g, 8, 28, 68, 92, '분류 완료');
+  for (let i = 0; i < 4; i++) iiGrain(g, 26 + (i % 2) * 16 + 5, 64 + Math.floor(i / 2) * 18, i % 2 ? 'r' : 'l', 0.9, i);
+  const k = easeIO(seg01(p, 0.10, 0.52));
+  const amount = Math.round(k * 12400);
+  iiRect(g, 96, 20, 168, 74, 10);
+  g.fillStyle = 'rgba(255,253,247,0.94)';
+  g.fill();
+  g.strokeStyle = 'rgba(190,157,116,0.8)';
+  g.lineWidth = 1;
+  g.stroke();
+  g.fillStyle = '#9a7a54';
+  g.font = '700 8.5px ' + FONT;
+  g.textAlign = 'left';
+  g.fillText('정산 금액', 112, 38);
+  g.fillStyle = '#4a3418';
+  g.font = '700 19px ' + FONT;
+  g.fillText('₩ ' + amount.toLocaleString('en-US'), 112, 62);
+  g.fillStyle = '#9a7a54';
+  g.font = '600 8px ' + FONT;
+  g.fillText('등급 S · 연속 정산 유지', 112, 80);
+  // 튀어오르는 동전
+  for (let i = 0; i < 5; i++) {
+    const cp = seg01(p, 0.08 + i * 0.05, 0.46 + i * 0.05);
+    if (cp > 0 && cp < 1) {
+      const cx = 78 + i * 9, cy = 96 - cp * 42;
+      g.save();
+      g.globalAlpha = 1 - cp * 0.7;
+      g.fillStyle = '#e8b64c';
+      g.beginPath(); g.arc(cx, cy, 4.4, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#b98724';
+      g.lineWidth = 0.8;
+      g.stroke();
+      g.restore();
+    }
+  }
+  // 업그레이드 카드 (Tab)
+  const u = easeIO(seg01(p, 0.60, 0.92));
+  if (u > 0) {
+    g.save();
+    g.globalAlpha = u;
+    const cx = 274, cy = mix(150, 26, u);
+    iiRect(g, cx - 34, cy, 68, 84, 8);
+    g.fillStyle = 'rgba(255,252,244,0.97)';
+    g.fill();
+    g.strokeStyle = 'rgba(196,142,58,0.85)';
+    g.lineWidth = 1.2;
+    g.stroke();
+    g.fillStyle = '#6d5233';
+    g.font = '700 8px ' + FONT;
+    g.textAlign = 'left';
+    g.fillText('업그레이드', cx - 26, cy + 14);
+    for (let i = 0; i < 3; i++) {
+      g.fillStyle = i === 0 ? 'rgba(196,142,58,0.22)' : 'rgba(120,96,64,0.12)';
+      iiRect(g, cx - 26, cy + 21 + i * 18, 52, 15, 4);
+      g.fill();
+      g.fillStyle = '#8a6a44';
+      g.font = '600 7px ' + FONT;
+      g.fillText(i === 0 ? '▲ 손끝 감각' : i === 1 ? '▲ 집기 반경' : '▲ 정산 팁', cx - 22, cy + 31 + i * 18);
+    }
+    g.restore();
+  }
+  const press1 = Math.max(0, 1 - Math.abs(seg01(p, 0.14, 0.30) - 0.5) * 2);
+  const press2 = Math.max(0, 1 - Math.abs(seg01(p, 0.62, 0.78) - 0.5) * 2);
+  iiKey(g, 158, 118, 'Enter · 정산', press1);
+  iiKey(g, 274, 118, 'Tab · 업그레이드', press2);
+}
+
+const INTRO_PERIOD = { pick: 4.2, sweep: 3.6, angle: 3.6, bin: 4.4, cash: 4.6 };
+function drawIntroDemo(g, key, t) {
+  if (!g) return;
+  const P = INTRO_PERIOD[key] || 4;
+  const p = ((t % P) + P) % P / P;
+  g.clearRect(0, 0, IW, IH);
+  g.save();
+  if (key === 'sweep') demoSweep(g, p);
+  else if (key === 'angle') demoAngle(g, p);
+  else if (key === 'bin') demoBin(g, p);
+  else if (key === 'cash') demoCash(g, p);
+  else demoPick(g, p);
+  g.restore();
+}
+
+const INTRO_PAGES = {
+  kr: [
+    { demo: 'pick', key: '좌클릭', title: '집어서 트레이에 놓기',
+      line: '좌클릭으로 알갱이를 집어 왼쪽 렌틸콩 · 오른쪽 백미 트레이에 놓습니다.' },
+    { demo: 'sweep', key: '우클릭 드래그', title: '쓱 밀어서 한 번에 옮기기',
+      line: '우클릭으로 드래그하면 젓가락이 바닥을 쓸어 무더기를 통째로 밀어 줍니다.' },
+    { demo: 'angle', key: '휠 · Shift+휠', title: '각도와 벌림 맞추기',
+      line: '휠로 자루 각도를 돌리고, Shift+휠로 집게를 벌려 집기 반경을 맞춥니다.' },
+    { demo: 'bin', key: '불량 알갱이', title: '까맣게 탄 알갱이는 폐기함으로',
+      line: '가운데 아래 폐기함에 버리면 오분류 없이 정산되어 보너스가 붙습니다.' },
+    { demo: 'cash', key: 'Enter · Tab', title: '정산하고 업그레이드',
+      line: 'Enter로 분류를 마치고 정산하고, Tab으로 업그레이드 창을 엽니다.' }
+  ],
+  en: [
+    { demo: 'pick', key: 'Left click', title: 'Pick and place',
+      line: 'Left-click pinches a grain and drops it in the lentil or rice tray.' },
+    { demo: 'sweep', key: 'Right-drag', title: 'Sweep the pile over',
+      line: 'Right-drag slides the chopsticks across the table and shoves the pile along.' },
+    { demo: 'angle', key: 'Wheel · Shift+wheel', title: 'Set the angle and spread',
+      line: 'The wheel turns the stem; Shift+wheel opens the jaws to set the pickup radius.' },
+    { demo: 'bin', key: 'Defects', title: 'Bin the burnt grains',
+      line: 'Drop burnt grains in the bin below the table for a clean cash-in bonus.' },
+    { demo: 'cash', key: 'Enter · Tab', title: 'Cash in and upgrade',
+      line: 'Enter cashes in the sorted batch; Tab opens the upgrade window.' }
+  ]
+};
 
 export class UI {
   constructor(game) {
@@ -562,31 +1072,113 @@ export class UI {
     return m.firstElementChild;
   }
 
-  // ─── 가운데 팝업 (돈 부족 안내 등) — 업그레이드 창은 닫지 않고 그 위에 뜬다
-  // 새 게임을 시작하면 한 번 보여 주는 조작 안내. 닫으면 그대로 플레이한다.
+  // ─── 새 게임을 시작하면 한 번 보여 주는 조작 안내. 1항목 = 1페이지로 넘기며
+  //     페이지마다 미니 Canvas 데모가 실제 조작을 그대로 보여 준다.
   introPopup() {
     const L = this.lang;
-    const rows = L === 'kr'
-      ? [['좌클릭', '알갱이를 집어 분류 트레이에 놓기'],
-         ['우클릭 드래그', '젓가락을 바닥에 대고 쓱 쓸어 밀기'],
-         ['휠 · Shift+휠', '자루 각도 회전 · 집게 벌림 조절'],
-         ['불량 알갱이', '가운데 아래 폐기함으로 버리기'],
-         ['Enter · Tab', '분류 마치고 정산 · 업그레이드 창']]
-      : [['Left click', 'Pick a grain up and drop it in a tray'],
-         ['Right-drag', 'Sweep the chopsticks across the table'],
-         ['Wheel · Shift+wheel', 'Turn the stem · set the jaw spread'],
-         ['Defects', 'Drop burnt grains and pebbles in the bin'],
-         ['Enter · Tab', 'Cash in when sorted · upgrade window']];
-    const list = '<div class="intro-list">' + rows.map((r) =>
-      '<div class="intro-row"><b>' + r[0] + '</b><span>' + r[1] + '</span></div>').join('') + '</div>';
-    const hint = '<p class="intro-hint">' + t(L, 'introHint') + '</p>';
+    const pages = INTRO_PAGES[L] || INTRO_PAGES.kr;
+    this.closePopup();
+    const title = t(L, 'introTitle');
+    const host = document.createElement('div');
+    host.className = 'sf-popup intro';
+    host.innerHTML =
+      '<div class="sf-popup-card intro-deck" role="dialog" aria-modal="true" aria-label="' + title + '">' +
+      '<button class="intro-skip" type="button">' + (L === 'kr' ? '건너뛰기' : 'Skip') + '</button>' +
+      '<div class="intro-demo-wrap">' +
+      '<canvas class="intro-demo" width="' + IW * 2 + '" height="' + IH * 2 + '"></canvas>' +
+      '<span class="intro-badge"></span>' +
+      '</div>' +
+      '<h3 class="intro-title"></h3>' +
+      '<p class="intro-line"></p>' +
+      '<div class="intro-dots">' +
+      pages.map(() => '<button class="intro-dot" type="button" tabindex="-1"></button>').join('') +
+      '</div>' +
+      '<div class="intro-nav">' +
+      '<button class="ghost-btn intro-prev" type="button">' + (L === 'kr' ? '이전' : 'Back') + '</button>' +
+      '<button class="primary-btn intro-next" type="button"></button>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(host);
+    this.$popup = host;
     this.introOpen = true;
-    const host = this.popup(t(L, 'introTitle'), [list, hint],
-      { icon: '🥢', tone: 'intro', raw: true, okLabel: t(L, 'introOk') });
-    const done = () => { this.introOpen = false; };
-    const ok = host.querySelector('.sf-popup-ok');
-    if (ok) ok.addEventListener('click', done);
-    host.addEventListener('click', (e) => { if (e.target === host) done(); });
+
+    const $badge = host.querySelector('.intro-badge');
+    const $title = host.querySelector('.intro-title');
+    const $line = host.querySelector('.intro-line');
+    const $next = host.querySelector('.intro-next');
+    const $prev = host.querySelector('.intro-prev');
+    const $skip = host.querySelector('.intro-skip');
+    const dots = host.querySelectorAll ? host.querySelectorAll('.intro-dot') : [];
+    const cv = host.querySelector('.intro-demo');
+    const g = cv && typeof cv.getContext === 'function' ? cv.getContext('2d') : null;
+
+    let page = 0;
+    let raf = 0;
+    let running = true;
+    let started = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+    if (g) {
+      const dpr = Math.min(2, (window.devicePixelRatio || 1));
+      cv.width = IW * dpr;
+      cv.height = IH * dpr;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    const show = (i) => {
+      page = Math.max(0, Math.min(pages.length - 1, i));
+      const pg = pages[page];
+      if ($badge) $badge.textContent = pg.key;
+      if ($title) $title.textContent = pg.title;
+      if ($line) $line.textContent = pg.line;
+      if ($prev) $prev.style.visibility = page === 0 ? 'hidden' : 'visible';
+      if ($next) $next.textContent = page === pages.length - 1
+        ? (L === 'kr' ? '시작하기' : 'Start') : (L === 'kr' ? '다음' : 'Next');
+      for (let k = 0; k < dots.length; k++) {
+        if (page === k) dots[k].classList.add('on'); else dots[k].classList.remove('on');
+      }
+      started = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    };
+
+    const close = () => { this.introOpen = false; this.closePopup(); };
+    const step = (d) => {
+      if (page + d > pages.length - 1) { close(); return; }
+      show(page + d);
+    };
+
+    const frame = (now) => {
+      if (!running) return;
+      drawIntroDemo(g, pages[page].demo, (now - started) / 1000);
+      raf = requestAnimationFrame(frame);
+    };
+
+    if ($next) $next.addEventListener('click', () => step(1));
+    if ($prev) $prev.addEventListener('click', () => step(-1));
+    if ($skip) $skip.addEventListener('click', close);
+    for (let k = 0; k < dots.length; k++) dots[k].addEventListener('click', () => show(k));
+    host.addEventListener('click', (e) => { if (e.target === host) close(); });
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault(); e.stopPropagation(); step(1);
+      } else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); step(-1); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    host._onKey = onKey;
+
+    host._introStop = () => {
+      running = false;
+      if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      raf = 0;
+    };
+
+    show(0);
+    if (g) {
+      if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame);
+      else drawIntroDemo(g, pages[0].demo, 1.9);
+    }
+    const okBtn = $next && $next.focus ? $next : null;
+    if (okBtn) setTimeout(() => { try { okBtn.focus(); } catch (e) {} }, 30);
     return host;
   }
 
@@ -624,6 +1216,7 @@ export class UI {
   closePopup() {
     const p = this.$popup;
     if (!p) return;
+    if (p._introStop) { try { p._introStop(); } catch (e) {} p._introStop = null; }
     if (p._onKey) window.removeEventListener('keydown', p._onKey, true);
     if (p.parentNode) p.parentNode.removeChild(p);
     this.$popup = null;

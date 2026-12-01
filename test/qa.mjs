@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r20';
+const VER = process.env.SF_VER || '20261201r21';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
@@ -123,8 +123,11 @@ const HAND_TOKENS = [
   'setHandInput', 'toggleHandFixed', 'setHand(', 'handLeft', 'handGuard', 'handFixed',
   '왼손', 'left hand', 'left chopstick', 'left-hand'
 ];
+// 방향키 토큰은 '손 조작' 파일에서만 금지한다 — v10.5부터 ui.js의 안내 팝업은
+// ←/→로 페이지를 넘기므로(손 조작과 무관), ui.js는 방향키 항목을 빼고 검사한다.
+const keyTokensFor = (f) => (f === 'src/ui.js' ? HAND_TOKENS.slice(9) : HAND_TOKENS);
 for (const f of FILES) {
-  const hits = HAND_TOKENS.filter((tok) => SRC[f].includes(tok));
+  const hits = keyTokensFor(f).filter((tok) => SRC[f].includes(tok));
   check('A1 no left-hand leftovers in ' + f, hits.length === 0, 'found: ' + hits.join(', '));
 }
 
@@ -1419,7 +1422,20 @@ function streamProbe(matId, opts) {
     check('J14 안내에 필요한 조작이 다 있다',
       /좌클릭/.test(uiSrc) && /우클릭 드래그/.test(uiSrc) && /Shift\+휠/.test(uiSrc) &&
       /Enter · Tab/.test(uiSrc) && /폐기함/.test(uiSrc));
-    check('J15 안내 카드 스타일이 있다', /\.sf-popup-card\.intro/.test(cssSrc) && /\.intro-row/.test(cssSrc));
+    check('J15 안내 카드가 페이지 슬라이드 구조다',
+      /\.sf-popup-card\.intro-deck/.test(cssSrc) && /\.intro-demo-wrap/.test(cssSrc) &&
+      /\.intro-dot\.on/.test(cssSrc) && /\.intro-nav/.test(cssSrc));
+    check('J19 안내는 5페이지로 나뉜다',
+      (uiSrc.match(/\{ demo: '/g) || []).length >= 5 &&
+      /pages\.length - 1/.test(uiSrc) && /intro-dot/.test(uiSrc));
+    check('J20 페이지마다 미니 Canvas 데모를 그린다',
+      /function demoPick/.test(uiSrc) && /function demoSweep/.test(uiSrc) &&
+      /function demoAngle/.test(uiSrc) && /function demoBin/.test(uiSrc) &&
+      /function demoCash/.test(uiSrc) && /function drawIntroDemo/.test(uiSrc) &&
+      /requestAnimationFrame\(frame\)/.test(uiSrc));
+    check('J21 키보드로 페이지를 넘긴다',
+      /e\.key === 'ArrowRight'/.test(uiSrc) && /e\.key === 'ArrowLeft'/.test(uiSrc) &&
+      /e\.key === 'Escape'/.test(uiSrc));
 
     const el = (id) => {
       const e = {
@@ -1453,8 +1469,9 @@ function streamProbe(matId, opts) {
     if (ui2) { try { ui2.introPopup(); } catch (e) { err = e; } }
     check('J16 안내 팝업이 실제로 뜬다', !err && !!(ui2 && ui2.$popup), err && err.message);
     if (ui2 && ui2.$popup) {
-      check('J17 팝업 본문에 조작 줄이 들어 있다',
-        /intro-row/.test(ui2.$popup.innerHTML) && /휠/.test(ui2.$popup.innerHTML));
+      check('J17 팝업 본문에 페이지 도트와 데모 캔버스가 있다',
+        /intro-dot/.test(ui2.$popup.innerHTML) && /intro-demo/.test(ui2.$popup.innerHTML) &&
+        /intro-next/.test(ui2.$popup.innerHTML));
       ui2.closePopup();
       check('J18 닫으면 사라진다', ui2.$popup === null);
     }

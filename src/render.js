@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r20';
-import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r20';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r20';
+import { toolGeometry } from './physics.js?v=20261201r21';
+import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r21';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r21';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1491,7 +1491,7 @@ export class Renderer {
     ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.arc(tool.x, tool.y, R + 4.2, 0, TAU); ctx.stroke();
     // 3) 진한 브라운 점선 외곽: 밝은 나무/리넨 위에서도 대비가 살아 있다
-    ctx.globalAlpha = 0.74 * a;
+    ctx.globalAlpha = 0.90 * a;
     ctx.strokeStyle = 'rgba(56,32,10,1)';
     ctx.lineWidth = 4.4;
     ctx.setLineDash(dash);
