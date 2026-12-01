@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.8';
+import { COLORS, STAGES } from './config.js?v=20261202v13.9';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

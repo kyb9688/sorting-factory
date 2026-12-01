@@ -1,4 +1,4 @@
-/* 쓱싹 분류대 v13 (20261202v13.8) — 소용돌이 스위퍼 UI
+/* 쓱싹 분류대 v13 (20261202v13.9) — 소용돌이 스위퍼 UI
    어두운 우주 + 따뜻한 나무 테이블의 대비. 숫자는 크고 또렷하게. */
 
 :root {
@@ -355,7 +355,7 @@ body.muted .icon-btn .ico-off { display: block; }
   overflow: auto;
 }
 .title-glow {
-  position: absolute; width: 680px; height: 680px; left: 50%; top: 50%;
+  position: absolute; width: 760px; height: 760px; left: 36%; top: 47%;
   transform: translate(-50%, -50%);
   background: radial-gradient(circle, rgba(180, 139, 255, 0.14), transparent 65%);
   pointer-events: none;
@@ -369,10 +369,10 @@ body.muted .icon-btn .ico-off { display: block; }
 
 .title-layout {
   position: relative;
-  display: grid; grid-template-columns: minmax(360px, 600px) 320px;
-  gap: 96px; align-items: center;
-  padding: 40px 56px;
-  max-width: 1220px;
+  display: grid; grid-template-columns: minmax(340px, 560px) 300px;
+  gap: 64px; align-items: center; justify-content: center;
+  padding: 40px 32px;
+  max-width: 1000px;
   width: 100%;
 }
 .title-inner { text-align: left; }

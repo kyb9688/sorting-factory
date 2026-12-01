@@ -7,7 +7,7 @@
 // 이 파일은 게임의 모든 '숫자와 데이터'를 담는다. game.js(시뮬레이션),
 // render.js(그리기), ui.js(화면), tree.js(노드 별자리)가 여기서만 값을 읽는다.
 
-export const VERSION = '20261202v13.8';
+export const VERSION = '20261202v13.9';
 export const VERSION_LABEL = 'v13 · SWEEPER REBOOT';
 
 // ────────────────────────────────────────────────────────────────── 런 규칙
