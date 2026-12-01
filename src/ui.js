@@ -5,10 +5,10 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r35';
-import { fmtClock } from './game.js?v=20261201r35';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r35';
-import { drawMiniPlate } from './plates.js?v=20261201r35';
+} from './config.js?v=20261201r36';
+import { fmtClock } from './game.js?v=20261201r36';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r36';
+import { drawMiniPlate } from './plates.js?v=20261201r36';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -928,7 +928,7 @@ export class UI {
     if (this.panelOpen && this.modalKind === 'upgrades') this.buildUpgradeWindow();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'PC EDITION v10.5 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.seed.textContent = 'PC EDITION v10.6 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
     this.$.auto.checked = !!st.auto;
   }
 
