@@ -1,10 +1,10 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r32';
-import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r32';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r32';
-import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r32';
+import { toolGeometry } from './physics.js?v=20261201r33';
+import { PURITY, DEFECT_WEIGHT, COMBO, MATERIALS, t } from './config.js?v=20261201r33';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r33';
+import { plateStyle, drawPlate, drawPlateTint, platePath, plateHalfWidth } from './plates.js?v=20261201r33';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -636,10 +636,18 @@ export class Renderer {
       const compact = z.h < 260;
       const bandH = compact ? 44 : 52;
       const grow = style.grow;
-      // 접시 위에 놓인 작은 도자기 이름패 — 그 높이에서 접시가 실제로 넓은 만큼만 쓴다
-      const tagY = z.y + grow + Math.max(2, z.h * 0.035);
-      const half = plateHalfWidth(style, z.w + grow * 2, z.h + grow * 2, (tagY - (z.y - grow)) + bandH * 0.5);
-      const tagW = Math.min(z.w * 0.68, Math.max(60, (half - 12) * 2));
+      // 접시 위에 놓인 작은 도자기 이름패 — 접시가 그 폭만큼 넓어지는 높이를 찾아 앉힌다
+      const PW = z.w + grow * 2, PH = z.h + grow * 2;
+      const wantHalf = Math.min(z.w * 0.32, 78);
+      let dyTop = 0;
+      for (let k = 0; k < 44; k++) {
+        if (plateHalfWidth(style, PW, PH, dyTop) >= wantHalf) break;
+        dyTop += PH * 0.005;
+      }
+      dyTop = Math.min(dyTop, z.h * 0.19);
+      const tagY = z.y - grow + Math.max(3, dyTop);
+      const half = plateHalfWidth(style, PW, PH, (tagY - (z.y - grow)) + bandH * 0.5);
+      const tagW = Math.min(z.w * 0.68, Math.max(60, (half - 10) * 2));
       const tagX = z.x + z.w * 0.5 - tagW * 0.5;
       ctx.save();
       ctx.shadowColor = 'rgba(40,28,14,0.22)';
