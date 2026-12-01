@@ -127,6 +127,8 @@ Pinching always keeps to the kind you point at; the **[특수] 자석 집게 확
 | 07 | royal vault | 원석 · 사파이어 · 루비 · 황금 (52) | 다중 칸막이 · 무결점 집기 | ₩2,500,000 |
 | 08 | cleanroom | 웨이퍼 · 나노칩 · 쇠구슬 · 코어 (59) | 자석 스윕 | ₩10,000,000 |
 
+The Lv.0 column is the config base; the pour is that base ×0.85–1.2 depending on the window
+size (stage 1: 16–22 grains), and ×1.8 … ×19.5 with the 물량 확장 upgrade.
 Every gate is measured on **누적 정산** and is tuned so a stage takes roughly five batches at
 the volume level you reach by then (a focused run is still about two hours).
 
