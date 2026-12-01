@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r17';
-import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r17';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r17';
+import { toolGeometry } from './physics.js?v=20261201r18';
+import { PURITY, DEFECT_WEIGHT, COMBO, t } from './config.js?v=20261201r18';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r18';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -240,6 +240,25 @@ export class Renderer {
     sp = c;
     this.spriteCache.set(key, sp);
     return sp;
+  }
+
+  // 알갱이 바닥 접촉 그림자 — 부드러운 방사형 그라데이션 한 장을 캐시하고
+  // 알갱이마다 늘려서 찍는다. 프레임마다 그라데이션을 만드는 것보다 훨씬 싸다.
+  softShadowSprite() {
+    if (this._softShadow) return this._softShadow;
+    const S = 128;
+    const c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    gr.addColorStop(0, 'rgba(74,52,32,0.40)');
+    gr.addColorStop(0.42, 'rgba(74,52,32,0.24)');
+    gr.addColorStop(0.72, 'rgba(74,52,32,0.07)');
+    gr.addColorStop(1, 'rgba(74,52,32,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, S, S);
+    this._softShadow = c;
+    return c;
   }
 
   // cached radial glow (gold halves, fever sparkle) — building a gradient per
@@ -699,17 +718,30 @@ export class Renderer {
 
   drawGrains(ctx, world) {
     const grains = world.grains;
-    // v10: 대비·가시성 — 모든 스테이지에서 알개이 윤곽이 읽히도록
-    // ① 알개이마다 얇은 접촉 그림자 ② 테이블 대비에 맞춘 윤곽선을 그린다.
+    // 그림자/필터가 알갱이 본체에 번지지 않도록 프레임 상태를 먼저 되돌린다.
+    ctx.filter = 'none';
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // v10.3: 대비는 '선'이 아니라 바닥 접촉 그림자로만 만든다. 예전에는 알갱이마다
+    // 얇은 검은 윤곽선을 덧그려 테이블 위에 선이 둥둥 뜬 것처럼 보였다.
     if (this.q.shadows > 0 && grains.length) {
+      const sh = this.softShadowSprite();
       ctx.save();
-      ctx.fillStyle = 'rgba(58,40,22,0.16)';
+      ctx.globalAlpha = this.q.shadows === 2 ? 1 : 0.6;
       for (let i = 0; i < grains.length; i++) {
         const p = grains[i];
         if (p.leaving) continue;
-        ctx.beginPath();
-        ctx.ellipse(p.x + 1.6, p.y + 2.2, p.r * 0.98, p.r * 0.62, 0, 0, TAU);
-        ctx.fill();
+        const shp = p.mat.shape;
+        // 그림자는 알갱이가 실제로 바닥에 닿는 면적을 따라간다 (빛은 왼쪽 위)
+        let sx = p.r * 2.6, sy = p.r * 2.3;
+        if (shp === 'rice') { sx = p.r * 4.8; sy = p.r * 2.5; }
+        else if (shp === 'bean') { sx = p.r * 3.1; sy = p.r * 2.5; }
+        else if (shp === 'chunk') { sx = p.r * 2.7; sy = p.r * 2.5; }
+        ctx.save();
+        ctx.translate(p.x + p.r * 0.14, p.y + p.r * 0.24);
+        if (shp === 'rice' || shp === 'bean') ctx.rotate(p.ang || 0);
+        ctx.drawImage(sh, -sx / 2, -sy / 2, sx, sy);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -815,26 +847,6 @@ export class Renderer {
       for (const p of world.held) {
         ctx.beginPath();
         ctx.arc(p.x, p.y - 3.5, p.r + 4, 0, TAU);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    // v10: 윤곽선 패스 — 테이블이 밝으면 진한 테두리, 어두우면 밝은 테두리
-    if (grains.length) {
-      const tableLum = hexLum(this.theme.base);
-      ctx.save();
-      ctx.lineWidth = 1.15;
-      for (let i = 0; i < grains.length; i++) {
-        const p = grains[i];
-        if (p.leaving) continue;
-        const gl = hexLum(p.mat.pal.mid);
-        const dark = tableLum - gl > 0.22;
-        ctx.strokeStyle = dark ? 'rgba(255,250,236,0.52)' : 'rgba(54,36,18,0.40)';
-        const shp = p.mat.shape;
-        ctx.beginPath();
-        if (shp === 'rice') ctx.ellipse(p.x, p.y, p.r * 1.72, p.r * 0.70, p.ang || 0, 0, TAU);
-        else if (shp === 'bean') ctx.ellipse(p.x, p.y, p.r * 1.02, p.r * 0.82, p.ang || 0, 0, TAU);
-        else ctx.arc(p.x, p.y, p.r * 0.96, 0, TAU);
         ctx.stroke();
       }
       ctx.restore();
@@ -1424,35 +1436,36 @@ export class Renderer {
 
   // ------------------------------------------------------------- chopsticks
   // 집히는 범위 링 — 커서 주변에 항상 옅게 떠 있고, 집는 동안에는 또렷하게
-  // 커진다. 링을 따라가는 알갱이가 없어도 '어디까지 집히는지' 바로 보인다.
+  // 커진다. v10.3: 타원 대신 정원(동그란 원) 하나로 그려서 범위가 한눈에 읽힌다.
   drawPickupRing(ctx, tool, world) {
     if (!tool || !tool.active) return;
     const s = (world && world.scale) || 1;
-    const g = toolGeometry(tool);
     const grabbing = !!tool.pinching;
     const gapHalf = tool.gap * 0.5;
-    const grabR = Math.max(8, (tool.grab || 15) * s * (tool.blade ? 1.6 : 1.05));
-    const rx = gapHalf + grabR;
-    const ry = Math.max(7, grabR * (tool.blade ? 0.42 : 0.86));
-    const ang = Math.atan2(g.perp.y, g.perp.x);
-    // 벌림 %가 곧 잡히는 폭: 가운데 대비 얼마나 넓은지 보여 준다
-    const sweep = grabR + gapHalf;
+    // 집게가 벌어진 폭 + 집게 끝이 닿는 여유 = 실제로 집히는 반경
+    const margin = Math.max(2.4, (tool.grab || 15) * s * (tool.blade ? 0.72 : 0.62));
+    const R = Math.max(7, gapHalf + margin);
     ctx.save();
     const baseA = grabbing ? 0.95 : (tool.sweeping ? 0.8 : 0.66);
     const pulse = grabbing ? 0.5 + 0.5 * Math.sin(this.time * 14) : 0;
     ctx.globalAlpha = baseA * (0.72 + pulse * 0.28);
+    // 아주 얇은 안쪽 틴트: 원이 어느 쪽으로 열려 있는지가 아니라 '면적'으로 보이게
+    if (grabbing) {
+      ctx.fillStyle = 'rgba(255,226,150,0.10)';
+      ctx.beginPath(); ctx.arc(tool.x, tool.y, R, 0, TAU); ctx.fill();
+    }
     // 두 겹: 밝은 테이블에도 어두운 테이블에도 읽히게 어두운 받침 + 밝은 선
     ctx.strokeStyle = 'rgba(58,42,26,0.30)';
     ctx.lineWidth = grabbing ? 3.4 : 3.0;
     ctx.setLineDash(grabbing ? [] : [6, 6]);
     ctx.beginPath();
-    ctx.ellipse(tool.x, tool.y, rx, ry, ang, 0, TAU);
+    ctx.arc(tool.x, tool.y, R, 0, TAU);
     ctx.stroke();
     ctx.strokeStyle = grabbing ? 'rgba(255,226,150,0.98)' : 'rgba(255,253,244,0.96)';
     ctx.lineWidth = grabbing ? 2.2 : 1.5;
     ctx.setLineDash(grabbing ? [] : [6, 6]);
     ctx.beginPath();
-    ctx.ellipse(tool.x, tool.y, rx, ry, ang, 0, TAU);
+    ctx.arc(tool.x, tool.y, R, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
     // 접점의 작은 점: 집게가 닿는 중심
@@ -1460,7 +1473,7 @@ export class Renderer {
     ctx.fillStyle = grabbing ? 'rgba(255,238,190,0.95)' : 'rgba(255,250,232,0.9)';
     ctx.beginPath(); ctx.arc(tool.x, tool.y, grabbing ? 2.8 : 2.0, 0, TAU); ctx.fill();
     ctx.restore();
-    return sweep;
+    return R;
   }
 
   drawTool(ctx, tool, world) {
@@ -2001,9 +2014,9 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
     g.beginPath();
     g.ellipse(0, 0, rx, ry, 0, 0, TAU);
     g.fill();
-    // 백미는 크림색 테이블 위에서도 또렷하게: 살짝 진한 테두리
-    g.strokeStyle = 'rgba(96,74,48,0.46)';
-    g.lineWidth = 1.1;
+    // 백미는 크림색 테이블 위에서도 또렷하게: 검은 선 대신 얇은 살색 경계
+    g.strokeStyle = 'rgba(124,96,66,0.30)';
+    g.lineWidth = 0.9;
     g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.75)';
     g.beginPath();
@@ -2092,8 +2105,8 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
     grd.addColorStop(1, pal.lo);
     g.fillStyle = grd;
     g.fill();
-    g.strokeStyle = 'rgba(120,80,10,0.65)';
-    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(120,80,10,0.42)';
+    g.lineWidth = 0.9;
     g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.6)';
     g.beginPath();
@@ -2119,7 +2132,7 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
     grd.addColorStop(1, pal.lo);
     g.fillStyle = grd;
     g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.strokeStyle = 'rgba(56,40,24,0.22)';
     g.lineWidth = 0.8;
     g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.20)';
@@ -2162,7 +2175,7 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
     grd.addColorStop(1, pal.rim);
     g.fillStyle = grd;
     g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.strokeStyle = 'rgba(48,40,32,0.24)';
     g.lineWidth = 0.7;
     g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.9)';
@@ -2182,7 +2195,7 @@ function drawGrainShape(g, mat, r, ang, gold, cracked) {
   g.beginPath();
   g.ellipse(0, 0, r, r * squash, 0, 0, TAU);
   g.fill();
-  g.strokeStyle = 'rgba(96,74,48,0.34)';
+  g.strokeStyle = 'rgba(110,84,56,0.24)';
   g.lineWidth = 0.9;
   g.stroke();
   g.fillStyle = 'rgba(255,255,255,0.55)';

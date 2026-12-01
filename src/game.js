@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, COMBO, SIEVE_BONUS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r17';
-import { World, toolSegments } from './physics.js?v=20261201r17';
+} from './config.js?v=20261201r18';
+import { World, toolSegments } from './physics.js?v=20261201r18';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -1546,12 +1546,13 @@ export class Game {
     tool.colorMagnetUnlocked = !!(this.state.up.colorMagnetMode || 0);
     if (this.tableRect) {
       // 수직 기준(angle 0 → 화면 아래로 뻗은 자루)에서 휠로 정한 각도를 더한다.
-      // 자루는 휘두르는 반대쪽으로 눕는다: 획이 빠를수록 접촉선(날/집게)이
-      // 진행 방향과 수직이 되어 쓸기가 넓고 자연스럽다.
+      // v10.3: 기본 조작에서는 우클릭으로 쓸어도 각도가 고정된다 — 회전은 휠로만.
+      // 이동 방향을 따라 자루가 도는 것은 '자유 브러시'를 해금해 고른 경우뿐이다.
       let tx = Math.sin(tool.angle);
       let ty = Math.cos(tool.angle);
+      const trackMotion = tool.mechMode === 'brush';
       const tilt = (tool.mechMode === 'brush' ? 0.85 : tool.blade ? 0.94 : 0.66) * (Math.abs(tool.angle) > 0.02 ? 0.45 : 1);
-      if (speed > 28 && !tool.pinching) {
+      if (trackMotion && speed > 28 && !tool.pinching) {
         tx = tx * (1 - tilt) + (-tool.vx / speed) * tilt;
         ty = ty * (1 - tilt) + (-tool.vy / speed) * tilt;
       }

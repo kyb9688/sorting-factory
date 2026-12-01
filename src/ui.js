@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r17';
-import { fmtClock } from './game.js?v=20261201r17';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r17';
+} from './config.js?v=20261201r18';
+import { fmtClock } from './game.js?v=20261201r18';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r18';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -161,6 +161,8 @@ export class UI {
       if (this.$.newGame) this.$.newGame.blur();
       this.syncAll();
       this.toast(t(this.lang, 'newGameOn'));
+      // 처음 게임을 시작하면 조작 안내를 한 장 띄운다 (닫으면 바로 플레이)
+      setTimeout(() => this.introPopup(), 480);
     };
     const hasSave = !!(st && ((st.total || 0) > 0 || (st.batches || 0) > 0));
     if (!hasSave) { run(); return; }
@@ -428,7 +430,7 @@ export class UI {
     if (this.panelOpen && this.modalKind === 'upgrades') this.buildUpgradeWindow();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'PC EDITION v10.0 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.seed.textContent = 'PC EDITION v10.3 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
     this.$.auto.checked = !!st.auto;
   }
 
@@ -561,6 +563,33 @@ export class UI {
   }
 
   // ─── 가운데 팝업 (돈 부족 안내 등) — 업그레이드 창은 닫지 않고 그 위에 뜬다
+  // 새 게임을 시작하면 한 번 보여 주는 조작 안내. 닫으면 그대로 플레이한다.
+  introPopup() {
+    const L = this.lang;
+    const rows = L === 'kr'
+      ? [['좌클릭', '알갱이를 집어 분류 트레이에 놓기'],
+         ['우클릭 드래그', '젓가락을 바닥에 대고 쓱 쓸어 밀기'],
+         ['휠 · Shift+휠', '자루 각도 회전 · 집게 벌림 조절'],
+         ['불량 알갱이', '가운데 아래 폐기함으로 버리기'],
+         ['Enter · Tab', '분류 마치고 정산 · 업그레이드 창']]
+      : [['Left click', 'Pick a grain up and drop it in a tray'],
+         ['Right-drag', 'Sweep the chopsticks across the table'],
+         ['Wheel · Shift+wheel', 'Turn the stem · set the jaw spread'],
+         ['Defects', 'Drop burnt grains and pebbles in the bin'],
+         ['Enter · Tab', 'Cash in when sorted · upgrade window']];
+    const list = '<div class="intro-list">' + rows.map((r) =>
+      '<div class="intro-row"><b>' + r[0] + '</b><span>' + r[1] + '</span></div>').join('') + '</div>';
+    const hint = '<p class="intro-hint">' + t(L, 'introHint') + '</p>';
+    this.introOpen = true;
+    const host = this.popup(t(L, 'introTitle'), [list, hint],
+      { icon: '🥢', tone: 'intro', raw: true, okLabel: t(L, 'introOk') });
+    const done = () => { this.introOpen = false; };
+    const ok = host.querySelector('.sf-popup-ok');
+    if (ok) ok.addEventListener('click', done);
+    host.addEventListener('click', (e) => { if (e.target === host) done(); });
+    return host;
+  }
+
   popup(title, lines, opts) {
     const o = opts || {};
     this.closePopup();
@@ -570,7 +599,7 @@ export class UI {
       '<div class="sf-popup-card ' + (o.tone || '') + '" role="dialog" aria-modal="true" aria-label="' + title + '">' +
       '<div class="sf-popup-ico">' + (o.icon || '₩') + '</div>' +
       '<h3>' + title + '</h3>' +
-      '<div class="sf-popup-body">' + lines.map((l) => '<p>' + l + '</p>').join('') + '</div>' +
+      '<div class="sf-popup-body">' + (o.raw ? lines.join('') : lines.map((l) => '<p>' + l + '</p>').join('')) + '</div>' +
       '<button class="primary-btn wide sf-popup-ok">' + (o.okLabel || t(this.lang, 'close')) + '</button>' +
       '</div>';
     document.body.appendChild(host);

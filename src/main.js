@@ -1,11 +1,11 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r17';
-import { AudioEngine } from './audio.js?v=20261201r17';
-import { Game } from './game.js?v=20261201r17';
-import { UI } from './ui.js?v=20261201r17';
-import { t } from './config.js?v=20261201r17';
-import { preloadAll } from './assets.js?v=20261201r17';
+import { Renderer } from './render.js?v=20261201r18';
+import { AudioEngine } from './audio.js?v=20261201r18';
+import { Game } from './game.js?v=20261201r18';
+import { UI } from './ui.js?v=20261201r18';
+import { t } from './config.js?v=20261201r18';
+import { preloadAll } from './assets.js?v=20261201r18';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -39,7 +39,9 @@ function measureAndResize() {
   const r = stage.getBoundingClientRect();
   const w = Math.max(280, Math.round(r.width));
   const h = Math.max(220, Math.round(r.height));
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // v10.3: 레티나 화면(dpr 3)에서 2배에서 끊겨 업스케일되며 흐려지던 문제 —
+  // 기기 배율을 그대로 써서 알갱이·글자가 실제 픽셀에 맞게 그려진다.
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
   if (w === lastW && h === lastH && dpr === lastDpr) return;
   lastW = w; lastH = h; lastDpr = dpr;
   renderer.setSize(w, h, dpr);

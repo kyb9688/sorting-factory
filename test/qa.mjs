@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v10 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
 // Node에서 그대로 import해 검증한다. (렌더러·UI만 스텁)
 //
-//   node test/qa.mjs      # 330 checks
+//   node test/qa.mjs      # 348 checks
 //
 // 검증 항목
 //   A. 양손 젓가락(왼손) 완전 제거 — 코드·문자열·API·물리 어디에도 남지 않았는가
@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r17';
+const VER = process.env.SF_VER || '20261201r18';
 
 const { Game } = await import(`${REPO}/src/game.js?v=${VER}`);
 const CFG = await import(`${REPO}/src/config.js?v=${VER}`);
@@ -223,6 +223,9 @@ function sweepProbe(gearId, opts) {
   const c = centroid(piles);
   t.x = c.x + 170; t.y = c.y;
   const dt = 1 / 60;
+  // v10.3: 각도는 휠로만 바뀌므로, 휠으로 날을 세운(=획과 수직으로 눕힌) 각도도 함께 본다.
+  const ang = o.angle || 0;
+  t.angle = ang; t.angleTarget = ang;
   for (let i = 0; i < 46; i++) {
     t.x -= 9; t.vx = -540; t.vy = 0;
     t.sweeping = true; t.wide = false;
@@ -230,11 +233,14 @@ function sweepProbe(gearId, opts) {
   }
   t.sweeping = false;
   const after = piles.map((p) => ({ x: p.x, y: p.y }));
-  let sum = 0, n = 0, max = 0;
+  let sum = 0, n = 0, max = 0, top = Infinity, bot = -Infinity;
   for (let i = 0; i < piles.length; i++) {
     const d = Math.hypot(after[i].x - before[i].x, after[i].y - before[i].y);
     sum += d; if (d > 8) n++; if (d > max) max = d;
+    // 획에 수직인 띠 폭: 넓은 날은 이 폭이 넓다
+    if (d > 8) { top = Math.min(top, before[i].y); bot = Math.max(bot, before[i].y); }
   }
+  const band = n ? bot - top : 0;
   // let the stroke settle so friction is not read as reach
   for (let i = 0; i < 40; i++) { t.vx = 0; t.vy = 0; g.update(dt); }
   const settled = piles.map((p) => ({ x: p.x, y: p.y }));
@@ -249,7 +255,7 @@ function sweepProbe(gearId, opts) {
     const ux = (zx - before[i].x) / zl, uy = (zy - before[i].y) / zl;
     toward += (settled[i].x - before[i].x) * ux + (settled[i].y - before[i].y) * uy;
   }
-  return { mean: sum / piles.length, moved: n, max, net: sum2 / piles.length, towardOwn: toward / piles.length, n: piles.length };
+  return { mean: sum / piles.length, moved: n, max, band, net: sum2 / piles.length, towardOwn: toward / piles.length, n: piles.length };
 }
 
 {
@@ -259,11 +265,14 @@ function sweepProbe(gearId, opts) {
   const prism = sweepProbe('prism');
   check('B23 bamboo shoves further than wood', bamboo.net > wood.net * 1.08,
     'wood ' + wood.net.toFixed(1) + ' vs bamboo ' + bamboo.net.toFixed(1));
-  // v10: 접촉선이 획과 수직으로 눕기 때문에 '몇 알'보다 '얼마나 밀어냈나'가 차이를 보여 준다
-  check('B24 scraper shoves more in one stroke', scraper.mean > wood.mean * 1.15,
-    'wood ' + wood.mean.toFixed(1) + ' vs scraper ' + scraper.mean.toFixed(1));
-  check('B25 scraper carries the heap further', scraper.net > wood.net * 1.2,
-    'wood ' + wood.net.toFixed(1) + ' vs scraper ' + scraper.net.toFixed(1));
+  // v10.3: 각도는 휠로만 돌아간다 — 휠로 날을 획에 눕혔을 때(플레이어가 실제로 쓰는 자세)
+  // 주걱의 넓은 날이 나무 젓가락을 앞선다.
+  const woodTurned = sweepProbe('wood', { angle: -1.38 });
+  const scraperTurned = sweepProbe('scraper', { angle: -1.38 });
+  check('B24 scraper carries more with the blade turned', scraperTurned.net > woodTurned.net * 1.5,
+    'wood ' + woodTurned.net.toFixed(1) + ' vs scraper ' + scraperTurned.net.toFixed(1));
+  check('B25 scraper shoves each grain further when squared up', scraperTurned.mean > woodTurned.mean * 1.3,
+    'wood ' + woodTurned.mean.toFixed(1) + ' vs scraper ' + scraperTurned.mean.toFixed(1));
   check('B26 prism sends grains down their own lanes', prism.towardOwn > wood.towardOwn + 3,
     'wood ' + wood.towardOwn.toFixed(1) + ' vs prism ' + prism.towardOwn.toFixed(1));
 }
@@ -1106,11 +1115,11 @@ function streamProbe(matId, opts) {
     }
   }
 
-  // ── 7. 픽업 반경 링 -------------------------------------------------------
+  // ── 7. 픽업 반경 링 (v10.3: 타원 → 정원) ---------------------------------
   {
     check('I24 집히는 범위 링을 그린다', /drawPickupRing/.test(renderSrc) && /this\.drawPickupRing\(ctx, tool, world\)/.test(renderSrc));
     check('I25 집는 동안 링이 진해진다', /const baseA = grabbing \? 0\.9/.test(renderSrc));
-    check('I26 링은 벌림 폭을 따라 넓어진다', /const rx = gapHalf \+ grabR/.test(renderSrc));
+    check('I26 링은 벌림 폭을 따라 넓어진다', /const R = Math\.max\(7, gapHalf \+ margin\)/.test(renderSrc));
   }
 
   // ── 8. 접지 + 기본 수직 + 휠 각도 -----------------------------------------
@@ -1192,8 +1201,8 @@ function streamProbe(matId, opts) {
       }
     }
     check('I40 모든 스테이지에서 배경-알갱이 대비 확보', worst.d >= 0.09, worst.info + ' d=' + worst.d.toFixed(3));
-    check('I41 알갱이 윤곽선을 그린다', /hexLum\(p\.mat\.pal\.mid\)/.test(renderSrc) && /밝으면 진한 테두리/.test(renderSrc));
-    check('I42 모든 알갱이에 접촉 그림자', /ellipse\(p\.x \+ 1\.6, p\.y \+ 2\.2/.test(renderSrc));
+    check('I41 알갱이 대비는 그림자로 만든다 (v10.3 검은 윤곽선 제거)', !/hexLum\(p\.mat\.pal\.mid\)/.test(renderSrc) && /softShadowSprite/.test(renderSrc));
+    check('I42 모든 알갱이에 부드러운 접촉 그림자', /for \(let i = 0; i < grains\.length; i\+\+\) \{\s*\n\s*const p = grains\[i\];\s*\n\s*if \(p\.leaving\) continue;\s*\n\s*const shp = p\.mat\.shape;/.test(renderSrc));
   }
 
   // ── 15. 손맛(Juice) -------------------------------------------------------
@@ -1339,6 +1348,109 @@ function streamProbe(matId, opts) {
   }
 }
 
+// ═════════════ J. v10.3 — 그림자만·정원 링·선명도·각도 고정·안내 팝업 ════════
+{
+  const renderSrc = SRC['src/render.js'];
+  const mainSrc = SRC['src/main.js'];
+  const uiSrc = SRC['src/ui.js'];
+  const cssSrc = readFileSync(join(REPO, 'styles.css'), 'utf8');
+
+  // ── 22. 검은 윤곽선 제거 + 부드러운 접촉 그림자 -------------------------
+  {
+    check('J1 알갱이 윤곽선 패스를 지웠다',
+      !/rgba\(54,36,18,0\.40\)/.test(renderSrc) && !/윤곽선 패스/.test(renderSrc));
+    check('J2 접촉 그림자는 부드러운 캐시 스프라이트',
+      /softShadowSprite\(\)/.test(renderSrc) && /ctx\.drawImage\(sh, -sx \/ 2, -sy \/ 2, sx, sy\)/.test(renderSrc));
+    const shapeSrc = renderSrc.slice(renderSrc.indexOf('function drawGrainShape'));
+    check('J3 알갱이 모양에 검은 외곽선이 없다', !/rgba\(0,0,0,0\.3/.test(shapeSrc) && !/rgba\(0,0,0,0\.4/.test(shapeSrc));
+    check('J4 백미 경계도 얇은 살색 (검은 선 아님)', /rgba\(124,96,66,0\.30\)/.test(shapeSrc));
+  }
+
+  // ── 23. 집기 범위는 정원 하나 ---------------------------------------------
+  {
+    const ringSrc = renderSrc.slice(renderSrc.indexOf('drawPickupRing(ctx, tool, world) {'),
+      renderSrc.indexOf('drawTool(ctx, tool, world) {'));
+    check('J5 집기 범위를 정원(ctx.arc)으로 그린다',
+      (ringSrc.match(/ctx\.arc\(tool\.x, tool\.y, R, 0, TAU\)/g) || []).length >= 2);
+    check('J6 타원(ellipse) 가이드는 사라졌다', !/ctx\.ellipse/.test(ringSrc));
+  }
+
+  // ── 24. 선명도: 고품질 리샘플링 · 블러 미전염 · dpr ----------------------
+  {
+    check('J7 스프라이트는 고품질 리샘플링', /imageSmoothingQuality = 'high'/.test(renderSrc));
+    check('J8 알갱이 앞에서 블러 필터를 끈다',
+      /ctx\.filter = 'none';\s*\n\s*ctx\.imageSmoothingEnabled = true;/.test(renderSrc));
+    check('J9 기기 배율(dpr)을 3배까지 그대로 쓴다', /Math\.min\(3, window\.devicePixelRatio/.test(mainSrc));
+  }
+
+  // ── 25. 우클릭 쓸기는 각도 고정, 회전은 휠로만 ----------------------------
+  {
+    const g = mk({ seed: 81 });
+    const tool = g.tool;
+    tool.active = true; tool.angle = 0; tool.angleTarget = 0;
+    tool.sweeping = true; tool.vx = -420; tool.vy = 0;
+    for (let i = 0; i < 3; i++) g.update(1 / 60);
+    check('J10 기본 조작은 쓸어도 수직 고정',
+      Math.abs(tool.dir.x) < 0.05 && tool.dir.y > 0.95, 'dir ' + tool.dir.x.toFixed(2) + ',' + tool.dir.y.toFixed(2));
+    tool.angle = 0.5; tool.angleTarget = 0.5; tool.vx = -420; tool.vy = 0; tool.sweeping = true;
+    for (let i = 0; i < 3; i++) g.update(1 / 60);
+    near('J11 휠로 맞춘 각도는 쓸 때도 유지된다', tool.dir.x, Math.sin(0.5), 0.03);
+    g.state.up.brushMode = 1; g.state.mechMode = 'brush';
+    tool.angle = 0; tool.angleTarget = 0; tool.vx = -420; tool.vy = 0; tool.sweeping = true;
+    for (let i = 0; i < 6; i++) g.update(1 / 60);
+    check('J12 자유 브러시만 이동 방향을 따라 회전', tool.dir.x > 0.2, tool.dir.x.toFixed(2));
+  }
+
+  // ── 26. 새 게임 조작 안내 팝업 -------------------------------------------
+  {
+    check('J13 새 게임 직후 안내 팝업을 띄운다',
+      /this\.introPopup\(\)/.test(uiSrc) && /setTimeout\(\(\) => this\.introPopup\(\)/.test(uiSrc));
+    check('J14 안내에 필요한 조작이 다 있다',
+      /좌클릭/.test(uiSrc) && /우클릭 드래그/.test(uiSrc) && /Shift\+휠/.test(uiSrc) &&
+      /Enter · Tab/.test(uiSrc) && /폐기함/.test(uiSrc));
+    check('J15 안내 카드 스타일이 있다', /\.sf-popup-card\.intro/.test(cssSrc) && /\.intro-row/.test(cssSrc));
+
+    const el = (id) => {
+      const e = {
+        id: id, children: [], style: {}, dataset: {}, value: '', checked: false, textContent: '',
+        classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+        addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {},
+        appendChild(c) { this.children.push(c); return c; },
+        removeChild(c) { this.children = this.children.filter((x) => x !== c); },
+        querySelector() { return el('q'); }, querySelectorAll() { return []; },
+        closest() { return null; }, focus() {}, blur() {}, click() {},
+        getBoundingClientRect() { return { left: 0, top: 0, width: 1200, height: 700 }; },
+        get firstElementChild() { return el('first'); }
+      };
+      let html = '';
+      Object.defineProperty(e, 'innerHTML', { get() { return html; }, set(v) { html = String(v); } });
+      return e;
+    };
+    const nodes = {};
+    globalThis.document = {
+      getElementById(id) { return nodes[id] || (nodes[id] = el(id)); },
+      createElement() { return el('new'); },
+      body: el('body'), documentElement: el('html')
+    };
+    globalThis.window = globalThis.window || {};
+    globalThis.window.addEventListener = globalThis.window.addEventListener || function () {};
+    globalThis.window.removeEventListener = globalThis.window.removeEventListener || function () {};
+    const { UI } = await import(`${REPO}/src/ui.js?v=${VER}`);
+    const gu = mk({ seed: 82 });
+    let ui2 = null, err = null;
+    try { ui2 = new UI(gu); gu.ui = ui2; } catch (e) { err = e; }
+    if (ui2) { try { ui2.introPopup(); } catch (e) { err = e; } }
+    check('J16 안내 팝업이 실제로 뜬다', !err && !!(ui2 && ui2.$popup), err && err.message);
+    if (ui2 && ui2.$popup) {
+      check('J17 팝업 본문에 조작 줄이 들어 있다',
+        /intro-row/.test(ui2.$popup.innerHTML) && /휠/.test(ui2.$popup.innerHTML));
+      ui2.closePopup();
+      check('J18 닫으면 사라진다', ui2.$popup === null);
+    }
+    delete globalThis.document;
+  }
+}
+
 // ───────────────────────────────────────────────────────────────── summary
 console.log('\n── 쓱싹 분류대 v10 QA ────────────────────────────');
 const wood = null;
@@ -1348,6 +1460,6 @@ if (failures.length) {
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('v9 기존 243 + v10 19개 수정 87 — 전부 통과');
+  console.log('v9 기존 243 + v10 87 + v10.3 18 — 전부 통과');
 }
 unseed();

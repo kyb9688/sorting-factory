@@ -1062,6 +1062,10 @@ export const STR = {
     comboWarning: '연속 유지 {s}초 남음',
     sieveBonusText: '체 통과 {n}알 · 정산 +{p}%',
     spreadLabel: '벌림 {p}%', angleLabel: '각도 {d}°',
+    // --- v10.3 조작 안내 팝업
+    introTitle: '이렇게 하면 됩니다',
+    introOk: '시작하기',
+    introHint: '닫으면 바로 시작합니다 · Esc 로도 닫힙니다',
   },
   en: {
     brand: 'Calm Grain Table',
@@ -1209,6 +1213,10 @@ export const STR = {
     comboWarning: 'Combo {s}s left',
     sieveBonusText: 'Sieve x{n} · cash +{p}%',
     spreadLabel: 'Spread {p}%', angleLabel: 'Angle {d}°',
+    // --- v10.3 control card popup
+    introTitle: 'How to play',
+    introOk: 'Start',
+    introHint: 'Close to begin · Esc also closes',
   }
 };
 
