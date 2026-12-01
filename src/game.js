@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r11';
-import { World } from './physics.js?v=20261201r11';
+} from './config.js?v=20261201r12';
+import { World } from './physics.js?v=20261201r12';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -410,16 +410,21 @@ export class Game {
     return true;
   }
 
-  // 송풍기 몸통 클릭 판정 (각도대로 누운 타원)
+  // 테이블 위 장치 몸통 판정. 송풍기는 각도대로 누운 타원, 나머진 상자/원.
   deviceBodyAt(x, y) {
     for (let i = this.state.devices.length - 1; i >= 0; i--) {
       const d = this.state.devices[i];
-      if (d.type !== 'blower') continue;
-      const ang = d.angle || 0;
       const dx = x - d.x, dy = y - d.y;
-      const c = Math.cos(-ang), s = Math.sin(-ang);
-      const lx = dx * c - dy * s, ly = dx * s + dy * c;
-      if (Math.abs(lx) <= d.w * 0.62 && Math.abs(ly) <= d.h * 0.78) return d;
+      if (d.type === 'blower') {
+        const ang = d.angle || 0;
+        const c = Math.cos(-ang), s = Math.sin(-ang);
+        const lx = dx * c - dy * s, ly = dx * s + dy * c;
+        if (Math.abs(lx) <= d.w * 0.62 + 4 && Math.abs(ly) <= d.h * 0.78 + 3) return d;
+      } else if (d.type === 'robot') {
+        if (Math.hypot(dx, dy) <= d.w * 0.5 + 4) return d;
+      } else {
+        if (Math.abs(dx) <= d.w * 0.5 + 4 && Math.abs(dy) <= d.h * 0.5 + 5) return d;
+      }
     }
     return null;
   }
@@ -1567,10 +1572,10 @@ export class Game {
 
     // robot device needs its own draw state refreshed through layout
     this.world.devices = this.state.devices;
-    // v8: 장치 그립은 테이블 위 어떤 장치든 마우스를 올리면 보인다 (창을 열 필요 없음)
+    // v8/v9: 테이블 위 장치에 마우스를 올리면 그립과 단축키 배지가 보인다
+    const hovered = this.deviceAtGrip(this.tool.x, this.tool.y) || this.deviceBodyAt(this.tool.x, this.tool.y);
     for (let i = 0; i < this.state.devices.length; i++) {
-      const d = this.state.devices[i];
-      d.showGrip = !!this.deviceAtGrip(this.tool.x, this.tool.y);
+      this.state.devices[i].showGrip = hovered === this.state.devices[i];
     }
     this.renderer.frame(this.world, this.state, tool, dt);
   }

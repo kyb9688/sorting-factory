@@ -1,9 +1,9 @@
 // 쓱싹 분류대 — top-down tabletop renderer.
 // Everything is drawn from a camera looking straight down at the table.
 
-import { toolGeometry } from './physics.js?v=20261201r11';
-import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r11';
-import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r11';
+import { toolGeometry } from './physics.js?v=20261201r12';
+import { PURITY, DEFECT_WEIGHT, t } from './config.js?v=20261201r12';
+import { image, deviceImage, grainImage, GRAIN_SRC, TABLE_SRC } from './assets.js?v=20261201r12';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

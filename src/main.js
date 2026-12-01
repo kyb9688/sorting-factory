@@ -1,11 +1,11 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r11';
-import { AudioEngine } from './audio.js?v=20261201r11';
-import { Game } from './game.js?v=20261201r11';
-import { UI } from './ui.js?v=20261201r11';
-import { t } from './config.js?v=20261201r11';
-import { preloadAll } from './assets.js?v=20261201r11';
+import { Renderer } from './render.js?v=20261201r12';
+import { AudioEngine } from './audio.js?v=20261201r12';
+import { Game } from './game.js?v=20261201r12';
+import { UI } from './ui.js?v=20261201r12';
+import { t } from './config.js?v=20261201r12';
+import { preloadAll } from './assets.js?v=20261201r12';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -132,9 +132,12 @@ function onPointerDown(e) {
     return;
   }
   if (e.button !== 0 && !touch) return;
-  // grabbing a device by its grip handle takes priority over the chopsticks
+  // grabbing a device by its grip handle takes priority over the chopsticks.
+  // 송풍기는 몸통 어디를 잡아도 끌 수 있고, 나머지 장치는 그립으로만 옮긴다
+  // (긴 진동 바 몸통을 잘못 잡아 알갱이 클릭이 먹히지 않는 일을 막는다).
+  const grip = game.deviceAtGrip(l.x, l.y);
   const body = game.deviceBodyAt(l.x, l.y);
-  const dev = body || game.deviceAtGrip(l.x, l.y);
+  const dev = grip || (body && body.type === 'blower' ? body : null);
   if (dev) {
     if (!game.canMoveDevice(dev)) {
       // 송풍기는 '위치 이동 강화' 전에는 고정 — 왜 못 옮기는지 한 번 알려 준다
