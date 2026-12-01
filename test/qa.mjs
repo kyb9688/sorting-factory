@@ -639,6 +639,9 @@ for (const st of STAGES) {
   eq('F6 시작은 기본 조작', g.state.mechMode, null);
   eq('F7 도구도 기본 조작 모드', g.tool.mechMode === undefined ? 'basic' : g.tool.mechMode, 'basic');
   check('F8 처음엔 해금된 방식이 없다', g.unlockedModes().length === 0);
+  // v8 이전 세이브가 공짜 방식('brush')을 들고 와도 기본 조작으로 되돌아온다
+  const legacyMech = g.mergeState({ v: 4, mechMode: 'brush', up: { brushMode: 0 }, tools: ['wood'], tool: 'wood' });
+  eq('F8b 옛 세이브의 미해금 방식은 기본 조작으로 정규화', legacyMech.mechMode, null);
   const before = g._sink.toasts.length;
   g.setMechMode('brush');
   check('F9 잠긴 방식은 켜지지 않고 안내만', g.state.mechMode === null && g._sink.toasts.length > before);

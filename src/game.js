@@ -119,6 +119,7 @@ export class Game {
     if (out.tools.indexOf(out.tool) < 0) out.tool = out.tools[0];
     out.current = clamp(out.current || 1, 1, STAGES.length);
     out.stageMax = clamp(out.stageMax || 1, 1, STAGES.length);
+    out.mechMode = this.mechAllowed(out);
     return out;
   }
 
@@ -977,6 +978,17 @@ export class Game {
     return MECH_MODES.filter((m) => this.modeUnlocked(m.id));
   }
 
+  // 저장된 세이브가 아직 해금하지 않은 방식을 들고 있으면 기본 조작으로 되돌린다
+  // (v8 이전 세이브는 1·2·3·5번 방식을 공짜로 쓰고 있었다).
+  mechAllowed(state) {
+    const id = state && state.mechMode;
+    if (!id) return null;
+    const def = MECH_MODES.find((m) => m.id === id);
+    if (!def) return null;
+    const up = (state && state.up) || {};
+    return (!def.need || (up[def.need] || 0) > 0) ? id : null;
+  }
+
   setMechMode(id) {
     if (id == null) {
       this.state.mechMode = null;
@@ -1060,6 +1072,8 @@ export class Game {
     this.state.up = this.blankUpgrades();
     this.state.tools = [GEAR[0].id];
     this.state.tool = GEAR[0].id;
+    this.state.mechMode = null;   // 방식 해금도 함께 초기화된다
+    this.tool.mechMode = 'basic';
     this.state.devices = [];
     this.state.stageMax = keepStage;
     this.beginStage(this.state.current, true);
@@ -1329,7 +1343,7 @@ export class Game {
     tool.spreadT = (tool.gap / tool.baseGap) - 1;
 
     const speed = Math.hypot(tool.vx, tool.vy);
-    tool.mechMode = this.state.mechMode || 'basic';
+    tool.mechMode = this.mechAllowed(this.state) || 'basic';
     tool.sweepWidthMult = 1 + (this.state.up.sweepWidth || 0) * 0.18 +
       (tool.mechMode === 'brush' ? 0.15 : 0);
     tool.colorMagnetUnlocked = !!(this.state.up.colorMagnetMode || 0);

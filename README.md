@@ -214,7 +214,7 @@ Static site, no build step. Serve the folder and open `index.html`:
 ```bash
 python3 -m http.server 8080
 # gear / stage / physics / UI QA (real modules, Node 20+)
-node test/qa.mjs   # 203 checks
+node test/qa.mjs   # 204 checks
 ```
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
