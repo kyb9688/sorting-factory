@@ -1,11 +1,11 @@
 // 쓱싹 분류대 — PC edition boot: stage sizing, mouse/keyboard input, frame loop.
 
-import { Renderer } from './render.js?v=20261201r14';
-import { AudioEngine } from './audio.js?v=20261201r14';
-import { Game } from './game.js?v=20261201r14';
-import { UI } from './ui.js?v=20261201r14';
-import { t } from './config.js?v=20261201r14';
-import { preloadAll } from './assets.js?v=20261201r14';
+import { Renderer } from './render.js?v=20261201r15';
+import { AudioEngine } from './audio.js?v=20261201r15';
+import { Game } from './game.js?v=20261201r15';
+import { UI } from './ui.js?v=20261201r15';
+import { t } from './config.js?v=20261201r15';
+import { preloadAll } from './assets.js?v=20261201r15';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -304,6 +304,8 @@ function toggleFps() {
 
 window.addEventListener('keydown', (e) => {
   if (typingInField(e)) return;
+  // 안내 팝업이 떠 있으면 그 팝업이 키를 먼저 받는다 (Esc/Enter는 팝업이 직접 닫는다)
+  if (ui.$popup) return;
   const k = e.key;
 
   if (k === 'Escape') {

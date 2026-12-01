@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r14';
-import { fmtClock } from './game.js?v=20261201r14';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r14';
+} from './config.js?v=20261201r15';
+import { fmtClock } from './game.js?v=20261201r15';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r15';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -57,6 +57,8 @@ function fmtUpVal(u, v, L) {
   if (u.max <= 1) return v ? (L === 'kr' ? '해금' : 'ON') : (L === 'kr' ? '잠금' : 'OFF');
   if (u.id === 'payout') return '+' + Math.round(v * 100) + '%';
   if (u.id === 'comboKeep') return '+' + Math.round((v - 1) * 100) + '%';
+  if (u.group === 'pinchCap') return (v ? '+' + v + (L === 'kr' ? '알' : '') : (L === 'kr' ? '기본' : 'base'));
+  if (u.group === 'reach') return '×' + (Math.round(v * 100) / 100);
   if (u.id === 'zoneMagnet') return Math.round(v) + 'px';
   if (u.values.every((x) => Number.isInteger(x)) && Math.max.apply(null, u.values) <= 3) {
     return 'Lv ' + v;

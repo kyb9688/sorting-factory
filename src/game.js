@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   MECH_MODES, TALENT_CARDS, GRADE_GATES, PAR, COMBO, SIEVE_BONUS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r14';
-import { World, toolSegments } from './physics.js?v=20261201r14';
+} from './config.js?v=20261201r15';
+import { World, toolSegments } from './physics.js?v=20261201r15';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -274,7 +274,7 @@ export class Game {
     // keep the tool inside the table
     if (!this.tool.active) {
       this.tool.x = rect.x + rect.w * 0.5;
-      this.tool.y = rect.y + rect.h * 0.62;
+      this.tool.y = rect.y + rect.h * 0.54;
     } else {
       this.tool.x = clamp(this.tool.x, rect.x + 8, rect.x + rect.w - 8);
       this.tool.y = clamp(this.tool.y, rect.y + 8, rect.y + rect.h - 8);
@@ -940,9 +940,9 @@ export class Game {
       this.renderer.addText(cx, cy, t(this.lang, 'cashContaminated', { p: Math.round(gi.purity * 100) }), '#b0522f', 26);
       this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, gi.grade.key + '  ' + Math.round(gi.purity * 100) + '%', gi.grade.color, 40);
     } else {
-      this.renderer.addText(cx, cy, '+' + '₩ ' + fmt(total), '#8a5a17', 28);
+      this.renderer.addText(cx, cy + 14, '+' + '₩ ' + fmt(total), '#8a5a17', 28);
       const label = gi.grade.key + (pm.bonus ? '  +' + Math.round(pm.bonus * 100) + '%' : '') + (streakNow > 1 ? '  ×' + streakNow : '');
-      this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.36, label, gi.grade.color, 38);
+      this.renderer.addText(cx, this.tableRect.y + this.tableRect.h * 0.32, label, gi.grade.color, 38);
       this.renderer.addSparkle(cx, this.tableRect.y + this.tableRect.h * 0.45, 24, 'rgba(230,170,70,');
       // v10: 정산 축하 — 등급이 높을수록 색종이가 훑어진다
       this.renderer.addConfetti(cx, this.tableRect.y + this.tableRect.h * 0.40, gi.grade.rank >= 5 ? 34 : gi.grade.rank >= 4 ? 22 : 10);

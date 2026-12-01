@@ -694,8 +694,10 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 .tile.afford .t-price { color: #4f7a3c; }
 .tile.afford .t-flag { color: #4f7a3c; background: #e5f1da; }
 .tile.poor { border-color: #e6c8bd; background: linear-gradient(180deg, #fffdfa, #fbf1ec); }
-.tile.poor .t-price { color: #b04a34; font-weight: 700; }
+.tile.poor .t-price, .tile.poor .t-state { color: #b04a34; font-weight: 700; }
 .tile.poor .t-flag { color: #a54a36; background: #f7e3da; }
+.tile.poor .mini.buy { color: #a8432f; border-color: #ecc9bd; background: #fdf0ea; }
+.tile.afford .mini.buy { color: #4f7a3c; border-color: #cfe0c3; background: #f3f9ec; }
 .tile.teaser { opacity: 0.5; filter: saturate(0.55); }
 .tile.teaser.locked { border-style: dashed; }
 .t-lock {
