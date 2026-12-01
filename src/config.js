@@ -7,7 +7,7 @@
 // 이 파일은 게임의 모든 '숫자와 데이터'를 담는다. game.js(시뮬레이션),
 // render.js(그리기), ui.js(화면), tree.js(노드 별자리)가 여기서만 값을 읽는다.
 
-export const VERSION = '20261202v13.3';
+export const VERSION = '20261202v13.4';
 export const VERSION_LABEL = 'v13 · SWEEPER REBOOT';
 
 // ────────────────────────────────────────────────────────────────── 런 규칙
@@ -635,7 +635,7 @@ export function comboTier(combo, cap) {
 // 웨이브 목표(알). 같은 런 안에서 웨이브가 오를수록 늘어난다.
 export function waveGoal(wave, stage) {
   const scale = 1 + ((stage ? stage.idx : 1) - 1) * 0.22;
-  return Math.round((22 + RUN.landingPerWave * (wave - 1)) * scale);
+  return Math.round((38 + 16 * (wave - 1)) * scale);
 }
 
 // 스테이지 드롭 구성(색 인덱스 배열) — 순수 함수, QA 가능

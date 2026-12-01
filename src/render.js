@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.3';
+import { COLORS, STAGES } from './config.js?v=20261202v13.4';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -179,12 +179,19 @@ export class Renderer {
     } else if (kind === 'shard') {
       drawCrystal(g, r * 0.55, color, 4);
     } else if (kind === 'gold') {
-      drawGrainShape(g, r, { ...color, fill: '#ffd45e', light: '#fff6c8', dark: '#b9821a' });
-      g.strokeStyle = 'rgba(255,246,200,.95)';
-      g.lineWidth = 1.6;
+      // 어두운 후광 위에 금빛 알갱이 + 반짝임
       g.beginPath();
-      g.moveTo(-r * 1.5, 0); g.lineTo(r * 1.5, 0);
-      g.moveTo(0, -r * 1.5); g.lineTo(0, r * 1.5);
+      g.arc(0, 0, r * 1.18, 0, TAU);
+      g.fillStyle = 'rgba(120,72,10,.55)';
+      g.fill();
+      drawGrainShape(g, r, { ...color, fill: '#ffd45e', light: '#fffbe0', dark: '#8f5c0e' });
+      g.strokeStyle = 'rgba(255,248,205,.98)';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(-r * 1.75, 0); g.lineTo(r * 1.75, 0);
+      g.moveTo(0, -r * 1.75); g.lineTo(0, r * 1.75);
+      g.moveTo(-r * 1.05, -r * 1.05); g.lineTo(r * 1.05, r * 1.05);
+      g.moveTo(r * 1.05, -r * 1.05); g.lineTo(-r * 1.05, r * 1.05);
       g.stroke();
     } else {
       drawGrainShape(g, r, color);
@@ -392,7 +399,7 @@ export class Renderer {
       ctx.font = `600 ${11 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
       ctx.fillText(col.name, h.x, y + hh * 0.66);
       ctx.font = `700 ${13 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
-      ctx.fillStyle = lum > 0.6 ? '#fffdf6' : ink;
+      ctx.fillStyle = ink;
       ctx.shadowColor = 'rgba(0,0,0,.5)';
       ctx.shadowBlur = 4;
       ctx.fillText(String(h.count || 0), h.x, y + hh * 0.88);
@@ -500,22 +507,22 @@ export class Renderer {
     for (let a = 0; a < arms; a++) {
       const base = spin + (a / arms) * TAU;
       ctx.beginPath();
-      for (let k = 0; k <= 20; k++) {
-        const u = k / 20;
-        const rad = R * (0.12 + u * 0.9);
-        const ang = base + u * 2.1;
+      for (let k = 0; k <= 26; k++) {
+        const u = k / 26;
+        const rad = R * (0.1 + u * 0.92);
+        const ang = base + u * 3.1;
         const x = Math.cos(ang) * rad;
         const y = Math.sin(ang) * rad * 0.94;
         if (k === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.strokeStyle = fever ? `rgba(255,214,120,${0.72 - a * 0.07})` : `rgba(205,243,255,${0.55 - a * 0.06})`;
-      ctx.lineWidth = (3.4 - a * 0.25) * s;
+      ctx.lineWidth = (2.6 - a * 0.2) * s;
       ctx.stroke();
     }
     // 중심
     const core = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.26);
-    core.addColorStop(0, fever ? 'rgba(255,250,220,.95)' : 'rgba(255,255,255,.9)');
+    core.addColorStop(0, fever ? 'rgba(255,245,205,.82)' : 'rgba(240,252,255,.72)');
     core.addColorStop(1, 'rgba(200,240,255,0)');
     ctx.fillStyle = core;
     ctx.beginPath();
