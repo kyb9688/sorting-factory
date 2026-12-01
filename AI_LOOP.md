@@ -14,7 +14,7 @@ TURN: AGY_FEEDBACK
 LAST_UPDATED_BY: PICKLE
 LAST_UPDATED_AT: 2026-12-02 02:00 KST
 BASE_COMMIT: v14 DOPAMINE OVERDRIVE
-LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v14.5)
+LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v14.6)
 QA: node test/qa.mjs → PASS 245 / FAIL 0  (ALL GREEN)
 BACKUP: backup/before-v13-sweeper-reboot (v12 최종) · backup/before-v14-5experts (v13 최종 7d6fa24)
 ```

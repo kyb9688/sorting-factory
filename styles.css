@@ -1,4 +1,4 @@
-/* 쓱싹 분류대 v14 (20261202v14.5) — 도파민 오버드라이브 UI
+/* 쓱싹 분류대 v14 (20261202v14.6) — 도파민 오버드라이브 UI
    어두운 우주 + 따뜻한 나무 테이블의 대비. 숫자는 크고 또렷하게. */
 
 :root {
@@ -348,7 +348,7 @@ body.muted .icon-btn .ico-off { display: block; }
 
 /* title */
 .overlay.title {
-  backdrop-filter: blur(3px);
+  backdrop-filter: none;
   background:
     radial-gradient(900px 600px at 22% 30%, rgba(90, 60, 160, 0.35), transparent 70%),
     radial-gradient(800px 500px at 80% 80%, rgba(20, 90, 120, 0.3), transparent 70%),
