@@ -4,7 +4,7 @@
 // 빛나는 포물선 궤적, 파티클, 플로팅 숫자, 충격파, 배너.
 // 규칙은 game.js가 정한다. 여기는 '보이는 것'만 책임진다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v13.10';
+import { COLORS, STAGES } from './config.js?v=20261202v13.11';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -492,27 +492,19 @@ export class Renderer {
     if (!last || Math.hypot(last.x - c.x, last.y - c.y) > 3) tr.push({ x: c.x, y: c.y, t: 0 });
     for (const p of tr) p.t += 0.016;
     while (tr.length && tr[0].t > 0.4) tr.shift();
-    if (tr.length > 2) {
-      // 한 줄로 이어 그려 '구슬'처럼 끊기지 않게
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(tr[0].x, tr[0].y);
-      for (let i = 1; i < tr.length; i++) {
-        const mx = (tr[i - 1].x + tr[i].x) / 2;
-        const my = (tr[i - 1].y + tr[i].y) / 2;
-        ctx.quadraticCurveTo(tr[i - 1].x, tr[i - 1].y, mx, my);
+    if (tr.length > 3) {
+      // 지나간 자리의 빛가루 — 리본 대신 잔잔한 점으로
+      for (let i = 2; i < tr.length; i += 2) {
+        const k = 1 - tr[i].t / 0.4;
+        if (k <= 0) continue;
+        const rad = Math.max(1.1, R * 0.032 * k);
+        ctx.globalAlpha = 0.22 * k;
+        ctx.fillStyle = fever ? '#ffe6b0' : '#dff7ff';
+        ctx.beginPath();
+        ctx.arc(tr[i].x + ((i % 3) - 1) * 5, tr[i].y + ((i % 5) - 2) * 3, rad, 0, TAU);
+        ctx.fill();
       }
-      const lastT = tr[tr.length - 1];
-      ctx.lineTo(lastT.x, lastT.y);
-      ctx.strokeStyle = fever ? 'rgba(255,226,168,.10)' : 'rgba(214,244,255,.09)';
-      ctx.lineWidth = Math.max(5, R * 0.14);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-      ctx.strokeStyle = fever ? 'rgba(255,242,204,.20)' : 'rgba(238,252,255,.17)';
-      ctx.lineWidth = Math.max(1.6, R * 0.035);
-      ctx.stroke();
-      ctx.restore();
+      ctx.globalAlpha = 1;
     }
 
     // 소용돌이 그림자 웅덩이 (테이블에서 살짝 떠 보이게)
