@@ -3,7 +3,7 @@
 // The tool (chopsticks, a blade or an intake ring) sweeps the surface; grains are
 // pushed by the shaft normal and dragged by the tool's tangential motion.
 
-import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER, SKILL, CLUMP } from './config.js?v=20261201r44';
+import { MATERIALS, DEFECT_WEIGHT, PRECISE_BONUS, SIEVE_BONUS, BLOWER, SKILL, CLUMP } from './config.js?v=20261201r45';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -780,6 +780,12 @@ export class World {
     const margin = Math.max(3.0, (tool.grab || 16) * this.scale * 0.62 * reachK);
     const autoR = (tool.grab || 16) * this.scale * 2.0 * reachK * magnetPull;
     const aimX = tool.x, aimY = tool.y;
+    // v11 R1: 조준 원 여유 — 화면의 집게 원(반지름 30px) 안에 알갱이가 보이면
+    // 집힌다. 예전에는 팁과의 거리만 봐서, 원이 알갱이에 걸쳐 있어도 '클릭
+    // 실수'가 쌓였다. 접시 안은 오입된 알갱이를 꺼내는 자리라 여유를 더 준다.
+    const aimZone = this.zoneAt(aimX, aimY);
+    const snapR = Math.max(7, (tool.grab || 16) * this.scale * 0.9 * reachK);
+    const snapLimit = aimZone >= 0 ? snapR * 1.75 : snapR;
     const cand = [];
     for (const p of this.grains) {
       if (p.leaving || p.dead) continue;
@@ -799,6 +805,22 @@ export class World {
       cand.push({ p: p, score: score, dAim: dAim });
     }
     if (!cand.length) {
+      // 스냅: 커서 바로 밑(조준 원 안)의 가장 가까운 알갱이 하나를 집는다
+      let near = null, nearD = 1e9;
+      for (const p of this.grains) {
+        if (p.leaving || p.dead || p.held || p.arm) continue;
+        const dAim = Math.hypot(p.x - aimX, p.y - aimY);
+        if (dAim <= p.r + snapLimit && dAim < nearD) { nearD = dAim; near = p; }
+      }
+      if (near) cand.push({ p: near, score: nearD, dAim: nearD });
+    }
+    if (!cand.length) {
+      // 접시 안을 찍은 것은 '헛집기'가 아니다 — 오입된 알갱이를 꺼내려는 시도다
+      if (aimZone >= 0) {
+        for (const p of this.grains) {
+          if (p.zone === aimZone && !p.leaving && !p.dead) return;
+        }
+      }
       this.clickMiss++;
       if (this.fxQueue.length < 90) this.fxQueue.push({ type: 'miss', x: tool.x, y: tool.y });
       return;
@@ -853,6 +875,12 @@ export class World {
           type: 'drop', x: p.x, y: p.y, matId: p.matId,
           home: z.mats.indexOf(p.matId) >= 0
         });
+        // 오입됐던 알갱이를 꺼내 제 접시에 다시 넣으면 정상 분류로 센다
+        // (처음부터 제 접시에 놓은 알갱이의 집계는 기존 규칙 그대로 둔다)
+        if (z.mats.indexOf(p.matId) >= 0 && !p.counted && p.misplaced) {
+          p.counted = true;
+          this.playerPlaced++;
+        }
       }
       if (z && z.mats.indexOf(p.matId) >= 0 && !p.precise) {
         p.precise = true;
@@ -1154,51 +1182,113 @@ export class World {
   }
 
   // 자동 로봇 팔: 알갱이를 실제로 집어 제 접시에 옮겨 담는다.
-  // 레벨마다 팔 수(1→3)·속도·한 번에 드는 알갱이 수가 는다.
+  // v11 R1: 레벨만큼 팔이 '실제로' 늘어난다 — 팔마다 따로 조준·집기·운반·내려놓기.
+  //   d.armsList[0] 이 대표 팔이고 d.rs 는 그 별칭이다 (기존 렌더·QA 호환).
+  //   d.x / d.y 는 대표 팔의 위치(장치 몸통 판정),
+  //   d.movingArms 는 지금 움직이는 팔 수 — 서보 소리는 이 값만 본다.
+  robotArm(i, count, restX, restY) {
+    // 팔마다 설 자리를 조금씩 나눈다 — 2·3번 팔이 같은 픽셀에 겹쳐 서지 않게
+    const off = count <= 1 ? 0 : (i - (count - 1) * 0.5) * 30;
+    const ry = restY + (count > 1 ? Math.abs(off) * 0.12 : 0);
+    return {
+      x: restX + off, y: ry,
+      restX: restX + off, restY: ry,
+      t: 0, phase: 'seek', target: null, carry: [], wait: 0.07 * i,
+      moving: false, movingT: 0, i: i
+    };
+  }
+
   deviceRobot(d, dt) {
-    if (!d.rs) d.rs = { x: d.px != null ? d.px : d.x, y: d.py != null ? d.py : d.y, t: 0, phase: 'seek', target: null, carry: [], wait: 0 };
-    const rs = d.rs;
     const lvl = d.level || 1;
     const eff = d.eff || 1;
+    const count = Math.min(3, Math.max(1, lvl));
     const speed = (170 + lvl * 70) * eff;
-    const cap = 1 + (lvl >= 3 ? 1 : 0) + (lvl >= 4 ? 1 : 0);
+    // R1: 팔이 늘어난 만큼 한 팔이 드는 알은 줄인다 — Lv1 1알, Lv2 2알(팔2),
+    // Lv3 3알(팔3), Lv4 6알(팔3×2). 단계마다 자연스럽게 1.5~2배씩만 강해진다.
+    const cap = lvl >= 4 ? 2 : 1;
     const restX = d.restX != null ? d.restX : (d.px != null ? d.px : d.x);
     const restY = d.restY != null ? d.restY : (d.py != null ? d.py : d.y);
-    const count = Math.min(3, Math.max(1, lvl));
+    if (!Array.isArray(d.armsList)) d.armsList = [];
+    // 레벨이 올라 팔이 늘면 새 팔을 만들고, 줄면 남는 팔이 든 알갱이를 내려놓는다
+    while (d.armsList.length < count) d.armsList.push(this.robotArm(d.armsList.length, count, restX, restY));
+    if (d.armsList.length > count) {
+      for (let i = count; i < d.armsList.length; i++) {
+        const a = d.armsList[i];
+        for (const p of a.carry) { p.held = false; p.arm = null; p.vy = 60; p.sleep = 0; }
+        a.carry.length = 0; a.target = null;
+      }
+      d.armsList.length = count;
+    }
+    for (let i = 0; i < d.armsList.length; i++) {
+      const a = d.armsList[i];
+      if (a.i !== i) a.i = i;
+      if (a.x == null || !Number.isFinite(a.x)) { a.x = restX; a.y = restY; }
+    }
+    d.rs = d.armsList[0];          // 기존 단일 팔(d.rs) 호환 별칭
+    d.arms = count;
+    // 이전 프레임에서 남은 팔 표시 정리 — 어떤 팔도 들고 있지 않은데 arm 이 남아 있으면 푼다
+    for (const p of this.grains) {
+      if (p.arm !== d) continue;
+      let carried = false;
+      for (const a of d.armsList) { if (a.carry.indexOf(p) >= 0) { carried = true; break; } }
+      if (!carried) { p.held = false; p.arm = null; p.sleep = 0; }
+    }
+    // 같은 알갱이를 두 팔이 동시에 노리지 않게 예약표를 만든다 (팔 → 알갱이)
+    const claimed = new Map();
+    for (const a of d.armsList) {
+      if (a.target) claimed.set(a.target, a);
+      for (const p of a.carry) claimed.set(p, a);
+    }
+    const ctx = { speed: speed, cap: cap, claimed: claimed, restX: restX, restY: restY };
+    let movingArms = 0;
+    for (const a of d.armsList) {
+      this.robotArmStep(d, a, dt, ctx);
+      if (a.moving) movingArms++;
+    }
+    d.movingArms = movingArms;
+    d.x = d.rs.x; d.y = d.rs.y;
+    d.armReach = 30 + lvl * 5;
+  }
 
+  // 팔 하나의 한 프레임: seek(찾기) → carry(옮기기) → 내려놓기.
+  robotArmStep(d, a, dt, ctx) {
+    const claimed = ctx.claimed;
+    const claim = (p) => { if (p) claimed.set(p, a); };
+    const unclaim = (p) => { if (p && claimed.get(p) === a) claimed.delete(p); };
     // 들고 있는 알갱이는 팔 끝을 따라온다
-    for (const p of rs.carry) {
+    for (const p of a.carry) {
       if (p.dead || p.leaving) continue;
-      p.x = rs.x + (Math.random() - 0.5) * 2;
-      p.y = rs.y + (Math.random() - 0.5) * 2;
+      p.x = a.x + (Math.random() - 0.5) * 2;
+      p.y = a.y + (Math.random() - 0.5) * 2;
       p.held = true;
       p.arm = d;
       p.sleep = 0;
+      claim(p);
     }
-
     const goTo = (tx, ty) => {
-      const dx = tx - rs.x, dy = ty - rs.y;
+      const dx = tx - a.x, dy = ty - a.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 1.5) {
-        const step = Math.min(dist, speed * dt);
-        rs.x += (dx / dist) * step;
-        rs.y += (dy / dist) * step;
-        rs.moving = true;
-      } else rs.moving = false;
+        const step = Math.min(dist, ctx.speed * dt);
+        a.x += (dx / dist) * step;
+        a.y += (dy / dist) * step;
+        a.moving = true;
+        a.movingT = 0.2;
+      } else a.moving = false;
       return dist;
     };
 
-    if (rs.phase === 'carry') {
-      const first = rs.carry[0];
-      if (!first || first.dead || first.leaving) { rs.carry.length = 0; rs.phase = 'seek'; return; }
+    if (a.phase === 'carry') {
+      const first = a.carry[0];
+      if (!first || first.dead || first.leaving) { a.carry.length = 0; a.phase = 'seek'; return; }
       const zi = this.zoneIndexFor(first.matId);
       const z = zi >= 0 ? this.zones[zi] : null;
-      if (!z) { rs.phase = 'seek'; return; }
+      if (!z) { a.phase = 'seek'; return; }
       const zx = z.x + z.w * 0.5, zy = z.y + z.h * 0.42;
       const dist = goTo(zx, zy);
       if (dist < 16) {
         // 내려놓기 — 제 접시 안이므로 자동 분류로 센다
-        for (const p of rs.carry) {
+        for (const p of a.carry) {
           p.held = false;
           p.arm = null;
           p.vx = (Math.random() - 0.5) * 40;
@@ -1206,62 +1296,77 @@ export class World {
           p.sleep = 0;
           p.zone = this.zoneAt(p.x, p.y);
           const home = this.zoneIndexFor(p.matId);
-          if (p.zone === home) { p.counted = true; this.autoPlaced++; }
+          if (p.zone === home) {
+            if (!p.counted) { p.counted = true; this.autoPlaced++; }
+          }
+          unclaim(p);
         }
-        this.fxQueue.push({ type: 'drop', x: rs.x, y: rs.y, matId: first.matId, home: true, auto: true });
-        rs.carry.length = 0;
-        rs.phase = 'seek';
-        rs.wait = 0.10 + Math.random() * 0.10;
+        this.fxQueue.push({ type: 'drop', x: a.x, y: a.y, matId: first.matId, home: true, auto: true });
+        a.carry.length = 0;
+        a.phase = 'seek';
+        a.wait = 0.10 + Math.random() * 0.10 + a.i * 0.03;
+        a.moving = false;
       }
-      d.x = rs.x; d.y = rs.y;
       return;
     }
 
     // seek
-    if (rs.wait > 0) { rs.wait -= dt; d.x = rs.x; d.y = rs.y; return; }
-    if (!rs.target || rs.target.dead || rs.target.leaving || rs.target.held || rs.target.arm || rs.target.clump) {
-      rs.target = null;
+    if (a.wait > 0) { a.wait -= dt; a.moving = false; return; }
+    if (a.target) {
+      const t = a.target;
+      const owner = claimed.get(t);
+      if (t.dead || t.leaving || t.held || t.arm || t.clump || (owner && owner !== a)) {
+        unclaim(t);
+        a.target = null;
+      }
+    }
+    if (!a.target) {
       let best = null, bestS = 1e9;
       for (const p of this.grains) {
         if (p.leaving || p.held || p.arm || p.clump || p.mat.defect) continue;
+        if (claimed.has(p)) continue;
         const zi = this.zoneIndexFor(p.matId);
         if (zi < 0 || p.zone === zi) continue;
         const z = this.zones[zi];
         if (!z) continue;
         const zx = z.x + z.w * 0.5, zy = z.y + z.h * 0.5;
         // 가까우면서 제 접시에서 먼 알갱이부터
-        const s = Math.hypot(p.x - rs.x, p.y - rs.y) - Math.hypot(p.x - zx, p.y - zy) * 0.25;
+        const s = Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(p.x - zx, p.y - zy) * 0.25;
         if (s < bestS) { bestS = s; best = p; }
       }
-      rs.target = best;
+      a.target = best;
+      claim(best);
     }
-    if (!rs.target) { goTo(restX, restY); d.x = rs.x; d.y = rs.y; return; }
-    const tgt = rs.target;
+    if (!a.target) { goTo(a.restX != null ? a.restX : ctx.restX, a.restY != null ? a.restY : ctx.restY); return; }
+    const tgt = a.target;
     const dist = goTo(tgt.x, tgt.y);
     if (dist < 14 + tgt.r) {
       // 집기
       tgt.held = true;
       tgt.arm = d;
       tgt.sleep = 0;
-      rs.carry.push(tgt);
-      rs.target = null;
+      a.carry.push(tgt);
+      claim(tgt);
+      a.target = null;
+      // 로봇 팔이 집는 순간의 짧은 기계 클릭 — game.js가 servoTick()으로 받는다
+      if (this.fxQueue.length < 90) this.fxQueue.push({ type: 'robotPick', x: tgt.x, y: tgt.y, matId: tgt.matId });
       // 여러 알을 드는 레벨이면 곧바로 다음 알을 찾는다
-      if (rs.carry.length < cap) {
+      if (a.carry.length < ctx.cap) {
         let best = null, bestS = 1e9;
         for (const p of this.grains) {
           if (p.leaving || p.held || p.arm || p.clump || p.mat.defect) continue;
           if (p.matId !== tgt.matId) continue;
+          if (claimed.has(p)) continue;
           const zi = this.zoneIndexFor(p.matId);
           if (zi < 0 || p.zone === zi) continue;
-          const s = Math.hypot(p.x - rs.x, p.y - rs.y);
+          const s = Math.hypot(p.x - a.x, p.y - a.y);
           if (s < 260 && s < bestS) { bestS = s; best = p; }
         }
-        if (best) { rs.target = best; d.x = rs.x; d.y = rs.y; return; }
+        if (best) { a.target = best; claim(best); goTo(best.x, best.y); return; }
       }
-      rs.phase = 'carry';
+      a.phase = 'carry';
+      return;
     }
-    d.x = rs.x; d.y = rs.y;
-    d.arms = count;
   }
 
   // ------------------------------------------------------------------- step
@@ -1337,7 +1442,9 @@ export class World {
         // v10.5 등급: 반대 칸에 '한 번이라도' 들어갔으면 센다 (넣었다 빼도 유지)
         // v11: 장치가 밀어 넣은 알갱이는 '오입'으로 세지 않는다 —
         // 플레이어가 한 번도 건드리지 않은 일로 등급을 깎지 않는다.
-        if (!good && !p.mat.defect && !p.autoish) this.wrongEntries++;
+        // v11 R1: 들고 지나가기만 한 알갱이(손·로봇 팔)도 세지 않는다. 실제로
+        // 내려놓아 접시에 들어간 것만 오입이다 — 쓸어 담다 스치는 억울함 제거.
+        if (!good && !p.mat.defect && !p.autoish && !p.held && !p.arm) { this.wrongEntries++; p.misplaced = true; }
         if (this.zoneTicks.length < 12) this.zoneTicks.push({ x: p.x, y: p.y, wrong: !good });
         // v11 자동화 계측: 장치가 보낸 알갱이(autoish) / 손으로 옮긴 알갱이
         if (good && !p.mat.defect && !p.counted) {

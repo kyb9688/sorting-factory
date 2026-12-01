@@ -1,4 +1,4 @@
-// 쓱싹 분류대 v10 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
+// 쓱싹 분류대 v11 R1 QA 하네스 — 실제 game.js / physics.js / config.js / audio.js를
 // Node에서 그대로 import해 검증한다. (렌더러·UI만 스텁)
 //
 //   node test/qa.mjs      # 467 checks
@@ -18,13 +18,15 @@
 //   K. v10.5 — 깐깐해진 등급(A/S/SS/SSS · 클릭 실수·오입·시간) · 접시 8종
 //   L. v10.5 — 낙하 연출(좌표·물리 불변)
 //   M. v10.5 — 정산 연출(접시 서빙 + 등급 도장 + 새 배치)
+//   V. v11 — 13개 지시 회귀 + 가격 곡선·장치 자동화
+//   W. v11 R1 — AGY 피드백: 초반 가격·로봇 다중 팔·오입 재집기·클릭 여유·헤더/토스트 UI
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261201r44';
+const VER = process.env.SF_VER || '20261201r45';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const { Game } = await import(modUrl('src/game.js'));
@@ -2793,6 +2795,175 @@ function streamProbe(matId, opts) {
       check('V14c.' + st.id + ' 정산이 된다', g.world.grains.length >= 0 && Number.isFinite(g.state.money));
     }
   }
+
+  // ── W. R1 (AGY 피드백) — 초반 가격·다중 팔·오입 재집기·클릭 여유·UI
+  {
+    // W1. 초반 가격 곡선 — Stage 01 '실플레이 배치' 수익으로 배치 수를 잰다
+    const bamboo = GEAR.find((g) => g.id === 'bamboo').cost;
+    const tier1 = UPGRADES.filter((u) => u.tier === 1).map((u) => u.costs[0]);
+    const firstUp = Math.min(...tier1);
+    const blower = DEVICES.blower.costs[0];
+    check('W1a 첫 장비(대나무)가 ₩250~400 사이에서 시작한다', bamboo >= 250 && bamboo <= 400, '₩' + bamboo);
+    check('W1b 첫 강화도 ₩250~400 사이에서 시작한다', firstUp >= 250 && firstUp <= 400, tier1.join(','));
+    check('W1c 첫 장치(송풍 노즐)는 ₩450~650 사이에서 열린다', blower >= 450 && blower <= 650, '₩' + blower);
+    // AGY가 실측한 Stage 01 실플레이 수익은 배치당 ₩80~112 (절반쯤 분류·느림).
+    // 그 수익으로 몇 배치 만에 첫 강화/첫 장치가 손에 들어오는지 잰다.
+    const gLow = mk({ seed: 41 });
+    {
+      const w = gLow.world;
+      let n = 0;
+      for (const p of w.grains) {
+        if (p.mat.defect || p.clump) continue;
+        if (n++ % 2) continue;
+        const zi = w.zoneIndexFor(p.matId);
+        if (zi < 0) continue;
+        const z = w.zones[zi];
+        p.x = z.x + z.w * 0.5; p.y = z.y + z.h * 0.5;
+        p.zone = zi;
+        p.gold = false;          // 금알갱이 변주를 빼고 기준 수익만 잰다
+        p.cracks = 0;
+      }
+      for (const p of w.grains) p.gold = false;
+      gLow.batch.elapsed = gLow.batch.par * 2;
+    }
+    const lowBatch = gLow.previewCash().amount;
+    check('W1d 실플레이 배치 수익이 ₩40~140 사이로 나온다', lowBatch >= 40 && lowBatch <= 140, '₩' + Math.round(lowBatch));
+    // AGY 실측 상한(₩112)을 기준으로: 첫 강화 3배치, 첫 장치 6배치 안
+    check('W1e AGY 실측 기준 첫 강화는 3배치 안', firstUp <= 112 * 3,
+      '₩' + firstUp + ' = ' + (firstUp / 112).toFixed(1) + '배치');
+    check('W1f AGY 실측 기준 첫 장치는 6배치 안', blower <= 112 * 6,
+      '₩' + blower + ' = ' + (blower / 112).toFixed(1) + '배치');
+    // 느린 플레이(배치당 ₩40~60)에서도 예전(8~11배치·15~20배치)보다 확실히 짧다
+    check('W1g 느린 플레이에서도 첫 강화는 5배치 안', firstUp <= lowBatch * 5,
+      '₩' + firstUp + ' / ₩' + Math.round(lowBatch) + ' = ' + (firstUp / lowBatch).toFixed(1) + '배치');
+    check('W1h 느린 플레이에서도 첫 장치는 9배치 안', blower <= lowBatch * 9,
+      '₩' + blower + ' / ₩' + Math.round(lowBatch) + ' = ' + (blower / lowBatch).toFixed(1) + '배치');
+    check('W1i 2레벨 이후 가격은 그대로다 (중·후반 밸런스 보존)',
+      DEVICES.blower.costs.slice(1).join(',') === '6000,18000,54000' &&
+      UPGRADES.find((u) => u.id === 'reach1').costs[1] === 2600 &&
+      UPGRADES.find((u) => u.id === 'pinchCap1').costs[1] === 2700 &&
+      GEAR.find((g) => g.id === 'titanium').cost === 6500,
+      DEVICES.blower.costs.join('/'));
+
+    // W2. deviceRobot 다중 팔 — 레벨만큼 실제로 팔이 늘고, 서로 다른 알갱이를 나른다
+    const physSrc = SRC['src/physics.js'], gameSrc = SRC['src/game.js'], audioSrc = readFileSync(join(REPO, 'src/audio.js'), 'utf8');
+    const gR = mk({ seed: 42, stage: 1 });
+    gR.state.stageMax = 4;
+    gR.state.devices = [{ type: 'robot', level: 3, nx: 0.5, ny: 0.76, on: true }];
+    gR.layoutDevices();
+    const wR = gR.world;
+    const dR = gR.state.devices[0];
+    for (let i = 0; i < 90; i++) wR.step(1 / 60, gR.tool);
+    check('W2a Lv3 로봇은 팔 3개를 실제로 만든다',
+      Array.isArray(dR.armsList) && dR.armsList.length === 3 && dR.arms === 3,
+      'armsList ' + (dR.armsList || []).length + ' / arms ' + dR.arms);
+    check('W2b d.rs 는 첫 팔의 별칭이다 (기존 단일 팔 호환)', dR.rs === dR.armsList[0]);
+    check('W2c 팔마다 자기 위치에서 논다',
+      new Set(dR.armsList.map((a) => Math.round(a.x) + ':' + Math.round(a.y))).size > 1,
+      dR.armsList.map((a) => Math.round(a.x) + ',' + Math.round(a.y)).join(' | '));
+    let bothCarry = false, sawMoving = false, dupCarry = false;
+    for (let i = 0; i < 60 * 10; i++) {
+      wR.step(1 / 60, gR.tool);
+      if ((dR.movingArms || 0) > 0) sawMoving = true;
+      const carrying = dR.armsList.filter((a) => a.carry.length > 0).length;
+      if (carrying >= 2) bothCarry = true;
+      const seen = [];
+      for (const a of dR.armsList) for (const p of a.carry) { if (seen.indexOf(p) >= 0) dupCarry = true; seen.push(p); }
+    }
+    check('W2d 두 팔 이상이 동시에 서로 다른 알갱이를 나른다', bothCarry);
+    check('W2e 같은 알갱이를 두 팔이 동시에 들지 않는다', !dupCarry);
+    check('W2f 움직이는 팔 수를 센다 (서보음 게이트)', sawMoving && typeof dR.movingArms === 'number');
+    // Lv1~4 팔 수: 1 → 2 → 3 → 3
+    const armsOf = (lv) => {
+      const g = mk({ seed: 50 + lv, stage: 1 });
+      g.state.stageMax = 4;
+      g.state.devices = [{ type: 'robot', level: lv, nx: 0.5, ny: 0.7, on: true }];
+      g.layoutDevices();
+      g.world.step(1 / 60, g.tool);
+      const d = g.state.devices[0];
+      return (d.armsList || []).length;
+    };
+    eq('W2g 레벨별 팔 수 1·2·3·3', [1, 2, 3, 4].map(armsOf).join(','), '1,2,3,3');
+    // 장치를 옮겨도 들고 있던 알갱이가 하늘에 붙어 남지 않는다
+    let carried0 = 0;
+    for (let i = 0; i < 60 * 10 && !carried0; i++) {
+      wR.step(1 / 60, gR.tool);
+      carried0 = dR.armsList.reduce((s, a) => s + a.carry.length, 0);
+    }
+    gR.moveDeviceTo(dR, gR.tableRect.x + gR.tableRect.w * 0.4, gR.tableRect.y + gR.tableRect.h * 0.6);
+    const stuck = wR.grains.filter((p) => p.arm || (p.held && wR.held.indexOf(p) < 0)).length;
+    check('W2h 장치를 옮기면 들고 있던 알갱이를 내려놓는다', carried0 > 0 && stuck === 0, 'carried ' + carried0 + ' stuck ' + stuck);
+    check('W2i 서보음은 움직임에 물려 있다',
+      /movingArms/.test(physSrc) && /updateRobotAudio/.test(gameSrc) && /servoTick/.test(audioSrc));
+
+    // W3. 오입 재집기 + 클릭 여유
+    const gW = mk({ seed: 43 });
+    const wW = gW.world, tW = gW.tool;
+    const pW = wW.grains.find((p) => !p.mat.defect && wW.zoneIndexFor(p.matId) >= 0);
+    const homeW = wW.zoneIndexFor(pW.matId);
+    const otherW = wW.zones.find((z) => z.mats.indexOf(pW.matId) < 0);
+    pW.x = otherW.x + otherW.w * 0.5; pW.y = otherW.y + otherW.h * 0.5; pW.vx = 0; pW.vy = 0;
+    wW.step(1 / 60, tW);
+    const wrong0 = wW.wrongEntries;
+    check('W3a 반대 접시에 들어가면 오입 1회', wrong0 === 1, String(wrong0));
+    tW.active = true; tW.x = pW.x; tW.y = pW.y;
+    wW.pinchActive = false; tW.pinching = true;
+    wW.step(1 / 60, tW);
+    check('W3b 오입된 알갱이를 다시 집어 꺼낼 수 있다', pW.held && wW.held.indexOf(pW) >= 0);
+    const zW = wW.zones[homeW];
+    tW.x = zW.x + zW.w * 0.5; tW.y = zW.y + zW.h * 0.5;
+    for (let i = 0; i < 12; i++) wW.step(1 / 60, tW);
+    tW.pinching = false;
+    for (let i = 0; i < 12; i++) wW.step(1 / 60, tW);
+    check('W3c 꺼내서 제 접시에 넣으면 정산에 들어간다',
+      pW.zone === homeW && gW.previewCash().amount > 0, 'zone ' + pW.zone + '/' + homeW);
+    check('W3d 오입 기록은 유지된다 (SSS는 여전히 막힌다)', wW.wrongEntries === wrong0, String(wW.wrongEntries));
+    // 조준 원 안(12px)이면 헛집기로 세지 않는다
+    const gC = mk({ seed: 44 });
+    const wC = gC.world, tC = gC.tool;
+    wC.grains.length = 0;
+    const qC = wC.addGrain('lentil', gC.tableRect.x + 120, gC.tableRect.y + 120, {});
+    tC.active = true; tC.x = qC.x + 12; tC.y = qC.y;
+    wC.pinchActive = false; tC.pinching = true;
+    const miss0 = wC.clickMiss;
+    wC.step(1 / 60, tC);
+    check('W3e 조준 원 안(12px)이면 헛집기로 세지 않고 집힌다', wC.held.indexOf(qC) >= 0 && wC.clickMiss === miss0,
+      'held ' + (wC.held.length) + ' miss ' + wC.clickMiss);
+    tC.pinching = false; wC.step(1 / 60, tC);
+    wC.grains.length = 0;
+    wC.pinchActive = false; tC.pinching = true;
+    const miss1 = wC.clickMiss;
+    wC.step(1 / 60, tC);
+    check('W3f 빈 땅 클릭은 여전히 헛집기로 센다', wC.clickMiss === miss1 + 1, String(wC.clickMiss - miss1));
+    // 손에 들고 다른 접시 위를 지나가기만 해서는 오입이 아니다
+    const gH = mk({ seed: 45 });
+    const wH = gH.world, tH = gH.tool;
+    const pH = wH.grains.find((p) => !p.mat.defect && wH.zoneIndexFor(p.matId) >= 0);
+    const otherH = wH.zones.find((z) => z.mats.indexOf(pH.matId) < 0);
+    tH.active = true; tH.x = pH.x; tH.y = pH.y;
+    wH.pinchActive = false; tH.pinching = true;
+    wH.step(1 / 60, tH);
+    const wrongH = wH.wrongEntries;
+    tH.x = otherH.x + otherH.w * 0.5; tH.y = otherH.y + otherH.h * 0.5;
+    for (let i = 0; i < 6; i++) wH.step(1 / 60, tH);
+    check('W3g 들고 지나가기만 하면 오입으로 세지 않는다', wH.wrongEntries === wrongH, String(wH.wrongEntries));
+
+    // W4. UI — 토스트 위치 · 헤더 줄바꿈 · 캐시버스터
+    const cssSrc = readFileSync(join(REPO, 'styles.css'), 'utf8');
+    const toastBlock = (cssSrc.match(/#toasts \{[^}]*\}/) || [''])[0];
+    check('W4a 토스트가 불량 폐기 박스 위로 올라간다',
+      /bottom: calc\(var\(--bottom-h\) \+ [0-9]+vh/.test(toastBlock), toastBlock.replace(/\s+/g, ' ').slice(0, 90));
+    check('W4b 헤더 라벨은 단어 중간에서 줄바꿈되지 않는다',
+      /\.money-label[^{}]*\{[^}]*white-space: nowrap/.test(cssSrc) &&
+      /\.upgrade-btn[^{}]*\{[^}]*white-space: nowrap/.test(cssSrc) &&
+      /@media \(max-width: 1100px\)/.test(cssSrc));
+    const verFiles = ['index.html', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/physics.js', 'src/render.js'];
+    const oldTag = '?v=' + '20261201r44';
+    const oldVer = verFiles.filter((f) => readFileSync(join(REPO, f), 'utf8').includes(oldTag));
+    const hasNew = verFiles.every((f) => readFileSync(join(REPO, f), 'utf8').includes('?v=20261201r45'));
+    check('W4c 캐시버스터가 r45로 일괄 갱신됐다', oldVer.length === 0 && hasNew, oldVer.join(','));
+  }
+
 }
 
 // ───────────────────────────────────────────────────────────────── summary
@@ -2805,6 +2976,6 @@ if (failures.length) {
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('v9~v10.6 기존 검사 + v11 13개 지시 회귀 검사 — 전부 통과');
+  console.log('v9~v10.6 기존 검사 + v11 13개 지시 + v11 R1(AGY 피드백) 회귀 검사 — 전부 통과');
 }
 unseed();

@@ -704,6 +704,22 @@ export class AudioEngine {
     if (this.servoOsc) this.servoOsc.frequency.setTargetAtTime(160 + (level || 0) * 32, t, 0.4);
   }
 
+  // 로봇 팔의 짧은 기계 클릭 — 관절이 딸깍 거리는 한 번의 소리 (R1 AGY 피드백).
+  // 움직임이 시작될 때, 그리고 팔이 알갱이를 집을 때만 울린다 (90ms 간격 제한).
+  servoTick(intensity) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastServo || 0) < 0.09) return;
+    this._lastServo = now;
+    const g = 0.008 + 0.010 * Math.max(0, Math.min(1, intensity == null ? 0.6 : intensity));
+    const pan = (Math.random() - 0.5) * 0.5;
+    // 딸깍: 짧은 금속성 밴드 + 아주 낮은 나무 몸통 (기계 팔이 접시 위에서 내는 소리)
+    this.burst(2400 + Math.random() * 1600, 3.4, 0.020, g * 0.85, 'bandpass', 1.35, this.sfxGain,
+      { pan: pan, reverb: true, attack: 0.001 });
+    this.note(210 + Math.random() * 60, 0.045, g * 0.5, 'triangle', 0, { dest: this.asmrGain, pan: pan, reverb: true, attack: 0.002, pitchDrop: 2.2 });
+    this.burst(520, 1.2, 0.055, g * 0.45, 'lowpass', 0.9, this.sfxGain, { pan: pan });
+  }
+
   sieveShake() {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;

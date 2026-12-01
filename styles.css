@@ -132,7 +132,7 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
   pointer-events: none;
 }
 
-/* ------------------------------------------------------------------ topbar */
+/* ---------------------------------------------------------------- topbar */
 #topbar {
   grid-area: top;
   position: relative;
@@ -145,6 +145,19 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
   background: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(255, 251, 242, 0.86) 100%);
   border-bottom: 1px solid var(--line-soft);
   backdrop-filter: blur(8px);
+}
+/* R1: 좁은 창(≤1055px)에서 '보유 자금'·'업그레이드'가 단어 중간에서 줄바꿈되던 문제.
+   라벨은 절대 쪼개지 않고, 대신 아래 미디어 쿼리에서 덜 중요한 것부터 숨긴다. */
+#topbar { flex-wrap: nowrap; }
+#topbar .brand { flex: 0 0 auto; }
+#topbar .stage-chip { flex: 0 0 auto; }
+#topbar .money-block { flex: 0 0 auto; margin-left: auto; }
+#topbar .master-chip { flex: 0 0 auto; }
+#topbar .top-actions { flex: 0 0 auto; }
+.brand-title, .stage-meta b, .stage-meta i, .stage-num,
+.hp-label, .hp-top b, .hp-left, .hp-left i, .money-label, .money-value,
+.master-chip .mc-body b, .master-chip .mc-body i, .upgrade-btn {
+  white-space: nowrap;
 }
 
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -1063,20 +1076,26 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 .pbar { display: inline-block; width: 54px; height: 4px; border-radius: 99px; background: #ece1cd; overflow: hidden; margin-right: 6px; vertical-align: middle; }
 .pbar i { display: block; height: 100%; background: var(--sage); }
 
-/* toasts */
+/* toasts — R1: 테이블 하단의 '불량 폐기' 박스 위로 올린다 (겹침 방지).
+   박스는 스테이지 높이의 약 79~93% 지점에 있으므로 그 위(14vh)에 띄운다. */
 #toasts {
-  position: fixed; left: 50%; bottom: calc(var(--bottom-h) + 16px);
+  position: fixed; left: 50%; bottom: calc(var(--bottom-h) + 14vh + 50px);
   transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 6px;
+  max-width: min(560px, 92vw);
   pointer-events: none; z-index: 30;
 }
 .toast {
   padding: 8px 15px;
-  border-radius: 99px;
+  border-radius: 18px;
   background: rgba(255, 253, 248, 0.97);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   font-size: 11.5px; color: var(--ink);
+  line-height: 1.45;
+  max-width: min(560px, 92vw);
+  text-align: center;
+  overflow-wrap: anywhere;
   animation: toastIn .22s ease-out;
   transition: opacity .4s, transform .4s;
 }
@@ -1180,6 +1199,24 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
   box-shadow: var(--shadow);
 }
 
+@media (max-width: 1240px) {
+  #topbar { gap: 8px; padding: 0 12px; }
+  .brand-sub { display: none; }
+  .stage-meta i { display: none; }
+  .upgrade-btn kbd { display: none; }
+  .master-chip .mc-body i { display: none; }
+  .hud-progress { min-width: 118px; flex: 1 1 140px; max-width: 240px; }
+}
+
+@media (max-width: 1100px) {
+  .brand-text { display: none; }
+  .hp-label { display: none; }
+  .money-value { font-size: 17px; }
+  .stage-chip { padding: 6px 8px 6px 7px; gap: 7px; }
+  .master-chip .mc-body { display: none; }
+  .upgrade-btn { padding: 0 9px; }
+}
+
 @media (max-width: 980px) {
   .brand-sub { display: none; }
   .hud-progress { min-width: 120px; flex: 1 1 120px; }
@@ -1188,6 +1225,8 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 }
 @media (max-width: 720px) {
   :root { --top-h: 58px; --bottom-h: 84px; }
+  #toasts { bottom: calc(var(--bottom-h) + 10vh + 44px); }
+  .toast { font-size: 11px; padding: 7px 12px; }
   .brand-text { display: none; }
   .stage-meta i { display: none; }
   .cash-btn { min-width: 200px; padding: 8px 14px; }

@@ -5,8 +5,8 @@ import {
   MATERIALS, STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, TIER_LABEL, GRADES, PRESTIGE, PRESTIGE_PERKS, ORDERS,
   GOLD_VARIANT, ACHIEVEMENTS, PURITY, DEFECT_WEIGHT, DEFECT_BONUS, FEVER, SEAL_BONUS, PRECISE_BONUS,
   TALENT_CARDS, GRADE_GATES, PAR, PACE, COMBO, SIEVE_BONUS, SKILL, CLUMP, MASTER_RANKS, gradeFor, gradeRank, t, fmt
-} from './config.js?v=20261201r44';
-import { World, toolSegments } from './physics.js?v=20261201r44';
+} from './config.js?v=20261201r45';
+import { World, toolSegments } from './physics.js?v=20261201r45';
 
 const SAVE_KEY = 'sssort.pc.v4';
 const LEGACY_KEYS = ['sssort.tabletop.v3'];
@@ -444,8 +444,11 @@ export class Game {
       d.hotkey = def.hotkey;
       d.hotkeyCode = def.hotkeyCode;
       if (d.type === 'blower') d.tune = tune;
-      if (d.type === 'robot') { d.restX = d.px; d.restY = d.py; d.x = d.px; d.y = d.py; if (!d.rs) d.rs = null; }
-      else { d.x = d.px; d.y = d.py; }
+      if (d.type === 'robot') {
+        // 자리를 옮기면 팔도 새 자리에서 다시 뻗는다 (들고 있던 알갱이는 내려놓는다)
+        this.resetRobotArms(d);
+        d.restX = d.px; d.restY = d.py; d.x = d.px; d.y = d.py;
+      } else { d.x = d.px; d.y = d.py; }
     }
     this.world.devices = this.state.devices;
     this.applyDeviceAudio();
@@ -515,7 +518,7 @@ export class Game {
 
   restoreDevices() {
     this.state.devices = this.state.devices.filter((d) => DEVICES[d.type]);
-    for (const d of this.state.devices) if (d.type === 'robot') d.rs = null;
+    for (const d of this.state.devices) if (d.type === 'robot') this.resetRobotArms(d);
     this.layoutDevices();
   }
 
@@ -1304,7 +1307,50 @@ export class Game {
     this.audio.setBlower(!!(b && b.on), b ? (b.level || 0) / 4 : 0);
     this.audio.setMagnet(!!(m && m.on), m ? (m.level || 0) / 4 : 0);
     if (this.audio.setVibrator) this.audio.setVibrator(!!(v && v.on), v ? (v.level || 0) / 4 : 0);
-    if (this.audio.setRobot) this.audio.setRobot(!!(r && r.on), r ? (r.level || 0) / 4 : 0);
+    // R1 AGY 피드백: 로봇 서보는 '장치가 켜져 있다'가 아니라 '팔이 실제로 움직일 때'만
+    // 울린다. 여기서는 일단 끄고, 매 프레임 updateRobotAudio()가 움직임을 보고 켠다.
+    if (this.audio.setRobot) this.audio.setRobot(false, r ? (r.level || 0) / 4 : 0);
+    this._robotHum = false;
+    this._robotRun = 0;
+  }
+
+  // 로봇 팔이 움직이는 동안에만 서보 험을 켠다. 팔이 집기마다 잠깐 멈추므로
+  // 0.24초의 꼬리를 남겨 험이 끊겼다 켜지며 덜컥거리지 않게 한다.
+  updateRobotAudio(dt) {
+    const r = this.deviceOf('robot');
+    const lvl = r ? (r.level || 0) / 4 : 0;
+    const moving = !!(r && r.on && !this.paused && (r.movingArms || 0) > 0);
+    if (moving) this._robotRun = 0.24;
+    else this._robotRun = Math.max(0, (this._robotRun || 0) - (dt || 0));
+    const on = moving || this._robotRun > 0;
+    if (on !== this._robotHum) {
+      this._robotHum = on;
+      if (this.audio.setRobot) this.audio.setRobot(on, lvl);
+      if (on && this.audio.servoTick) this.audio.servoTick(lvl);
+    }
+  }
+
+  // 로봇 팔이 들고 있던 알갱이를 놓고 팔 상태를 비운다 (장치 이동·창 크기 변경·복원)
+  resetRobotArms(d) {
+    if (!d) return;
+    const list = d.armsList;
+    if (Array.isArray(list)) {
+      for (const a of list) {
+        for (const p of a.carry) {
+          p.held = false;
+          p.arm = null;
+          p.vy = 50 + Math.random() * 30;
+          p.sleep = 0;
+        }
+        a.carry.length = 0;
+        a.target = null;
+        a.moving = false;
+      }
+    }
+    d.armsList = null;
+    d.rs = null;
+    d.movingArms = 0;
+    if (this._robotHum) { this._robotHum = false; this._robotRun = 0; if (this.audio.setRobot) this.audio.setRobot(false, (d.level || 0) / 4); }
   }
 
   // --------------------------------------------------------------- upgrades
@@ -1698,6 +1744,11 @@ export class Game {
 
   setPaused(on) {
     this.paused = !!on;
+    if (this.paused) {
+      this._robotHum = false;
+      this._robotRun = 0;
+      if (this.audio.setRobot) this.audio.setRobot(false, 0);
+    }
   }
 
   // ------------------------------------------------------------ achievements
@@ -1967,6 +2018,9 @@ export class Game {
           }
         } else if (e.type === 'miss') {
           this.renderer.addRing(e.x, e.y, 'rgba(214,120,86,', 14);
+        } else if (e.type === 'robotPick') {
+          // R1: 로봇 팔이 알갱이를 집는 순간의 짧은 기계 클릭 (ASMR의 '톡')
+          if (this.audio.servoTick) this.audio.servoTick(0.7);
         } else if (e.type === 'clump') {
           // 덩어리가 깨질 때: 알갱이가 우르르 풀리는 소리 + 보너스
           this.renderer.addRing(e.x, e.y, 'rgba(236,206,150,', 42);
@@ -1995,6 +2049,7 @@ export class Game {
     this.updateGimmick(dt);
 
     // audio feedback
+    this.updateRobotAudio(dt);
     if (this.world.contactNoise > 0.05) this.audio.rustle(this.world.contactNoise, this.stage && this.stage.theme);
     // a slow, careful ASMR stroke still drags the tool over stone: keep it
     // audible, and let each evolved tier speak with its own voice

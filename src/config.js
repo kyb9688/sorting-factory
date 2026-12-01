@@ -310,7 +310,7 @@ export const GEAR = [
     verbs: { kr: '집기 · 쓸기', en: 'pick · sweep' }
   },
   {
-    id: 'bamboo', tier: 2, cost: 900,
+    id: 'bamboo', tier: 2, cost: 300,
     name: { kr: '옻칠 대나무 젓가락', en: 'Lacquered Bamboo Chopsticks' },
     short: { kr: '대나무', en: 'BAMBOO' },
     desc: { kr: '그립 홈이 파인 넓은 몸체 — 쓸기 폭이 넓어지고 두 알씩 집힌다', en: 'Grip grooves: a wider sweep and two grains per pinch' },
@@ -384,7 +384,7 @@ export const DEVICES = {
     desc: { kr: '가벼운 알갱이와 불량을 조준한 방향으로 확실히 불어 분리한다', en: 'Blows light grains and defects away in the direction it points' },
     role: { kr: '가벼운 것만 떼어내기', en: 'peel off the light stuff' },
     icon: 'breeze',
-    costs: [1800, 6000, 18000, 54000], maxLevel: 4, w: 56, h: 30
+    costs: [500, 6000, 18000, 54000], maxLevel: 4, w: 56, h: 30   // R1: 첫 장치 1,800→500 (Stage 01 5~6배치)
   },
   vibrator: {
     id: 'vibrator', unlockStage: 2, hotkey: 'Shift+2', hotkeyCode: 'Digit2',
@@ -437,6 +437,9 @@ export const BLOWER = {
 //      ₩1,100과 ₩130,000이 나란히 서서 뭘 사야 할지 헷갈리는 일이 없다.
 //   ② 한 강화의 레벨 곡선은 ×2.4~2.8씩만 오른다 (최대/최소 ≤ 20배).
 //   ③ 단계가 오르면 시작 가격이 ×2.5~3.5로 뛴다 — 지금 살 수 있는 것부터 산다.
+//   ④ R1: tier 1의 첫 레벨만 900→300으로 내렸다. Stage 01 한 배치가 ₩80~112라
+//      첫 강화가 3~4배치 안에 손에 들어온다. 두 번째 레벨부터는 그대로여서
+//      중·후반 경제와 환생 밸런스는 변하지 않는다.
 // 이름은 예외 없이 `@@@@ 강화` 형식 — 별칭 대신 무엇이 좋아지는지 그대로 쓴다.
 // tier 1 → 7: 앞 단계를 하나라도 사면 다음 tier가 열리고, 그다음 tier는 티저로만 보인다.
 export const UPGRADE_TIERS = 7;
@@ -454,7 +457,7 @@ export const TIER_LABEL = {
 export const UPGRADES = [
   // ── 1단계: 손맛의 기본 ───────────────────────────────────────────────
   {
-    id: 'reach1', group: 'reach', max: 2, costs: [900, 2600], tier: 1,
+    id: 'reach1', group: 'reach', max: 2, costs: [300, 2600], tier: 1,
     cat: 'mech', icon: 'hand',
     name: { kr: '줍기 반경 강화 1', en: 'Pickup Reach 1' },
     desc: { kr: '도구 끝과 집게가 닿는 반경이 넓어집니다 (1단계)', en: 'The tips and the pinch reach further (tier 1)' },
@@ -475,7 +478,7 @@ export const UPGRADES = [
     values: [1, 1.08, 1.16]
   },
   {
-    id: 'pinchCap1', group: 'pinchCap', add: true, max: 2, costs: [900, 2700], tier: 1,
+    id: 'pinchCap1', group: 'pinchCap', add: true, max: 2, costs: [300, 2700], tier: 1,
     cat: 'mech', icon: 'grab',
     name: { kr: '집기 개수 강화 1', en: 'Grains per Pinch 1' },
     desc: { kr: '한 번에 집는 알갱이가 +1알 늘어납니다 (장비 표시 개수에 그대로 더해집니다)', en: '+1 grain per pinch (added to the gear number you see)' },
@@ -496,7 +499,7 @@ export const UPGRADES = [
     values: [0, 1, 2]
   },
   {
-    id: 'sweepWidth', max: 4, costs: [1200, 3200, 8600, 23000], tier: 1,
+    id: 'sweepWidth', max: 4, costs: [1000, 3000, 8200, 19000], tier: 1,
     cat: 'mech', icon: 'sweep',
     name: { kr: '쓸기 힘 강화', en: 'Sweep Force' },
     desc: { kr: '쓸어 밀 때의 폭과 힘이 함께 강해집니다', en: 'Wider, stronger sweeps' },

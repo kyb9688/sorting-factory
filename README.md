@@ -39,7 +39,34 @@ devices, and evolve that tool from a plain wooden chopstick into a prism sonic a
 13. **반복 지루함** — 자동 처리 비율 HUD, 뭉친 덩어리(파동·빠른 쓸기로 분쇄 + 보너스),
     배치 의뢰·황금 알갱이·골든 피버.
 
-QA: `node test/qa.mjs` — 558 검사(기존 + v11 13항목 회귀) 전부 통과.
+QA: `node test/qa.mjs` — 586 검사(기존 + v11 13항목 + R1 28항목 회귀) 전부 통과.
+
+## R1 — AGY 직접 플레이 피드백 (서보음 · 초반 가격 · 다중 팔 · 오입 구제 · UI)
+
+`AI_LOOP.md` 라운드 1의 `TURN: PICKLE_FIX` 작업.
+
+1. **로봇 서보음 = 실제 움직임** — 장치가 켜져 있으면 계속 울리던 험을 없애고, 팔이
+   움직이는 동안(`d.movingArms`)만 켠다. 움직임이 시작될 때와 팔이 알갱이를 집을 때
+   `servoTick()`(관절 '딸깍')이 90ms 간격으로 울린다.
+2. **초반 가격 곡선 완화** — Stage 01 한 배치가 ₩80~112라 첫 장비(₩900)·첫 강화(₩900)가
+   8~11배치 걸렸다. 옻칠 대나무 **₩300**, tier 1 첫 레벨 **₩300**, 송풍 노즐 **₩500**으로
+   내려 첫 강화 3배치·첫 장치 6배치 안에 손에 들어온다. 두 번째 레벨부터 가격은 그대로
+   (중·후반·환생 밸런스 보존, `sweepWidth` 첫 단계만 1,200→1,000).
+3. **로봇 다중 팔 1→3 실제 구현** — `d.armsList`(레벨만큼 1·2·3개)를 두고 팔마다
+   따로 조준·집기·운반·내려놓기 한다. 같은 알갱이를 두 팔이 노리지 않게 예약표를 쓰고,
+   `d.rs`는 첫 팔의 별칭으로 남겨 기존 코드·렌더·QA와 호환. 스프라이트 몸통은 하나,
+   렌더는 팔마다 관절·집게를 따로 그린다(스프라이트가 없을 때는 팔마다 작은 유닛).
+   Lv1 1알 → Lv2 팔2 → Lv3 팔3 → Lv4 팔3×2알.
+4. **오입 구제·클락 여유** — 접시에 잘못 들어간 알갱이도 다시 집어 꺼내 제 접시에
+   넣으면 정산된다(오입 기록은 그대로라 SSS는 여전히 막힌다). 들고 지나가기만 한
+   알갱이는 오입으로 세지 않는다. 집기 판정에 조준 원만한 스냅 여유(`snapR`)를 줘
+   알갱이에 원이 걸친 클릭이 '헛집기'로 누적되지 않게 했고, 접시 안 빈 클릭도 세지 않는다.
+5. **UI 버그 2건** — 하단 토스트를 `--bottom-h + 14vh + 50px`로 올려 "불량 폐기" 박스와
+   겹치지 않게 하고 폭/줄바꿈을 제한. 상단 헤더 라벨(`보유 자금`·`업그레이드`)에
+   `white-space: nowrap`을 걸고 1240px·1100px 구간에서 부제·진행률 라벨·명인 글자를
+   차례로 접어 1055px에서는 단어 중간에서 끊기지 않는다.
+6. **캐시버스터** `?v=20261201r45` 일괄 갱신.
+
 
 ## v8 — 밝은 테이블, 세 탭, 점진 공개 (UI 전면 개편)
 
@@ -239,7 +266,7 @@ selectable with `1`–`6` (or the gear chips in the bottom bar / the drawer list
 | # | gear | cost | what actually changes |
 |---|---|---|---|
 | 1 | **나무 젓가락** Wooden Chopsticks | — | base pair: one grain per pinch, a light sweep |
-| 2 | **옻칠 대나무 젓가락** Lacquered Bamboo | ₩1,200 | grip grooves, +45 % sweep radius, **2 grains per pinch**, longer glide, deeper wooden thud |
+| 2 | **옻칠 대나무 젓가락** Lacquered Bamboo | ₩300 | grip grooves, +45 % sweep radius, **2 grains per pinch**, longer glide, deeper wooden thud |
 | 3 | **정밀 티타늄 핀셋** Titanium Tweezers | ₩8,000 | two steel needles: **same-kind magnet pull at 1.9× radius**, +2 carry, faster snap, bright metal tick |
 | 4 | **실리콘 와이드 스크래퍼** Silicone Scraper | ₩26,000 | a wide blade that shoves a whole heap in one heavy stroke, soft silicone friction |
 | 5 | **공압 진공 노즐** Pneumatic Vacuum Nozzle | ₩120,000 | intake ring: sweeping or holding sucks nearby **same-kind** grains to the mouth (and into the pinch), airy ASMR |
@@ -318,7 +345,7 @@ v11부터 '분류 방식' 해금은 없다. 조작은 좌클릭 집기 / 우클�
 | 단계 | 이름 | 집기 | 더해 주는 것 | 가격 |
 |---|---|---|---|---|
 | 1 | 나무 젓가락 | 1알 | 기준 손맛 (집기·쓸기) | 무료 |
-| 2 | 옻칠 대나무 | 2알 | 넓은 쓸기 (+18%) | ₩900 |
+| 2 | 옻칠 대나무 | 2알 | 넓은 쓸기 (+18%) | ₩300 |
 | 3 | 정밀 티타늄 핀셋 | 3알 | 가장 빠른 집게 · 동종 흡착 | ₩6,500 |
 | 4 | 실리콘 스크래퍼 | 4알 | 무더기 쓸기 · 모아 담기 | ₩24,000 |
 | 5 | 공압 진공 노즐 | 6알 | 동종 흡입 · 흡입 반경 | ₩110,000 |
@@ -386,12 +413,12 @@ Static site, no build step. Serve the folder and open `index.html`:
 ```bash
 python3 -m http.server 8080
 # gear / stage / physics / UI QA (real modules, Node 20+)
-node test/qa.mjs   # 467 checks
+node test/qa.mjs   # 586 checks
 ```
 
 Every module is imported with a `?v=` query string so GitHub Pages never serves a stale
 script; bump it (`src/*.js`, `index.html`, `styles.css`) when shipping. The current tag is
-`20261201r36` (v10.5).
+`20261201r45` (v11 R1).
 
 ### Desktop / Steam packaging
 
