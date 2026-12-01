@@ -5,9 +5,9 @@
 import {
   STAGES, GEAR, DEVICES, UPGRADES, UPGRADE_TIERS, MODE_UNLOCKS, MECH_MODES, BLOWER,
   PRESTIGE, PRESTIGE_PERKS, ACHIEVEMENTS, fmt, t
-} from './config.js?v=20261201r21';
-import { fmtClock } from './game.js?v=20261201r21';
-import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r21';
+} from './config.js?v=20261201r22';
+import { fmtClock } from './game.js?v=20261201r22';
+import { ICON_SRC, GEAR_SRC, DEVICE_SRC, PLAQUE_SRC } from './assets.js?v=20261201r22';
 
 const el = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -96,13 +96,13 @@ function iiRect(g, x, y, w, h, r) {
 
 function iiWood(g) {
   const lg = g.createLinearGradient(0, 0, 0, IH);
-  lg.addColorStop(0, '#ead2ae');
-  lg.addColorStop(1, '#d3b189');
+  lg.addColorStop(0, '#e4c9a2');
+  lg.addColorStop(1, '#cbaa80');
   g.fillStyle = lg;
   g.fillRect(0, 0, IW, IH);
   g.save();
-  g.globalAlpha = 0.12;
-  g.strokeStyle = '#966f42';
+  g.globalAlpha = 0.14;
+  g.strokeStyle = '#8a6335';
   g.lineWidth = 1;
   for (let i = 0; i < 7; i++) {
     const y = 10 + i * 21;
@@ -120,29 +120,29 @@ function iiGrain(g, x, y, kind, s, rot) {
   g.rotate(rot || 0);
   if (kind === 'rice') {
     g.fillStyle = 'rgba(120,92,58,0.16)';
-    g.beginPath(); g.ellipse(0.8, 1.6, 6.4 * s, 2.8 * s, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(0.8, 1.8, 8.6 * s, 3.4 * s, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#fdfaf1';
-    g.beginPath(); g.ellipse(0, 0, 6.2 * s, 2.6 * s, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(0, 0, 8.2 * s, 3.0 * s, 0, 0, Math.PI * 2); g.fill();
     g.strokeStyle = 'rgba(150,124,86,0.32)';
     g.lineWidth = 0.7;
     g.stroke();
   } else if (kind === 'burnt') {
     g.fillStyle = 'rgba(60,40,20,0.18)';
-    g.beginPath(); g.arc(0.6, 1.4, 4.5 * s, 0, Math.PI * 2); g.fill();
-    const rg = g.createRadialGradient(-1.2 * s, -1.4 * s, 0.4 * s, 0, 0, 4.4 * s);
+    g.beginPath(); g.arc(0.6, 1.8, 6.2 * s, 0, Math.PI * 2); g.fill();
+    const rg = g.createRadialGradient(-1.2 * s, -1.4 * s, 0.4 * s, 0, 0, 6.0 * s);
     rg.addColorStop(0, '#6b5340');
     rg.addColorStop(1, '#3a2a1d');
     g.fillStyle = rg;
-    g.beginPath(); g.arc(0, 0, 4.4 * s, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(0, 0, 5.8 * s, 0, Math.PI * 2); g.fill();
   } else {
     g.fillStyle = 'rgba(120,70,20,0.16)';
-    g.beginPath(); g.arc(0.8, 1.6, 4.5 * s, 0, Math.PI * 2); g.fill();
-    const rg = g.createRadialGradient(-1.5 * s, -1.7 * s, 0.5 * s, 0, 0, 4.8 * s);
+    g.beginPath(); g.arc(0.8, 2.0, 6.2 * s, 0, Math.PI * 2); g.fill();
+    const rg = g.createRadialGradient(-1.7 * s, -1.9 * s, 0.5 * s, 0, 0, 6.2 * s);
     rg.addColorStop(0, '#e8a860');
     rg.addColorStop(0.65, '#cf8339');
     rg.addColorStop(1, '#b2621f');
     g.fillStyle = rg;
-    g.beginPath(); g.arc(0, 0, 4.4 * s, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(0, 0, 5.7 * s, 0, Math.PI * 2); g.fill();
   }
   g.restore();
 }
@@ -171,15 +171,15 @@ function iiSticks(g, x, y, gap, ang) {
   const bx = x - dx * len, by = y - dy * len;
   const px = -dy, py = dx;
   g.save();
-  g.globalAlpha = 0.15;
+  g.globalAlpha = 0.12;
   g.fillStyle = '#5b3f22';
   g.beginPath();
-  g.ellipse(x + 7, y + 9, gap * 0.7 + 11, 6, 0, 0, Math.PI * 2);
+  g.ellipse(x + 2, y + 6, 9 + gap * 0.18, 3.4, 0, 0, Math.PI * 2);
   g.fill();
   g.restore();
   for (const s of [-1, 1]) {
     const ox = px * gap * 0.5 * s, oy = py * gap * 0.5 * s;
-    iiStick(g, x + ox, y + oy, bx + ox * 0.3, by + oy * 0.3, 1.9, 4.8, s < 0 ? '#cda274' : '#b7854f');
+    iiStick(g, x + ox, y + oy, bx + ox * 0.3, by + oy * 0.3, 2.4, 5.8, s < 0 ? '#d2a878' : '#b7854f');
   }
   g.fillStyle = 'rgba(255,250,232,0.92)';
   g.beginPath(); g.arc(x, y, 1.7, 0, Math.PI * 2); g.fill();
@@ -223,10 +223,10 @@ function iiBin(g, x, y, w, h, flash) {
     g.beginPath(); g.moveTo(x + i, y + h); g.lineTo(x + i + h, y); g.stroke();
   }
   g.restore();
-  g.fillStyle = 'rgba(255,244,222,0.9)';
-  g.font = '700 8.5px ' + FONT;
+  g.fillStyle = 'rgba(255,244,222,0.95)';
+  g.font = '800 9.5px ' + FONT;
   g.textAlign = 'center';
-  g.fillText('폐기', x + w / 2, y + h / 2 + 3);
+  g.fillText('폐기', x + w / 2, y + h / 2 + 3.4);
   g.restore();
 }
 
@@ -368,47 +368,41 @@ function demoSweep(g, p) {
     g.restore();
   }
   iiSticks(g, sx, sy, 20, -0.20);
-  iiTag(g, 60, 22, '우클릭 드래그', p > 0.1 && p < 0.8);
 }
 
 // ── 데모 3: 휠로 각도, Shift+휠로 벌림 ────────────────────────────────────
 function demoAngle(g, p) {
   iiWood(g);
-  const grains = [[150, 52, 'l'], [182, 70, 'r'], [166, 96, 'l'], [200, 108, 'r'], [138, 82, 'r'], [186, 40, 'l'], [214, 60, 'l']];
+  const grains = [[138, 44, 'l'], [206, 52, 'r'], [131, 108, 'r'], [214, 112, 'l'], [122, 76, 'l']];
   for (const r of grains) iiGrain(g, r[0], r[1], r[2], 1, r[0]);
   const ang = Math.sin(p * Math.PI * 2) * 0.32;
   const gap = 12 + (0.5 - 0.5 * Math.cos(p * Math.PI * 2)) * 26;
   iiRadius(g, 172, 84, 9 + gap * 0.82);
   iiSticks(g, 172, 84, gap, ang);
-  // 각도 눈금
+  // 휠 아이콘: 돌아가는 화살표
   g.save();
-  g.globalAlpha = 0.7;
-  g.strokeStyle = 'rgba(120,86,44,0.8)';
-  g.lineWidth = 1.4;
-  g.beginPath();
-  g.arc(172, 84 - 62, 30, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42);
-  g.stroke();
-  g.restore();
-  g.save();
-  g.translate(238, 44);
+  g.translate(252, 62);
+  g.globalAlpha = 0.85;
   g.rotate(p * Math.PI * 2);
-  g.strokeStyle = '#8a6a44';
-  g.lineWidth = 1.6;
-  g.beginPath(); g.arc(0, 0, 9, 0, Math.PI * 1.2); g.stroke();
-  g.beginPath(); g.moveTo(-9, 0); g.lineTo(-4.5, -4); g.moveTo(-9, 0); g.lineTo(-13, -3); g.stroke();
+  g.strokeStyle = '#7a5a34';
+  g.lineWidth = 1.8;
+  g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 1.25); g.stroke();
+  g.beginPath(); g.moveTo(-9.5, -1.5); g.lineTo(-5, -5.5); g.moveTo(-9.5, -1.5); g.lineTo(-13.5, -4); g.stroke();
   g.restore();
-  iiTag(g, 62, 24, '휠 · 각도', true);
-  iiTag(g, 300, 24, 'Shift+휠 · 벌림', true);
+  iiTag(g, 252, 88, '휠', true);
   // 벌림 화살표
   const fa = 0.5 + 0.5 * Math.sin(p * Math.PI * 2);
   g.save();
-  g.globalAlpha = 0.35 + fa * 0.45;
+  g.globalAlpha = 0.30 + fa * 0.5;
   g.strokeStyle = '#7a4d18';
-  g.lineWidth = 1.4;
-  const y = 112;
-  g.beginPath(); g.moveTo(172 - 6, y); g.lineTo(172 - gap * 0.5 - 4, y); g.stroke();
-  g.beginPath(); g.moveTo(172 + 6, y); g.lineTo(172 + gap * 0.5 + 4, y); g.stroke();
+  g.lineWidth = 1.6;
+  const y = 116;
+  g.beginPath(); g.moveTo(172 - 7, y); g.lineTo(172 - gap * 0.5 - 5, y); g.stroke();
+  g.beginPath(); g.moveTo(172 + 7, y); g.lineTo(172 + gap * 0.5 + 5, y); g.stroke();
+  g.beginPath(); g.moveTo(172 - gap * 0.5 - 5, y); g.lineTo(172 - gap * 0.5 - 9, y - 2.4); g.stroke();
+  g.beginPath(); g.moveTo(172 + gap * 0.5 + 5, y); g.lineTo(172 + gap * 0.5 + 9, y - 2.4); g.stroke();
   g.restore();
+  iiTag(g, 172, 132, 'Shift+휠 · 벌림', true);
 }
 
 // ── 데모 4: 불량 알갱이는 폐기함으로 ─────────────────────────────────────
@@ -420,7 +414,7 @@ function demoBin(g, p) {
     iiGrain(g, r[0], r[1], r[2], 1, r[0]);
   }
   const tx = 190, ty = 56;
-  const binX = 150, binY = 122, binW = 76, binH = 24;
+  const binX = 148, binY = 116, binW = 80, binH = 22;
   const start = [110, 16], over = [188, 96];
   let x = start[0], y = start[1], gap = 24, held = false, drop = 0;
   if (p < 0.20) {
@@ -940,7 +934,7 @@ export class UI {
     if (this.panelOpen && this.modalKind === 'upgrades') this.buildUpgradeWindow();
     const st = this.game.state;
     this.$.contBtn.classList.toggle('hidden', !(st.total > 0 || st.batches > 0));
-    this.$.seed.textContent = 'PC EDITION v10.3 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
+    this.$.seed.textContent = 'PC EDITION v10.4 · ' + (st.prestige ? '명인 인장 ×' + st.prestige : '16:9 DESKTOP');
     this.$.auto.checked = !!st.auto;
   }
 
@@ -1086,12 +1080,13 @@ export class UI {
       '<button class="intro-skip" type="button">' + (L === 'kr' ? '건너뛰기' : 'Skip') + '</button>' +
       '<div class="intro-demo-wrap">' +
       '<canvas class="intro-demo" width="' + IW * 2 + '" height="' + IH * 2 + '"></canvas>' +
-      '<span class="intro-badge"></span>' +
       '</div>' +
-      '<h3 class="intro-title"></h3>' +
+      '<div class="intro-head"><span class="intro-badge"></span><h3 class="intro-title"></h3></div>' +
       '<p class="intro-line"></p>' +
+      '<div class="intro-foot">' +
       '<div class="intro-dots">' +
       pages.map(() => '<button class="intro-dot" type="button" tabindex="-1"></button>').join('') +
+      '</div>' +
       '</div>' +
       '<div class="intro-nav">' +
       '<button class="ghost-btn intro-prev" type="button">' + (L === 'kr' ? '이전' : 'Back') + '</button>' +

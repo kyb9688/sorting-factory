@@ -419,18 +419,19 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
 .sf-popup-card.warn { border-color: #e6c8bd; }
 /* v10.5: 새 게임 조작 안내 — 1항목 = 1페이지 스텝 슬라이드 */
 .sf-popup-card.intro-deck {
-  width: min(432px, 95vw);
+  width: min(460px, 95vw);
   padding: 14px 14px 12px;
   text-align: left;
   position: relative;
 }
 .intro-deck .intro-skip {
-  position: absolute; top: 10px; right: 10px; z-index: 2;
-  padding: 4px 9px; border-radius: 999px; cursor: pointer;
-  background: rgba(255, 252, 244, 0.86); border: 1px solid var(--line);
-  color: var(--ink-2); font: inherit; font-size: 11px;
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%); z-index: 2;
+  padding: 3px 9px; border-radius: 999px; cursor: pointer;
+  background: transparent; border: 1px solid transparent;
+  color: var(--ink-3); font: inherit; font-size: 11px; text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.intro-deck .intro-skip:hover { color: var(--ink); border-color: #dcc6a8; }
+.intro-deck .intro-skip:hover { color: var(--ink); }
 .intro-demo-wrap {
   position: relative;
   border-radius: 14px;
@@ -440,22 +441,28 @@ body.zen .zen-hint { opacity: 1; animation: zenFade 5s ease forwards; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 .intro-demo { display: block; width: 100%; height: auto; }
+.intro-head {
+  display: flex; align-items: center; gap: 7px;
+  margin: 12px 2px 4px; min-height: 22px;
+}
 .intro-badge {
-  position: absolute; left: 9px; bottom: 9px;
+  flex: 0 0 auto;
   padding: 3px 9px; border-radius: 999px;
-  background: rgba(255, 252, 244, 0.9);
-  border: 1px solid rgba(196, 142, 58, 0.45);
-  color: #7a5014; font-size: 10.5px; font-weight: 700; letter-spacing: -0.01em;
+  background: #fbf1e1;
+  border: 1px solid #e6cba6;
+  color: #7a5014; font-size: 10.5px; font-weight: 800; letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 .intro-deck h3.intro-title {
-  margin: 11px 2px 3px; text-align: left;
+  margin: 0; text-align: left;
   font-size: 15px; font-weight: 800; color: var(--ink); letter-spacing: -0.01em;
 }
 .intro-deck .intro-line {
-  margin: 0 2px; min-height: 37px;
+  margin: 0 2px; min-height: 38px;
   font-size: 12.5px; line-height: 1.55; color: var(--ink-2);
 }
-.intro-dots { display: flex; gap: 6px; justify-content: center; margin: 10px 0 10px; }
+.intro-foot { position: relative; margin: 10px 0 11px; min-height: 20px; }
+.intro-dots { display: flex; gap: 6px; justify-content: center; align-items: center; min-height: 20px; }
 .intro-dot {
   width: 7px; height: 7px; padding: 0; border: 0; border-radius: 99px;
   background: #e3d2ba; cursor: pointer; transition: width .16s ease, background .16s ease;
