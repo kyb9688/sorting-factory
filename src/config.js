@@ -579,7 +579,7 @@ export const ORDERS = [
 // Master's Seal: no longer gates SSS, it simply lifts every payout.
 export const SEAL_BONUS = 0.12;
 
-// Steam-style achievements: 12 goals, tested against a lightweight snapshot.
+// Steam-style achievements: 15 goals, tested against a lightweight snapshot.
 export const ACHIEVEMENTS = [
   {
     id: 'first-cash', icon: '✦',
