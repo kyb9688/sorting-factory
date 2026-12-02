@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3l';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3l';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3m';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3m';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -358,7 +358,7 @@ export class Renderer {
   addStage(ev, game) {
     const t = game.target;
     if (t) this.buildHoles(t);
-    this.rings.push({ x: this.cx, y: this.cy, r: 20, max: this.baseR * 2.4, life: 0.8, maxLife: 0.8, w: 5, hot: true });
+    this.rings.push({ x: this.cx, y: this.cy, r: 20, max: this.baseR * 1.7, life: 0.55, maxLife: 0.55, w: 9, hot: true });
     this.shake = Math.min(2.2, this.shake + 1.0);
     this.flash = Math.min(0.7, this.flash + 0.25);
     const tier = t ? t.tier : tierForRound(game.round);
@@ -1510,7 +1510,8 @@ export class Renderer {
     c.globalCompositeOperation = 'lighter';
     for (const r of this.rings) {
       const a = clamp(r.life / r.maxLife, 0, 1);
-      c.globalAlpha = a * 0.8;
+      // 끝에서 확 사라지게 — 큰 원이 흐릿한 선으로 남지 않게
+      c.globalAlpha = a * a * 0.85;
       c.strokeStyle = r.miss ? `rgba(120,140,170,${a})`
         : r.seal ? `rgba(255,230,170,${a})`
           : r.blade ? `rgba(190,236,255,${a})`

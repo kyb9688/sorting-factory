@@ -17,7 +17,7 @@ import {
   CONTRACTS, CONTRACT_BY_ID, WEAPON_ORDER, ORBITAL, WEAPONS,
   weaponDps, totalDps, runTimeMax, targetMaxHp, bossValue, tierForRound,
   coreGain, relicSlots, rebirthCores, CONTRACTS_UNLOCK_ROUND,
-} from '../src/config.js?v=20261203v3l';
+} from '../src/config.js?v=20261203v3m';
 
 const ARGS = typeof process !== 'undefined' ? process.argv : [];
 const VERBOSE = ARGS.includes('--verbose');
