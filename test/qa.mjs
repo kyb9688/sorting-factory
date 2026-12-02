@@ -640,6 +640,17 @@ function iai(g) {
   eq(off.length, 1, 'v4: 무기 전환 시 열선이 꺼진다');
   eq(d.holding, false, 'v4: 전환 후 홀드 해제');
 
+  // ── ?dev=1 세션은 세이브를 덮어쓰지 않는다
+  const mem = { d: {}, getItem(k) { return this.d[k] || null; }, setItem(k, v) { this.d[k] = v; } };
+  const dv = mk({ storage: mem });
+  dv.save.cores = 777;
+  dv.saveGame();
+  const saved = loadSaveFrom(mem).cores;
+  dv.devSession = true;
+  dv.save.cores = 1;
+  eq(dv.saveGame(), false, 'v4: dev 세션은 저장하지 않는다');
+  eq(loadSaveFrom(mem).cores, saved, 'v4: dev 세션이 실제 세이브를 덮어쓰지 않는다');
+
   // ── 암석 실루엣은 보스마다 다르다
   const m1 = buildMesh('rock', 111, mulberry32(11));
   const m2 = buildMesh('rock', 222, mulberry32(22));

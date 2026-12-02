@@ -803,6 +803,9 @@ export class MonolithBreaker {
 
   saveGame() {
     if (!this.storage) return false;
+    // 개발용 파라미터(?dev=1)로 띄운 화면은 실제 세이브를 덮어쓰지 않는다.
+    // 그렇지 않으면 공유된 검증 링크를 여는 것만으로 최고 기록이 깎인다.
+    if (this.devSession) return false;
     return saveTo(this.storage, this.save);
   }
 

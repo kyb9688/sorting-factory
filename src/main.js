@@ -255,6 +255,8 @@ if (jump >= 1) {
   ui.showBanner(`${r}라운드`, tierForRound(r).kr, 1200);
 }
 if (params.get('dev') === '1') {
+  // 검증용 세션 — 저장하지 않는다
+  game.devSession = true;
   game.save.cores = Math.max(game.save.cores, 120);
   game.save.best.round = 45;
   game.save.chips = ['blade-hammer', 'hammer-drill', 'blade-drill', 'hammer-orbital'];
