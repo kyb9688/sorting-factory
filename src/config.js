@@ -617,9 +617,9 @@ export const STAGES = [
   {
     id: 'wood', idx: 1, name: '원목 작업대', en: 'WOODEN BENCH',
     tagline: '처음 쏟아진 렌틸콩과 쌀알',
-    drop: 18, valueMul: 1.0, timeAdd: 0, par: 6200, mix: [0.58, 0.42],
+    drop: 24, valueMul: 1.0, timeAdd: 0, par: 6200, mix: [0.58, 0.42],
     palette: {
-      table: '#443224', table2: '#33251b', grain1: '#523c2c', grain2: '#241912',
+      table: '#4e3927', table2: '#3a2a1d', grain1: '#5c4632', grain2: '#2a1c12',
       rim: '#221812', ink: '#f0e2c8', glow: 'rgba(226,183,112,.32)', sky: '#15100c'
     },
     special: { gold: 0.025, giant: 0, resonance: 0 }

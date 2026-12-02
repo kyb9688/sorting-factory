@@ -506,7 +506,7 @@ export class Game {
     const margin = 44 * s;
     const left = n || 0;
     if (left <= 0) return 0;
-    const piles = Math.max(2, Math.min(7, Math.round(left / 6)));
+    const piles = Math.max(3, Math.min(7, Math.round(left / 5.5)));
     const order = [];
     for (let i = 0; i < piles; i++) order.push(i);
     for (let i = order.length - 1; i > 0; i--) {
@@ -520,7 +520,7 @@ export class Game {
       const cx = t.x + margin + clamp(fxp, 0.02, 0.98) * Math.max(20, t.w - margin * 2);
       const cy = t.y + margin + (0.12 + this.rng() * 0.74) * Math.max(20, t.h - margin * 2);
       const pileN = Math.min(left - poured, Math.max(2, Math.round(left / piles) + Math.floor(this.rng() * 4) - 1));
-      const spread = (16 + this.rng() * 26) * s;
+      const spread = (14 + this.rng() * 20) * s;
       for (let k = 0; k < pileN; k++) {
         if (this.grains.length >= RUN.maxGrains) break;
         const a = this.rng() * TAU;
@@ -537,7 +537,7 @@ export class Game {
   // v17 — 위 슈트 대신 테이블 전체에 콩알 무더기를 흩뿌린다.
   pourRun() {
     const stage = this.stage();
-    const n = Math.max(8, Math.round(stage.drop * 0.9));
+    const n = Math.max(10, Math.round(stage.drop));
     this.pour(n, { fresh: false });
     this.scatterFlash = 1;
     if (this.renderer && this.renderer.shake) this.renderer.shake(3);
@@ -584,7 +584,7 @@ export class Game {
     const color = opts.color != null ? opts.color : stageMix(st, this.rng);
     const kind = opts.kind || (opts.kindless ? 'grain' : this.pickKind());
     const col = COLORS[color] || COLORS[0];
-    let r = col.radius * s * (1.05 + this.rng() * 0.24);   // v17 — 한 알이 또렷하게 보이도록 살짝 키웠다
+    let r = col.radius * s * (1.16 + this.rng() * 0.24);   // v17 — 한 알이 또렷하게 보이도록 살짝 키웠다
     if (kind === 'giant') r = SPECIAL.giantRadius * s;
     if (kind === 'resonance') r = 9.2 * s;
     if (kind === 'gold') r *= 0.92;
