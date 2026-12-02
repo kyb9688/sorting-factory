@@ -158,7 +158,7 @@ export class Game {
     const hasTop = (this.hoppers || []).some((h) => h.side === 'top');
     const left = f.x + bw * 1.02;
     const right = f.x + f.w - bw * 1.02;
-    const top = f.y + (hasTop ? TABLE.bowlH * s * 0.92 : 10 * s);
+    const top = f.y + (hasTop ? TABLE.bowlH * s * 1.06 : 10 * s);
     const bottom = f.y + f.h - 10 * s;
     this.table = { x: left, y: top, w: Math.max(120, right - left), h: Math.max(120, bottom - top) };
   }
@@ -242,7 +242,7 @@ export class Game {
         mouthY = y;
       } else {
         x = f.x + f.w * 0.5;
-        y = f.y + bh * 0.34;
+        y = f.y + bh * 0.52;
         mouthX = x;
         mouthY = y + bh * 0.40;
       }

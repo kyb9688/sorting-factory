@@ -1057,7 +1057,7 @@ export class Renderer {
     ctx.fillStyle = 'rgba(232,248,255,.95)';
     ctx.shadowColor = 'rgba(0,0,0,.6)';
     ctx.shadowBlur = 4;
-    ctx.fillText('대왕 결정체  ' + Math.max(0, Math.ceil(b.hp)) + ' / ' + b.maxHp, 0, y0 - 6 * s);
+    ctx.fillText(String(Math.max(0, Math.ceil(b.hp))), 0, y0 - 6 * s);
     // 남은 시간 얇은 바
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(255,255,255,.18)';
@@ -1068,6 +1068,8 @@ export class Renderer {
   }
 
   drawOrbitAndCursor(ctx, game, s) {
+    // 정산/타이틀에서는 도구 커서를 그리지 않는다(화면을 깨끗하게).
+    if (game.mode !== 'run') return;
     const c = game.cursor;
     const R = game.toolRadius ? game.toolRadius() : game.vortexRadius();
     const fever = game.feverTime > 0;

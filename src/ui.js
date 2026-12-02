@@ -122,6 +122,8 @@ export class UI {
   showSettlement(summary) {
     if (!summary) return;
     this.settleOpen = true;
+    // 캔버스 위에 남은 글자/파동을 지워 정산 화면을 깨끗하게
+    if (this.game.renderer && this.game.renderer.clearFX) this.game.renderer.clearFX();
     this.dom.settle.classList.remove('hidden');
     this.dom.hud.classList.add('hidden');
     const rank = $id('stRank');
