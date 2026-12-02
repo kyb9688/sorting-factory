@@ -3,19 +3,35 @@
 A top-down tabletop **sweeper** game for **desktop 16:9 / Steam**. Your cursor *is* a magnetic
 vortex: sweep it across the table and the grains spiral in, then fire out along glowing parabolic
 trails into their color-coded bowls — *papapapak*. Every run is a **time attack**; the score becomes
-**마력 (mana)**, which you spend on a **41-node constellation skill tree**, and the next run plays
-visibly differently. **v14** adds bowl **JACKPOT overflows**, a **Great Crystal boss**, and a
-**run augment card** between runs. One run ≈ one minute.
+**마력 (mana)**, which you spend on a **55-node constellation skill tree**, and the next run plays
+visibly differently. **v15** rebuilds the hand-feel itself: **6 evolving tools** (chopsticks → tweezers → magnet
+spatula → vortex tongs → vortex sweeper → prism sonic aligner), a **continuous supply chute**
+that never lets the table go empty, **6 gimmick beans** (hourglass, magnet, bomb, split, gold,
+rebound stone), and the v14 **JACKPOT / Great Crystal / augment** layer. One run ≈ one minute.
 
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
 ```bash
-node test/qa.mjs      # PASS 245 / FAIL 0
+node test/qa.mjs      # PASS 267 / FAIL 0
 npm run serve         # http://localhost:8080
 ```
 
 ---
+
+## v15 — 융합 장비 진화 · 지속 공급 · 기믹 콩알 (FUSION FORGE)
+
+v14의 소용돌이는 강력했지만 **처음부터 끝까지 같은 손맛**이었다. v15는 플레이 방식을 네 번 갈아엎는다.
+
+- **장비 6단계 진화** — ① 나무 젓가락(클릭·드래그로 톡톡 튕기기) → ② 정밀 핀셋 → ③ 자석 주걱(쓸기+흡입)
+  → ④ 소용돌이 집게(궤도) → ⑤ 보텍스 스위퍼 → ⑥ 프리즘 음파 정렬기(한 색 통째 정렬).
+  단계마다 반경 58→205px, 초당 액션 5.2→26회, 커서 연출과 사운드가 전부 바뀐다.
+- **지속 공급** — 상단 슈트가 제한 시간 동안 콩알을 계속 토한다(기본 12알/초). 테이블이 최소량 밑으로
+  떨어지면 2.2배 가속 + 0.9초 버스트. 공급 노드로 슈트를 3개까지 늘린다.
+- **기믹 콩알 6종** — 모래시계(+1.2~2.5초) · 자석(동색 흡입) · 연쇄 폭탄(원석 파괴) · 분열(잭팟 게이지) ·
+  황금(×5~8) · 반동석(갈리면 황금으로 역이용).
+- **별자리 55노드 4갈래** — 장비 진화 / 공급·시간 / 기믹 콩알 / 마법·잭팟. v14의 잭팟·보스·증강 유지.
+- **720p 정산 수정** — 2단 컴팩트 카드로 1280×720에서 스크롤 없이 하단 버튼까지 보인다.
 
 ## v14 — 도파민 오버드라이브 (잭팟 · 대왕 결정체 · 증강)
 
@@ -114,7 +130,7 @@ v12까지는 젓가락으로 한 알씩 집어 옮기는 정적 분류 게임이
 ```
 index.html          HUD · 정산 · 별자리 · 설정 화면
 styles.css          다크 코스믹 + 따뜻한 테이블 UI
-src/config.js       모든 수치·색·스테이지·41노드 데이터, 효과 집계(순수 함수)
+src/config.js       모든 수치·색·스테이지·장비·55노드 데이터, 효과 집계(순수 함수)
 src/game.js         소용돌이 흡입/발사/착지, 런·웨이브·콤보·피버, 정령·비콘, 저장
 src/render.js       테이블·그릇·알갱이·소용돌이·궤적·파티클·숫자·배너 (캔버스)
 src/audio.js        WebAudio 합성: 착지 아르페지오·바람·충격파·피버·정산
@@ -125,7 +141,7 @@ test/qa.mjs         210 checks (Node에서 실제 모듈 실행, 캔버스/DOM�
 ```
 
 ## 배포
-`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v14.9`을
+`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v15`을
 `index.html`·`src/*.js`·`test/qa.mjs`에서 일괄 갱신한다.
 
 ## AI 루프

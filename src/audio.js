@@ -1,8 +1,7 @@
-// 쓱싹 분류대 v13 — ASMR 사운드 엔진
+// 쓱싹 분류대 v15 — ASMR 사운드 엔진
 //
-// v13의 소리는 '착지 아르페지오'가 중심이다. 알갱이가 그릇에 꽂힐 때마다
-// 펜타토닉 음계가 한 칸씩 올라가고, 콤보가 끊기면 음계가 처음으로 돌아간다.
-// 그 위에 소용돌이 바람(연속 노이즈), 충격파, 피버 신디사이저가 겹친다.
+// 장비마다 소리가 다르다: 젓가락은 '톡톡' 나무 타격, 자석 주걱은 '스윽' 바람,
+// 소용돌이는 물결, 프리즘은 유리 같은 음파. 위에 착지 아르페지오·기믹 사운드가 겹친다.
 // 모든 소리는 WebAudio로 즉석 합성한다(외부 샘플 없음).
 
 const PENTA = [
@@ -370,6 +369,75 @@ export class AudioEngine {
     this.tone(62, { type: 'sine', dur: 0.5, gain: 0.16, slide: 0.7 });
     this.noise({ freq: 1400, sweepTo: 120, q: 0.5, dur: 0.45, gain: 0.13, rev: 0.5 });
     this.noise({ freq: 6000, q: 1.4, dur: 0.14, gain: 0.05, rev: 0.3 });
+  }
+
+  // ───────────────────────────────────────────── v15 장비 · 기믹 소리
+  flick(n, stones) {
+    if (!this.ready) return;
+    const t = this.now;
+    if (t - (this.lastFlick || 0) < 0.045) return;
+    this.lastFlick = t;
+    // 나무 젓가락 '톡' — 짧고 가벼운 타격
+    this.noise({ freq: 2400, sweepTo: 900, q: 2.2, dur: 0.055, gain: 0.038 });
+    this.tone(420 + Math.random() * 260, { type: 'triangle', dur: 0.06, gain: 0.022, slide: 1.3 });
+    if (stones) this.noise({ freq: 1200, sweepTo: 300, q: 0.8, dur: 0.18, gain: 0.07 });
+    void n;
+  }
+
+  supply() {
+    if (!this.ready) return;
+    const t = this.now;
+    if (t - (this.lastSupply || 0) < 0.16) return;
+    this.lastSupply = t;
+    this.noise({ freq: 900, sweepTo: 2400, q: 0.7, dur: 0.16, gain: 0.03, rev: 0.3 });
+  }
+
+  gear(level) {
+    if (!this.ready) return;
+    const base = [392.0, 440.0, 493.88, 587.33, 659.25, 783.99][Math.max(0, Math.min(5, (level || 1) - 1))];
+    [0, 5, 9, 12].forEach((semi, i) =>
+      this.tone(base * Math.pow(2, semi / 12), { type: 'triangle', dur: 0.5, gain: 0.035, delay: i * 0.055, rev: 0.65 })
+    );
+  }
+
+  gearEvolve(level) {
+    if (!this.ready) return;
+    const base = 523.25 * Math.pow(2, Math.min(5, (level || 2) - 1) / 12);
+    [0, 4, 7, 12, 16].forEach((semi, i) =>
+      this.tone(base * Math.pow(2, semi / 12), { type: 'sine', dur: 0.9, gain: 0.055, delay: i * 0.07, rev: 0.85 })
+    );
+    this.noise({ freq: 4000, sweepTo: 9000, q: 1.1, dur: 0.45, gain: 0.035, rev: 0.7 });
+  }
+
+  sonic() {
+    if (!this.ready) return;
+    this.tone(1046.5, { type: 'sine', dur: 0.5, gain: 0.05, rev: 0.9 });
+    this.tone(1567.98, { type: 'sine', dur: 0.6, gain: 0.03, delay: 0.03, rev: 0.9 });
+    this.tone(2093.0, { type: 'sine', dur: 0.5, gain: 0.02, delay: 0.06, rev: 0.9 });
+    this.noise({ freq: 8000, sweepTo: 3000, q: 2.2, dur: 0.3, gain: 0.028, rev: 0.6 });
+  }
+
+  hourglass() {
+    if (!this.ready) return;
+    [784, 988, 1319].forEach((f, i) => this.tone(f, { type: 'sine', dur: 0.4, gain: 0.04, delay: i * 0.045, rev: 0.8 }));
+    this.noise({ freq: 5000, q: 2.0, dur: 0.18, gain: 0.02 });
+  }
+
+  magnetBean() {
+    if (!this.ready) return;
+    this.tone(180, { type: 'sine', dur: 0.35, gain: 0.08, slide: 2.6 });
+    this.tone(920, { type: 'triangle', dur: 0.22, gain: 0.04, slide: 1.5, delay: 0.03 });
+  }
+
+  bomb() {
+    if (!this.ready) return;
+    this.tone(58, { type: 'sine', dur: 0.4, gain: 0.16, slide: 0.5 });
+    this.noise({ freq: 1800, sweepTo: 140, q: 0.5, dur: 0.34, gain: 0.12, rev: 0.4 });
+  }
+
+  split() {
+    if (!this.ready) return;
+    [659.25, 830.61, 987.77, 1318.51].forEach((f, i) => this.tone(f, { type: 'triangle', dur: 0.28, gain: 0.04, delay: i * 0.035, rev: 0.6 }));
   }
 
   beacon() {

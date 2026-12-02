@@ -1,14 +1,18 @@
-// 쓱싹 분류대 v13 — 스위퍼 코어 리부트 설정
+// 쓱싹 분류대 v15 — 융합 리부트 설정
 //
-// v13에서 바뀐 것: 기존의 '한 알씩 집어 옮기기'를 버리고, 커서 자체가 자석
-// 소용돌이가 되어 알갱이를 빨아들여 색깔 그릇으로 파파팍 발사하는
-// 「쾌감 스위퍼 + 25초 타임어택 런 + 거대 별자리 노드 트리」 구조로 전면 교체.
+// v15에서 바뀐 것:
+//   1) 장비 진화 — 나무 젓가락(톡톡 튕기기) → 정밀 핀셋 → 자석 주걱(쓸기)
+//      → 소용돌이 집게 → 보텍스 스위퍼 → 프리즘 음파 정렬기.
+//      장비마다 '조작 방식'과 손맛이 완전히 달라진다.
+//   2) 지속 공급 — 제한 시간이 남아 있는 한 상단 슈트에서 콩알이 계속 쏟아진다.
+//   3) 기믹 콩알 — 모래시계·자석·폭탄·분열·황금·반동석.
+//   4) 별자리 재편 — 장비 진화 · 공급/시간 · 기믹 콩알 · 마법/잭팟 네 갈래.
 //
 // 이 파일은 게임의 모든 '숫자와 데이터'를 담는다. game.js(시뮬레이션),
 // render.js(그리기), ui.js(화면), tree.js(노드 별자리)가 여기서만 값을 읽는다.
 
-export const VERSION = '20261202v14.9';
-export const VERSION_LABEL = 'v14 · DOPAMINE OVERDRIVE';
+export const VERSION = '20261202v15';
+export const VERSION_LABEL = 'v15 · FUSION FORGE';
 
 // ────────────────────────────────────────────────────────────────── 런 규칙
 export const RUN = {
@@ -18,34 +22,121 @@ export const RUN = {
   waveBonusMax: 3,       // 런 하나에서 받을 수 있는 웨이브 보너스 횟수
   overspillGrace: 1.2,   // 시간이 0이 된 뒤 마지막 비행 알갱이를 기다려 주는 시간
   settleHold: 0.55,      // 정산 화면이 뜨기 전 짧은 여운
-  pourFloor: 0.62,       // 테이블 위 알갱이가 이 비율 밑으로 떨어지면 보충
-  minTable: 36,          // 테이블에 최소한 이만큼은 항상 깔려 있게
+  minTable: 44,          // 테이블에 최소한 이만큼은 항상 깔려 있게
   landingBase: 3,        // 웨이브 기본 목표(알)
   landingPerWave: 9,
-  manaDivisor: 10        // 점수 → 마력 환산(정산에서 마력으로 바뀐다)
+  manaDivisor: 10,       // 점수 → 마력 환산(정산에서 마력으로 바뀐다)
+  maxRunTime: 180,
+  maxGrains: 1400
 };
+
+// ────────────────────────────────────────────────────────── 지속 공급(슈트)
+// 제한 시간이 남아 있는 동안 상단 슈트가 콩알을 계속 토해 낸다.
+// '공급량' 노드를 열수록 초당 공급이 늘고, 슈트가 늘고, 테이블 최소량이 올라간다.
+export const SUPPLY = {
+  baseRate: 12,          // 초당 공급(알)
+  ratePerStage: 0.14,    // 스테이지가 오르면 공급도 늘어난다
+  burst: 18,             // 슈트가 한 번 '푸웅' 하고 쏟는 최대량
+  burstEvery: 0.9,       // 버스트 주기(초)
+  floorRatio: 0.72,      // 테이블 최소량 = 스테이지 물량 × 이 비율
+  maxTable: 800,         // 테이블에 이 이상 쌓이면 공급을 잠시 멈춘다
+  dropSpeed: 210,        // 슈트에서 떨어지는 속도(px/s)
+  chuteGap: 0.5,         // 슈트 간 최소 간격(테이블 폭 비율)
+  spawnSpread: 26        // 슈트 입구 좌우 흔들림(px)
+};
+
+// ─────────────────────────────────────────────────────────────── 장비 진화
+// mode: flick(손으로 튕기기) | sweep(쓸기+흡입) | vortex(소용돌이) | sonic(음파)
+// radius: 기준 해상도(1280×720) 흡입/타격 반경, rate: 초당 툴 액션 수
+export const EQUIPMENT = [
+  {
+    lvl: 1, id: 'chopsticks', name: '나무 젓가락', en: 'WOODEN CHOPSTICKS', icon: '〃',
+    mode: 'flick', radius: 58, rate: 5.2, flickCount: 3,
+    color: '#e8c48a', glow: 'rgba(232,196,138,.55)',
+    tagline: '톡톡 튕겨 보내는 손맛',
+    desc: '클릭한 알갱이를 그릇으로 톡 튕긴다. 드래그하면 지나간 알갱이가 줄줄이 날아간다.',
+    tip: '클릭 · 드래그로 톡톡 튕기세요'
+  },
+  {
+    lvl: 2, id: 'tweezers', name: '정밀 핀셋', en: 'PRECISION TWEEZERS', icon: '✂',
+    mode: 'flick', radius: 74, rate: 7.4, flickCount: 4,
+    color: '#bfe6ee', glow: 'rgba(191,230,238,.55)',
+    tagline: '정확하게, 더 멀리',
+    desc: '집게가 길어져 더 멀리 있는 알갱이까지 집어 튕긴다. 한 번에 네 알, 결정타도 터진다.',
+    tip: '더 멀리 · 한 번에 4알'
+  },
+  {
+    lvl: 3, id: 'spatula', name: '자석 주걱', en: 'MAGNET SPATULA', icon: '⌒',
+    mode: 'sweep', radius: 126, rate: 12, flickCount: 0,
+    color: '#8fe3ff', glow: 'rgba(143,227,255,.5)',
+    tagline: '쓸면 자석처럼 빨려 든다',
+    desc: '주걱으로 쓸면 넓은 부채꼴이 자석이 되어 알갱이를 빨아들여 그릇으로 밀어 넣는다.',
+    tip: '드래그로 쓸면 자석처럼 빨려 듭니다'
+  },
+  {
+    lvl: 4, id: 'tongs', name: '소용돌이 집게', en: 'VORTEX TONGS', icon: '⋈',
+    mode: 'vortex', radius: 150, rate: 16, flickCount: 0,
+    color: '#b48bff', glow: 'rgba(180,139,255,.55)',
+    tagline: '집게 끝에 소용돌이가 열린다',
+    desc: '두 갈래 집게 사이로 소용돌이가 솟아 알갱이를 궤도에 묶고 연달아 발사한다.',
+    tip: '집게 사이 소용돌이가 알아서 빨아들입니다'
+  },
+  {
+    lvl: 5, id: 'sweeper', name: '보텍스 스위퍼', en: 'VORTEX SWEEPER', icon: '✺',
+    mode: 'vortex', radius: 176, rate: 21, flickCount: 0,
+    color: '#ffd75e', glow: 'rgba(255,215,94,.55)',
+    tagline: '테이블을 쓸어 담는 회오리',
+    desc: '거대한 회오리가 지나간 자리를 통째로 삼킨다. 잔상 회오리까지 겹쳐 손을 놓아도 쓸린다.',
+    tip: '거대 회오리로 테이블을 쓸어 담으세요'
+  },
+  {
+    lvl: 6, id: 'prism', name: '프리즘 음파 정렬기', en: 'PRISM SONIC ALIGNER', icon: '◭',
+    mode: 'sonic', radius: 205, rate: 26, flickCount: 0,
+    color: '#ff9ddb', glow: 'rgba(255,157,219,.55)',
+    tagline: '빛과 음파가 색을 가른다',
+    desc: '프리즘이 색파를 뿜어 한 색을 통째로 정렬한다. 흡입과 음파가 동시에 테이블을 뒤덮는다.',
+    tip: '음파가 한 색을 통째로 정렬합니다'
+  }
+];
+export const EQUIPMENT_BY_LEVEL = Object.fromEntries(EQUIPMENT.map((e) => [e.lvl, e]));
+export const GEAR_MAX = EQUIPMENT.length;
+
+export function gearFor(level) {
+  const l = Math.max(1, Math.min(GEAR_MAX, Math.round(level || 1)));
+  return EQUIPMENT_BY_LEVEL[l] || EQUIPMENT[0];
+}
 
 // ──────────────────────────────────────────────────────────── 소용돌이 코어
 export const VORTEX = {
-  baseRadius: 104,        // 기준 해상도(1280×720)에서의 흡입 반경(px)
-  coreRatio: 0.30,       // 반경 대비 '빨려 들어가는 중심' 비율
-  orbitRatio: 0.46,      // 중심에 잡힌 알갱이가 도는 궤도 반경 비율
-  suction: 2050,         // 중심으로 당기는 가속(px/s²)
-  spin: 4.2,             // 회전(소용돌이) 가속
-  drag: 2.6,             // 알갱이 감쇠
-  orbitSpeed: 5.4,       // 궤도 회전 속도(rad/s)
-  baseRate: 11,          // 초당 발사 수(기본)
-  radiusGrow: 0.3,      // 빠르게 휘두를 때 반경이 커지는 비율
-  radiusSpeedRef: 900,   // 위 성장이 최대가 되는 커서 속도(px/s)
-  idleRadius: 0.86,      // 멈춰 있을 때 반경 배율
-  launchMin: 0.06,       // 발사 간격 하한(초)
-  orbitCap: 90            // 궤도에 동시에 붙잡아 둘 수 있는 최대 알갱이
+  baseRadius: 104,
+  coreRatio: 0.30,
+  orbitRatio: 0.46,
+  suction: 2050,
+  spin: 4.2,
+  drag: 2.6,
+  orbitSpeed: 5.4,
+  baseRate: 11,
+  radiusGrow: 0.3,
+  radiusSpeedRef: 900,
+  idleRadius: 0.86,
+  launchMin: 0.06,
+  orbitCap: 90
+};
+
+// ───────────────────────────────────────────────────────────── 손맛(튕기기)
+export const FLICK = {
+  cooldownPad: 0.985,    // 초당 액션 수 → 쿨다운 환산 여유
+  holdRateMul: 1.0,      // 드래그 중 연사 배율
+  swipeLife: 0.22,       // 손맛 궤적이 남는 시간
+  critMult: 1.9,         // 결정타 배율(장비 효과로 올라간다)
+  arcHeight: 0.34,       // 튕길 때 포물선 높이
+  stoneCrack: 1          // 젓가락으로 반동석을 때리면 갈라진다
 };
 
 // ───────────────────────────────────────────────────────────────── 콤보 배율
 export const COMBO = {
-  window: 2.6,           // 마지막 착지 후 이 시간 동안 콤보 유지(초)
-  shrink: 0.55,          // 콤보가 끊길 때 1로 돌아가는 시간(초)
+  window: 2.6,
+  shrink: 0.55,
   tiers: [
     { at: 0, mult: 1.0, name: '정돈' },
     { at: 20, mult: 1.2, name: '쓱싹' },
@@ -55,42 +146,39 @@ export const COMBO = {
     { at: 260, mult: 5.0, name: '소용돌이' },
     { at: 420, mult: 7.0, name: '특이점' }
   ],
-  critCombo: 2,          // 크리티컬이 콤보를 더 쌓는 양
+  critCombo: 2,
   goldCombo: 1
 };
 
 // ───────────────────────────────────────────────────────────────── 피버 타임
 export const FEVER = {
-  gain: 0.005,           // 착지 1회당 게이지
-  critGain: 0.014,       // 크리티컬 보너스
+  gain: 0.005,
+  critGain: 0.014,
   goldGain: 0.008,
-  maxPerRun: 2,          // 런 하나에서 터질 수 있는 피버 횟수(시간 정지 남용 방지)
-  drain: 0.016,          // 콤보가 끊겨 있을 때 게이지가 줄어드는 양(/s)
-  mult: 3.0,             // 피버 중 추가 배율
+  maxPerRun: 2,
+  drain: 0.016,
+  mult: 3.0,
   radiusMul: 1.55,
   rateMul: 2.6,
-  globalPull: 0.34,      // 화면 전체 알갱이가 커서 쪽으로 흐르는 세기
-  shockFree: true        // 피버 중 충격파 쿨다운 무시
+  globalPull: 0.34,
+  shockFree: true
 };
 
 // ──────────────────────────────────────────────────────── 그릇 잭팟(분출)
-// 그릇마다 '목표량'이 있고, 채우면 그 색이 테이블에서 연쇄 분출된다.
-// 잭팟이 터질 때마다 전역 배율이 올라가 런 후반이 '폭주'가 된다.
 export const BOWL = {
   baseGoal: 46,
   goalPerWave: 8,
   goalPerLevel: 18,
   maxGoal: 220,
-  jackpotMult: 0.25,     // 잭팟 1회당 전역 배율 +0.25
-  jackpotMax: 3,         // 전역 배율 상한(콤보 배율과 곱해진다)
-  chainRadius: 1400,     // 분출 시 같은 색을 끌어오는 반경(테이블 전체급)
+  jackpotMult: 0.25,
+  jackpotMax: 3,
+  chainRadius: 1400,
   chainCap: 30,
   burst: 30,
   timeAdd: 0
 };
 
 // ────────────────────────────────────────────────────── 대왕 결정체(보스)
-// 웨이브를 3번 넘길 때마다 강림한다. 시간 안에 부수면 파편 폭우 + 시간 보너스.
 export const BOSS = {
   everyWaves: 4,
   maxPerRun: 2,
@@ -103,23 +191,36 @@ export const BOSS = {
   shards: 26,
   golds: 10,
   timeAdd: 4,
-  bonus: 900,            // 부수면 즉시 보너스 점수(×웨이브×스테이지 가치)
+  bonus: 900,
   absorbRate: 5
 };
 
+// ───────────────────────────────────────────────────────────── 기믹 콩알
+// chance는 기본 0 — 별자리 '기믹 콩알' 가지에서 해금해야 등장한다.
+export const GIMMICKS = {
+  hourglass: { time: 1.2, timeMax: 2.5, valueMul: 1.4, color: '#b48bff' },
+  magnet: { radius: 150, radiusMax: 260, cap: 28, valueMul: 1.2, color: '#8fe3ff' },
+  bomb: { radius: 130, radiusMax: 210, cap: 26, bossDamage: 8, valueMul: 1.3, color: '#ff8a5c' },
+  split: { count: 3, countMax: 6, jackpotFill: 0.18, valueMul: 1.1, color: '#ffd75e' },
+  gold: { valueMul: 5, color: '#ffd45e' },
+  stone: { yield: 2, yieldMax: 5, radius: 11, valueMul: 0.8, color: '#9aa6b4' }
+};
+
 // ──────────────────────────────────────────────────────── 런 증강 카드
-// 정산 화면에서 3장 중 1장을 골라 '다음 런'에만 적용된다. 매 런이 달라진다.
 export const AUGMENTS = [
   { id: 'greed', name: '탐욕의 손', icon: '✦', tone: '#ffd45e', desc: '모든 알갱이 가치 +45%', effects: { valueMul: 0.45 } },
-  { id: 'wide', name: '넓은 손아귀', icon: '◎', tone: '#8fe3ff', desc: '흡입 반경 +35%', effects: { radiusMul: 0.35 } },
-  { id: 'rapid', name: '연사 폭주', icon: '⇉', tone: '#ff9d5c', desc: '초당 발사 +6알', effects: { rateAdd: 6 } },
+  { id: 'wide', name: '넓은 손아귀', icon: '◎', tone: '#8fe3ff', desc: '장비 반경 +35%', effects: { gearRadiusMul: 0.35 } },
+  { id: 'rapid', name: '연사 폭주', icon: '⇉', tone: '#ff9d5c', desc: '초당 액션 +6회', effects: { rateAdd: 6 } },
   { id: 'jackpot', name: '잭팟 세공', icon: '◈', tone: '#c6a6ff', desc: '그릇 목표 −30% · 잭팟이 더 자주', effects: { bowlGoalMul: 0.7 } },
   { id: 'shock', name: '충격 전하', icon: 'ϟ', tone: '#ffe27a', desc: '충격파 쿨다운 −45% · 반경 +20%', effects: { shockCdMul: 0.55, shockRadiusMul: 1.2 } },
   { id: 'breaker', name: '결정 파괴자', icon: '⬢', tone: '#7cd4ea', desc: '대왕 결정체 HP −35%', effects: { bossHpMul: 0.65 } },
-  { id: 'gold', name: '금가루 폭풍', icon: '✧', tone: '#ffd75e', desc: '황금 알갱이 +8% · 황금 가치 ×10', effects: { goldChance: 0.08, goldMult: 10 } },
+  { id: 'gold', name: '금가루 폭풍', icon: '✧', tone: '#ffd75e', desc: '황금 콩 +8% · 황금 가치 ×10', effects: { goldChance: 0.08, goldMult: 10 } },
   { id: 'clock', name: '시간 도둑', icon: '⌛', tone: '#b48bff', desc: '런 제한 시간 +7초 · 가치 −10%', effects: { timeAdd: 7, valueMul: -0.1 } },
   { id: 'spirit', name: '정령 계약', icon: '❋', tone: '#6fd6a4', desc: '자율 정령 +1기', effects: { spirits: 1 } },
-  { id: 'combo', name: '콤보 연금', icon: '∞', tone: '#ffb85c', desc: '콤보 유지 시간 +60%', effects: { comboWindowMul: 0.6 } }
+  { id: 'combo', name: '콤보 연금', icon: '∞', tone: '#ffb85c', desc: '콤보 유지 시간 +60%', effects: { comboWindowMul: 0.6 } },
+  { id: 'flick', name: '손맛 폭주', icon: '〃', tone: '#e8c48a', desc: '한 번에 튕기는 알 +2 · 결정타 +6%', effects: { flickCount: 2, gearCrit: 0.06 } },
+  { id: 'supply', name: '공급 과부하', icon: '⇊', tone: '#8fe3ff', desc: '콩알 공급 +45%', effects: { supplyRateMul: 0.45 } },
+  { id: 'gimmick', name: '기믹 수확', icon: '✹', tone: '#ff9ddb', desc: '기믹 콩알 등장 +60% · 효과 +20%', effects: { gimmickMul: 0.6 } }
 ];
 export const AUGMENT_BY_ID = Object.fromEntries(AUGMENTS.map((a) => [a.id, a]));
 
@@ -129,7 +230,8 @@ export function applyAugment(fx, id) {
   const e = a.effects || {};
   if (e.valueMul) fx.valueMul *= 1 + e.valueMul;
   if (e.radiusMul) fx.radiusMul *= 1 + e.radiusMul;
-  if (e.rateAdd) fx.rate += e.rateAdd;
+  if (e.gearRadiusMul) fx.gearRadiusMul *= 1 + e.gearRadiusMul;
+  if (e.rateAdd) fx.gearRateAdd += e.rateAdd;
   if (e.timeAdd) fx.time += e.timeAdd;
   if (e.bowlGoalMul) fx.bowlGoalMul *= e.bowlGoalMul;
   if (e.shockCdMul) fx.shockCd *= e.shockCdMul;
@@ -139,6 +241,17 @@ export function applyAugment(fx, id) {
   if (e.goldMult) fx.goldMult = Math.max(fx.goldMult, e.goldMult);
   if (e.spirits) fx.spirits += e.spirits;
   if (e.comboWindowMul) fx.comboWindow *= 1 + e.comboWindowMul;
+  if (e.flickCount) fx.flickCount += e.flickCount;
+  if (e.gearCrit) fx.gearCrit += e.gearCrit;
+  if (e.supplyRateMul) fx.supplyRate *= 1 + e.supplyRateMul;
+  if (e.gimmickMul) {
+    fx.gimmickMul *= 1 + e.gimmickMul;
+    fx.hourglassChance *= 1 + e.gimmickMul;
+    fx.magnetChance *= 1 + e.gimmickMul;
+    fx.bombChance *= 1 + e.gimmickMul;
+    fx.splitChance *= 1 + e.gimmickMul;
+    fx.stoneChance *= 1 + e.gimmickMul;
+  }
   fx.augment = a;
   return fx;
 }
@@ -148,9 +261,9 @@ export const SHOCK = {
   radius: 190,
   duration: 0.42,
   cooldown: 4.2,
-  collectPush: 1.0,      // 충격파에 휩쓸린 알갱이가 그 자리에서 발사되는 비율
-  giantDamage: 999,      // 대형 원석을 한 방에 부순다
-  push: 620,             // 부서진 파편이 사방으로 튀는 속도
+  collectPush: 1.0,
+  giantDamage: 999,
+  push: 620,
   ringWidth: 26
 };
 
@@ -166,7 +279,7 @@ export const SPARK = {
 export const ECHO = {
   strength: 0.5,
   radiusRatio: 0.58,
-  interval: 0.5,         // 이동 중 잔상을 남기는 간격(초)
+  interval: 0.5,
   minSpeed: 220,
   max: 6
 };
@@ -175,7 +288,7 @@ export const ECHO = {
 export const SPIRIT = {
   radius: 44,
   strength: 1500,
-  rate: 2.6,             // 정령 1기당 초당 발사 수
+  rate: 2.6,
   speed: 178,
   turn: 2.4,
   wander: 1.2,
@@ -188,7 +301,7 @@ export const BEACON = {
   radius: 232,
   duration: 1.15,
   pull: 2600,
-  burst: 26,             // 비콘이 터질 때 한꺼번에 쏘는 최대 알갱이
+  burst: 26,
   firstDelay: 5
 };
 
@@ -198,18 +311,17 @@ export const SPECIAL = {
   goldMult: 5,
   giantChance: 0.02,
   giantRadius: 24,
-  giantCharge: 1.5,      // 소용돌이에 이만큼 붙잡혀 있으면 스스로 깨진다(초)
+  giantCharge: 1.5,
   giantFragments: 10,
   resonanceChance: 0.012,
   resonanceTime: 6,
   resonanceMult: 2,
   shardValueMul: 0.55,
   shardRadius: 4.4,
-  crystalSpawn: 26       // 원석류가 섞여 나오기 시작하는 최소 스테이지
+  crystalSpawn: 26
 };
 
 // ────────────────────────────────────────────────────────────────── 색/알갱이
-// value는 스테이지 배율과 곱해진다. shape는 render.js가 쓰는 그림 종류.
 export const COLORS = [
   {
     id: 'amber', name: '렌틸콩', en: 'LENTIL', value: 10, radius: 7.8,
@@ -235,7 +347,6 @@ export const COLORS = [
 export const COLOR_BY_ID = Object.fromEntries(COLORS.map((c) => [c.id, c]));
 
 // ───────────────────────────────────────────────────────────────────── 스테이지
-// drop: 한 번 붓는 알갱이 수, mix: 색 인덱스 가중치, valueMul: 스테이지 가치 배율
 export const STAGES = [
   {
     id: 'wood', idx: 1, name: '원목 작업대', en: 'WOODEN BENCH',
@@ -260,7 +371,7 @@ export const STAGES = [
   {
     id: 'alchemy', idx: 3, name: '연금술 선반', en: 'ALCHEMY SHELF',
     tagline: '보라밀이 피어오르는 마법의 선반',
-    drop: 330, valueMul: 2.7, timeAdd: 0, mix: [0.3, 0.26, 0.24, 0.2],
+    drop: 320, valueMul: 2.7, timeAdd: 0, mix: [0.3, 0.26, 0.24, 0.2],
     palette: {
       table: '#5b4a78', table2: '#463862', grain1: '#6f5c8e', grain2: '#382b52',
       rim: '#d9c6ff', ink: '#1d1430', glow: 'rgba(196,150,255,.55)', sky: '#ece4fa'
@@ -270,7 +381,7 @@ export const STAGES = [
   {
     id: 'nebula', idx: 4, name: '수정 성운', en: 'CRYSTAL NEBULA',
     tagline: '별가루가 흐르는 결정 성운',
-    drop: 410, valueMul: 4.6, timeAdd: 0, mix: [0.22, 0.2, 0.2, 0.2, 0.18],
+    drop: 380, valueMul: 4.6, timeAdd: 0, mix: [0.22, 0.2, 0.2, 0.2, 0.18],
     palette: {
       table: '#243357', table2: '#1a2744', grain1: '#33467a', grain2: '#131d35',
       rim: '#9fd7ff', ink: '#e8f3ff', glow: 'rgba(130,200,255,.6)', sky: '#dce9fb'
@@ -280,7 +391,7 @@ export const STAGES = [
   {
     id: 'galaxy', idx: 5, name: '은하수 대혼돈', en: 'GALACTIC CHAOS',
     tagline: '다섯 빛이 뒤섞인 은하수의 대혼돈',
-    drop: 520, valueMul: 8.0, timeAdd: 0, mix: [0.18, 0.18, 0.2, 0.22, 0.22],
+    drop: 440, valueMul: 8.0, timeAdd: 0, mix: [0.18, 0.18, 0.2, 0.22, 0.22],
     palette: {
       table: '#0f1330', table2: '#080b1e', grain1: '#1c2450', grain2: '#05070f',
       rim: '#8ee6ff', ink: '#f2f8ff', glow: 'rgba(160,220,255,.7)', sky: '#cfe6ff'
@@ -301,230 +412,172 @@ export const GRADE_RANKS = [
 ];
 
 // ─────────────────────────────────────────────────────────────── 별자리(노드)
-// x/y는 노드 보드(0~1, y는 아래로) 좌표. tier는 표시용 진행 단계.
 export const BRANCHES = {
-  core: { name: '코어', label: '소용돌이 코어', color: '#ffb85c', icon: '◍' },
-  magic: { name: '마법', label: '마법 · 액티브', color: '#b48bff', icon: '✧' },
-  spirit: { name: '정령', label: '자동화 · 정령', color: '#6fd6a4', icon: '❋' },
-  treasure: { name: '보물', label: '변이 · 보물', color: '#ffd45e', icon: '✦' }
+  gear: { name: '장비', label: '장비 진화', color: '#ffd75e', icon: '〃' },
+  supply: { name: '공급', label: '공급 · 시간', color: '#8fe3ff', icon: '⇊' },
+  gimmick: { name: '기믹', label: '기믹 콩알', color: '#ff9ddb', icon: '✹' },
+  magic: { name: '마법', label: '마법 · 잭팟', color: '#b48bff', icon: '✧' }
 };
 
+// 노드 배치 — 4개 레인, 2줄. (col, row)을 픽셀 보드 좌표로 바꾼다.
+const LANE_Y = {
+  gear: [0.14],
+  supply: [0.40],
+  gimmick: [0.65],
+  magic: [0.90]
+};
+const colX = (c, n) => {
+  if (n <= 1) return 0.5;
+  return 0.085 + c * (0.865 / (n - 1));
+};
+
+function lane(list, branch) {
+  const rows = LANE_Y[branch];
+  // 레인 안의 노드를 왼쪽→오른쪽으로 고르게 편다. 라벨은 위/아래 번갈아.
+  list.forEach((n, i) => {
+    n.branch = branch;
+    n.x = colX(i, list.length);
+    n.y = rows[0];
+    n.row = i % 2;
+    delete n.c; delete n.r; delete n.cols;
+  });
+  return list;
+}
+
+const GEAR_NODES = lane([
+  { id: 'gear_tweezers', name: '정밀 핀셋', tier: 1, cost: 90, req: ['core_seed'], icon: '✂', c: 0, r: 0, cols: 10, effects: { gearLevel: 2 },
+    desc: '나무 젓가락을 정밀 핀셋으로 바꾼다. 사거리 +28%, 한 번에 4알, 연사가 빨라진다.', flavor: 'equipment evolves' },
+  { id: 'gear_grip', name: '손아귀 강화', tier: 2, cost: 260, req: ['gear_tweezers'], icon: '⌇', c: 1, r: 0, cols: 10, effects: { gearRadiusMul: 0.14, flickPower: 0.15 },
+    desc: '장비 반경 +14%, 튕기는 힘 +15%. 손끝이 닿는 범위가 눈에 띄게 넓어진다.' },
+  { id: 'gear_spatula', name: '자석 주걱', tier: 3, cost: 1600, req: ['gear_grip'], icon: '⌒', c: 2, r: 0, cols: 10, effects: { gearLevel: 3 },
+    desc: '쓸기 장비로 진화. 주걱이 지나간 부채꼴이 자석이 되어 알갱이를 빨아들인다.' },
+  { id: 'gear_rhythm', name: '손놀림 리듬', tier: 4, cost: 3200, req: ['gear_spatula'], icon: '⇉', c: 3, r: 0, cols: 10, effects: { gearRateAdd: 3, flickCount: 1 },
+    desc: '초당 액션 +3회, 튕기는 알 +1. 같은 손놀림에 더 많은 알이 날아간다.' },
+  { id: 'gear_tongs', name: '소용돌이 집게', tier: 5, cost: 12000, req: ['gear_rhythm'], icon: '⋈', c: 4, r: 0, cols: 10, effects: { gearLevel: 4 },
+    desc: '소용돌이 장비로 진화. 집게 사이 회오리가 알갱이를 궤도에 묶고 자동으로 발사한다.' },
+  { id: 'gear_precision', name: '결정타 손끝', tier: 6, cost: 25000, req: ['gear_tongs'], icon: '✸', c: 5, r: 0, cols: 10, effects: { gearCrit: 0.08, gearCritMult: 0.9 },
+    desc: '결정타 확률 +8%, 결정타 배율 +0.9. 손끝이 닿는 순간 숫자가 터진다.' },
+  { id: 'gear_tempo', name: '폭주 손놀림', tier: 7, cost: 45000, req: ['gear_precision'], icon: '⇶', c: 6, r: 0, cols: 10, effects: { gearRateAdd: 5, gearRadiusMul: 0.1 },
+    desc: '초당 액션 +5회, 반경 +10%. 장비가 손을 앞질러 나간다.' },
+  { id: 'gear_sweeper', name: '보텍스 스위퍼', tier: 8, cost: 95000, req: ['gear_tempo'], icon: '✺', c: 7, r: 0, cols: 10, effects: { gearLevel: 5 },
+    desc: '보텍스 스위퍼로 진화. 거대 회오리와 잔상이 테이블을 통째로 쓸어 담는다.' },
+  { id: 'gear_prism', name: '프리즘 음파 정렬기', tier: 9, cost: 700000, req: ['gear_sweeper'], icon: '◭', c: 8, r: 0, cols: 10, effects: { gearLevel: 6, sonicCd: -0.6 },
+    desc: '최종 진화. 프리즘 음파가 한 색을 통째로 정렬한다. 음파 주기 −0.6초.' },
+  { id: 'gear_sonic', name: '음파 공명', tier: 10, cost: 750000, req: ['gear_prism'], icon: '≋', c: 9, r: 0, cols: 10, effects: { sonicCd: -0.9, sonicPower: 26, gearRateAdd: 4 },
+    desc: '음파 주기 −0.9초, 음파가 한 번에 26알 더 정렬한다. 테이블이 파도처럼 물든다.' }
+], 'gear');
+
+const SUPPLY_NODES = lane([
+  { id: 'sup_rate1', name: '공급 슈트 가동', tier: 1, cost: 60, req: ['core_seed'], icon: '⇊', c: 0, r: 0, cols: 7, effects: { supplyRate: 5 },
+    desc: '상단 슈트가 초당 5알을 더 토해 낸다. 테이블이 마르지 않는다.' },
+  { id: 'sup_rate2', name: '대량 공급', tier: 2, cost: 420, req: ['sup_rate1'], icon: '⇊', c: 1, r: 0, cols: 7, effects: { supplyRate: 7, supplyBurst: 6 },
+    desc: '공급 +7알/초, 슈트 버스트 +6알. 빠르게 치울수록 더 쏟아진다.' },
+  { id: 'sup_chute1', name: '두 번째 슈트', tier: 3, cost: 2600, req: ['sup_rate2'], icon: '⌄', c: 2, r: 0, cols: 7, effects: { supplyChutes: 1 },
+    desc: '상단에 슈트가 하나 더 생긴다. 두 방향에서 콩알이 쏟아진다.' },
+  { id: 'sup_time1', name: '시간 연장 I', tier: 2, cost: 180, req: ['sup_rate1'], icon: '⌛', c: 3, r: 0, cols: 7, effects: { timeAdd: 5 },
+    desc: '런 제한 시간 +5초. 30초 런이 시작된다.' },
+  { id: 'stage2', name: '보석 공방 개방', tier: 2, cost: 170, req: ['sup_rate1'], icon: '♦', c: 4, r: 0, cols: 7, effects: { stageMax: 2 },
+    desc: '청보리와 원석이 굴러다니는 두 번째 테이블을 연다.' },
+  { id: 'stage3', name: '연금술 선반 개방', tier: 4, cost: 9000, req: ['stage2'], icon: '⚗', c: 5, r: 0, cols: 7, effects: { stageMax: 3 },
+    desc: '보라밀과 공명 크리스탈의 세 번째 테이블을 연다.' },
+  { id: 'sup_rate3', name: '공급 가속', tier: 6, cost: 30000, req: ['sup_chute1'], icon: '⇊', c: 6, r: 0, cols: 7, effects: { supplyRate: 9, supplyBurst: 8 },
+    desc: '공급 +9알/초, 버스트 +8알. 손이 바빠질수록 테이블이 끓는다.' },
+
+  { id: 'stage4', name: '수정 성운 개방', tier: 7, cost: 90000, req: ['stage3'], icon: '❄', c: 0, r: 1, cols: 7, effects: { stageMax: 4 },
+    desc: '별가루가 흐르는 네 번째 테이블을 연다.' },
+  { id: 'sup_burst1', name: '슈트 과부하', tier: 5, cost: 1200, req: ['sup_rate2'], icon: '⇊', c: 1, r: 1, cols: 7, effects: { supplyBurst: 10, supplyRate: 3 },
+    desc: '슈트 버스트 +10알, 공급 +3알/초. 한 번에 우르르 쏟아진다.' },
+  { id: 'sup_time2', name: '시간 연장 II', tier: 6, cost: 1800, req: ['sup_time1'], icon: '⧗', c: 2, r: 1, cols: 7, effects: { timeAdd: 6 },
+    desc: '런 제한 시간 +6초. 36초 런.' },
+  { id: 'stage5', name: '은하수 대혼돈 개방', tier: 9, cost: 600000, req: ['stage4'], icon: '🌌', c: 3, r: 1, cols: 7, effects: { stageMax: 5 },
+    desc: '다섯 빛이 뒤섞인 마지막 테이블. 물량과 가치가 폭발한다.' },
+  { id: 'sup_chute2', name: '세 번째 슈트', tier: 8, cost: 120000, req: ['sup_rate3'], icon: '⌄', c: 4, r: 1, cols: 7, effects: { supplyChutes: 1, supplyRate: 5 },
+    desc: '세 번째 슈트가 열린다. 세 방향에서 콩알이 쏟아져 테이블이 비지 않는다.' },
+  { id: 'sup_time3', name: '시간 연장 III', tier: 9, cost: 150000, req: ['sup_time2'], icon: '⌛', c: 5, r: 1, cols: 7, effects: { timeAdd: 8 },
+    desc: '런 제한 시간 +8초. 44초 런.' },
+  { id: 'sup_belt', name: '무한 벨트', tier: 10, cost: 400000, req: ['sup_chute2'], icon: '∞', c: 6, r: 1, cols: 7, effects: { supplyRate: 12, supplyBurst: 12, supplyFloor: 0.3 },
+    desc: '공급 +12알/초, 버스트 +12알, 테이블 최소량 +30%. 슈트가 멈추지 않는다.' }
+], 'supply');
+
+const GIMMICK_NODES = lane([
+  { id: 'gim_hourglass1', name: '시간 모래시계 콩', tier: 1, cost: 120, req: ['core_seed'], icon: '⌛', c: 0, r: 0, cols: 7, effects: { hourglass: 0.05, hourglassTime: 1.2 },
+    desc: '분류하면 남은 시간 +1.2초. 기믹 콩알이 테이블에 섞여 나오기 시작한다.' },
+  { id: 'gim_hourglass2', name: '모래시계 강화', tier: 3, cost: 2200, req: ['gim_hourglass1'], icon: '⏳', c: 1, r: 0, cols: 7, effects: { hourglass: 0.04, hourglassTime: 2.5 },
+    desc: '모래시계 출현 +4%, 연장 +2.5초. 시간이 남아 도는 런이 된다.' },
+  { id: 'gim_split1', name: '분열 콩', tier: 4, cost: 2000, req: ['gim_hourglass2'], icon: '❉', c: 2, r: 0, cols: 7, effects: { split: 0.035, splitCount: 3 },
+    desc: '그릇에 들어가면 작은 콩 3알로 쪼개져 줄줄이 잭팟 게이지를 채운다.' },
+  { id: 'gim_split2', name: '분열 증식', tier: 6, cost: 12000, req: ['gim_split1'], icon: '✺', c: 3, r: 0, cols: 7, effects: { split: 0.03, splitCount: 3, jackpotFill: 0.12 },
+    desc: '분열 6알, 잭팟 게이지 +12%. 한 알이 그릇을 넘치게 만든다.' },
+  { id: 'gim_gold1', name: '황금 콩', tier: 1, cost: 320, req: ['core_seed'], icon: '✦', c: 4, r: 0, cols: 7, effects: { gold: 0.04 },
+    desc: '황금 콩이 섞여 나온다. 가치는 5배, 콤보도 더 쌓인다.' },
+  { id: 'gim_gold2', name: '황금비', tier: 3, cost: 3500, req: ['gim_gold1'], icon: '✧', c: 5, r: 0, cols: 7, effects: { gold: 0.05, goldMult: 8 },
+    desc: '황금 출현 +5%, 가치 ×8. 테이블에 금빛이 흐른다.' },
+  { id: 'gim_resonance', name: '기믹 공명', tier: 8, cost: 60000, req: ['gim_split2'], icon: '❖', c: 6, r: 0, cols: 7, effects: { gimmickMul: 0.5, hourglassTime: 0.4, splitCount: 1 },
+    desc: '모든 기믹 콩알 출현 +50%, 모래시계 +0.4초, 분열 +1알. 기믹이 런을 지배한다.' },
+
+  { id: 'gim_magnet1', name: '자석 동색 콩', tier: 2, cost: 350, req: ['core_seed'], icon: '⊹', c: 0, r: 1, cols: 7, effects: { magnet: 0.045, magnetRadius: 150 },
+    desc: '분류되면 주변 같은 색 콩을 한꺼번에 빨아들여 줄줄이 그릇으로 보낸다.' },
+  { id: 'gim_magnet2', name: '자석 공명', tier: 4, cost: 5000, req: ['gim_magnet1'], icon: '⊗', c: 1, r: 1, cols: 7, effects: { magnet: 0.035, magnetRadius: 110 },
+    desc: '자석 반경 +110, 출현 +3.5%. 화면 절반이 같은 색으로 빨려 든다.' },
+  { id: 'gim_bomb1', name: '연쇄 폭탄 콩', tier: 3, cost: 900, req: ['gim_magnet1'], icon: '✹', c: 2, r: 1, cols: 7, effects: { bomb: 0.04, bombRadius: 130 },
+    desc: '터지면서 주변 콩을 색깔별 그릇으로 튕겨 보내고 원석을 부순다.' },
+  { id: 'gim_bomb2', name: '폭탄 증폭', tier: 5, cost: 7000, req: ['gim_bomb1'], icon: '☄', c: 3, r: 1, cols: 7, effects: { bomb: 0.03, bombRadius: 80, bombBoss: 1 },
+    desc: '폭발 반경 +80, 출현 +3%, 대왕 결정체 피해 +8. 폭탄이 판을 뒤집는다.' },
+  { id: 'gim_stone1', name: '반동석', tier: 4, cost: 1500, req: ['gim_bomb1'], icon: '⬢', c: 4, r: 1, cols: 7, effects: { stone: 0.03 },
+    desc: '그릇에 안 들어가는 돌멩이가 섞여 나온다. 때리거나 폭발에 휘말리면 황금으로 갈라진다.' },
+  { id: 'gim_stone2', name: '반동석 역이용', tier: 6, cost: 8000, req: ['gim_stone1'], icon: '⬣', c: 5, r: 1, cols: 7, effects: { stone: 0.02, stoneYield: 3 },
+    desc: '반동석 출현 +2%, 갈라질 때 황금 콩 +3알. 훼방꾼이 보물이 된다.' },
+  { id: 'gim_core', name: '기믹 코어', tier: 9, cost: 40000, req: ['gim_stone2'], icon: '🎲', c: 6, r: 1, cols: 7, effects: { gimmickMul: 0.3, magnetRadius: 60, bombRadius: 40, stoneYield: 1 },
+    desc: '모든 기믹 +30%, 자석·폭탄 반경 +, 반동석 황금 +1. 콩알 하나하나가 사건이 된다.' }
+], 'gimmick');
+
+const MAGIC_NODES = lane([
+  { id: 'shock1', name: '충격파', tier: 1, cost: 220, req: ['core_seed'], icon: '◎', c: 0, r: 0, cols: 8, effects: { shockUnlock: true, shockRadius: 0.3, shockCd: -1.0 },
+    desc: '클릭·Space로 충격파를 쏜다. 반경 안 알갱이를 쓸어 보내고 원석을 부순다.' },
+  { id: 'shock2', name: '충격파 증폭', tier: 3, cost: 2400, req: ['shock1'], icon: '◉', c: 1, r: 0, cols: 8, effects: { shockRadius: 0.5, shockCd: -1.6 },
+    desc: '충격파 반경 +50%, 쿨다운 −1.6초. 파편이 사방으로 튄다.' },
+  { id: 'echo1', name: '잔상 회오리', tier: 2, cost: 190, req: ['shock1'], icon: '⌁', c: 2, r: 0, cols: 8, effects: { echo: 1 },
+    desc: '지나간 자리에 2초간 미니 회오리가 남아 잔챙이를 빨아들인다.' },
+  { id: 'echo2', name: '잔상 강화', tier: 4, cost: 1800, req: ['echo1'], icon: '⌇', c: 3, r: 0, cols: 8, effects: { echo: 2, echoDur: 1, echoStrength: 0.3 },
+    desc: '잔상이 3초로 늘고 2개까지 겹친다. 쓸고 간 길이 스스로 분류한다.' },
+  { id: 'spark1', name: '연쇄 스파크', tier: 5, cost: 1500, req: ['echo2'], icon: 'ϟ', c: 4, r: 0, cols: 8, effects: { spark: 0.18, sparkChain: 3 },
+    desc: '착지할 때 18% 확률로 같은 색 근처 알갱이에 스파크가 튄다.' },
+  { id: 'spark2', name: '스파크 증폭', tier: 6, cost: 5200, req: ['spark1'], icon: 'ϟ', c: 5, r: 0, cols: 8, effects: { spark: 0.12, sparkChain: 4, sparkDepth: 1 },
+    desc: '발동 30%, 연쇄 4알까지. 스파크가 스파크를 부른다.' },
+  { id: 'fever1', name: '피버 오버드라이브', tier: 7, cost: 4200, req: ['spark2'], icon: '♨', c: 6, r: 0, cols: 8, effects: { fever: 1 },
+    desc: '콤보 게이지가 차면 피버: 시간 정지 + 전 범위 흡입 + ×3 배율.' },
+  { id: 'fever2', name: '피버 연장', tier: 8, cost: 21000, req: ['fever1'], icon: '☄', c: 7, r: 0, cols: 8, effects: { feverDur: 2.6, feverMult: 1 },
+    desc: '피버 4→6.6초, 배율 ×3→×4. 시간이 멈춘 채 테이블이 쓸린다.' },
+
+  { id: 'jackpot1', name: '그릇 세공', tier: 2, cost: 600, req: ['core_seed'], icon: '◈', c: 0, r: 1, cols: 8, effects: { bowlGoalMul: 0.88 },
+    desc: '그릇 목표 −12%. 잭팟이 더 자주 터진다.' },
+  { id: 'jackpot2', name: '잭팟 공명', tier: 6, cost: 22000, req: ['jackpot1'], icon: '✹', c: 1, r: 1, cols: 8, effects: { jackpotMax: 1, jackpotChain: 10, jackpotMult: 0.1 },
+    desc: '잭팟 배율 상한 +1, 연쇄 +10알. 그릇이 넘칠 때마다 판이 뒤집힌다.' },
+  { id: 'spirit1', name: '자율 정령', tier: 1, cost: 380, req: ['core_seed'], icon: '❋', c: 2, r: 1, cols: 8, effects: { spirits: 1 },
+    desc: '테이블을 떠도는 미니 회오리 정령 1기를 부른다.' },
+  { id: 'spirit2', name: '정령 소환 II', tier: 3, cost: 3000, req: ['spirit1'], icon: '❊', c: 3, r: 1, cols: 8, effects: { spirits: 1 },
+    desc: '정령이 한 마리 더. 둘이서 반씩 나눠 쓸어 담는다.' },
+  { id: 'spirit3', name: '정령 소환 III', tier: 5, cost: 8500, req: ['spirit2'], icon: '✽', c: 4, r: 1, cols: 8, effects: { spirits: 1 },
+    desc: '정령 3기. 테이블 곳곳이 동시에 쓸린다.' },
+  { id: 'spirit4', name: '정령 소환 IV', tier: 7, cost: 36000, req: ['spirit3'], icon: '✺', c: 5, r: 1, cols: 8, effects: { spirits: 2 },
+    desc: '정령 5기. 손이 닿지 않는 구석까지 알아서 정리된다.' },
+  { id: 'beacon1', name: '중력 비콘', tier: 4, cost: 4600, req: ['spirit2'], icon: '⊙', c: 6, r: 1, cols: 8, effects: { beacon: 8 },
+    desc: '8초마다 비콘이 솟아 주변 알갱이를 대량 흡수해 나눠 보낸다.' },
+  { id: 'beacon2', name: '비콘 강화', tier: 6, cost: 15000, req: ['beacon1'], icon: '◉', c: 7, r: 1, cols: 8, effects: { beaconMul: 0.69, beaconRadius: 0.25 },
+    desc: '비콘 주기 8→5.5초, 반경 +25%. 테이블이 스스로 출렁인다.' }
+], 'magic');
+
 export const NODES = [
-  // ── 코어(중심 줄기) ───────────────────────────────────────────────
   {
-    id: 'core_seed', name: '씨앗', branch: 'core', tier: 0, cost: 0, req: [], icon: '◉',
-    x: 0.055, y: 0.58,
-    desc: '소용돌이의 씨앗. 첫 런부터 손끝이 곧 자석이 된다.',
+    id: 'core_seed', name: '장인의 손', branch: 'gear', tier: 0, cost: 0, req: [], icon: '◉',
+    x: 0.05, y: 0.52, effects: { gearLevel: 1 },
+    desc: '모든 장비 진화의 뿌리. 나무 젓가락 한 쌍과 함께 첫 런이 시작된다.',
     flavor: 'all runs start here'
   },
-  {
-    id: 'radius1', name: '소용돌이 반경 I', branch: 'core', tier: 1, cost: 45, req: ['core_seed'], icon: '◎',
-    x: 0.16, y: 0.58, effects: { radiusMul: 0.18 },
-    desc: '흡입 반경 +18%. 한 번 훑을 때 더 넓게 빨아들인다.'
-  },
-  {
-    id: 'suction1', name: '흡입력 I', branch: 'core', tier: 2, cost: 80, req: ['radius1'], icon: '⇲',
-    x: 0.27, y: 0.58, effects: { suctionMul: 0.28 },
-    desc: '끌어당기는 힘 +28%. 멀리 있는 알갱이도 휘감긴다.'
-  },
-  {
-    id: 'fire1', name: '연사 I', branch: 'core', tier: 3, cost: 140, req: ['suction1'], icon: '⇉',
-    x: 0.38, y: 0.52, effects: { rateAdd: 3 },
-    desc: '초당 발사 +3알. 잡아 둔 알갱이가 더 빠르게 날아간다.'
-  },
-  {
-    id: 'time1', name: '시간 연장 I', branch: 'core', tier: 3, cost: 180, req: ['suction1'], icon: '⌛',
-    x: 0.38, y: 0.64, effects: { timeAdd: 5 },
-    desc: '런 제한 시간 +5초. 30초 런이 시작된다.'
-  },
-  {
-    id: 'radius2', name: '소용돌이 반경 II', branch: 'core', tier: 4, cost: 900, req: ['fire1', 'time1'], icon: '◍',
-    x: 0.49, y: 0.58, effects: { radiusMul: 0.22, spin: 0.2 },
-    desc: '반경 +22%, 회전 +20%. 쓸어 지나간 자리가 통째로 빨려 든다.'
-  },
-  {
-    id: 'fire2', name: '연사 II', branch: 'core', tier: 5, cost: 1600, req: ['fire1'], icon: '⇶',
-    x: 0.6, y: 0.52, effects: { rateAdd: 4 },
-    desc: '초당 발사 +4알. 궤도에 잡힌 알갱이가 줄을 서서 날아간다.'
-  },
-  {
-    id: 'time2', name: '시간 연장 II', branch: 'core', tier: 5, cost: 1800, req: ['time1'], icon: '⧗',
-    x: 0.6, y: 0.64, effects: { timeAdd: 6 },
-    desc: '런 제한 시간 +6초. 36초 런.'
-  },
-  {
-    id: 'fire3', name: '연사 III', branch: 'core', tier: 6, cost: 9000, req: ['fire2'], icon: '⤳',
-    x: 0.71, y: 0.46, effects: { rateAdd: 6 },
-    desc: '초당 발사 +6알. 소용돌이가 기관총이 된다.'
-  },
-  {
-    id: 'value1', name: '감정안 I', branch: 'core', tier: 6, cost: 3500, req: ['radius2'], icon: '◈',
-    x: 0.71, y: 0.58, effects: { valueMul: 0.2 },
-    desc: '모든 알갱이 가치 +20%. 같은 손놀림에 더 큰 숫자.'
-  },
-  {
-    id: 'combo1', name: '콤보 유지', branch: 'core', tier: 7, cost: 9000, req: ['value1'], icon: '∞',
-    x: 0.82, y: 0.58, effects: { comboWindowMul: 0.45 },
-    desc: '콤보 유지 시간 +45%. 끊길 틈을 주지 않는다.'
-  },
-  {
-    id: 'combo2', name: '콤보 상한 해방', branch: 'core', tier: 8, cost: 60000, req: ['combo1'], icon: '✹',
-    x: 0.93, y: 0.52, effects: { comboCap: 6 },
-    desc: '콤보 배율 상한을 ×5.0에서 ×7.0으로 연다.'
-  },
-  {
-    id: 'value2', name: '감정안 II', branch: 'core', tier: 8, cost: 55000, req: ['value1'], icon: '◈',
-    x: 0.93, y: 0.64, effects: { valueMul: 0.3 },
-    desc: '모든 알갱이 가치 +30%. 황금빛 숫자가 커진다.'
-  },
-  {
-    id: 'singularity', name: '특이점', branch: 'core', tier: 9, cost: 800000, req: ['combo2', 'value2'], icon: '⬤',
-    x: 0.93, y: 0.72, effects: { radiusMul: 0.3, rateAdd: 6, valueMul: 0.25, spin: 0.3 },
-    desc: '반경 +30%, 연사 +6, 가치 +25%. 손끝에 작은 블랙홀이 열린다.'
-  },
-
-  // ── 스테이지 해금(코어 위쪽 사슬) ───────────────────────────────
-  {
-    id: 'stage2', name: '보석 공방 개방', branch: 'core', tier: 2, cost: 170, req: ['radius1'], icon: '♦',
-    x: 0.16, y: 0.70, effects: { stageMax: 2 },
-    desc: '청보리와 원석이 굴러다니는 두 번째 테이블을 연다.'
-  },
-  {
-    id: 'stage3', name: '연금술 선반 개방', branch: 'core', tier: 3, cost: 9000, req: ['stage2'], icon: '⚗',
-    x: 0.27, y: 0.70, effects: { stageMax: 3 },
-    desc: '보라밀과 공명 크리스탈의 세 번째 테이블을 연다.'
-  },
-  {
-    id: 'stage4', name: '수정 성운 개방', branch: 'core', tier: 5, cost: 90000, req: ['stage3'], icon: '❄',
-    x: 0.38, y: 0.70, effects: { stageMax: 4 },
-    desc: '별가루가 흐르는 네 번째 테이블을 연다.'
-  },
-  {
-    id: 'stage5', name: '은하수 대혼돈 개방', branch: 'core', tier: 7, cost: 600000, req: ['stage4'], icon: '🌌',
-    x: 0.49, y: 0.70, effects: { stageMax: 5 },
-    desc: '다섯 빛이 뒤섞인 마지막 테이블. 물량과 가치가 폭발한다.'
-  },
-
-  // ── 마법(액티브) ────────────────────────────────────────────────
-  {
-    id: 'shock1', name: '충격파 강화 I', branch: 'magic', tier: 1, cost: 200, req: ['core_seed'], icon: '◎',
-    x: 0.16, y: 0.86, effects: { shockRadius: 0.45, shockCd: -1.3 },
-    desc: '반경 +45%, 쿨다운 4.2→2.9초. 처음부터 쓸 수 있는 충격파가 더 넓고 잦아진다.'
-  },
-  {
-    id: 'shock2', name: '충격파 강화', branch: 'magic', tier: 2, cost: 2200, req: ['shock1'], icon: '◉',
-    x: 0.27, y: 0.86, effects: { shockRadius: 0.5, shockCd: -1.6 },
-    desc: '충격파 반경 +50%, 쿨다운 4.2→2.6초. 파편이 더 사방으로 튄다.'
-  },
-  {
-    id: 'echo1', name: '잔상 회오리', branch: 'magic', tier: 1, cost: 190, req: ['core_seed'], icon: '⌁',
-    x: 0.16, y: 0.94, effects: { echo: 1 },
-    desc: '지나간 자리에 2초간 미니 소용돌이가 남아 잔챙이를 빨아들인다.'
-  },
-  {
-    id: 'echo2', name: '잔상 강화', branch: 'magic', tier: 2, cost: 1800, req: ['echo1'], icon: '⌇',
-    x: 0.27, y: 0.94, effects: { echo: 2, echoDur: 1, echoStrength: 0.3 },
-    desc: '잔상이 3초로 늘고 2개까지 겹친다. 쓸고 간 길이 스스로 분류한다.'
-  },
-  {
-    id: 'magnet1', name: '손끝 자석', branch: 'magic', tier: 2, cost: 260, req: ['echo1'], icon: '⊹',
-    x: 0.38, y: 0.94, effects: { magnet: 1.6 },
-    desc: '반경 밖 1.6배 거리까지 알갱이가 손끝으로 흘러든다.'
-  },
-  {
-    id: 'spark1', name: '연쇄 스파크', branch: 'magic', tier: 3, cost: 1500, req: ['shock1'], icon: 'ϟ',
-    x: 0.38, y: 0.86, effects: { spark: 0.18, sparkChain: 3 },
-    desc: '착지할 때 18% 확률로 같은 색 근처 알갱이에 스파크가 튄다.'
-  },
-  {
-    id: 'spark2', name: '스파크 증폭', branch: 'magic', tier: 4, cost: 5000, req: ['spark1'], icon: 'ϟ',
-    x: 0.49, y: 0.86, effects: { spark: 0.12, sparkChain: 4, sparkDepth: 1 },
-    desc: '발동 30%, 연쇄 4알까지. 스파크가 스파크를 부른다.'
-  },
-  {
-    id: 'fever1', name: '피버 오버드라이브', branch: 'magic', tier: 5, cost: 4000, req: ['spark1'], icon: '♨',
-    x: 0.6, y: 0.86, effects: { fever: 1 },
-    desc: '콤보 게이지가 차면 피버: 시간 정지 + 전 범위 흡입 + ×3 배율.'
-  },
-  {
-    id: 'fever2', name: '피버 연장', branch: 'magic', tier: 6, cost: 20000, req: ['fever1'], icon: '☄',
-    x: 0.71, y: 0.86, effects: { feverDur: 2.6, feverMult: 1 },
-    desc: '피버 4→6.6초, 배율 ×3→×4. 시간이 멈춘 채 테이블이 쓸린다.'
-  },
-
-  // ── 정령 · 자동화 ───────────────────────────────────────────────
-  {
-    id: 'spirit1', name: '자율 정령', branch: 'spirit', tier: 1, cost: 380, req: ['core_seed'], icon: '❋',
-    x: 0.16, y: 0.38, effects: { spirits: 1 },
-    desc: '테이블을 떠도는 미니 소용돌이 정령 1기를 부른다.'
-  },
-  {
-    id: 'spirit2', name: '정령 소환 II', branch: 'spirit', tier: 2, cost: 3000, req: ['spirit1'], icon: '❊',
-    x: 0.27, y: 0.38, effects: { spirits: 1 },
-    desc: '정령이 한 마리 더. 둘이서 반씩 나눠 쓸어 담는다.'
-  },
-  {
-    id: 'spiritSpeed', name: '정령 가속', branch: 'spirit', tier: 2, cost: 1500, req: ['spirit1'], icon: '➤',
-    x: 0.27, y: 0.30, effects: { spiritSpd: 0.35, spiritRate: 0.6 },
-    desc: '정령 이동 +35%, 발사 +0.6알/초. 부지런해진다.'
-  },
-  {
-    id: 'spirit3', name: '정령 소환 III', branch: 'spirit', tier: 3, cost: 8000, req: ['spirit2'], icon: '✽',
-    x: 0.38, y: 0.38, effects: { spirits: 1 },
-    desc: '정령 3기. 테이블 곳곳이 동시에 쓸린다.'
-  },
-  {
-    id: 'beacon1', name: '중력 비콘', branch: 'spirit', tier: 3, cost: 4500, req: ['spirit2'], icon: '⊙',
-    x: 0.38, y: 0.30, effects: { beacon: 8 },
-    desc: '8초마다 비콘이 솟아 주변 알갱이를 대량 흡수해 나눠 보낸다.'
-  },
-  {
-    id: 'spirit4', name: '정령 소환 IV', branch: 'spirit', tier: 4, cost: 35000, req: ['spirit3'], icon: '✺',
-    x: 0.49, y: 0.38, effects: { spirits: 2 },
-    desc: '정령 5기. 손이 닿지 않는 구석까지 알아서 정리된다.'
-  },
-  {
-    id: 'beacon2', name: '비콘 강화', branch: 'spirit', tier: 4, cost: 14000, req: ['beacon1'], icon: '◉',
-    x: 0.49, y: 0.30, effects: { beaconMul: 0.69, beaconRadius: 0.25 },
-    desc: '비콘 주기 8→5.5초, 반경 +25%. 테이블이 스스로 출렁인다.'
-  },
-
-  // ── 보물 · 변이 ────────────────────────────────────────────────
-  {
-    id: 'gold1', name: '황금 알갱이', branch: 'treasure', tier: 1, cost: 320, req: ['core_seed'], icon: '✦',
-    x: 0.16, y: 0.14, effects: { gold: 0.04 },
-    desc: '황금 알갱이가 섞여 나온다. 가치는 5배, 콤보도 더 쌓인다.'
-  },
-  {
-    id: 'gold2', name: '황금비', branch: 'treasure', tier: 2, cost: 3500, req: ['gold1'], icon: '✧',
-    x: 0.27, y: 0.14, effects: { gold: 0.05, goldMult: 3 },
-    desc: '황금 알갱이 출현 +5%, 가치 ×5→×8.'
-  },
-  {
-    id: 'crit1', name: '결정타', branch: 'treasure', tier: 3, cost: 1200, req: ['gold1'], icon: '✸',
-    x: 0.38, y: 0.14, effects: { crit: 0.09, critMult: 2.6 },
-    desc: '9% 확률로 결정타. 가치 ×2.6, 화면에 CRIT!이 터진다.'
-  },
-  {
-    id: 'crit2', name: '결정타 강화', branch: 'treasure', tier: 4, cost: 6000, req: ['crit1'], icon: '✷',
-    x: 0.49, y: 0.14, effects: { crit: 0.08, critMult: 4 },
-    desc: '결정타 17%, ×4.0. 황금 알갱이에 터지면 화면이 하얘진다.'
-  },
-  {
-    id: 'giant1', name: '거대 원석 덩어리', branch: 'treasure', tier: 3, cost: 1500, req: ['gold1'], icon: '⬢',
-    x: 0.6, y: 0.14, effects: { giant: 0.025 },
-    desc: '깨면 파편이 폭발하는 거대 원석이 등장한다. 충격파로 한 방.'
-  },
-  {
-    id: 'giant2', name: '원석 폭발', branch: 'treasure', tier: 4, cost: 7000, req: ['giant1'], icon: '⬣',
-    x: 0.71, y: 0.14, effects: { giant: 0.02, giantFrag: 6 },
-    desc: '원석 출현 +2%, 깨질 때 파편 +6개가 사방으로 튄다.'
-  },
-  {
-    id: 'resonance1', name: '공명 크리스탈', branch: 'treasure', tier: 5, cost: 25000, req: ['giant2'], icon: '❖',
-    x: 0.82, y: 0.14, effects: { resonance: 1 },
-    desc: '공명 크리스탈을 먹으면 6초간 모든 가치 ×2. 테이블이 울린다.'
-  }
+  ...GEAR_NODES,
+  ...SUPPLY_NODES,
+  ...GIMMICK_NODES,
+  ...MAGIC_NODES
 ];
 
 export const NODE_BY_ID = Object.fromEntries(NODES.map((n) => [n.id, n]));
@@ -537,6 +590,37 @@ export function nodeById(id) { return NODE_BY_ID[id] || null; }
 // ─────────────────────────────────────────────────────── 효과 집계(순수 함수)
 export function baseEffects() {
   return {
+    // 장비
+    gearLevel: 1,
+    gearRadiusMul: 1,
+    gearRateAdd: 0,
+    flickCount: 3,
+    flickPower: 1,
+    gearCrit: 0.03,
+    gearCritMult: 1.9,
+    sonicCd: 4.6,
+    sonicPower: 24,
+    // 공급
+    supplyRate: SUPPLY.baseRate,
+    supplyBurst: 0,
+    supplyChutes: 1,
+    supplyFloor: 0,
+    // 기믹
+    hourglassChance: 0,
+    hourglassTime: GIMMICKS.hourglass.time,
+    magnetChance: 0,
+    magnetRadius: GIMMICKS.magnet.radius,
+    magnetCap: GIMMICKS.magnet.cap,
+    bombChance: 0,
+    bombRadius: GIMMICKS.bomb.radius,
+    bombBoss: 0,
+    splitChance: 0,
+    splitCount: GIMMICKS.split.count,
+    jackpotFill: GIMMICKS.split.jackpotFill * 0.6,
+    stoneChance: 0,
+    stoneYield: GIMMICKS.stone.yield,
+    gimmickMul: 1,
+    // 기존 코어/마법
     radiusMul: 1,
     spinMul: 1,
     suctionMul: 1,
@@ -553,7 +637,7 @@ export function baseEffects() {
     echoDur: 0,
     echoStrength: 0,
     magnet: 0,
-    shockUnlock: true,
+    shockUnlock: false,
     shockRadius: SHOCK.radius,
     shockCd: SHOCK.cooldown,
     sparkChance: 0,
@@ -572,7 +656,10 @@ export function baseEffects() {
     giantChance: 0,
     giantFragments: SPECIAL.giantFragments,
     resonance: false,
-    stageMax: 1
+    stageMax: 1,
+    jackpotMax: BOWL.jackpotMax,
+    jackpotChain: 0,
+    jackpotMultAdd: 0
   };
 }
 
@@ -580,7 +667,6 @@ export function baseEffects() {
 export function computeEffects(owned) {
   const set = owned instanceof Set ? owned : new Set(owned || []);
   const fx = baseEffects();
-  // 전제가 깨진 노드는 효력이 없다(저장 파일이 오염돼도 안전하게).
   const active = new Set();
   let changed = true;
   for (const id of set) { if (id === 'core_seed') active.add(id); }
@@ -597,6 +683,36 @@ export function computeEffects(owned) {
     const n = NODE_BY_ID[id];
     if (!n || !n.effects) continue;
     const e = n.effects;
+    // 장비
+    if (e.gearLevel) fx.gearLevel = Math.max(fx.gearLevel, e.gearLevel);
+    if (e.gearRadiusMul) fx.gearRadiusMul *= 1 + e.gearRadiusMul;
+    if (e.gearRateAdd) fx.gearRateAdd += e.gearRateAdd;
+    if (e.flickCount) fx.flickCount += e.flickCount;
+    if (e.flickPower) fx.flickPower *= 1 + e.flickPower;
+    if (e.gearCrit) fx.gearCrit += e.gearCrit;
+    if (e.gearCritMult) fx.gearCritMult += e.gearCritMult;
+    if (e.sonicCd) fx.sonicCd = Math.max(1.4, fx.sonicCd + e.sonicCd);
+    if (e.sonicPower) fx.sonicPower += e.sonicPower;
+    // 공급
+    if (e.supplyRate) fx.supplyRate += e.supplyRate;
+    if (e.supplyBurst) fx.supplyBurst += e.supplyBurst;
+    if (e.supplyChutes) fx.supplyChutes += e.supplyChutes;
+    if (e.supplyFloor) fx.supplyFloor += e.supplyFloor;
+    // 기믹
+    if (e.hourglass) fx.hourglassChance += e.hourglass;
+    if (e.hourglassTime) fx.hourglassTime += e.hourglassTime;
+    if (e.magnet) fx.magnetChance += e.magnet;
+    if (e.magnetRadius) fx.magnetRadius += e.magnetRadius;
+    if (e.bomb) fx.bombChance += e.bomb;
+    if (e.bombRadius) fx.bombRadius += e.bombRadius;
+    if (e.bombBoss) fx.bombBoss += e.bombBoss;
+    if (e.split) fx.splitChance += e.split;
+    if (e.splitCount) fx.splitCount += e.splitCount;
+    if (e.jackpotFill) fx.jackpotFill += e.jackpotFill;
+    if (e.stone) fx.stoneChance += e.stone;
+    if (e.stoneYield) fx.stoneYield += e.stoneYield;
+    if (e.gimmickMul) fx.gimmickMul *= 1 + e.gimmickMul;
+    // 기존 효과들
     if (e.radiusMul) fx.radiusMul *= 1 + e.radiusMul;
     if (e.spin) fx.spinMul *= 1 + e.spin;
     if (e.suctionMul) fx.suctionMul *= 1 + e.suctionMul;
@@ -614,7 +730,7 @@ export function computeEffects(owned) {
     }
     if (e.echoDur) fx.echoDur = Math.max(fx.echoDur, 2 + e.echoDur);
     if (e.echoStrength) fx.echoStrength = Math.min(1, fx.echoStrength + e.echoStrength);
-    if (e.magnet) fx.magnet = Math.max(fx.magnet, e.magnet);
+    if (e.magnet2) fx.magnet = Math.max(fx.magnet, e.magnet2);
     if (e.shockUnlock) fx.shockUnlock = true;
     if (e.shockRadius) fx.shockRadius *= 1 + e.shockRadius;
     if (e.shockCd) fx.shockCd = Math.max(1.2, fx.shockCd + e.shockCd);
@@ -636,8 +752,11 @@ export function computeEffects(owned) {
     if (e.giantFrag) fx.giantFragments += e.giantFrag;
     if (e.resonance) fx.resonance = true;
     if (e.stageMax) fx.stageMax = Math.max(fx.stageMax, e.stageMax);
+    if (e.bowlGoalMul) fx.bowlGoalMul *= e.bowlGoalMul;
+    if (e.jackpotMax) fx.jackpotMax += e.jackpotMax;
+    if (e.jackpotChain) fx.jackpotChain += e.jackpotChain;
+    if (e.jackpotMult) fx.jackpotMultAdd += e.jackpotMult;
   }
-  // 피버는 잠금 해제 전에는 게이지가 의미 없다.
   fx.activeNodes = [...active];
   return fx;
 }
@@ -658,7 +777,6 @@ export function canBuy(node, owned, mana) {
   return { ok: true, reason: '' };
 }
 
-// 구매 가능한(전제는 열렸지만 아직 안 산) 노드 목록
 export function availableNodes(owned) {
   const set = ownedSet(owned);
   return NODES.filter((n) => !set.has(n.id) && isUnlocked(n, set));
@@ -671,7 +789,9 @@ export function totalTreeCost() {
 // ─────────────────────────────────────────────────────────────── 등급/포맷
 export function stagePar(stage) {
   const avg = stage.mix.reduce((s, w, i) => s + w * COLORS[i % COLORS.length].value, 0) / (stage.mix.reduce((a, b) => a + b, 0) || 1);
-  return stage.drop * avg * stage.valueMul * 16;
+  // v15는 지속 공급으로 총 물량이 늘어난다 — par도 그만큼 올린다.
+  const supplyBonus = 1 + SUPPLY.baseRate * 8 / 100;
+  return stage.drop * avg * stage.valueMul * 16 * supplyBonus;
 }
 
 export function gradeFor(score, stage) {
@@ -687,7 +807,6 @@ export function fmt(n) {
   return v.toLocaleString('en-US');
 }
 
-// 폭주하는 숫자를 화면에서 읽히게 — 1만/1억 단위로 줄인다.
 export function fmtCompact(n) {
   const v = Math.round(Number(n) || 0);
   const a = Math.abs(v);
@@ -720,7 +839,6 @@ export function comboTier(combo, cap) {
 // 웨이브 목표(알). 같은 런 안에서 웨이브가 오를수록 늘어난다.
 export function waveGoal(wave, stage) {
   const scale = 1 + ((stage ? stage.idx : 1) - 1) * 0.22;
-  // 지수 성장 — 후반으로 갈수록 웨이브가 '사건'이 되고, 런이 무한히 늘어나지 않는다.
   return Math.round(34 * Math.pow(1.34, Math.max(0, wave - 1)) * scale);
 }
 

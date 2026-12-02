@@ -1,7 +1,7 @@
-// 쓱싹 분류대 v13 — HUD · 정산 · 별자리 화면 컨트롤러
+// 쓱싹 분류대 v15 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v14.9';
-import { NodeTreeView } from './tree.js?v=20261202v14.9';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v15';
+import { NodeTreeView } from './tree.js?v=20261202v15';
 
 const $id = (id) => document.getElementById(id);
 
@@ -33,6 +33,15 @@ export class UI {
       waveTag: $id('waveTag'),
       jackpotTag: $id('jackpotTag'),
       augmentTag: $id('augmentTag'),
+      gearIcon: $id('gearIcon'),
+      gearName: $id('gearName'),
+      gearMode: $id('gearMode'),
+      gearTag: $id('gearTag'),
+      supplyFill: $id('supplyFill'),
+      supplyRate: $id('supplyRate'),
+      supplyChutes: $id('supplyChutes'),
+      startHintTitle: $id('startHintTitle'),
+      startHintSub: $id('startHintSub'),
       stAugCards: $id('stAugCards'),
       stAugment: $id('stAugment'),
       hopperChips: $id('hopperChips'),
@@ -47,6 +56,7 @@ export class UI {
       stStageNum: $id('stStageNum'),
       stStageName: $id('stStageName'),
       stRunTime: $id('stRunTime'),
+      stGear: $id('stGear'),
       stRank: $id('stRank'),
       stScore: $id('stScore'),
       stBest: $id('stBest'),
@@ -140,7 +150,7 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'stage-pick';
       b.dataset.stage = st.id;
-      b.innerHTML = `<b>${st.name}</b><span>${st.drop}알 · ×${st.valueMul.toFixed(1)}</span>`;
+      b.innerHTML = `<b>${st.name}</b><span>${Math.round(this.game.fx.time + (st.timeAdd || 0))}초 · ×${st.valueMul.toFixed(1)}</span>`;
       b.addEventListener('click', () => this.pickStage(st.id));
       this.dom.stagePicker.appendChild(b);
     }
@@ -193,11 +203,40 @@ export class UI {
     this.treeOpen = false;
     this.settleOpen = false;
     this.dom.startHint.classList.remove('gone');
+    this.syncStartHint();
     this.dom.shockHint.classList.toggle('hidden', !g.fx.shockUnlock);
     this.lastWave = 0;
     this.syncAll();
     this.syncAugmentTag();
+    this.syncGear();
     return true;
+  }
+
+  syncStartHint() {
+    const g = this.game;
+    const info = g.gearInfo();
+    this.dom.startHintTitle.textContent = info.tip;
+    this.dom.startHintSub.textContent = info.desc;
+    if (this.dom.startHint) {
+      const ico = this.dom.startHint.querySelector('.sh-ico');
+      if (ico) ico.textContent = info.icon;
+      if (ico) ico.style.color = info.color;
+    }
+  }
+
+  // v15: 현재 장비 표시
+  syncGear() {
+    const g = this.game;
+    if (!this.dom.gearName || !g.gearInfo) return;
+    const info = g.gearInfo();
+    const modeLabel = { flick: '손맛', sweep: '쓸기', vortex: '소용돌이', sonic: '음파' }[info.mode] || '';
+    if (this.last.gear !== info.lvl) {
+      this.dom.gearIcon.textContent = info.icon;
+      this.dom.gearName.textContent = info.name;
+      if (this.dom.gearMode) this.dom.gearMode.textContent = 'Lv.' + info.lvl + ' · ' + modeLabel;
+      this.dom.gearTag.style.setProperty('--gear', info.color);
+      this.last.gear = info.lvl;
+    }
   }
 
   showTitle() {
@@ -225,7 +264,8 @@ export class UI {
     }
     this.dom.titleRecord.textContent = txt;
     const st = g.stage();
-    this.dom.startSub.textContent = `STAGE ${String(st.idx).padStart(2, '0')} · ${Math.round(g.fx.time + st.timeAdd)}초 · ${st.drop}알`;
+    const gi = g.gearInfo ? g.gearInfo() : null;
+    this.dom.startSub.textContent = `STAGE ${String(st.idx).padStart(2, '0')} · ${Math.round(g.fx.time + st.timeAdd)}초 · ${gi ? gi.name : st.drop + '알'}`;
   }
 
   // ───────────────────────────────────────────────────────────────── 정산
@@ -240,7 +280,9 @@ export class UI {
     d.settle.classList.remove('hidden');
     d.stStageNum.textContent = String(summary.stageIdx).padStart(2, '0');
     d.stStageName.textContent = summary.stageName;
-    d.stRunTime.textContent = Math.round(summary.runTime) + '초 런 · 웨이브 보너스 +' + summary.bonusTime + '초';
+    d.stRunTime.textContent = Math.round(summary.runTime) + '초 런 · ' + (summary.gearName || '나무 젓가락');
+    d.stGear.textContent = (summary.gearName || '나무 젓가락') + ' (Lv.' + (summary.gearLvl || 1) + ')';
+    d.stGear.style.color = (EQUIPMENT[(summary.gearLvl || 1) - 1] || EQUIPMENT[0]).color;
     d.stRank.textContent = summary.rank;
     d.stRank.style.color = summary.rankColor;
     d.stRank.style.textShadow = `0 0 34px ${summary.rankColor}66`;
@@ -254,7 +296,7 @@ export class UI {
       ['도달 웨이브', 'WAVE ' + summary.waves],
       ['잭팟', '×' + (summary.jackpots || 0) + '회'],
       ['보스 파쇄', fmt(summary.bossKills || 0) + '개'],
-      ['원석 파쇄', fmt(summary.giants) + '개']
+      ['기믹 콩', fmt(summary.gimmickSum || 0) + '알']
     ];
     d.stGrid.innerHTML = grid.map(([k, v], i) =>
       `<div class="st-cell" style="animation-delay:${0.04 * i}s"><span>${k}</span><b>${v}</b></div>`
@@ -367,7 +409,7 @@ export class UI {
     this.dom.tpBranch.style.border = `1px solid ${info.branch.color}55`;
     this.dom.tpName.textContent = info.node.name;
     this.dom.tpDesc.textContent = info.node.desc;
-    this.dom.tpEffect.textContent = info.effect || (info.node.id === 'core_seed' ? '첫 런부터 소용돌이가 열려 있습니다' : '');
+    this.dom.tpEffect.textContent = info.effect || (info.node.id === 'core_seed' ? '나무 젓가락으로 첫 장비 진화가 시작됩니다' : '');
     this.dom.tpCost.textContent = info.owned ? '해금됨' : fmt(info.cost);
     this.dom.tpCost.style.opacity = info.owned ? '0.45' : '1';
     const btn = this.dom.btnBuyNode;
@@ -446,7 +488,7 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
     if (L.stage !== st.id) {
       d.stageNum.textContent = String(st.idx).padStart(2, '0');
       d.stageName.textContent = st.name;
-      d.stageGoal.textContent = `${Math.round(g.fx.time + (st.timeAdd || 0))}초 · ${st.drop}알`;
+      d.stageGoal.textContent = `${Math.round(g.fx.time + (st.timeAdd || 0))}초 · 공급 ${Math.round(g.supplyInfo().rate)}/s`;
       L.stage = st.id;
     }
 
@@ -469,6 +511,20 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
 
     // 그릇 칩
     this.updateHopperChips();
+
+    // 장비 — 런 중에만 표시(타이틀/정산/별자리 오버레이에 비치지 않게)
+    if (d.gearTag) d.gearTag.classList.toggle('hidden', g.mode !== 'run');
+    this.syncGear();
+
+    // 공급 게이지 — 다음 버스트까지의 진행
+    const sup = g.supplyInfo ? g.supplyInfo() : null;
+    if (sup) {
+      const acc = Math.min(1, (g.supplyBurstTimer || 0) / 0.9);
+      d.supplyFill.style.width = ((1 - acc) * 100).toFixed(1) + '%';
+      const txt = Math.round(sup.rate) + '/s';
+      if (this.last.sup !== txt) { d.supplyRate.textContent = txt; this.last.sup = txt; }
+      if (d.supplyChutes) d.supplyChutes.textContent = '슈트 ' + sup.chutes;
+    }
 
     // 시작 힌트
     if (g.mode === 'run') {
@@ -554,7 +610,7 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
     const st = g.stage();
     this.dom.stageNum.textContent = String(st.idx).padStart(2, '0');
     this.dom.stageName.textContent = st.name;
-    this.dom.stageGoal.textContent = `${Math.round(g.fx.time + (st.timeAdd || 0))}초 · ${st.drop}알`;
+    this.dom.stageGoal.textContent = `${Math.round(g.fx.time + (st.timeAdd || 0))}초 · 공급 ${Math.round(g.supplyInfo().rate)}/s`;
     this.syncTitleRecord();
     this._hopKey = '';
     this.updateHopperChips();

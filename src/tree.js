@@ -3,13 +3,42 @@
 // 리스트형 상점이 아니라, 드래그로 옮기고 휠로 확대되는 별자리 판.
 // 노드는 전제 조건과 연결선으로 이어져 있고, 해금하면 빛이 흐른다.
 
-import { NODES, NODE_BY_ID, LINKS, BRANCHES, canBuy, isUnlocked, fmt } from './config.js?v=20261202v14.9';
+import { NODES, NODE_BY_ID, LINKS, BRANCHES, EQUIPMENT_BY_LEVEL, canBuy, isUnlocked, fmt } from './config.js?v=20261202v15';
 
-const BW = 1840;
-const BH = 1020;
-const PAD = 90;
+const BW = 2200;
+const BH = 1120;
+const PAD = 86;
 
 const EFFECT_LABEL = {
+  gearLevel: (v) => `장비 진화 → ${(EQUIPMENT_BY_LEVEL[v] || {}).name || 'Lv.' + v}`,
+  gearRadiusMul: (v) => `장비 반경 +${Math.round(v * 100)}%`,
+  gearRateAdd: (v) => `초당 액션 +${v}회`,
+  flickCount: (v) => `한 번에 튕기는 알 +${v}`,
+  flickPower: (v) => `튕기는 힘 +${Math.round(v * 100)}%`,
+  gearCrit: (v) => `결정타 확률 +${Math.round(v * 100)}%`,
+  gearCritMult: (v) => `결정타 배율 +${v.toFixed(1)}`,
+  sonicCd: (v) => `음파 주기 ${v > 0 ? '+' : ''}${v}초`,
+  sonicPower: (v) => `음파 정렬 +${v}알`,
+  supplyRate: (v) => `공급 +${v}알/초`,
+  supplyBurst: (v) => `슈트 버스트 +${v}알`,
+  supplyChutes: (v) => `공급 슈트 +${v}개`,
+  supplyFloor: (v) => `테이블 최소량 +${Math.round(v * 100)}%`,
+  hourglass: (v) => `모래시계 콩 +${Math.round(v * 100)}%`,
+  hourglassTime: (v) => `모래시계 시간 +${v.toFixed(1)}초`,
+  magnet: (v) => `자석 콩 +${Math.round(v * 100)}%`,
+  magnetRadius: (v) => `자석 반경 +${v}`,
+  bomb: (v) => `폭탄 콩 +${Math.round(v * 100)}%`,
+  bombRadius: (v) => `폭탄 반경 +${v}`,
+  bombBoss: (v) => `폭탄 보스 피해 +${v}`,
+  split: (v) => `분열 콩 +${Math.round(v * 100)}%`,
+  splitCount: (v) => `분열 +${v}알`,
+  jackpotFill: (v) => `분열 시 잭팟 게이지 +${Math.round(v * 100)}%`,
+  stone: (v) => `반동석 +${Math.round(v * 100)}%`,
+  stoneYield: (v) => `반동석 황금 +${v}알`,
+  gimmickMul: (v) => `모든 기믹 +${Math.round(v * 100)}%`,
+  jackpotMax: (v) => `잭팟 배율 상한 +${v}`,
+  jackpotChain: (v) => `잭팟 연쇄 +${v}알`,
+  jackpotMult: (v) => `잭팟 획득 배율 +${v.toFixed(1)}`,
   radiusMul: (v) => `흡입 반경 +${Math.round(v * 100)}%`,
   suctionMul: (v) => `흡입력 +${Math.round(v * 100)}%`,
   rateAdd: (v) => `초당 발사 +${v}알`,
@@ -43,7 +72,8 @@ const EFFECT_LABEL = {
   giant: (v) => `거대 원석 +${Math.round(v * 100)}%`,
   giantFrag: (v) => `원석 파편 +${v}개`,
   resonance: () => '공명 크리스탈 해금',
-  stageMax: (v) => (v === 5 ? '마지막 테이블 해금' : `${v}번째 테이블 해금`)
+  stageMax: (v) => (v === 5 ? '마지막 테이블 해금' : `${v}번째 테이블 해금`),
+  bowlGoalMul: (v) => `그릇 목표 ×${v.toFixed(2)}`
 };
 
 export class NodeTreeView {
@@ -201,6 +231,7 @@ export class NodeTreeView {
       canBuy: check.ok,
       reason: check.reason,
       branch: BRANCHES[n.branch],
+      gear: n.effects && n.effects.gearLevel ? EQUIPMENT_BY_LEVEL[n.effects.gearLevel] : null,
       effect: this.effectText(n),
       cost: n.cost
     };
@@ -324,7 +355,7 @@ export class NodeTreeView {
       const affordable = mana >= n.cost;
       const isSel = this.selected === n.id;
       const isHover = this.hover === n.id;
-      const r = n.id === 'core_seed' ? 20 : 17;
+      const r = n.id === 'core_seed' ? 16 : Math.max(11, Math.min(20, 17 * this.cam.zoom * 1.5));
 
       // 잠금/해금 가능/해금됨
       let glow = 0;
@@ -373,20 +404,19 @@ export class NodeTreeView {
       ctx.fillStyle = isOwned ? '#1b1428' : unlocked ? hexA(branch.color, 0.95) : 'rgba(255,255,255,.35)';
       ctx.fillText(n.icon || '✦', p.x, p.y + 0.5);
 
-      // 이름
-      ctx.font = `${isOwned ? 600 : 500} ${10.5}px "IBM Plex Sans KR", system-ui, sans-serif`;
+      // 이름 — 두 줄 레인은 위/아래로 번갈아 붙여 라벨 겹침을 없앤다.
+      const below = n.id === 'core_seed' ? false : (n.row || 0) === 1;
+      const nameY = below ? p.y + r + 14 : p.y - r - 10;
+      const costY = below ? nameY + 12 : nameY - 12;
+      ctx.font = `${isOwned ? 600 : 500} ${10}px "IBM Plex Sans KR", system-ui, sans-serif`;
       ctx.fillStyle = isOwned ? '#fff6df' : unlocked ? 'rgba(240,234,255,.88)' : 'rgba(255,255,255,.32)';
-      ctx.fillText(n.name, p.x, p.y + r + 13);
+      ctx.fillText(n.name, p.x, nameY);
 
-      // 가격 / 해금 표시
+      // 가격 — 해금된 노드는 비용을 다시 쓰지 않는다
       if (!isOwned && n.cost > 0) {
         ctx.font = `600 9.5px "IBM Plex Sans KR", system-ui, sans-serif`;
         ctx.fillStyle = unlocked && affordable ? '#ffd75e' : 'rgba(255,255,255,.3)';
-        ctx.fillText('✦ ' + fmt(n.cost), p.x, p.y + r + 26);
-      } else if (isOwned) {
-        ctx.font = `600 9px "IBM Plex Sans KR", system-ui, sans-serif`;
-        ctx.fillStyle = hexA(branch.color, 0.8);
-        ctx.fillText('해금됨', p.x, p.y + r + 25);
+        ctx.fillText('✦ ' + fmt(n.cost), p.x, costY);
       }
 
       if (isSel || isHover) {
