@@ -1262,8 +1262,8 @@ export class Renderer {
         c.globalCompositeOperation = 'lighter';
         const hr = (cr.heavy ? 22 : 14) * (0.6 + heat * 0.9);
         const g = c.createRadialGradient(cx + cr.u * rx, cy + cr.v * ry, 0, cx + cr.u * rx, cy + cr.v * ry, hr);
-        g.addColorStop(0, `rgba(255,252,235,${0.75 * heat})`);
-        g.addColorStop(0.25, `rgba(255,170,70,${0.55 * heat})`);
+        g.addColorStop(0, `rgba(255,250,232,${0.58 * heat})`);
+        g.addColorStop(0.25, `rgba(255,168,70,${0.44 * heat})`);
         g.addColorStop(0.7, `rgba(200,60,20,${0.18 * heat})`);
         g.addColorStop(1, 'rgba(0,0,0,0)');
         c.fillStyle = g;
