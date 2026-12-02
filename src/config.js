@@ -111,7 +111,7 @@ export const TIERS = [
     id: 'rubble', from: 1, to: 10, hpMul: 1.0,
     kr: '잔해 덩어리', tag: '잔해',
     accent: '#cfe0f2', accent2: '#7f93a8', ember: '#eef4fb',
-    body: '#6f7c8a', body2: '#1b222a', spec: 0.45, shine: 16, ambient: 'rgba(150,175,205,0.11)',
+    body: '#647079', body2: '#191f26', spec: 0.38, shine: 18, ambient: 'rgba(150,175,205,0.11)',
     shape: 'rock', rough: 0.16,
   },
   {

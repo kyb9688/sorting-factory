@@ -212,7 +212,7 @@ function monolith(rng) {
 function rock(rng) {
   const g = icosphere(1);
   const ox = rng() * 61.7, oy = rng() * 53.3, oz = rng() * 47.9;
-  const sx = 1.0 + rng() * 0.26, sy = 0.78 + rng() * 0.2, sz = 0.92 + rng() * 0.2;
+  const sx = 0.98 + rng() * 0.12, sy = 0.8 + rng() * 0.12, sz = 0.92 + rng() * 0.14;
   const verts = g.verts.map((v) => {
     const n1 = fbm3(v[0] * 2.1 + ox, v[1] * 2.1 + oy, v[2] * 2.1 + oz, 3) - 0.5;
     const n2 = fbm3(v[0] * 5.4 + ox * 3.1, v[1] * 5.4 + oy * 1.7, v[2] * 5.4 + oz * 2.3, 2) - 0.5;
