@@ -40,6 +40,7 @@ export class Renderer {
     this.rings = [];
     this.popups = [];
     this.cracks = [];
+    this.seams = [];
     this.chips = [];
     this.flash = 0;
     this.shake = 0;
@@ -90,6 +91,7 @@ export class Renderer {
     const rng = mulberry32(t.seed);
     this.mesh = buildMesh(t.tier.shape, t.seed, rng);
     this.cracks = [];
+    this.seams = [];
     this.chips = [];
     this.parts = [];
     this.slashes = [];
@@ -141,6 +143,12 @@ export class Renderer {
 
   addCut(ev, game) {
     const iai = ev.kind === 'iai';
+    // 쩍 갈라지는 단면 — 베인 자리에 하얀 절단선이 남는다
+    this.seams.push({
+      x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2,
+      life: iai ? 0.55 : 0.34, max: iai ? 0.55 : 0.34, w: iai ? 3.2 : 2,
+    });
+    if (this.seams.length > 8) this.seams.shift();
     const arc = iai ? 0.34 : 0.24;
     this.slashes.push({
       x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2,
@@ -458,6 +466,7 @@ export class Renderer {
       this.drawGhost(game, tier);
     }
     this.drawCracks(game);
+    this.drawSeams();
     this.drawSeals(game, tier);
     this.drawHints(game);
     this.drawOrbitals(game, tier);
@@ -528,6 +537,10 @@ export class Renderer {
         if (Math.abs(p.vy) < 40) { p.vy = 0; p.vx *= 0.8; }
       }
       if (p.life <= 0) this.chips.splice(i, 1);
+    }
+    for (let i = this.seams.length - 1; i >= 0; i--) {
+      this.seams[i].life -= dt;
+      if (this.seams[i].life <= 0) this.seams.splice(i, 1);
     }
     for (let i = this.cracks.length - 1; i >= 0; i--) {
       const cr = this.cracks[i];
@@ -804,6 +817,40 @@ export class Renderer {
         c.stroke();
         c.globalCompositeOperation = 'source-over';
       }
+    }
+    c.restore();
+  }
+
+  drawSeams() {
+    if (!this.seams.length) return;
+    const c = this.c;
+    c.save();
+    for (const s of this.seams) {
+      const a = clamp(s.life / s.max, 0, 1);
+      c.globalCompositeOperation = 'lighter';
+      c.beginPath();
+      c.moveTo(s.x1, s.y1);
+      c.lineTo(s.x2, s.y2);
+      c.strokeStyle = `rgba(255,180,90,${0.25 * a})`;
+      c.lineWidth = s.w * 6 * a + 2;
+      c.stroke();
+      c.strokeStyle = `rgba(255,255,255,${0.85 * a})`;
+      c.lineWidth = Math.max(0.8, s.w * a);
+      c.stroke();
+      // 갈라진 두 단면의 어긋남
+      c.globalCompositeOperation = 'source-over';
+      const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const off = (1 - a) * 10;
+      c.strokeStyle = `rgba(0,0,0,${0.35 * a})`;
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(s.x1 + nx * off, s.y1 + ny * off);
+      c.lineTo(s.x2 + nx * off, s.y2 + ny * off);
+      c.moveTo(s.x1 - nx * off, s.y1 - ny * off);
+      c.lineTo(s.x2 - nx * off, s.y2 - ny * off);
+      c.stroke();
     }
     c.restore();
   }

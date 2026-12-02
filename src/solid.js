@@ -276,7 +276,7 @@ export function drawMesh(ctx, mesh, o) {
     for (const k of f.i) cy0 += mesh.verts[k][1];
     cy0 /= f.i.length;
     const ao = 0.72 + 0.28 * (1 - (cy0 + 1) / 2);
-    const shade = (0.12 + item.lam * 1.06) * ao;
+    const shade = (0.3 + item.lam * 0.92) * ao;
     let c = mix(col.body2, col.body, Math.min(1, shade));
     const tv = 0.9 + f.tone * 0.2;
     const sp = Math.min(1.5, item.spec) * 255;
