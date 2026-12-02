@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3c';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3c';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3d';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3d';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -870,10 +870,10 @@ export class Renderer {
     const glow = c.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.85);
     glow.addColorStop(0, tier.ambient || 'rgba(160,190,230,0.12)');
     glow.addColorStop(0.55, 'rgba(0,0,0,0)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = glow;
-    c.beginPath();
-    c.arc(cx, cy, R * 1.85, 0, TAU);
-    c.fill();
+    // 원형 대신 사각 채움 — 어두운 화면에서 그라디언트 끝 원이 띠처럼 보이지 않게
+    c.fillRect(cx - R * 1.85, cy - R * 1.85, R * 3.7, R * 3.7);
 
     // 바닥 반사 — 같은 메시를 뒤집어 비춘다 (성능이 떨어지면 생략)
     if (this.quality > 0.62) {
@@ -935,9 +935,7 @@ export class Renderer {
       lk.addColorStop(0.6, `rgba(255,90,40,${leak * 0.1})`);
       lk.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = lk;
-      c.beginPath();
-      c.ellipse(cx, cy, this.shape.rx * 1.05, this.shape.ry * 1.05, 0, 0, TAU);
-      c.fill();
+      c.fillRect(cx - this.shape.rx * 1.1, cy - this.shape.ry * 1.1, this.shape.rx * 2.2, this.shape.ry * 2.2);
       c.restore();
     }
   }
@@ -1002,7 +1000,7 @@ export class Renderer {
       g.addColorStop(0.55, `rgba(255,140,50,${0.12 * glow})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g;
-      c.beginPath(); c.arc(cx, cy, dw * 1.35, 0, TAU); c.fill();
+      c.fillRect(cx - dw * 1.35, cy - dw * 1.35, dw * 2.7, dw * 2.7);
       c.strokeStyle = `rgba(255,220,160,${0.45 + glow * 0.3})`;
       c.lineWidth = 2.2;
       c.beginPath(); c.arc(cx, cy, dw * 0.72, 0, TAU); c.stroke();
