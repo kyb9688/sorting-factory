@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p6';
-import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p6';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p7';
+import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p7';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -884,6 +884,25 @@ export class Renderer {
       c.lineTo(Math.cos(a) * r1, Math.sin(a) * r1 * 0.3);
       c.stroke();
     }
+    // 벽 보스의 '결계' — 바닥에 박힌 고리. 몸통이 그려지며 앞쪽을 가려 원근이 산다.
+    const wt = game.target;
+    if (wt && wt.wall) {
+      const segs = 8;
+      const gone = Math.max(0, Math.min(segs, wt.stage | 0));
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < segs; i++) {
+        if (i < gone) continue;
+        const a0 = (i / segs) * TAU + this.t * 0.05;
+        const a1 = a0 + (TAU / segs) * 0.58;
+        const ph = (wt.phase || 0) * 0.14;
+        c.strokeStyle = `rgba(255,${112 + (i % 3) * 26},74,${0.3 + ph})`;
+        c.lineWidth = 6 + ph * 6;
+        c.beginPath();
+        c.ellipse(0, 0, R * 1.32, R * 0.34, 0, a0, a1);
+        c.stroke();
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
     c.restore();
   }
 
@@ -1169,28 +1188,6 @@ export class Renderer {
       c.beginPath();
       c.ellipse(cx, cy + this.shape.ry * 0.86, this.shape.rx * 1.26, this.shape.ry * 0.18, 0, 0, TAU);
       c.stroke();
-      c.restore();
-    }
-
-    // 벽 보스의 장갑 고리 — 체력 단계마다 한 조각씩 떨어져 나간다.
-    // 같은 보스라도 '벽'이라는 것이 실루엣만으로 읽힌다.
-    if (t && t.wall) {
-      const segs = 8;
-      const gone = Math.max(0, Math.min(segs, st));
-      c.save();
-      c.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < segs; i++) {
-        if (i < gone) continue;
-        const a0 = (i / segs) * TAU + this.t * 0.06;
-        const a1 = a0 + (TAU / segs) * 0.58;
-        const ph = (t.phase || 0) * 0.16;
-        c.strokeStyle = `rgba(255,${112 + (i % 3) * 26},74,${0.3 + ph})`;
-        c.lineWidth = 5 + ph * 6;
-        c.beginPath();
-        // 발치를 조이는 '결계' — 공중에 뜬 선이 아니라 바닥에 박힌 고리
-        c.ellipse(cx, cy + this.shape.ry * 0.9, this.shape.rx * 1.24, this.shape.ry * 0.22, 0, a0, a1);
-        c.stroke();
-      }
       c.restore();
     }
 
