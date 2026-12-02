@@ -23,7 +23,7 @@ visibly differently.
 And the whole thing is built on a **violent contrast**: the first run is deliberately *stingy* —
 **2.8 beans/sec, 1 bean per swipe, 46px radius, 0.22s cooldown, 10 points a bean** — while the late game
 becomes a **waterfall**: 80~130 beans/sec, 14~15 beans per swipe, and runs that end in the **hundreds of
-millions** (measured: first run ≈ 1,900 pts → late runs 0.1~4억, peak 10억).
+millions** (measured: first run 1,924 pts → last run 4.06억, 알당 14 → 39,671 — about 21만 배 at run level).
 
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
@@ -45,7 +45,7 @@ npm run serve              # http://localhost:8080
 | 한 번 스치기 | **1알** | **14~15알** |
 | 반경 / 쿨다운 | **46px / 0.22초** | 190px / 0.055초 |
 | 알 하나 | **10점** | 최대 8만점 |
-| 런 점수 | **~1,900점** (첫 런 실측 1,924) | **1억~4억** (최고 10.1억) |
+| 런 점수 | **~1,900점** (첫 런 실측 1,924) | **1억~4억** (최고 4.06억) |
 
 초반에는 콩알이 모자라 "한 알씩 손으로 치는" 답답함이 남고, 첫 업그레이드(핀셋 3알)가 오는 순간
 테이블이 눈에 띄게 풀린다. 후반에는 슈트 세 개가 콩알 폭포를 쏟고, 유물·범퍼·게이트·잭팟이 곱해져
@@ -60,7 +60,7 @@ npm run serve              # http://localhost:8080
 ### 검증
 - `node test/qa.mjs` → **PASS 356 / FAIL 0** (유물 슬롯·시너지, 범퍼 반사·배율·판정 유지, 게이트 통과, 룰렛 확률/정산,
   초반 1알·0.22초·46px 계약, 후반 폭포 배율까지 포함)
-- `node test/balance-sim.mjs --seeds 3` → **124.3 / 119.2 / 127.7분 · 전부 70/70 완성**
+- `node test/balance-sim.mjs --seeds 3` → **124.3 / 119.2 / 127.7분 · 전부 70/70 완성** (표준 런: 111런 · 124.3분 · 첫 런 1,924점 → 마지막 런 4.06억점)
 - 라이브 스크린샷 4장: `verification/sorting-factory-v16/`
 
 ## v15.2 — 총 플레이 2시간 볼륨 (2H BALANCE)
