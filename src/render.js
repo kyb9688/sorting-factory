@@ -1072,16 +1072,16 @@ export class Renderer {
         c.stroke();
       }
     } else {
-      // 잔해 — 표면에 남은 먼지 결
-      c.globalAlpha = 0.16 + (1 - frac) * 0.1;
-      c.strokeStyle = tier.accent;
-      c.lineWidth = 1;
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * TAU + this.t * 0.03;
-        c.beginPath();
-        c.ellipse(cx + Math.cos(a) * R * 0.18, cy + Math.sin(a) * R * 0.2, R * 0.5, R * 0.16, a, 0, TAU);
-        c.stroke();
-      }
+      // 잔해 — 아래로 깔리는 먼지 그림자
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = 0.16 + (1 - frac) * 0.12;
+      const g = c.createRadialGradient(cx, cy + R * 0.7, 0, cx, cy + R * 0.7, R * 1.1);
+      g.addColorStop(0, 'rgba(120,140,165,0.35)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.ellipse(cx, cy + R * 0.7, R * 1.1, R * 0.3, 0, 0, TAU);
+      c.fill();
     }
     c.restore();
 
@@ -1225,8 +1225,9 @@ export class Renderer {
     const c = this.c;
     const R = this.baseR;
     const frac = clamp(game.hpFrac, 0, 1);
-    const w = Math.max(260, R * 2.0);
-    const y = this.cy + this.shape.ry + Math.max(34, R * 0.16);
+    // 보스 체력은 화면 위쪽 띠에 — 보스 아래는 연출과 안내가 쓸 자리로 비워 둔다
+    const w = Math.min(this.w * 0.52, 820);
+    const y = 132;
     c.save();
     c.translate(this.cx, y);
     // 바탕

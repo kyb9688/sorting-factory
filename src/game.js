@@ -190,7 +190,7 @@ export class MonolithBreaker {
     this.viewH = Math.max(260, h);
     this.cx = this.viewW * 0.5;
     this.cy = this.viewH * 0.455;
-    this.baseR = Math.min(this.viewW * 0.178, this.viewH * 0.275);
+    this.baseR = Math.min(this.viewW * 0.17, this.viewH * 0.26);
     this.shape = this.shapeFor(this.target ? this.target.tier : tierForRound(this.round));
   }
 
