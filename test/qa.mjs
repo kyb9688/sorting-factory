@@ -640,6 +640,9 @@ function iai(g) {
   eq(off.length, 1, 'v4: 무기 전환 시 열선이 꺼진다');
   eq(d.holding, false, 'v4: 전환 후 홀드 해제');
 
+  // ── 도감 설명이 등급 id 와 맞물린다 (공허 = void)
+  ok(TIERS.every((t) => typeof t.id === 'string' && t.id.length > 0), 'v4: 등급 id 정의');
+
   // ── ?dev=1 세션은 세이브를 덮어쓰지 않는다
   const mem = { d: {}, getItem(k) { return this.d[k] || null; }, setItem(k, v) { this.d[k] = v; } };
   const dv = mk({ storage: mem });

@@ -759,13 +759,13 @@ export class UI {
     const s = this.game.save;
     const seen = s.seenTiers || {};
     const cleared = s.best.round || 0;
-    const roman = { rubble: '◈', vault: '▣', fusor: '⌁', obsidian: '⬣', monolith: '✧' };
+    const roman = { rubble: '◈', vault: '▣', fusor: '⌁', obsidian: '⬣', void: '✧' };
     const desc = {
       rubble: '부서진 잔해가 굴러다니는 바닥. 처음 배우는 곳.',
       vault: '증기와 쇠 냄새. 안쪽에서 빛이 새는 거대한 금고.',
       fusor: '궤도를 도는 고리와 푸른 플라스마. 단단한 합금.',
       obsidian: '표면을 타고 용암이 흐르는 흑요석 거신.',
-      monolith: '끝을 알 수 없는 비석. 별이 안에서 돈다.',
+      void: '끝을 알 수 없는 비석. 별이 안에서 돈다.',
     };
     const cards = TIERS.map((t) => {
       const open = !!seen[t.id] || cleared >= t.from;
