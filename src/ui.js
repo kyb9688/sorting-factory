@@ -4,6 +4,14 @@ import { LAB, WEAPONS, ORBITAL, tierForRound, formatNum, formatTime } from './co
 
 const $ = (id) => document.getElementById(id);
 
+// 무기 카드의 둘째 줄: 잠겨 있으면 해금 라운드를 보여준다
+function s_en(el, unlocked, w) {
+  const line = el.querySelector('.en');
+  if (!line) return;
+  if (unlocked) line.textContent = w.en + (w.unlockRound > 1 ? ' · R' + w.unlockRound : '');
+  else line.textContent = `R${w.unlockRound} 해금`;
+}
+
 export class UI {
   constructor(game, audio) {
     this.game = game;
@@ -111,7 +119,7 @@ export class UI {
         const w = WEAPONS[d.id];
         el.innerHTML = `
           <div class="wc-top"><span class="key">${d.key}</span><span class="glyph">${w.glyph}</span><span class="name">${w.kr}</span></div>
-          <span class="en">${w.en} · R${w.unlockRound}</span>
+          <span class="en">${w.en}${w.unlockRound > 1 ? ' · R' + w.unlockRound : ''}</span>
           <div class="lvl"></div>`;
         el.addEventListener('click', () => {
           if (this.game.mode !== 'run') return;
@@ -131,15 +139,7 @@ export class UI {
       const unlocked = g.isUnlocked(id);
       el.classList.toggle('locked', !unlocked);
       el.classList.toggle('active', g.weapon === id && unlocked);
-      const lock = el.querySelector('.lock');
-      if (!unlocked) {
-        if (!lock) {
-          const s = document.createElement('span');
-          s.className = 'lock';
-          s.textContent = 'R' + WEAPONS[id].unlockRound;
-          el.appendChild(s);
-        }
-      } else if (lock) lock.remove();
+      s_en(el, unlocked, WEAPONS[id]);
       // 레벨 표시: 이번 런에서 그 무기 카드가 몇 번 나왔는지
       const lv = (g.owned && g.owned[id]) || 0;
       const lvl = el.querySelector('.lvl');
@@ -151,15 +151,7 @@ export class UI {
       const on = g.orbitalActive();
       orb.classList.toggle('locked', !on);
       orb.classList.toggle('active', on);
-      const lock = orb.querySelector('.lock');
-      if (!on) {
-        if (!lock) {
-          const s = document.createElement('span');
-          s.className = 'lock';
-          s.textContent = 'R' + ORBITAL.unlockRound;
-          orb.appendChild(s);
-        }
-      } else if (lock) lock.remove();
+      s_en(orb, on, { en: 'ORBITALS · AUTO', unlockRound: ORBITAL.unlockRound });
       const lvl = orb.querySelector('.lvl');
       if (lvl && lvl.childElementCount !== Math.max(2, g.stats.orbitalBlades)) {
         lvl.innerHTML = Array.from({ length: Math.max(2, g.stats.orbitalBlades) }, () => '<i class="on"></i>').join('');

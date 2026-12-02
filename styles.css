@@ -71,7 +71,7 @@ html, body {
   display: flex; gap: 8px; z-index: 5; pointer-events: auto;
 }
 .wcard {
-  position: relative; width: 128px; padding: 9px 12px 10px;
+  position: relative; width: 152px; padding: 10px 14px 11px;
   border-radius: 12px; background: var(--glass);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--line);
@@ -79,14 +79,14 @@ html, body {
   cursor: pointer; transition: border-color 0.15s, transform 0.15s, background 0.15s;
 }
 .wcard:hover { border-color: var(--line-strong); }
-.wcard .wc-top { display: flex; align-items: center; gap: 7px; }
+.wcard .wc-top { display: flex; align-items: center; gap: 6px; }
 .wcard .key {
   width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center;
   font-size: 9px; color: var(--ink-faint); border: 1px solid var(--line); font-family: var(--serif);
 }
-.wcard .glyph { font-size: 15px; line-height: 1; opacity: 0.9; }
-.wcard .name { font-size: 11px; letter-spacing: 0.08em; color: var(--ink-dim); }
-.wcard .en { font-family: var(--serif); font-size: 9px; letter-spacing: 0.2em; color: var(--ink-faint); }
+.wcard .glyph { font-size: 14px; line-height: 1; opacity: 0.9; width: 15px; text-align: center; }
+.wcard .name { font-size: 12px; letter-spacing: 0.04em; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wcard .en { font-family: var(--serif); font-size: 8.5px; letter-spacing: 0.16em; color: var(--ink-faint); white-space: nowrap; }
 .wcard .lvl { display: flex; gap: 2px; margin-top: 3px; }
 .wcard .lvl i { width: 10px; height: 2px; background: rgba(255,255,255,0.12); border-radius: 1px; }
 .wcard .lvl i.on { background: var(--amber); }
@@ -102,8 +102,8 @@ html, body {
 .overlay {
   position: absolute; inset: 0; z-index: 20;
   display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(ellipse at center, rgba(6,7,10,0.72), rgba(3,4,6,0.94));
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  background: radial-gradient(ellipse at center, rgba(6,7,10,0.62), rgba(3,4,6,0.92));
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
   animation: fadeIn 0.35s ease both;
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -118,7 +118,7 @@ html, body {
 }
 
 /* ───────────────────────────────────────── 타이틀 */
-.title { background: radial-gradient(ellipse at 50% 42%, rgba(18, 26, 45, 0.55), rgba(3,4,6,0.96) 68%); }
+.title { background: radial-gradient(ellipse at 50% 42%, rgba(18, 26, 45, 0.35), rgba(3,4,6,0.9) 72%); backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); }
 .title-wrap { text-align: center; padding: 0 24px; max-width: 760px; }
 .title-kicker {
   font-family: var(--serif); font-size: 10px; letter-spacing: 0.55em;
@@ -278,7 +278,7 @@ html, body {
 
 /* ───────────────────────────────────────── 배너 · 토스트 */
 .banner {
-  position: absolute; left: 50%; top: 22%; transform: translate(-50%, -50%);
+  position: absolute; left: 50%; top: 12.5%; transform: translate(-50%, -50%);
   text-align: center; z-index: 30; pointer-events: none;
   animation: bannerIn 0.5s cubic-bezier(.2,.9,.2,1) both;
 }

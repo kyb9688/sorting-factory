@@ -84,8 +84,8 @@ export class Monolith {
     this.viewW = Math.max(320, w);
     this.viewH = Math.max(260, h);
     this.cx = this.viewW * 0.5;
-    this.cy = this.viewH * 0.435;
-    this.baseR = Math.min(this.viewW * 0.27, this.viewH * 0.4);
+    this.cy = this.viewH * 0.455;
+    this.baseR = Math.min(this.viewW * 0.235, this.viewH * 0.335);
     this.radius = this.baseR;
     this.shape = this.shapeFor(this.target ? this.target.tier : tierForRound(this.round));
   }
@@ -138,7 +138,7 @@ export class Monolith {
     const unlock = [];
     for (const id of WEAPON_ORDER) {
       const w = WEAPONS[id];
-      if (w.unlockRound === round) unlock.push(id);
+      if (w.unlockRound === round && round > 1) unlock.push(id);
     }
     if (ORBITAL.unlockRound === round) unlock.push('orbital');
     if (unlock.length) this.events.push({ type: 'unlock', list: unlock });

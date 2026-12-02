@@ -415,6 +415,25 @@ export class Renderer {
     c.fillRect(0, 0, w, h);
     c.globalAlpha = 1;
 
+    // 위에서 내리쬐는 빛
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const beam = c.createLinearGradient(0, -20, 0, this.cy + this.baseR * 0.9);
+    beam.addColorStop(0, tier.ambient);
+    beam.addColorStop(0.55, tier.ambient);
+    beam.addColorStop(1, 'rgba(0,0,0,0)');
+    c.globalAlpha = 0.5;
+    c.fillStyle = beam;
+    c.beginPath();
+    c.moveTo(this.cx - this.baseR * 0.3, -30);
+    c.lineTo(this.cx + this.baseR * 0.3, -30);
+    c.lineTo(this.cx + this.baseR * 1.15, this.cy + this.baseR * 0.9);
+    c.lineTo(this.cx - this.baseR * 1.15, this.cy + this.baseR * 0.9);
+    c.closePath();
+    c.fill();
+    c.globalAlpha = 1;
+    c.restore();
+
     // 아주 옅은 원형 아레나 링
     c.save();
     c.translate(this.cx, this.cy + this.baseR * 0.55);
@@ -466,6 +485,17 @@ export class Renderer {
     c.beginPath();
     c.ellipse(0, 0, R * 0.9, R * 0.26, 0, 0, TAU);
     c.fill();
+    // 바닥 눈금
+    c.strokeStyle = 'rgba(255,255,255,0.05)';
+    c.lineWidth = 1;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU;
+      const r0 = R * 1.05, r1 = R * (i % 6 === 0 ? 1.14 : 1.09);
+      c.beginPath();
+      c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 0.3);
+      c.lineTo(Math.cos(a) * r1, Math.sin(a) * r1 * 0.3);
+      c.stroke();
+    }
     c.globalAlpha = 1;
     c.restore();
   }
@@ -523,93 +553,160 @@ export class Renderer {
   drawCrystal(t, frac, R, tier) {
     const c = this.c;
     const d = this.deco;
+    const dmg = 1 - frac;
     const pts = d.pts.map(([x, y], i) => {
-      const dmg = 1 - frac;
-      const notch = (i % 3 === 0 ? dmg : 0) * 0.16;
-      return [x * (1 - notch), y * (1 - dmg * 0.02)];
+      const notch = (i % 3 === 0 ? dmg : 0) * 0.15;
+      return [x * (1 - notch), y * (1 - dmg * 0.015)];
     });
-    const poly = pts.map((p) => [p[0], p[1]]);
+    const lx = -0.55, ly = -0.85;
+    const n = pts.length;
+
+    // 뒤 후광
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const halo = c.createRadialGradient(0, -R * 0.08, R * 0.15, 0, 0, R * 1.5);
+    halo.addColorStop(0, 'rgba(120,200,255,0.20)');
+    halo.addColorStop(0.5, 'rgba(80,150,255,0.07)');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = halo;
+    c.beginPath();
+    c.arc(0, 0, R * 1.5, 0, TAU);
+    c.fill();
+    c.restore();
 
     // 몸체
-    polyPath(c, poly);
-    const g = c.createLinearGradient(-R, -R, R, R);
-    g.addColorStop(0, '#3d5b7a');
-    g.addColorStop(0.35, '#22364e');
-    g.addColorStop(0.7, '#101d2d');
-    g.addColorStop(1, '#0a1220');
+    polyPath(c, pts);
+    const g = c.createLinearGradient(lx * R, ly * R, R * 0.85, R * 0.9);
+    g.addColorStop(0, '#b9e6ff');
+    g.addColorStop(0.16, '#69acd6');
+    g.addColorStop(0.42, '#2f5a80');
+    g.addColorStop(0.7, '#16293d');
+    g.addColorStop(1, '#080f19');
     c.fillStyle = g;
     c.fill();
 
-    // 내부 면
     c.save();
-    polyPath(c, poly);
+    polyPath(c, pts);
     c.clip();
-    for (const f of d.facets) {
+
+    // 결정면 — 빛 방향에 따라 밝기가 갈린다
+    const lightAngle = Math.atan2(ly, lx);
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[(i + 1) % n];
+      const midX = (p[0] + q[0]) * 0.5, midY = (p[1] + q[1]) * 0.5;
+      const lit = Math.cos(Math.atan2(midY, midX) - lightAngle) * 0.5 + 0.5;
       c.beginPath();
-      c.moveTo(0, -R * 0.1);
-      c.lineTo(f.p[0], f.p[1]);
-      c.lineTo(f.q[0], f.q[1]);
+      c.moveTo(0, -R * 0.06);
+      c.lineTo(p[0], p[1]);
+      c.lineTo(q[0], q[1]);
       c.closePath();
-      c.fillStyle = f.bright > 0.5 ? `rgba(150,220,255,${0.05 + f.tint * 0.1})` : `rgba(255,214,150,${0.03 + f.tint * 0.07})`;
+      const fg = c.createLinearGradient(0, 0, midX, midY);
+      fg.addColorStop(0, `rgba(190,235,255,${0.03 + lit * 0.13})`);
+      fg.addColorStop(0.7, `rgba(120,190,240,${0.015 + lit * 0.05})`);
+      fg.addColorStop(1, 'rgba(10,20,35,0.05)');
+      c.fillStyle = fg;
       c.fill();
+      c.strokeStyle = `rgba(210,244,255,${0.04 + lit * 0.16})`;
+      c.lineWidth = 1;
+      c.stroke();
     }
-    // 내부 발광
-    const core = c.createRadialGradient(0, R * 0.05, 0, 0, R * 0.05, R * 0.85);
-    core.addColorStop(0, 'rgba(180,240,255,0.32)');
-    core.addColorStop(0.35, 'rgba(120,200,255,0.12)');
+
+    // 내부 호박빛 코어
+    const core = c.createRadialGradient(0, R * 0.22, 0, 0, R * 0.18, R * 0.95);
+    core.addColorStop(0, 'rgba(255,214,150,0.36)');
+    core.addColorStop(0.38, 'rgba(255,175,90,0.11)');
     core.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = core;
     c.fillRect(-R, -R, R * 2, R * 2);
-    // 결정 내부 하이라이트
+
+    // 굴절 하이라이트
+    c.globalCompositeOperation = 'lighter';
     for (const p of d.inner) {
-      const a = 0.25 + Math.sin(this.t * 2 + p.ph) * 0.2;
-      c.globalAlpha = a;
-      c.fillStyle = '#dff2ff';
+      const tw = 0.3 + Math.sin(this.t * 1.7 + p.ph) * 0.22;
+      c.globalAlpha = tw * 0.45;
+      c.strokeStyle = '#eaf8ff';
+      c.lineWidth = 1.2;
       c.beginPath();
-      c.arc(p.x, p.y, p.s, 0, TAU);
-      c.fill();
+      c.moveTo(p.x, p.y);
+      c.lineTo(p.x + p.s * 1.4, p.y - p.s * 3.0);
+      c.stroke();
     }
     c.globalAlpha = 1;
-    c.restore();
+    c.globalCompositeOperation = 'source-over';
 
-    // 절단면(테두리)
-    c.lineJoin = 'round';
-    c.strokeStyle = 'rgba(170,225,255,0.55)';
-    c.lineWidth = 2;
-    polyPath(c, poly);
-    c.stroke();
+    // 하단 어둠 (무게감)
+    const dk = c.createLinearGradient(0, R * 0.1, 0, R * 1.05);
+    dk.addColorStop(0, 'rgba(0,0,0,0)');
+    dk.addColorStop(1, 'rgba(2,6,10,0.7)');
+    c.fillStyle = dk;
+    c.fillRect(-R, -R, R * 2, R * 2);
 
-    // 상단 하이라이트
-    c.strokeStyle = 'rgba(255,255,255,0.35)';
-    c.lineWidth = 1.2;
-    c.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const p = poly[i];
-      if (i === 0) c.moveTo(p[0], p[1]); else c.lineTo(p[0], p[1]);
-    }
-    c.stroke();
-
-    // 균열이 갈수록 금빛이 퍼진다
-    if (frac < 0.98) {
-      c.save();
-      polyPath(c, poly);
-      c.clip();
+    // 균열 — 데미지가 쌓이면 금빛으로 갈라진다
+    if (dmg > 0.02) {
       c.globalCompositeOperation = 'lighter';
-      const dmg = 1 - frac;
-      c.strokeStyle = `rgba(255,214,140,${0.18 + dmg * 0.5})`;
-      c.lineWidth = 1.3;
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * TAU + 0.4;
+      for (let k = 0; k < 6; k++) {
+        const a0 = (k / 6) * TAU + 0.5;
+        const prog = Math.min(1, dmg * 1.4);
         c.beginPath();
-        c.moveTo(Math.cos(a) * R * 0.1, Math.sin(a) * R * 0.1);
-        let x = Math.cos(a) * R * 0.1, y = Math.sin(a) * R * 0.1;
-        for (let s = 0; s < 4; s++) {
-          x += Math.cos(a + (s % 2 ? 0.5 : -0.4)) * R * 0.18 * (0.4 + dmg);
-          y += Math.sin(a + (s % 2 ? 0.5 : -0.4)) * R * 0.18 * (0.4 + dmg);
+        let x = Math.cos(a0) * R * 0.08, y = Math.sin(a0) * R * 0.08;
+        c.moveTo(x, y);
+        for (let s2 = 0; s2 < 5; s2++) {
+          const aa = a0 + (s2 % 2 ? 0.55 : -0.42) + (k % 3) * 0.1;
+          x += Math.cos(aa) * R * 0.16 * (0.35 + dmg);
+          y += Math.sin(aa) * R * 0.16 * (0.35 + dmg);
           c.lineTo(x, y);
         }
+        c.strokeStyle = `rgba(255,150,50,${0.1 + prog * 0.22})`;
+        c.lineWidth = 6;
+        c.stroke();
+        c.strokeStyle = `rgba(255,236,190,${0.25 + prog * 0.5})`;
+        c.lineWidth = 1.3;
         c.stroke();
       }
+      c.globalCompositeOperation = 'source-over';
+    }
+    c.restore();
+
+    // 림 라이트
+    c.lineJoin = 'round';
+    c.globalCompositeOperation = 'lighter';
+    polyPath(c, pts);
+    c.strokeStyle = 'rgba(130,205,255,0.14)';
+    c.lineWidth = 10;
+    c.stroke();
+    c.strokeStyle = 'rgba(185,232,255,0.32)';
+    c.lineWidth = 3.4;
+    c.stroke();
+    c.globalCompositeOperation = 'source-over';
+    polyPath(c, pts);
+    c.strokeStyle = 'rgba(226,246,255,0.92)';
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    // 빛 받는 윗변
+    c.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const p = pts[i];
+      if (i === 0) c.moveTo(p[0], p[1]); else c.lineTo(p[0], p[1]);
+    }
+    c.strokeStyle = 'rgba(255,255,255,0.6)';
+    c.lineWidth = 2.2;
+    c.stroke();
+
+    // 반짝임
+    for (const p of d.inner) {
+      const tw = Math.max(0, Math.sin(this.t * 2.3 + p.ph));
+      if (tw < 0.35) continue;
+      const s2 = R * 0.03 * tw;
+      c.save();
+      c.translate(p.x, p.y);
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = `rgba(255,250,235,${tw * 0.8})`;
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(-s2, 0); c.lineTo(s2, 0);
+      c.moveTo(0, -s2); c.lineTo(0, s2);
+      c.stroke();
       c.restore();
     }
   }
