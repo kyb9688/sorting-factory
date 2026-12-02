@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p1';
-import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p1';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p2';
+import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p2';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -897,6 +897,14 @@ export class Renderer {
     const cy = this.cy + off.y;
     const R = this.baseR;
     const floorY = this.cy + this.shape.ry * 0.92;
+    // 타이틀 — 로고를 가리지 않게 보스를 줄여 아래쪽에 세우고, 어둡게 가라앉힌다
+    const title = game.mode === 'title';
+    c.save();
+    if (title) {
+      c.translate(cx, cy + R * 0.5);
+      c.scale(0.66, 0.66);
+      c.translate(-cx, -cy);
+    }
 
     const frac = clamp(t.hp / t.maxHp, 0, 1);
     // 뒤 후광 — 체력이 줄수록 기운이 빠지고, 대신 틈에서 새는 빛이 강해진다
@@ -949,12 +957,12 @@ export class Renderer {
     } else {
       drawMesh(c, this.mesh, {
         cx, cy, rx: this.shape.rx * off.scale, ry: this.shape.ry * off.scale,
-        yaw, pitch, tier, alpha: 1, flash: off.flash, holes: this.holes,
-        buildClip: true, exposure: game.mode === 'title' ? 1.5 : 1,
-        rim: game.mode === 'title' ? 1.35 : 0.85,
+        yaw, pitch, tier, alpha: title ? 0.88 : 1, flash: off.flash, holes: this.holes,
+        buildClip: true, exposure: game.mode === 'title' ? 1.15 : 1,
+        dim: title ? 0.28 : 0, rim: game.mode === 'title' ? 1.2 : 0.85,
       });
     }
-    this.drawTierDeco(c, game, tier, cx, cy, effR, t);
+    if (!title) this.drawTierDeco(c, game, tier, cx, cy, effR, t);
 
     // 표면 하이라이트 — 회전에 따라 스페큘러가 미끄러진다 (고정된 얼룩이 아니라 광택으로 보이게)
     c.save();
@@ -986,6 +994,7 @@ export class Renderer {
       c.fillRect(cx - this.shape.rx * 1.1, cy - this.shape.ry * 1.1, this.shape.rx * 2.2, this.shape.ry * 2.2);
       c.restore();
     }
+    c.restore();
   }
 
   // 갈라진 몸통 — 베인 선을 기준으로 양쪽 반쪽을 반대 방향으로 밀어 그린다
@@ -1129,19 +1138,34 @@ export class Renderer {
       c.restore();
     } else if (kind === 'monolith') {
       c.save();
-      c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = `rgba(180,160,255,${0.26 + Math.sin(this.t * 1.2) * 0.08})`;
-      c.lineWidth = 1.6;
-      c.beginPath(); c.ellipse(cx, cy + R * 0.2, R * 1.28, R * 0.32, 0, 0, TAU); c.stroke();
-      c.strokeStyle = 'rgba(210,200,255,0.5)';
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * TAU + this.t * 0.3;
-        const ex = cx + Math.cos(a) * R * 1.28;
-        const ey = cy + R * 0.2 + Math.sin(a) * R * 0.32;
+      if (!clipToMesh(c, this.mesh)) {
         c.beginPath();
-        c.moveTo(ex, ey - 6); c.lineTo(ex, ey + 6);
-        c.stroke();
+        c.ellipse(cx, cy, this.shape.rx * 0.99, this.shape.ry * 0.99, 0, 0, TAU);
+        c.clip();
       }
+      c.globalCompositeOperation = 'lighter';
+      // 중앙의 룬 홈 — 밋밋한 판이 아니라 '새긴 비석'으로 읽힌다
+      const top = cy - this.shape.ry * 0.9, bot = cy + this.shape.ry * 0.86;
+      const wig = Math.sin(this.t * 0.5) * 3;
+      c.strokeStyle = `rgba(196,176,255,${0.34 + Math.sin(this.t * 1.2) * 0.08})`;
+      c.lineWidth = 2.6;
+      c.beginPath(); c.moveTo(cx + wig * 0.3, top); c.lineTo(cx - wig * 0.3, bot); c.stroke();
+      c.lineWidth = 1;
+      c.strokeStyle = 'rgba(232,224,255,0.32)';
+      for (let i = 0; i < 7; i++) {
+        const y = top + (bot - top) * ((i + 0.6) / 7);
+        const w = this.shape.rx * (0.2 + (i % 3) * 0.11);
+        c.beginPath(); c.moveTo(cx - w, y); c.lineTo(cx + w, y); c.stroke();
+      }
+      c.restore();
+      // 발치의 고리 — 비석이 바닥에 박혀 있음을 알린다
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = `rgba(180,160,255,${0.2 + Math.sin(this.t * 1.2) * 0.06})`;
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.ellipse(cx, cy + this.shape.ry * 0.86, this.shape.rx * 1.26, this.shape.ry * 0.18, 0, 0, TAU);
+      c.stroke();
       c.restore();
     }
 
