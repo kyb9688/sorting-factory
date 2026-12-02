@@ -513,8 +513,9 @@ export class UI {
     if (this.dom.srResult) {
       if (done) {
         const r = s.roulette;
-        const sign = r.deltaScore >= 0 ? '+' : '−';
-        this.dom.srResult.innerHTML = `<b style="color:${r.color}">${r.label} ×${r.mult}</b><span>${sign}${fmt(Math.abs(r.deltaScore))}점 · 총 <b>${fmt(s.score)}</b></span>`;
+        const d = Math.round(s.deltaScore || 0);
+        const sign = d >= 0 ? '+' : '−';
+        this.dom.srResult.innerHTML = `<b style="color:${r.color}">${r.label} ×${r.mult}</b><span>${sign}${fmt(Math.abs(d))}점 · 총 <b>${fmt(s.score)}</b></span>`;
       } else if (this.rouletteBusy) {
         this.dom.srResult.innerHTML = '<b class="spinning">바늘이 도는 중…</b>';
       } else {
@@ -717,11 +718,13 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
 
     // 스테이지
     const st = g.stage();
-    if (L.stage !== st.id) {
+    const supRate = Math.round(g.supplyInfo().rate);
+    if (L.stage !== st.id || L.supRate !== supRate) {
       d.stageNum.textContent = String(st.idx).padStart(2, '0');
       d.stageName.textContent = st.name;
-      d.stageGoal.textContent = `${Math.round(g.fx.time + (st.timeAdd || 0))}초 · 공급 ${Math.round(g.supplyInfo().rate)}/s`;
+      d.stageGoal.textContent = `${Math.round(g.fx.time + (st.timeAdd || 0))}초 · 공급 ${supRate}/s`;
       L.stage = st.id;
+      L.supRate = supRate;
     }
 
     // 웨이브
