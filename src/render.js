@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3d';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3d';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3e';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3e';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -1075,19 +1075,17 @@ export class Renderer {
         const x = cx + Math.cos(a) * R2 * d.r;
         const y = cy + Math.sin(a) * R2 * d.r * 0.42 + d.y * R2 * 0.5;
         const s = R2 * d.s * (0.7 + Math.sin(this.t * 1.6 + d.ph) * 0.3);
+        if (!Number.isFinite(s) || s <= 0.5 || s > 60) continue;
         c.save();
-        c.globalAlpha = 0.85;
+        c.globalAlpha = 0.8;
         c.translate(x, y);
         c.rotate(a + d.tilt);
-        c.beginPath();
-        c.moveTo(0, -s); c.lineTo(s * 0.9, s * 0.2); c.lineTo(0, s); c.lineTo(-s * 0.8, s * 0.1);
-        c.closePath();
-        c.fillStyle = 'rgba(28,34,44,0.92)';
-        c.fill();
+        c.fillStyle = 'rgba(30,36,46,0.92)';
+        c.fillRect(-s * 0.8, -s * 0.55, s * 1.6, s * 1.1);
         c.strokeStyle = tier.accent;
-        c.globalAlpha = 0.45;
+        c.globalAlpha = 0.35;
         c.lineWidth = 1;
-        c.stroke();
+        c.strokeRect(-s * 0.8, -s * 0.55, s * 1.6, s * 1.1);
         c.restore();
       }
     }
