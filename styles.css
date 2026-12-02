@@ -337,7 +337,7 @@ html, body {
 
 .relic-card {
   pointer-events: auto;
-  width: 84px;
+  width: 96px;
   padding: 12px 8px 10px;
   border-radius: 16px;
   border: 1px solid rgba(232, 192, 120, .22);
@@ -356,7 +356,7 @@ html, body {
   box-shadow: 0 12px 26px rgba(0, 0, 0, .5);
 }
 .relic-card .rc-ico { font-size: 22px; line-height: 1; }
-.relic-card .rc-tag { font-size: 10.5px; color: rgba(244, 234, 214, .72); letter-spacing: .02em; }
+.relic-card .rc-tag { font-size: 10px; white-space: nowrap; color: rgba(244, 234, 214, .72); letter-spacing: .02em; }
 .relic-card.locked { opacity: .28; filter: grayscale(1); cursor: default; }
 .relic-card.locked:hover { transform: none; border-color: rgba(232, 192, 120, .22); box-shadow: none; }
 

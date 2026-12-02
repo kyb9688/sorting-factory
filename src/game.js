@@ -249,7 +249,7 @@ export class Game {
       return {
         i, color: c, side: slot.side,
         x, y,
-        w: slot.side === 'top' ? bw * 1.45 : bw,
+        w: slot.side === 'top' ? bw * 1.3 : bw,
         h: bh,
         mouthX, mouthY,
         count: prev ? prev.count : 0,
@@ -1791,12 +1791,12 @@ export class Game {
       this.waveBonuses++;
       this.time = Math.min(this.time + RUN.waveBonus, this.timeMax + 20);
       if (this.renderer) {
-        this.renderer.banner && this.renderer.banner('WAVE ' + (this.wave - 1) + ' CLEAR', '+' + RUN.waveBonus + '초 · 공급이 더 쏟아진다', '#ffd75e');
+        this.renderer.banner && this.renderer.banner('+' + RUN.waveBonus + '초', '', '#ffd75e');
         this.renderer.addConfetti && this.renderer.addConfetti(18);
       }
       this.audio && this.audio.wave && this.audio.wave();
     } else if (this.renderer) {
-      this.renderer.banner && this.renderer.banner('WAVE ' + (this.wave - 1) + ' CLEAR', '보너스 시간은 여기까지', '#ffd75e');
+      this.renderer.banner && this.renderer.banner('WAVE ' + (this.wave - 1), '', '#ffd75e');
       this.audio && this.audio.wave && this.audio.wave();
     }
     // v16 — 웨이브 보너스는 '시간'이지 '물량'이 아니다. 초반 답답함을 지키려고 소량만 더 뿌린다.
@@ -2161,7 +2161,6 @@ export class Game {
     if (this.renderer) {
       this.renderer.addPop && this.renderer.addPop(g.x, g.y, COLORS[g.color].light, 26, 320);
       this.renderer.addRing && this.renderer.addRing(g.x, g.y, COLORS[g.color].glow, { r0: 8, r1: 92, life: 0.5, width: 5 });
-      this.renderer.addText && this.renderer.addText(g.x, g.y - 22, '원석 파쇄!', { color: COLORS[g.color].light, size: 15 });
       if (cause === 'shock') this.renderer.shake && this.renderer.shake(6);
     }
     this.audio && this.audio.shatter && this.audio.shatter();
