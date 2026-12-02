@@ -6,7 +6,7 @@ import {
   RELICS, RELIC_BY_ID, LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
   CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt,
   BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost, TIERS,
-} from './config.js?v=20261203v3f';
+} from './config.js?v=20261203v3g';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -251,19 +251,27 @@ export class UI {
       card.classList.toggle('locked', !unlocked);
       card.classList.toggle('sealed', sealed);
       card.classList.toggle('active', g.weapon === id && unlocked && !sealed);
-      const sub = card.querySelector('.en');
-      sub.textContent = sealed ? '봉인됨' : unlocked ? WEAPONS[id].hint : `${WEAPONS[id].unlockRound}라운드에 해금`;
-      const lv = card.querySelector('.lvl');
+      // 매 프레임 DOM을 다시 쓰지 않는다 — 값이 바뀔 때만 갱신
+      const label = sealed ? '봉인됨' : unlocked ? WEAPONS[id].hint : `${WEAPONS[id].unlockRound}라운드에 해금`;
+      if (card._label !== label) { card._label = label; card.querySelector('.en').textContent = label; }
       const n = (g.stars && g.stars[id]) || 0;
-      lv.innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, n) ? 'on' : ''}"></i>`).join('');
+      if (card._pips !== n) {
+        card._pips = n;
+        card.querySelector('.lvl').innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, n) ? 'on' : ''}"></i>`).join('');
+      }
     }
     const orb = this.weaponCards.orbital;
     if (orb) {
       const unlocked = g.round >= ORBITAL.unlockRound && g.stats.orbitalBlades > 0;
       orb.classList.toggle('locked', !unlocked && g.round < ORBITAL.unlockRound);
       orb.classList.toggle('active', unlocked);
-      orb.querySelector('.en').textContent = unlocked ? `${g.stats.orbitalBlades}기 회전` : `${ORBITAL.unlockRound}라운드에 해금`;
-      orb.querySelector('.lvl').innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, g.stats.orbitalBlades) ? 'on' : ''}"></i>`).join('');
+      const label = unlocked ? `${g.stats.orbitalBlades}기 회전` : `${ORBITAL.unlockRound}라운드에 해금`;
+      if (orb._label !== label) { orb._label = label; orb.querySelector('.en').textContent = label; }
+      const n = g.stats.orbitalBlades;
+      if (orb._pips !== n) {
+        orb._pips = n;
+        orb.querySelector('.lvl').innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, n) ? 'on' : ''}"></i>`).join('');
+      }
     }
   }
 
@@ -284,9 +292,10 @@ export class UI {
     const frac = g.timeFrac;
     this.dom.timeBar.style.width = (frac * 100).toFixed(1) + '%';
     this.dom.timerCap.classList.toggle('low', g.timeLeft <= 3.2);
-    this.dom.dpsText.textContent = fmt(g.dps);
-    this.dom.goldText.textContent = fmt(g.gold);
-    this.dom.coreText.textContent = fmt(g.save.cores);
+    const dpsTxt = fmt(g.dps), goldTxt = fmt(g.gold), coreTxt = fmt(g.save.cores);
+    if (this._dps !== dpsTxt) { this._dps = dpsTxt; this.dom.dpsText.textContent = dpsTxt; }
+    if (this._gold !== goldTxt) { this._gold = goldTxt; this.dom.goldText.textContent = goldTxt; }
+    if (this._core !== coreTxt) { this._core = coreTxt; this.dom.coreText.textContent = coreTxt; }
     const f = g.feverOn ? 100 : g.fever;
     this.dom.feverFill.style.width = f.toFixed(1) + '%';
     this.dom.feverWrap.classList.toggle('on', g.feverOn);

@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3f';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3f';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3g';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3g';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -267,7 +267,7 @@ export class Renderer {
     });
 
     // 데미지 숫자 — 모든 타격에 뜬다
-    if (this.popups.length < 34) {
+    if (this.popups.length < 20) {
       this.popups.push({
         x: x + (Math.random() - 0.5) * 30, y: y - 10,
         vx: (Math.random() - 0.5) * 170, vy: -330 - Math.random() * 130,
@@ -296,7 +296,7 @@ export class Renderer {
   }
 
   addCrack(x, y, game, ev) {
-    if (this.cracks.length > 18) this.cracks.shift();
+    if (this.cracks.length > 12) this.cracks.shift();
     const u = (x - this.cx) / this.shape.rx;
     const v = (y - this.cy) / this.shape.ry;
     if (u * u + v * v > 1.05) return;
@@ -640,11 +640,16 @@ export class Renderer {
 
     const t = this.t;
     const pulse = 0.78 + Math.sin(t * 0.55) * 0.22;
-    const rg = c.createRadialGradient(this.cx, this.cy + this.baseR * 0.1, 0, this.cx, this.cy, this.baseR * 3.4);
-    rg.addColorStop(0, tier.ambient || 'rgba(120,150,190,0.10)');
-    rg.addColorStop(0.55, 'rgba(0,0,0,0)');
+    // 그라디언트는 보스가 바뀔 때만 새로 만든다 (매 프레임 생성은 비싸다)
+    if (!this._ambGrad || this._ambKey !== tier.id) {
+      this._ambKey = tier.id;
+      const rg = c.createRadialGradient(this.cx, this.cy + this.baseR * 0.1, 0, this.cx, this.cy, this.baseR * 3.4);
+      rg.addColorStop(0, tier.ambient || 'rgba(120,150,190,0.10)');
+      rg.addColorStop(0.55, 'rgba(0,0,0,0)');
+      this._ambGrad = rg;
+    }
     c.globalAlpha = pulse;
-    c.fillStyle = rg;
+    c.fillStyle = this._ambGrad;
     c.fillRect(0, 0, w, h);
     c.globalAlpha = 1;
 
@@ -1034,6 +1039,10 @@ export class Renderer {
       c.restore();
     } else if (kind === 'crystal') {
       c.save();
+      // 표면 균열이 몸통 밖으로 나가지 않게 실루엣으로 자른다
+      c.beginPath();
+      c.ellipse(cx, cy, this.shape.rx * 0.99, this.shape.ry * 0.99, 0, 0, TAU);
+      c.clip();
       c.globalCompositeOperation = 'lighter';
       c.strokeStyle = `rgba(255,120,50,${0.22 + (1 - frac) * 0.34})`;
       c.lineWidth = 2;
@@ -1122,7 +1131,7 @@ export class Renderer {
       const heat = cr.heat;
       const grow = Math.min(1, cr.t * 6);
       // 녹아 내린 상처 자리 — 식어 가며 검게 남는다
-      if (heat > 0.03) {
+      if (heat > 0.03 && this.quality > 0.7) {
         c.globalCompositeOperation = 'lighter';
         const hr = (cr.heavy ? 30 : 18) * (0.6 + heat * 0.9);
         const g = c.createRadialGradient(cx + cr.u * rx, cy + cr.v * ry, 0, cx + cr.u * rx, cy + cr.v * ry, hr);
@@ -1450,6 +1459,7 @@ export class Renderer {
         c.stroke();
         c.restore();
       } else if (p.type === 'smoke') {
+        if (this.quality < 0.7) continue;
         const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(2, p.size));
         g.addColorStop(0, p.color);
         g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1556,7 +1566,7 @@ export class Renderer {
       const col = p.core ? '#c8b4ff' : p.gold ? '#ffd98a' : p.crit ? '#ffffff' : p.seal ? '#fff2cf' : '#ffe6bd';
       c.lineJoin = 'round';
       c.shadowColor = p.crit ? 'rgba(255,140,40,0.75)' : 'rgba(0,0,0,0.9)';
-      c.shadowBlur = p.crit ? 22 : 12;
+      c.shadowBlur = p.crit ? 16 : 0;
       c.lineWidth = Math.max(4, size * 0.26);
       c.strokeStyle = 'rgba(3,3,5,0.96)';
       c.strokeText(p.text, p.x, p.y);
@@ -1663,10 +1673,13 @@ export class Renderer {
   drawVignette() {
     const c = this.c;
     const w = this.w, h = this.h;
-    const g = c.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.3, w / 2, h * 0.45, Math.max(w, h) * 0.78);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.7)');
-    c.fillStyle = g;
+    if (!this._vigGrad) {
+      const g = c.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.3, w / 2, h * 0.45, Math.max(w, h) * 0.78);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.7)');
+      this._vigGrad = g;
+    }
+    c.fillStyle = this._vigGrad;
     c.fillRect(0, 0, w, h);
   }
 }

@@ -12,7 +12,7 @@
 //   · 코어 정수는 보스를 부술 때마다 쌓인다. 유물 뽑기 · 환생에 쓴다.
 //   · UI 문구는 전부 한글. 영문 표기는 내부 식별자로만 남긴다.
 
-export const CACHE = '20261203v3f';
+export const CACHE = '20261203v3g';
 export const SAVE_KEY = 'ssmonolith.steam.v2';
 export const VERSION = '3.1.0';
 
@@ -120,7 +120,7 @@ export const TIERS = [
     id: 'obsidian', from: 36, to: 50, hpMul: 2.95,
     kr: '흑요석 거신', tag: '거신',
     accent: '#ff9a4d', accent2: '#ff4d6d', ember: '#ffc98a',
-    body: '#43222e', body2: '#06030a', spec: 1.15, shine: 88, ambient: 'rgba(255,90,60,0.14)',
+    body: '#542934', body2: '#0a050b', spec: 1.15, shine: 88, ambient: 'rgba(255,90,60,0.14)',
     shape: 'crystal', rough: 0.015,
   },
   {
