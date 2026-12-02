@@ -1,8 +1,8 @@
 {
-  "name": "sssort-pc",
-  "productName": "SsSort",
-  "version": "13.0.0",
-  "description": "쓱싹 분류대 · Vortex Sweeper — PC / Steam desktop build (v13 reboot)",
+  "name": "monolith-crusher-pc",
+  "productName": "Monolith Crusher",
+  "version": "1.0.0",
+  "description": "MONOLITH CRUSHER — round-based monolith smashing incremental (PC / Steam desktop build)",
   "main": "electron-main.js",
   "author": "kyb9688",
   "license": "UNLICENSED",
@@ -18,8 +18,8 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "com.kyb9688.sssort",
-    "productName": "SsSort",
+    "appId": "com.kyb9688.monolithcrusher",
+    "productName": "Monolith Crusher",
     "asar": true,
     "directories": {
       "output": "dist",
@@ -47,14 +47,14 @@
       ]
     },
     "portable": {
-      "artifactName": "SsSort-${version}-portable.exe"
+      "artifactName": "MonolithCrusher-${version}-portable.exe"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "쓱싹 분류대",
-      "artifactName": "SsSort-${version}-setup.exe"
+      "shortcutName": "모노리스 크러셔",
+      "artifactName": "MonolithCrusher-${version}-setup.exe"
     }
   }
 }

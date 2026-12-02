@@ -1,4 +1,4 @@
-// 쓱싹 분류대 — Steam desktop wrapper (Electron).
+// MONOLITH CRUSHER — Steam desktop wrapper (Electron).
 // Loads the exact same static build that GitHub Pages serves, from ./app.
 // `npm run sync` copies ../../index.html, ../../styles.css and ../../src into ./app first.
 

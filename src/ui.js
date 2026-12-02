@@ -1,418 +1,384 @@
-// 쓱싹 분류대 v17 — PURE TABLE · 화면 담당
-//
-// v17의 화면 규칙:
-//   · 플레이 중 떠 있는 UI는 둥근 캡슐 3개 + 아이콘 4개뿐. 띠/선반/카드 없음.
-//   · 정산은 큰 점수 카운트업 + 마력 + 버튼 두 개.
-//   · 별자리는 아이콘 + 한 줄 키워드. 설명문은 쓰지 않는다.
-//   · 유물은 그림 카드 + 한 줄 태그, 그리고 진열장(도감)에서 한눈에.
+// MONOLITH CRUSHER — DOM UI (HUD · 단련 · 정산 · 연구소)
 
-import {
-  STAGES, STAGE_BY_ID, NODES, BRANCHES, EQUIPMENT, RELICS, RELIC_BY_ID,
-  RUN, fmt, fmtCompact, gradeFor, nodeCost
-} from './config.js?v=20261202v17i';
-import { NodeTreeView } from './tree.js?v=20261202v17i';
+import { LAB, WEAPONS, ORBITAL, tierForRound, formatNum, formatTime } from './config.js';
 
-const $id = (id) => document.getElementById(id);
-const FALLBACK = { textContent: '', classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, addEventListener() {}, getBoundingClientRect() { return { width: 0, height: 0, left: 0, top: 0 }; }, style: {} };
-const el = (id) => $id(id) || FALLBACK;
+const $ = (id) => document.getElementById(id);
 
 export class UI {
-  constructor(game) {
+  constructor(game, audio) {
     this.game = game;
-    this.dom = {
-      hud: el('hud'),
-      stage: el('stage'),
-      title: el('titleScreen'),
-      settle: el('settleScreen'),
-      tree: el('treeScreen'),
-      relics: el('relicScreen'),
-      settings: el('settingsModal'),
-      timerCapsule: el('timerCapsule'),
-      timeText: el('timeText'),
-      timeArc: el('timeArc'),
-      scoreText: el('scoreText'),
-      comboText: el('comboText'),
-      manaText: el('manaText'),
-      treeMana: el('treeMana'),
-      treeProgress: el('treeProgress'),
-      treePanel: el('treePanel'),
-      treeBadge: el('treeBadge')
-    };
-    this.settleOpen = false;
-    this.treeOpen = false;
-    this.relicsOpen = false;
-    this.countup = null;
-    this.lastHud = {};
-    this.toastEl = null;
+    this.audio = audio;
+    this.labOpen = false;
+    this.labReturn = 'title';
+    this.bannerT = 0;
     this.toastT = 0;
-
-    this.tree = new NodeTreeView($id('treeCanvas'), game, {
-      onSelect: (id) => this.updateTreePanel(id),
-      onBuy: (res) => this.onBuy(res)
-    });
-
-    this.bind();
-    this.buildRelicGrid();
-  }
-
-  // ─────────────────────────────────────────────────────────── 이벤트
-  bind() {
-    const on = (id, fn) => { const n = $id(id); if (n) n.addEventListener('click', fn); };
-    on('btnStart', () => this.startRun());
-    on('btnTitleTree', () => this.openTree());
-    on('btnTitleRelics', () => this.openRelics());
-    on('btnSettleTree', () => { this.hideSettlement(); this.openTree(); });
-    on('btnSettleAgain', () => { this.hideSettlement(); this.startRun(); });
-    on('btnTreeClose', () => this.closeTree());
-    on('btnTreeRun', () => { this.closeTree(); this.startRun(); });
-    on('btnBuyNode', () => this.tree.buySelected());
-    on('btnRelicClose', () => this.closeRelics());
-    on('btnRelics', () => this.openRelics());
-    on('btnTree', () => this.openTree());
-    on('btnSettings', () => this.openSettings());
-    on('btnSettingsClose', () => this.closeSettings());
-    on('btnSound', () => this.toggleSound());
-    on('setSound', () => this.toggleSound());
-    on('setShake', () => this.toggleShake());
-    on('btnReset', () => this.resetProgress());
-  }
-
-  // ─────────────────────────────────────────────────────────── 타이틀
-  showTitle() {
-    this.dom.title.classList.remove('hidden');
-    this.dom.hud.classList.add('hidden');
-    this.dom.settle.classList.add('hidden');
-    this.settleOpen = false;
-    this.syncTitleRecord();
-  }
-
-  hideTitle() {
-    this.dom.title.classList.add('hidden');
-  }
-
-  syncTitleRecord() {
-    const st = this.game.stage();
-    const best = this.game.state.best[st.id] || 0;
-    const sub = $id('startSub');
-    if (sub) sub.textContent = Math.round(this.game.fx.time) + '초 · ' + st.name;
-    const rec = $id('titleRecord');
-    if (rec) rec.textContent = best > 0 ? '최고 ' + fmt(best) : '';
-    const ver = $id('titleVersion');
-    if (ver) ver.textContent = 'v17 · PURE TABLE';
-  }
-
-  // ─────────────────────────────────────────────────────────── 런
-  startRun(stageId) {
-    const g = this.game;
-    const id = stageId || g.state.stage || 'wood';
-    const res = g.startRun(id);
-    if (!res.ok) {
-      // 잠긴 테이블이면 열린 가장 높은 테이블로
-      const first = g.unlockedStages().slice(-1)[0];
-      if (first) g.startRun(first.id);
-      else return;
-    }
-    this.hideTitle();
-    this.hideSettlement();
-    this.dom.hud.classList.remove('hidden');
-    this.hideToast();
-  }
-
-  // ─────────────────────────────────────────────────────────── 정산
-  showSettlement(summary) {
-    if (!summary) return;
-    this.settleOpen = true;
-    // 캔버스 위에 남은 글자/파동을 지워 정산 화면을 깨끗하게
-    if (this.game.renderer && this.game.renderer.clearFX) this.game.renderer.clearFX();
-    this.dom.settle.classList.remove('hidden');
-    this.dom.hud.classList.add('hidden');
-    const rank = $id('stRank');
-    if (rank) rank.textContent = summary.rank + (summary.best ? ' · BEST' : '');
-    const mana = $id('stMana');
-    if (mana) mana.textContent = '+' + fmt(summary.mana);
-    const strip = $id('stStrip');
-    if (strip) {
-      const bits = [];
-      bits.push(fmt(summary.collected) + '알');
-      if (summary.maxCombo > 8) bits.push('콤보 ' + fmt(summary.maxCombo));
-      if (summary.bumps) bits.push('분열 ' + summary.bumps);
-      if (summary.jackpots) bits.push('잭팟 ' + summary.jackpots);
-      strip.textContent = bits.join('   ·   ');
-    }
-    this.countup = { t: 0, dur: 1.15, to: summary.score, el: $id('stScore'), done: false };
-    if (this.countup.el) this.countup.el.textContent = '0';
-    this.renderRelicOffer(summary);
-    this.syncRelicBadge();
-  }
-
-  renderRelicOffer() {
-    const wrap = $id('stRelicWrap');
-    const row = $id('stRelicRow');
-    const offer = (this.game.relicOffer || []).map((id) => RELIC_BY_ID[id]).filter(Boolean);
-    if (!wrap || !row) return;
-    row.innerHTML = '';
-    if (!offer.length) { wrap.classList.add('hidden'); return; }
-    wrap.classList.remove('hidden');
-    for (const r of offer) {
-      const btn = document.createElement('button');
-      btn.className = 'relic-card';
-      btn.innerHTML = '<span class="rc-ico" style="color:' + r.tone + '">' + r.icon + '</span>'
-        + '<span class="rc-tag">' + (r.tag || r.name) + '</span>';
-      btn.addEventListener('click', () => this.pickRelic(r.id));
-      row.appendChild(btn);
-    }
-  }
-
-  pickRelic(id) {
-    const res = this.game.chooseRelic(id);
-    if (!res.ok) return;
-    this.game.relicOffer = [];
-    const wrap = $id('stRelicWrap');
-    if (wrap) wrap.classList.add('hidden');
-    this.buildRelicGrid();
-    this.syncRelicBadge();
-    this.game.audio && this.game.audio.relic && this.game.audio.relic();
-  }
-
-  hideSettlement() {
-    this.settleOpen = false;
-    this.dom.settle.classList.add('hidden');
-    this.countup = null;
-  }
-
-  // ─────────────────────────────────────────────────────────── 별자리
-  openTree() {
-    if (this.settleOpen) this.hideSettlement();
-    if (this.game.mode === 'run') return;
-    this.dom.title.classList.add('hidden');
-    this.treeOpen = true;
-    this.dom.tree.classList.remove('hidden');
-    this.dom.hud.classList.add('hidden');
-    this.tree.resize();
-    this.syncTree();
-  }
-
-  closeTree() {
-    this.treeOpen = false;
-    this.dom.tree.classList.add('hidden');
-    if (this.game.mode === 'title' || this.game.mode === 'settle') this.dom.title.classList.remove('hidden');
-    else this.dom.hud.classList.remove('hidden');
-    this.syncTitleRecord();
-  }
-
-  syncTree() {
-    const g = this.game;
-    const owned = g.state.owned.length;
-    const t = $id('treeMana');
-    if (t) t.textContent = fmt(g.state.mana);
-    const p = $id('treeProgress');
-    if (p) p.textContent = owned + ' / ' + NODES.length;
-    const sub = $id('treeRunSub');
-    if (sub) sub.textContent = Math.round(g.fx.time) + '초';
-    this.syncRelicBadge();
-  }
-
-  updateTreePanel(id) {
-    const info = this.tree.panelInfo(id);
-    const panel = $id('treePanel');
-    if (!panel || !info) return;
-    panel.classList.remove('hidden');
-    const set = (eid, txt, cls) => {
-      const n = $id(eid);
-      if (!n) return;
-      n.textContent = txt;
-      if (cls !== undefined) n.className = cls;
+    this.lastMode = '';
+    this.weaponCards = {};
+    this.dom = {
+      hud: $('hud'), roundNum: $('roundNum'), tierTag: $('tierTag'),
+      timeText: $('timeText'), timeBar: $('timeBar'), timerCap: document.querySelector('.capsule.timer'),
+      scoreText: $('scoreText'), manaText: $('manaText'), manaNeed: $('manaNeed'),
+      weaponBar: $('weaponBar'),
+      title: $('title'), titleRecord: $('titleRecord'), titleStardust: $('titleStardust'),
+      forge: $('forge'), forgeCards: $('forgeCards'), forgeMana: $('forgeMana'), forgeCost: $('forgeCost'),
+      results: $('results'), resRound: $('resRound'), resScore: $('resScore'), resDamage: $('resDamage'),
+      resCrits: $('resCrits'), resBank: $('resBank'), resStardust: $('resStardust'), resTotal: $('resTotal'),
+      resBest: $('resBest'), labStardustRes: $('labStardustRes'),
+      lab: $('lab'), labGrid: $('labGrid'), labStardust: $('labStardust'), labProgress: $('labProgress'),
+      pause: $('pause'), banner: $('banner'), bannerMain: $('bannerMain'), bannerSub: $('bannerSub'),
+      toast: $('toast'),
     };
-    set('tpIcon', info.node.icon || '✦');
-    set('tpName', info.node.name);
-    set('tpKey', info.node.key || '');
-    const cost = $id('tpCost');
-    if (cost) {
-      cost.textContent = info.owned ? '해금됨' : fmt(info.cost);
-      cost.className = 'tp-cost' + (!info.owned && !info.affordable ? ' too-much' : '');
-    }
-    const btn = $id('btnBuyNode');
-    if (btn) {
-      btn.classList.toggle('hidden', info.owned);
-      const main = btn.querySelector('.bb-main');
-      if (main) main.textContent = info.canBuy ? '해금' : (info.reason === 'mana' ? '마력 부족' : '잠김');
-    }
-    let state = '';
-    if (info.owned) state = '해금됨';
-    else if (!info.unlocked) state = '앞 노드를 먼저';
-    set('tpState', state);
-    this.tree.draw(0);
+    this.buildWeaponBar();
+    this.bind();
   }
 
-  onBuy(res) {
-    if (!res || !res.ok) return;
-    this.syncTree();
-    this.updateTreePanel(res.node.id);
-    this.game.audio && this.game.audio.buy && this.game.audio.buy(res.node);
+  bind() {
+    $('btnStart').addEventListener('click', () => { this.audio.ui(); this.startRun(); });
+    $('btnRetry').addEventListener('click', () => { this.audio.ui(); this.startRun(); });
+    $('btnLabTitle').addEventListener('click', () => { this.audio.ui(); this.openLab('title'); });
+    $('btnLab').addEventListener('click', () => { this.audio.ui(); this.openLab('results'); });
+    $('btnLabClose').addEventListener('click', () => { this.audio.ui(); this.closeLab(); });
+    $('btnSkip').addEventListener('click', () => { this.audio.ui(); this.game.skipForge(); });
+    $('btnResume').addEventListener('click', () => { this.audio.ui(); this.closePause(); });
+    $('btnQuit').addEventListener('click', () => {
+      this.audio.ui();
+      this.closePause();
+      this.game.abandon();
+    });
+    this.dom.forgeCards.addEventListener('click', (e) => {
+      const card = e.target.closest('.card');
+      if (!card) return;
+      const i = Number(card.dataset.i);
+      if (!this.game.canAffordCard()) { this.audio.error(); this.bump(card); return; }
+      if (this.game.pickCard(i)) this.audio.card();
+    });
+    this.dom.labGrid.addEventListener('click', (e) => {
+      const node = e.target.closest('.node');
+      if (!node) return;
+      const id = node.dataset.id;
+      if (this.game.buyLab(id)) {
+        this.audio.buy();
+        this.renderLab();
+        this.renderTitleMeta();
+      } else {
+        this.audio.error();
+        node.animate([{ transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 180 });
+      }
+    });
   }
 
-  // ─────────────────────────────────────────────────────────── 유물 도감
-  buildRelicGrid() {
-    const grid = $id('relicGrid');
-    if (!grid) return;
-    const equipped = new Set(this.game.state.relics || []);
-    // 장착한 유물은 반드시 '발견'으로 센다(불러오기 후에도 0/16으로 보이지 않게)
-    const seen = new Set([...(this.game.state.relicSeen || []), ...equipped]);
-    grid.innerHTML = '';
-    for (const r of RELICS) {
-      const has = seen.has(r.id) || equipped.has(r.id);
-      const card = document.createElement('div');
-      card.className = 'relic-card' + (has ? '' : ' locked');
-      card.innerHTML = '<span class="rc-ico" style="color:' + (has ? r.tone : '#8a7a63') + '">' + (has ? r.icon : '?') + '</span>'
-        + '<span class="rc-tag">' + (has ? (r.tag || '') : '???') + '</span>'
-        + '<span class="rc-name">' + (has ? r.name : '미발견') + '</span>';
-      grid.appendChild(card);
-    }
-    const c = $id('relicCount');
-    if (c) c.textContent = seen.size + ' / ' + RELICS.length;
+  bump(el) {
+    el.animate([{ transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 200 });
   }
 
-  openRelics() {
-    if (this.game.mode === 'run') return;
-    if (this.treeOpen) this.closeTree();
-    if (this.settleOpen) this.hideSettlement();
-    this.buildRelicGrid();
+  startRun() {
+    this.game.startRun();
+    this.hideAll();
+    this.dom.hud.classList.remove('hidden');
+    this.syncWeaponBar(true);
+    this.showBanner(`ROUND ${this.game.round}`, tierForRound(this.game.round).tag);
+  }
+
+  hideAll() {
     this.dom.title.classList.add('hidden');
-    this.relicsOpen = true;
-    this.dom.relics.classList.remove('hidden');
+    this.dom.forge.classList.add('hidden');
+    this.dom.results.classList.add('hidden');
+    this.dom.lab.classList.add('hidden');
+    this.dom.pause.classList.add('hidden');
     this.dom.hud.classList.add('hidden');
+    this.labOpen = false;
   }
 
-  closeRelics() {
-    this.relicsOpen = false;
-    this.dom.relics.classList.add('hidden');
-    if (this.game.mode === 'title' || this.game.mode === 'settle') this.dom.title.classList.remove('hidden');
-    else this.dom.hud.classList.remove('hidden');
+  // ───────────────────────────────────────────── HUD
+  buildWeaponBar() {
+    const defs = [
+      { id: 'blade', key: '1' },
+      { id: 'hammer', key: '2' },
+      { id: 'drill', key: '3' },
+      { id: 'orbital', key: '—' },
+    ];
+    this.dom.weaponBar.innerHTML = '';
+    for (const d of defs) {
+      const el = document.createElement('div');
+      el.className = 'wcard';
+      el.dataset.id = d.id;
+      if (d.id === 'orbital') {
+        el.innerHTML = `
+          <div class="wc-top"><span class="key">—</span><span class="glyph">◎</span><span class="name">궤도 칼날</span></div>
+          <span class="en">ORBITALS · AUTO</span>
+          <div class="lvl"></div>`;
+      } else {
+        const w = WEAPONS[d.id];
+        el.innerHTML = `
+          <div class="wc-top"><span class="key">${d.key}</span><span class="glyph">${w.glyph}</span><span class="name">${w.kr}</span></div>
+          <span class="en">${w.en} · R${w.unlockRound}</span>
+          <div class="lvl"></div>`;
+        el.addEventListener('click', () => {
+          if (this.game.mode !== 'run') return;
+          if (this.game.switchWeapon(d.id)) this.audio.ui();
+        });
+      }
+      this.dom.weaponBar.appendChild(el);
+      this.weaponCards[d.id] = el;
+    }
   }
 
-  syncRelicBadge() {
-    const b = $id('treeBadge');
-    if (!b) return;
-    const can = this.game.state.mana > 0 && NODES.some((n) => this.game.state.owned.indexOf(n.id) < 0 && nodeCost(n) <= this.game.state.mana && (n.req || []).every((r) => this.game.state.owned.indexOf(r) >= 0));
-    b.classList.toggle('hidden', !can);
-  }
-
-  // ─────────────────────────────────────────────────────────── 설정
-  openSettings() { this.dom.settings.classList.remove('hidden'); this.dom.hud.classList.add('hidden'); }
-  closeSettings() {
-    this.dom.settings.classList.add('hidden');
-    if (this.game.mode === 'run') this.dom.hud.classList.remove('hidden');
-  }
-  toggleShake() {
+  syncWeaponBar(force = false) {
     const g = this.game;
-    g.state.settings.shake = !g.state.settings.shake;
-    this.syncSound();
-    g.save();
+    for (const id of ['blade', 'hammer', 'drill']) {
+      const el = this.weaponCards[id];
+      if (!el) continue;
+      const unlocked = g.isUnlocked(id);
+      el.classList.toggle('locked', !unlocked);
+      el.classList.toggle('active', g.weapon === id && unlocked);
+      const lock = el.querySelector('.lock');
+      if (!unlocked) {
+        if (!lock) {
+          const s = document.createElement('span');
+          s.className = 'lock';
+          s.textContent = 'R' + WEAPONS[id].unlockRound;
+          el.appendChild(s);
+        }
+      } else if (lock) lock.remove();
+      // 레벨 표시: 이번 런에서 그 무기 카드가 몇 번 나왔는지
+      const lv = (g.owned && g.owned[id]) || 0;
+      const lvl = el.querySelector('.lvl');
+      if (lvl && lvl.childElementCount !== 5) lvl.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+      if (lvl) [...lvl.children].forEach((c, i) => c.classList.toggle('on', i < Math.min(5, lv)));
+    }
+    const orb = this.weaponCards.orbital;
+    if (orb) {
+      const on = g.orbitalActive();
+      orb.classList.toggle('locked', !on);
+      orb.classList.toggle('active', on);
+      const lock = orb.querySelector('.lock');
+      if (!on) {
+        if (!lock) {
+          const s = document.createElement('span');
+          s.className = 'lock';
+          s.textContent = 'R' + ORBITAL.unlockRound;
+          orb.appendChild(s);
+        }
+      } else if (lock) lock.remove();
+      const lvl = orb.querySelector('.lvl');
+      if (lvl && lvl.childElementCount !== Math.max(2, g.stats.orbitalBlades)) {
+        lvl.innerHTML = Array.from({ length: Math.max(2, g.stats.orbitalBlades) }, () => '<i class="on"></i>').join('');
+      }
+    }
   }
-  toggleSound() {
+
+  syncHud() {
     const g = this.game;
-    g.state.muted = !g.state.muted;
-    g.audio && g.audio.setMuted && g.audio.setMuted(g.state.muted);
-    this.syncSound();
-    g.save();
-  }
-  syncSound() {
-    const s = $id('setSound');
-    if (s) s.classList.toggle('on', !this.game.state.muted);
-    const k = $id('setShake');
-    if (k) k.classList.toggle('on', !!this.game.state.settings.shake);
-    const b = $id('btnSound');
-    if (b) b.style.opacity = this.game.state.muted ? '.4' : '1';
-  }
-  resetProgress() {
-    this.game.resetProgress();
-    this.closeSettings();
-    this.buildRelicGrid();
-    this.showTitle();
-    this.syncAll();
+    const tier = tierForRound(g.round);
+    this.dom.roundNum.textContent = g.round;
+    this.dom.tierTag.textContent = tier.tag;
+    this.dom.timeText.textContent = formatTime(Math.ceil(g.timeLeft));
+    const frac = Math.max(0, Math.min(1, g.timeLeft / Math.max(1, g.timeMax)));
+    this.dom.timeBar.style.width = (frac * 100).toFixed(1) + '%';
+    this.dom.timerCap.classList.toggle('low', g.timeLeft <= 15);
+    this.dom.scoreText.textContent = formatNum(g.score);
+    this.dom.manaText.textContent = formatNum(g.mana);
+    const need = Math.round(g.mana >= 0 && g.forge ? g.forge.cost : 0);
+    this.dom.manaNeed.textContent = need ? `/ ${formatNum(need)}` : '';
+    this.syncWeaponBar();
+
+    if (g.weapon !== 'orbital') {
+      const el = this.weaponCards[g.weapon];
+      if (el) {
+        const w = WEAPONS[g.weapon];
+        const cd = g.cd[g.weapon] || 0;
+        const max = w.hitCd / (g.stats.speed || 1);
+        const bar = el.querySelector('.cd') || (() => {
+          const b = document.createElement('div');
+          b.className = 'cd';
+          el.appendChild(b);
+          return b;
+        })();
+        bar.style.width = Math.max(0, Math.min(1, cd / max)) * 100 + '%';
+      }
+    }
   }
 
-  isOverlayOpen() {
-    return this.treeOpen || this.settleOpen || this.relicsOpen || !this.dom.settings.classList.contains('hidden') || !this.dom.title.classList.contains('hidden');
+  // ───────────────────────────────────────────── 단련
+  showForge() {
+    const g = this.game;
+    const f = g.forge;
+    if (!f) return;
+    this.dom.forge.classList.remove('hidden');
+    this.dom.forgeMana.textContent = formatNum(g.mana);
+    this.dom.forgeCost.textContent = `/ ${formatNum(f.cost)}`;
+    const afford = g.mana >= f.cost;
+    this.dom.forgeCards.innerHTML = f.options.map((card, i) => {
+      const owned = (g.owned[card.id] || 0);
+      return `
+      <button class="card ${card.rarity > 1 ? 'rare' : ''} ${afford ? '' : 'poor'}" data-i="${i}">
+        ${owned ? `<span class="c-owned">×${owned}</span>` : ''}
+        <span class="c-glyph">${card.glyph}</span>
+        <div class="c-name">${card.name}</div>
+        <div class="c-en">${card.en}</div>
+        <div class="c-desc">${card.desc()}</div>
+        <div class="c-foot"><span class="c-cost">✦ ${formatNum(f.cost)}</span><span class="c-key">${i + 1}</span></div>
+      </button>`;
+    }).join('');
   }
 
-  // ─────────────────────────────────────────────────────────── 매 프레임
+  hideForge() {
+    this.dom.forge.classList.add('hidden');
+  }
+
+  // ───────────────────────────────────────────── 결과
+  showResults(result) {
+    const r = result || this.game.lastResult;
+    if (!r) return;
+    this.hideAll();
+    this.dom.hud.classList.add('hidden');
+    this.dom.results.classList.remove('hidden');
+    this.dom.resRound.textContent = r.round;
+    this.dom.resScore.textContent = formatNum(r.score);
+    this.dom.resDamage.textContent = formatNum(r.damage);
+    this.dom.resCrits.textContent = formatNum(r.crits);
+    this.dom.resBank.textContent = formatNum(r.bank);
+    this.dom.resStardust.textContent = formatNum(r.gained);
+    this.dom.resTotal.textContent = `보유 ${formatNum(r.stardust)}`;
+    this.dom.labStardustRes.textContent = `✦ ${formatNum(r.stardust)}`;
+    this.dom.resBest.classList.toggle('hidden', !r.best);
+  }
+
+  // ───────────────────────────────────────────── 연구소
+  openLab(from = 'title') {
+    this.labReturn = from;
+    this.labOpen = true;
+    this.dom.title.classList.add('hidden');
+    this.dom.results.classList.add('hidden');
+    this.dom.lab.classList.remove('hidden');
+    this.renderLab();
+  }
+
+  closeLab() {
+    this.labOpen = false;
+    this.dom.lab.classList.add('hidden');
+    if (this.game.mode === 'results') this.dom.results.classList.remove('hidden');
+    else this.dom.title.classList.remove('hidden');
+  }
+
+  renderLab() {
+    const g = this.game;
+    const s = g.save;
+    this.dom.labStardust.textContent = formatNum(s.stardust);
+    const prog = g.labProgress();
+    this.dom.labProgress.textContent = Math.round(prog.frac * 100) + '%';
+    this.dom.labGrid.innerHTML = LAB.map((node) => {
+      const lv = g.labLevel(node.id);
+      const maxed = lv >= node.max;
+      const cost = g.labNextCost(node.id);
+      const poor = !maxed && s.stardust < cost;
+      const pips = Array.from({ length: node.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+      return `
+        <button class="node ${maxed ? 'max' : ''} ${poor ? 'poor' : ''}" data-id="${node.id}">
+          <div class="n-top"><span class="n-glyph">${node.glyph}</span><span class="n-lv">${lv} / ${node.max}</span></div>
+          <div class="n-name">${node.name}</div>
+          <div class="n-en">${node.en}</div>
+          <div class="n-eff">${node.effect(lv) || node.desc}</div>
+          <div class="n-pips">${pips}</div>
+          ${maxed ? '<span class="n-cost">MAX</span>' : `<span class="n-cost ${poor ? 'no' : ''}">✦ ${formatNum(cost)}</span>`}
+        </button>`;
+    }).join('');
+  }
+
+  renderTitleMeta() {
+    const s = this.game.save;
+    this.dom.titleRecord.textContent = s.best.round > 0
+      ? `최고 기록 · ROUND ${s.best.round} · ${formatNum(s.best.score)}`
+      : '아직 기록이 없다. 첫 모노리스를 부숴라.';
+    this.dom.titleStardust.textContent = `✦ ${formatNum(s.stardust)}`;
+  }
+
+  // ───────────────────────────────────────────── 배너 / 토스트
+  showBanner(main, sub = '', ms = 1500) {
+    this.dom.bannerMain.textContent = main;
+    this.dom.bannerSub.textContent = sub;
+    this.dom.banner.classList.remove('hidden');
+    this.bannerT = ms / 1000;
+    this.dom.banner.style.animation = 'none';
+    void this.dom.banner.offsetWidth;
+    this.dom.banner.style.animation = '';
+  }
+
+  toast(text, ms = 1800) {
+    this.dom.toast.textContent = text;
+    this.dom.toast.classList.remove('hidden');
+    this.toastT = ms / 1000;
+  }
+
+  // ───────────────────────────────────────────── 일시정지
+  openPause() {
+    if (this.game.mode !== 'run') return;
+    this.game.paused = true;
+    this.dom.pause.classList.remove('hidden');
+  }
+
+  closePause() {
+    this.game.paused = false;
+    this.dom.pause.classList.add('hidden');
+  }
+
+  get paused() { return this.game.paused; }
+
+  // ───────────────────────────────────────────── 매 프레임
   update(dt) {
     const g = this.game;
-    const d = dt || 0.016;
-
-    if (this.countup && !this.countup.done) {
-      this.countup.t += d;
-      const k = Math.min(1, this.countup.t / this.countup.dur);
-      const eased = 1 - Math.pow(1 - k, 3);
-      const v = Math.round(this.countup.to * eased);
-      if (this.countup.el) this.countup.el.textContent = fmt(v);
-      if (k >= 1) this.countup.done = true;
+    if (this.bannerT > 0) {
+      this.bannerT -= dt;
+      if (this.bannerT <= 0) this.dom.banner.classList.add('hidden');
     }
-
-    if (this.treeOpen) { this.tree.update(d); this.tree.draw(d); return; }
-    if (this.settleOpen || !this.dom.settings.classList.contains('hidden') || this.relicsOpen) return;
-
-    // HUD — 값이 바뀔 때만 DOM을 만진다
-    const time = Math.max(0, g.time);
-    const tStr = time >= 10 ? String(Math.ceil(time)) : time.toFixed(1);
-    if (this.lastHud.t !== tStr) {
-      this.lastHud.t = tStr;
-      this.dom.timeText.textContent = tStr;
-      const max = Math.max(1, g.timeMax);
-      const arc = this.dom.timeArc;
-      if (arc) arc.style.strokeDashoffset = String(119.4 * (1 - Math.min(1, time / max)));
-      this.dom.timerCapsule.classList.toggle('warn', time <= RUN.warnTime);
-    }
-    const sStr = fmtCompact(g.score);
-    if (this.lastHud.s !== sStr) {
-      this.lastHud.s = sStr;
-      this.dom.scoreText.textContent = sStr;
-    }
-    const combo = g.comboInfo();
-    const cStr = combo.mult > 1.001 ? '×' + combo.mult.toFixed(1) : '';
-    if (this.lastHud.c !== cStr) {
-      this.lastHud.c = cStr;
-      this.dom.comboText.textContent = cStr;
-      this.dom.comboText.classList.toggle('hidden', !cStr);
-    }
-    const mStr = fmtCompact(g.state.mana);
-    if (this.lastHud.m !== mStr) {
-      this.lastHud.m = mStr;
-      this.dom.manaText.textContent = mStr;
-      this.syncRelicBadge();
-    }
-
-    // 미세 토스트
     if (this.toastT > 0) {
-      this.toastT -= d;
-      if (this.toastEl) this.toastEl.style.opacity = String(Math.min(1, this.toastT * 2));
-      if (this.toastT <= 0) this.hideToast();
+      this.toastT -= dt;
+      if (this.toastT <= 0) this.dom.toast.classList.add('hidden');
+    }
+    if (g.mode === 'run' || g.mode === 'break' || g.mode === 'forge' || g.mode === 'ending') {
+      this.dom.hud.classList.remove('hidden');
+      this.syncHud();
+    }
+    if (g.mode !== this.lastMode) {
+      this.onMode(g.mode);
+      this.lastMode = g.mode;
     }
   }
 
-  // 아이콘 옆에 아주 짧게 뜨는 한 줄(남용 금지)
-  toast(msg) {
-    if (!this.toastEl) {
-      const n = document.createElement('div');
-      n.style.cssText = 'position:fixed;left:50%;bottom:36px;transform:translateX(-50%);padding:9px 16px;border-radius:999px;background:rgba(18,12,8,.86);border:1px solid rgba(232,192,120,.22);color:#f4ead6;font-size:12px;z-index:60;transition:opacity .2s';
-      document.body.appendChild(n);
-      this.toastEl = n;
+  onMode(mode) {
+    const g = this.game;
+    if (mode === 'run') {
+      this.dom.forge.classList.add('hidden');
+      this.dom.results.classList.add('hidden');
+      this.dom.hud.classList.remove('hidden');
+    } else if (mode === 'forge') {
+      this.showForge();
+    } else if (mode === 'results') {
+      this.hideForge();
+      this.showResults(g.lastResult);
+    } else if (mode === 'title') {
+      this.dom.hud.classList.add('hidden');
+      this.dom.title.classList.remove('hidden');
+      this.renderTitleMeta();
     }
-    this.toastEl.textContent = msg;
-    this.toastEl.style.opacity = '1';
-    this.toastT = 1.8;
   }
 
-  hideToast() {
-    if (this.toastEl) this.toastEl.style.opacity = '0';
-    this.toastT = 0;
-  }
-
-  syncAll() {
-    this.syncSound();
-    this.syncTitleRecord();
-    this.syncTree();
-    this.buildRelicGrid();
+  handleEvents(events) {
+    for (const ev of events) {
+      if (ev.type === 'tier') {
+        this.showBanner(ev.tier.kr, ev.tier.en, 1700);
+        this.audio.tierIn();
+      } else if (ev.type === 'unlock') {
+        const names = ev.list.map((id) => (id === 'orbital' ? '궤도 칼날' : WEAPONS[id].kr));
+        this.toast(`${names.join(' · ')} 해금`, 2200);
+        this.audio.unlock();
+      } else if (ev.type === 'clear') {
+        this.showBanner('ROUND CLEAR', `+${ev.bonus}초`, 1300);
+      } else if (ev.type === 'card') {
+        this.toast(`${ev.name} 각인`, 1400);
+      } else if (ev.type === 'break') {
+        // 배너는 clear에서
+      }
+    }
   }
 }

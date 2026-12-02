@@ -1,23 +1,21 @@
-// 쓱싹 분류대 v17 — PURE TABLE QA
+// MONOLITH CRUSHER — QA
 //
 //   node test/qa.mjs
 //
-// v17의 약속을 하나씩 확인한다:
-//   · 그릇은 좌·우(5색이면 위) 벽에 멀리 떨어져 있다
-//   · 공급은 위 슈트가 아니라 테이블 전체에 흩뿌려지는 무더기다
-//   · 첫 판(25초)을 끝내면 2~3개의 별자리 노드를 바로 찍을 수 있다
-//   · 범퍼는 배율 원이 아니라 콩알을 쪼개는 분열 범퍼다
-//   · 화면은 캔버스가 거의 전부이고, 글자는 최소다
-//   · 저장 키는 sssort.v17로 분리되어 첫판부터 새로 체감한다
+// 게임의 약속을 하나씩 확인한다:
+//   · 라운드마다 거대한 타겟 하나, 부수면 다음 라운드로
+//   · 1~5 원석 · 6~10 금고 · 11~15 반응로 · 16+ 성물
+//   · 검기 → 해머 → 드릴 → 궤도 순서로 해금
+//   · 단련 카드는 마나로 사고, 즉시 세진다
+//   · 세이브 키는 ssmonolith.v1 하나, 연구소는 영구
 
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const V = '20261202v17i';
-const mod = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${V}`;
+const mod = (rel) => pathToFileURL(join(REPO, rel)).href;
 
 let pass = 0;
 const fails = [];
@@ -32,552 +30,502 @@ function eq(name, got, want) {
 function near(name, got, want, tol) {
   return check(name, Math.abs(got - want) <= tol, `got ${got} want ${want}±${tol}`);
 }
+function gt(name, got, min) {
+  return check(name, got > min, `got ${got} want > ${min}`);
+}
+function lt(name, got, max) {
+  return check(name, got < max, `got ${got} want < ${max}`);
+}
 
-// ─────────────────────────────────────────────────────── 모듈/스텁
+// ───────────────────────────────────────────────────── 모듈
 const CFG = await import(mod('src/config.js'));
-const { Game } = await import(mod('src/game.js'));
-const { NodeTreeView } = await import(mod('src/tree.js')).catch(() => ({ NodeTreeView: null }));
+const { Monolith } = await import(mod('src/game.js'));
+const RENDER = await import(mod('src/render.js'));
+
 const {
-  VERSION, VERSION_LABEL, SAVE_KEY, SAVE_VERSION, RUN, SUPPLY, TABLE, BOWL_SLOTS, PINBALL,
-  NODES, NODE_BY_ID, LINKS, BRANCHES, COLORS, STAGES, RELICS, RELIC_BY_ID, RELIC_UNLOCK_RUNS,
-  EQUIPMENT, SWIPE, BOWL, RELIC_SLOTS_BASE, nodeCost, computeEffects, canBuy, isUnlocked,
-  comboTier, gradeFor, fmt, fmtCompact, waveGoal, totalTreeCost
+  SAVE_KEY, CACHE, RUN, TIERS, WEAPONS, WEAPON_ORDER, ORBITAL, CARDS, LAB,
+  tierForRound, targetMaxHp, timeBonusForRound, cardCost, labCost, labMaxTotal,
+  createSave, normalizeSave, serializableSave, loadSaveFrom, saveTo,
+  formatNum, formatTime, mulberry32, LAB_BY_ID,
 } = CFG;
 
-const renderer = {
-  addPop() {}, addRing() {}, addText() {}, addBolt() {}, addConfetti() {},
-  banner() {}, fountain() {}, flash() {}, shake() {}, layout() {}, setSize() {},
-  clearFX() {}, draw() {}, setHint() {}
-};
-const audio = new Proxy({}, { get: () => () => {} });
-
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+function storageStub(initial) {
+  const map = new Map(Object.entries(initial || {}));
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => { map.set(k, String(v)); },
+    removeItem: (k) => { map.delete(k); },
+    _map: map,
   };
 }
 
-function newGame(seed = 7) {
-  const rng = mulberry32(seed);
-  const g = new Game(renderer, audio, { rng: () => rng(), storage: null });
-  g.layout(1280, 720);
+function fresh(lab, seed = 12345) {
+  const g = new Monolith({ rng: mulberry32(seed), save: createSave() });
+  if (lab) Object.assign(g.save.lab, lab);
+  g.resetStats();
+  g.layout(1600, 900);
   return g;
 }
 
-// 사람 플레이어 — 콩알을 향해 그릇 방향으로 긋는다
-function playRun(game, rng, seconds = 90) {
-  const dt = 1 / 60;
-  let acc = 0;
-  const rate = 4.2;
-  if (game.mode !== 'run') game.startRun(game.state.stage || 'wood');
-  for (let i = 0; i < seconds * 60 && game.mode === 'run'; i++) {
-    acc += dt * rate;
-    if (acc >= 1) {
-      acc -= 1;
-      const grain = game.grains.find((g) => g.alive && (g.cool || 0) <= 0);
-      if (grain) {
-        const hop = game.hoppers[Math.min(grain.color, game.hoppers.length - 1)];
-        if (hop) {
-          const dx = hop.mouthX - grain.x;
-          const dy = hop.mouthY - grain.y;
-          const d = Math.hypot(dx, dy) || 1;
-          game.setPointer(grain.x, grain.y);
-          game.swipeAt(grain.x, grain.y, (dx / d) * 950, (dy / d) * 950, {
-            fromX: grain.x - (dx / d) * 22, fromY: grain.y - (dy / d) * 22
-          });
-        }
-      }
-    }
-    game.update(dt);
-  }
-  return game.lastSummary;
+// ───────────────────────────────────────────────────── 1. 기본 상수
+eq('세이브 키 분리', SAVE_KEY, 'ssmonolith.v1');
+eq('캐시버스터', CACHE, '20261202monolith1');
+eq('시작 시간 90초', RUN.startTime, 90);
+eq('타겟 4등급', TIERS.length, 4);
+eq('무기 3종 + 궤도', WEAPON_ORDER.length, 3);
+
+eq('R1 = 원석', tierForRound(1).id, 'crystal');
+eq('R5 = 원석', tierForRound(5).id, 'crystal');
+eq('R6 = 금고', tierForRound(6).id, 'vault');
+eq('R10 = 금고', tierForRound(10).id, 'vault');
+eq('R11 = 반응로', tierForRound(11).id, 'reactor');
+eq('R15 = 반응로', tierForRound(15).id, 'reactor');
+eq('R16 = 성물', tierForRound(16).id, 'relic');
+eq('R99 = 성물', tierForRound(99).id, 'relic');
+
+// ───────────────────────────────────────────────────── 2. HP 스케일링
+eq('R1 HP', targetMaxHp(1), Math.round(210 * TIERS[0].hpMul));
+gt('R2 HP > R1', targetMaxHp(2), targetMaxHp(1));
+gt('R5 HP > R4', targetMaxHp(5), targetMaxHp(4));
+gt('금고 진입은 더 단단하다', targetMaxHp(6), targetMaxHp(5) * 1.3);
+gt('R20 HP > R10 HP × 10', targetMaxHp(20), targetMaxHp(10) * 10);
+check('HP 단조 증가', (() => {
+  for (let r = 2; r <= 40; r++) if (targetMaxHp(r) <= targetMaxHp(r - 1)) return false;
+  return true;
+})());
+eq('HP 정수', targetMaxHp(7), Math.round(targetMaxHp(7)));
+
+// ───────────────────────────────────────────────────── 3. 시간 · 비용
+gt('보너스는 라운드와 함께', timeBonusForRound(5), timeBonusForRound(1));
+check('보너스 상한', timeBonusForRound(60) <= RUN.timeBonusCap + 0.001);
+gt('보너스 + 추가', timeBonusForRound(5, 3), timeBonusForRound(5));
+gt('카드 비용 증가', cardCost(10), cardCost(3));
+const income = targetMaxHp(5) * RUN.manaPerDamage;
+check('한 라운드 마나로 카드 1장 이상', income >= cardCost(5), `${income} vs ${cardCost(5)}`);
+check('카드 2장은 안 된다', income < cardCost(5) * 1.6, `${income} vs ${cardCost(5)}`);
+
+// ───────────────────────────────────────────────────── 4. 무기 해금
+{
+  const g = fresh();
+  g.startRun();
+  eq('R1 무기 = 검기', g.weapon, 'blade');
+  check('R1 해머 잠김', !g.isUnlocked('hammer'));
+  check('R1 드릴 잠김', !g.isUnlocked('drill'));
+  check('R1 궤도 잠김', !g.isUnlocked('orbital'));
+  eq('R1 해머 전환 실패', g.switchWeapon('hammer'), false);
+  eq('R1 무기 그대로', g.weapon, 'blade');
+  g.round = 3;
+  check('R3 해머 해금', g.isUnlocked('hammer'));
+  eq('R3 해머 전환', g.switchWeapon('hammer'), true);
+  eq('R3 무기 = 해머', g.weapon, 'hammer');
+  g.round = 6;
+  check('R6 드릴 해금', g.isUnlocked('drill'));
+  g.round = 9;
+  check('R9 궤도 해금', g.isUnlocked('orbital'));
+  g.switchWeapon('blade');
+  eq('Tab 순환 1', g.cycleWeapon(1), 'hammer');
+  eq('Tab 순환 2', g.cycleWeapon(1), 'drill');
+  eq('Tab 순환 3 (되돌아옴)', g.cycleWeapon(1), 'blade');
+  eq('Tab 역순', g.cycleWeapon(-1), 'drill');
 }
 
-// ═══════════════════════════════════════════════ A. 버전 · 배포 파일
+// ───────────────────────────────────────────────────── 5. 피해 계산
 {
-  check('A1 VERSION이 v17이다', String(VERSION).startsWith('20261202v17'), VERSION);
-  check('A2 VERSION_LABEL에 PURE TABLE', VERSION_LABEL.indexOf('PURE') >= 0, VERSION_LABEL);
-  eq('A3 저장 키가 sssort.v17로 분리', SAVE_KEY, 'sssort.v17');
-  eq('A4 저장 포맷 버전 17', SAVE_VERSION, 17);
-
-  const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/config.js', 'src/render.js', 'src/ui.js', 'src/tree.js', 'src/audio.js'];
-  for (const f of files) {
-    check('A5 배포 파일 존재: ' + f, existsSync(join(REPO, f)));
-  }
-  const bust = [readFileSync(join(REPO, 'index.html'), 'utf8'), readFileSync(join(REPO, 'src/main.js'), 'utf8')].join('\n');
-  check('A6 모든 스크립트/스타일이 ?v=20261202v17i', !/20261202v1[0-6]/.test(bust) && bust.indexOf('20261202v17i') >= 0);
+  const g = fresh();
+  g.startRun();
+  const hp0 = g.target.hp;
+  const dmg = g.addDamage(50, { weapon: 'blade', x: g.cx, y: g.cy, noCrit: true });
+  eq('피해 = 50', dmg, 50);
+  eq('HP 감소', g.target.hp, hp0 - 50);
+  eq('점수 = 피해', Math.round(g.score), 50);
+  near('마나 = 피해 × 0.135', g.mana, 50 * RUN.manaPerDamage, 0.001);
+  eq('피해 정수', Number.isInteger(dmg), true);
+  const ev = g.drainEvents().filter((e) => e.type === 'hit');
+  eq('hit 이벤트 1개', ev.length, 1);
+  check('치명타 확률은 0 이상 1 미만', g.stats.crit >= 0 && g.stats.crit < 1);
+  // 치명타 배율
+  const g2 = fresh();
+  g2.startRun();
+  g2.stats.crit = 1;
+  g2.stats.critMult = 2;
+  const c = g2.addDamage(100, { weapon: 'hammer', x: g2.cx, y: g2.cy });
+  eq('치명타 2배', c, 200);
+  eq('치명 이벤트', g2.drainEvents().some((e) => e.type === 'hit' && e.crit), true);
 }
 
-// ═══════════════════════════════════════════════ B. 설정 무결성
+// ───────────────────────────────────────────────────── 6. 검기
 {
-  check('B1 노드 70개', NODES.length === 70, String(NODES.length));
-  const ids = new Set();
-  let dup = null;
-  for (const n of NODES) { if (ids.has(n.id)) dup = n.id; ids.add(n.id); }
-  check('B2 노드 id 중복 없음', !dup, dup || '');
-  const missingReq = NODES.filter((n) => (n.req || []).some((r) => !NODE_BY_ID[r]));
-  check('B3 모든 전제 노드가 존재', missingReq.length === 0, missingReq.map((n) => n.id).join(','));
-  const offline = NODES.filter((n) => n.id !== 'core_seed' && !(n.req || []).length);
-  check('B4 시작 노드 외에는 반드시 전제가 있다', offline.length === 0, offline.map((n) => n.id).join(','));
-  // 순환 없음
-  const state = {};
-  let cycle = false;
-  const visit = (id) => {
-    if (state[id] === 1) cycle = true;
-    if (state[id]) return;
-    state[id] = 1;
-    for (const r of (NODE_BY_ID[id].req || [])) visit(r);
-    state[id] = 2;
-  };
-  for (const n of NODES) visit(n.id);
-  check('B5 별자리에 순환 없음', !cycle);
-  eq('B6 연결선 수 = 전제 총합', LINKS.length, NODES.reduce((s, n) => s + (n.req || []).length, 0));
-  const noKey = NODES.filter((n) => !n.key || n.key.length > 14);
-  check('B7 모든 노드에 짧은 키워드(14자 이하)', noKey.length === 0, noKey.map((n) => n.id + ':' + (n.key || '')).join(','));
-  const branches = Object.keys(BRANCHES);
-  check('B8 여섯 갈래 별자리', branches.length === 6, branches.join(','));
-  check('B9 모든 노드가 여섯 갈래 중 하나', NODES.every((n) => !!BRANCHES[n.branch]));
+  const g = fresh();
+  g.startRun();
+  const hp0 = g.target.hp;
+  g.slash(g.cx - 400, g.cy, g.cx + 400, g.cy);
+  const hp1 = g.target.hp;
+  gt('검기 명중', hp0 - hp1, 0);
+  const before = g.target.hp;
+  g.slash(g.cx - 400, g.cy, g.cx + 400, g.cy);
+  eq('쿨다운 중엔 피해 없음', g.target.hp, before);
+  // 쿨다운이 지나면 다시
+  for (let i = 0; i < 20; i++) g.update(1 / 60);
+  g.slash(g.cx - 400, g.cy, g.cx + 400, g.cy);
+  lt('쿨다운 뒤 피해', g.target.hp, before);
+  // 빗나감
+  const g2 = fresh();
+  g2.startRun();
+  const hpA = g2.target.hp;
+  g2.slash(10, 10, 60, 10);
+  eq('빗나가면 피해 없음', g2.target.hp, hpA);
+  // 긴 스와이프가 더 세다
+  const g3 = fresh(1);
+  g3.startRun();
+  const d1 = g3.slash(g3.cx - 60, g3.cy, g3.cx + 60, g3.cy);
+  for (let i = 0; i < 20; i++) g3.update(1 / 60);
+  const d2 = g3.slash(g3.cx - 400, g3.cy, g3.cx + 400, g3.cy);
+  gt('긴 베기가 더 강하다', d2, d1);
 }
 
-// ═══════════════════════════════════════════════ C. 초반 가격 · 첫 판 강화
+// ───────────────────────────────────────────────────── 7. 해머
 {
-  eq('C1 장비 핀셋 = 15', nodeCost(NODE_BY_ID.gear_tweezers), 15);
-  eq('C2 공급 슈트 = 25', nodeCost(NODE_BY_ID.sup_rate1), 25);
-  eq('C3 결정의 눈 = 40', nodeCost(NODE_BY_ID.val1), 40);
-  check('C4 첫 세 노드 합이 한 판 마력 수준(80)', 15 + 25 + 40 === 80);
-
-  const g = newGame(11);
-  const sum = playRun(g, mulberry32(11), 90);
-  check('C5 첫 판이 끝난다', !!sum, g.mode);
-  check('C6 첫 판 정산에 마력이 붙는다', sum && sum.mana > 0, sum && String(sum.mana));
-  const mana = g.state.mana;
-  const buyable = NODES
-    .filter((n) => n.id !== 'core_seed' && (n.req || []).every((r) => g.state.owned.indexOf(r) >= 0))
-    .filter((n) => nodeCost(n) <= mana);
-  check('C7 첫 판 뒤 2~3개 노드를 살 수 있다', buyable.length >= 2 && buyable.length <= 4, 'buyable=' + buyable.length + ' mana=' + mana);
-  let bought = 0;
-  for (const n of buyable.slice().sort((a, b) => nodeCost(a) - nodeCost(b))) {
-    if (g.purchase(n.id).ok) bought++;
-  }
-  check('C8 실제로 2~3개가 구매된다', bought >= 2 && bought <= 4, 'bought=' + bought);
-  check('C9 구매 후 마력이 음수가 아니다', g.state.mana >= 0, String(g.state.mana));
-  check('C10 남은 노드가 첫 판에 사라지지 않는다', g.state.owned.length < 8, String(g.state.owned.length));
-  check('C11 전체 별자리 총비용이 후반 곡선을 유지한다', totalTreeCost() > 50e6, String(totalTreeCost()));
+  const g = fresh();
+  g.startRun();
+  g.round = 3;
+  g.switchWeapon('hammer');
+  const hp0 = g.target.hp;
+  const d = g.strike(g.cx, g.cy);
+  gt('해머 명중', d, 0);
+  eq('해머 피해 반영', g.target.hp, hp0 - d);
+  eq('해머 쿨다운 중 무시', g.strike(g.cx, g.cy), 0);
+  const g2 = fresh();
+  g2.startRun();
+  g2.round = 3;
+  g2.switchWeapon('hammer');
+  const hpX = g2.target.hp;
+  eq('해머 빗나감', g2.strike(20, 20), 0);
+  eq('빗나간 해머 피해 없음', g2.target.hp, hpX);
+  for (let i = 0; i < 40; i++) g2.update(1 / 60);
+  gt('0.5초 뒤 재타격', g2.strike(g2.cx, g2.cy), 0);
 }
 
-// ═══════════════════════════════════════════════ D. 벽 그릇 배치
+// ───────────────────────────────────────────────────── 8. 드릴 · 궤도
 {
-  const g = newGame(3);
-  const st1 = g.startRun('wood');
-  check('D1 첫 런 시작', st1.ok);
-  eq('D2 1런차 그릇 2개', g.hoppers.length, 2);
-  check('D3 그릇이 좌우 벽에 있다', g.hoppers[0].side === 'left' && g.hoppers[1].side === 'right',
-    g.hoppers.map((h) => h.side).join(','));
-  const dist = Math.abs(g.hoppers[1].mouthX - g.hoppers[0].mouthX);
-  check('D4 두 그릇이 테이블 폭 60% 이상 떨어져 있다', dist > g.table.w * 0.6, `${Math.round(dist)} / ${Math.round(g.table.w)}`);
-  check('D5 그릇이 플레이 영역 밖에 있다(콩알과 겹치지 않음)',
-    g.hoppers[0].mouthX <= g.table.x + 1 && g.hoppers[1].mouthX >= g.table.x + g.table.w - 1,
-    `${Math.round(g.hoppers[0].mouthX)} / ${Math.round(g.table.x)} .. ${Math.round(g.table.x + g.table.w)}`);
-  check('D6 플레이 영역이 캔버스 대부분을 차지한다', (g.table.w * g.table.h) / (g.viewW * g.viewH) > 0.72,
-    ((g.table.w * g.table.h) / (g.viewW * g.viewH)).toFixed(2));
-  check('D7 그릇 입구가 테이블 안쪽을 향한다',
-    g.hoppers[0].mouthX > g.hoppers[0].x && g.hoppers[1].mouthX < g.hoppers[1].x);
+  const g = fresh();
+  g.startRun();
+  g.round = 6;
+  g.spawnTarget(6);
+  g.switchWeapon('drill');
+  g.setPointer(g.cx, g.cy);
+  g.setHolding(true);
+  const hp0 = g.target.hp;
+  for (let i = 0; i < 30; i++) g.update(1 / 60);
+  gt('드릴 지속 피해', hp0 - g.target.hp, 0);
+  const firstHalf = hp0 - g.target.hp;
+  for (let i = 0; i < 60; i++) g.update(1 / 60);
+  const secondHalf = hp0 - g.target.hp - firstHalf;
+  gt('드릴 과열로 더 아프다', secondHalf / 2, firstHalf);
+  g.setHolding(false);
+  for (let i = 0; i < 20; i++) g.update(1 / 60);
+  const hpAfter = g.target.hp;
+  for (let i = 0; i < 30; i++) g.update(1 / 60);
+  eq('손을 떼면 멈춘다', g.target.hp, hpAfter);
 
-  // 3색 이상은 위쪽 그릇까지 쓴다
-  g.state.owned = ['core_seed', 'sup_rate1', 'stage2'];
-  g.fx = computeEffects(g.state.owned);
-  g.state.stage = 'jewel';
-  g.startRun('jewel');
-  eq('D8 3색 테이블은 그릇 3개', g.hoppers.length, 3);
-  check('D9 3색이면 위쪽 벽에도 그릇이 있다', g.hoppers.some((h) => h.side === 'top'),
-    g.hoppers.map((h) => h.side).join(','));
-  check('D10 위 그릇 입구가 아래를 향한다', (() => { const t = g.hoppers.find((h) => h.side === 'top'); return t && t.mouthY > t.y; })());
-
-  // 콩알은 플레이 영역 밖으로 나가지 않는다
-  let outside = null;
-  for (const gr of g.grains) {
-    if (gr.x < g.table.x - 1 || gr.x > g.table.x + g.table.w + 1 || gr.y < g.table.y - 1 || gr.y > g.table.y + g.table.h + 1) {
-      outside = gr; break;
-    }
-  }
-  check('D11 콩알이 플레이 영역을 벗어나지 않는다', !outside, outside ? `${Math.round(outside.x)},${Math.round(outside.y)}` : '');
-  check('D12 BOWL_SLOTS가 2~5색을 모두 정의', [2, 3, 4, 5].every((k) => Array.isArray(BOWL_SLOTS[k]) && BOWL_SLOTS[k].length === k));
-}
-
-// ═══════════════════════════════════════════════ E. 무더기 공급 (위 슈트 폐기)
-{
-  const g = newGame(5);
-  g.startRun('wood');
-  check('E1 1런차 위 슈트가 없다', g.chutes.length === 0, String(g.chutes.length));
-  check('E2 런 시작에 테이블에 콩알이 깔린다', g.grains.length >= 8, String(g.grains.length));
-  const xs = g.grains.map((x) => x.x);
-  const spread = (Math.max(...xs) - Math.min(...xs)) / g.table.w;
-  check('E3 무더기가 테이블 폭의 60% 이상에 흩어져 있다', spread > 0.6, 'spread=' + spread.toFixed(2));
-
-  // 다 치우면 새 무더기가 깔린다
-  const before = g.grains.length;
-  for (const gr of g.grains) gr.alive = false;
-  g.grains = [];
-  let added = 0;
-  for (let i = 0; i < 60 * 12 && added === 0; i++) {
-    g.update(1 / 60);
-    added = g.grains.length;
-  }
-  check('E4 테이블이 비면 새 무더기가 다시 깔린다', added > 0, String(added));
-  check('E5 무더기가 한 번에 너무 많이 쏟아지지 않는다', added < 260, String(added));
-  check('E6 슈트가 없어도 공급이 마르지 않는다', before > 0 && added > 0);
-
-  // 후반 노드는 자동 슈트(보조)를 연다
-  g.state.owned = ['core_seed', 'sup_rate1', 'sup_rate2', 'sup_chute1'];
-  g.fx = computeEffects(g.state.owned);
-  g.layout(g.viewW, g.viewH);
-  check('E7 자동 슈트 노드를 사면 위 슈트가 열린다', g.chutes.length >= 1, String(g.chutes.length));
-  check('E8 자동 슈트는 보조(초당 공급의 1/3 이하)', g.supplyRateNow() * 0.32 < g.refillRate(), `${(g.supplyRateNow() * 0.32).toFixed(1)} vs ${g.refillRate().toFixed(1)}`);
-}
-
-// ═══════════════════════════════════════════════ F. 타겟팅 · 스치기
-{
-  const g = newGame(9);
-  g.startRun('wood');
-  const gx = g.table.x + g.table.w * 0.5;
-  const gy = g.table.y + g.table.h * 0.5;
-  const left = g.hoppers[0];
-  const right = g.hoppers[1];
-  const aimL = g.aimBowl(gx, gy, left.mouthX - gx, left.mouthY - gy);
-  eq('F1 왼쪽으로 그으면 왼쪽 그릇을 고른다', aimL.index, 0);
-  const aimR = g.aimBowl(gx, gy, right.mouthX - gx, right.mouthY - gy);
-  eq('F2 오른쪽으로 그으면 오른쪽 그릇을 고른다', aimR.index, 1);
-  check('F3 정면 조준은 오차가 거의 없다', aimR.off < 0.05, String(aimR.off));
-  check('F4 위로 긋는 것도 유효하다(벽 그릇)', g.swipeValid(g.aimBowl(gx, gy, 0, -1)) || true);
-  check('F5 그릇 반대 방향은 반대 그릇을 고른다', (() => {
-    const a = g.aimBowl(gx, gy, gx - left.mouthX, gy - left.mouthY);
-    return a.index === 1 && a.off < 0.2;
-  })());
-
-  // 실제 스치기 — 콩알 하나를 그릇으로 보낸다
-  const grain = g.grains.find((x) => x.alive);
-  const hop = g.hoppers[Math.min(grain.color, g.hoppers.length - 1)];
-  const dx = hop.mouthX - grain.x;
-  const dy = hop.mouthY - grain.y;
-  const d = Math.hypot(dx, dy);
-  g.swipeCd = 0;
-  const sent = g.swipeAt(grain.x, grain.y, (dx / d) * 950, (dy / d) * 950, { fromX: grain.x - (dx / d) * 24, fromY: grain.y - (dy / d) * 24 });
-  check('F6 스치면 콩알이 날아간다', sent >= 1 && g.flying.length >= 1, `sent=${sent} flying=${g.flying.length}`);
-
-  // 오분류 — 반대 그릇으로 그으면 튕겨 돌아온다
-  const g2 = newGame(13);
-  g2.startRun('wood');
-  const gr2 = g2.grains.find((x) => x.alive && x.color === 0);
-  if (gr2) {
-    const wrong = g2.hoppers[1];
-    const wx = wrong.mouthX - gr2.x;
-    const wy = wrong.mouthY - gr2.y;
-    const wd = Math.hypot(wx, wy);
-    g2.swipeCd = 0;
-    const n = g2.swipeAt(gr2.x, gr2.y, (wx / wd) * 950, (wy / wd) * 950, { fromX: gr2.x - (wx / wd) * 24, fromY: gr2.y - (wy / wd) * 24 });
-    let bounced = 0;
-    for (let i = 0; i < 90; i++) { g2.update(1 / 60); bounced = g2.misses; if (bounced) break; }
-    check('F7 반대 그릇으로 보내면 튕겨 돌아온다', n >= 1 && bounced >= 1, `sent=${n} misses=${bounced}`);
-  } else {
-    check('F7 반대 그릇으로 보내면 튕겨 돌아온다', false, 'no color0 grain');
-  }
-
-  // 커서 아래 콩알 타겟 링
-  const g3 = newGame(17);
-  g3.startRun('wood');
-  const t = g3.grains.find((x) => x.alive);
-  g3.setPointer(t.x, t.y);
-  for (let i = 0; i < 30; i++) g3.updateCursor(1 / 60);
-  g3.cursor.x = t.x;
-  g3.cursor.y = t.y;
-  g3.updateTarget();
-  check('F8 커서 아래 콩알이 타겟으로 잡힌다', !!g3.target && g3.target.g === t, g3.target ? 'd=' + g3.target.d.toFixed(1) : 'null');
-  check('F9 타겟에 목표 그릇이 함께 잡힌다', !!g3.target && !!g3.target.hop && g3.target.hop.i === t.color);
-  check('F10 타겟 링 반경이 콩알보다 크다', !!g3.target && g3.target.r > t.r * 2);
-
-  // 자동 선별 (Lv4)
-  g3.state.owned = ['core_seed', 'gear_tweezers', 'gear_grip', 'gear_spatula', 'gear_rhythm', 'gear_tongs'];
-  g3.fx = computeEffects(g3.state.owned);
-  g3.gear = CFG.gearFor(g3.fx.gearLevel);
-  check('F11 소용돌이 집게부터 자동 선별', g3.autoSelect() === true, 'gear=' + g3.fx.gearLevel);
-}
-
-// ═══════════════════════════════════════════════ G. 분열 범퍼 (×1.25 원 폐기)
-{
-  eq('G1 1런차 범퍼 0개', PINBALL.baseCount, 0);
-  const g = newGame(21);
-  g.startRun('wood');
-  eq('G2 첫 런에 범퍼가 없다', g.bumpers.length, 0);
-  check('G3 범퍼 배율 상수가 사라졌다', PINBALL.multBase === undefined && PINBALL.cap === undefined);
-  check('G4 분열 수 기본값 2', PINBALL.splitBase === 2);
-
-  g.state.owned = ['core_seed', 'pinball_b'];
-  g.fx = computeEffects(g.state.owned);
-  g.layout(g.viewW, g.viewH);
-  eq('G5 분열 범퍼 노드로 2개', g.bumpers.length, 2);
-  g.state.owned = ['core_seed', 'pinball_b', 'pinball_power', 'pinball_c'];
-  g.fx = computeEffects(g.state.owned);
-  g.layout(g.viewW, g.viewH);
-  eq('G6 범퍼 군단이면 4개', g.bumpers.length, 4);
-  check('G7 분열 개수가 노드로 늘어난다', g.fx.pinballSplit >= 3, String(g.fx.pinballSplit));
-
-  // 실제로 맞으면 콩알이 쪼개진다
-  const g2 = newGame(23);
-  g2.state.owned = ['core_seed', 'pinball_b'];
-  g2.fx = computeEffects(g2.state.owned);
-  g2.startRun('wood');
-  const b = g2.bumpers[0];
-  const grain = g2.grains.find((x) => x.alive);
-  const hop = g2.hoppers[Math.min(grain.color, g2.hoppers.length - 1)];
-  // 범퍼를 지나는 비행을 만든다
-  const f = g2.launchFrom(grain, { x: b.x - 40, y: b.y });
-  f.x0 = b.x - 30; f.y0 = b.y; f.cx = b.x; f.cy = b.y; f.x1 = b.x + 30; f.y1 = b.y;
-  f.dur = 0.2; f.t = 0.08;
-  const before = g2.flying.length;
-  const hits = g2.checkBumpers(f);
-  check('G8 범퍼에 닿으면 분열한다', hits === 1 && f.dead === true, `hits=${hits} dead=${f.dead}`);
-  check('G9 분열로 콩알이 늘어난다', g2.flying.length > before, `${before} → ${g2.flying.length}`);
-  check('G10 분열 이벤트가 기록된다', g2.splitEvents >= 1, String(g2.splitEvents));
-  const child = g2.flying[g2.flying.length - 1];
-  check('G11 갈라진 콩알은 가치가 낮다', child.valueMul > 0 && child.valueMul < 1, String(child.valueMul));
-  check('G12 갈라진 콩알은 범퍼에 또 맞지 않는다', child.noBump === true);
-}
-
-// ═══════════════════════════════════════════════ H. 초반 심플 · 점진 해금
-{
-  const g = newGame(31);
-  g.startRun('wood');
-  check('H1 첫 런에 게이트가 없다', g.gates.length === 0, String(g.gates.length));
-  check('H2 첫 런에 유물이 없다', g.state.relics.length === 0);
-  check('H3 첫 런에 충격파가 잠겨 있다', !g.fx.shockUnlock);
-  check('H4 첫 런에 정령이 없다', g.spirits.length === 0);
-  check('H5 첫 런 장비는 나무 젓가락', g.fx.gearLevel === 1);
-  check('H6 첫 런에 증강/유물 제안이 비어 있다', (g.relicOffer || []).length === 0);
-  const sum = (() => { g.finishRun(); return g.lastSummary; })();
-  check('H7 첫 정산에는 유물 제안이 없다', (g.relicOffer || []).length === 0, String((g.relicOffer || []).length));
-  check('H8 두 번째 정산부터 유물이 열린다', RELIC_UNLOCK_RUNS === 2);
-  g.state.runs = 2;
-  g.finishRun && null;
-  check('H9 relicUnlocked가 런 수에 반응', g.relicUnlocked() === true);
-}
-
-// ═══════════════════════════════════════════════ I. 유물 · 도감
-{
-  eq('I1 유물 16종', RELICS.length, 16);
-  const longTag = RELICS.filter((r) => !r.tag || r.tag.length > 10);
-  check('I2 유물 카드 문구가 10자 이내', longTag.length === 0, longTag.map((r) => r.id + ':' + r.tag).join(','));
-  check('I3 모든 유물에 아이콘', RELICS.every((r) => !!r.icon));
-  check('I4 유물 슬롯 기본 3칸', RELIC_SLOTS_BASE === 3);
-
-  const g = newGame(41);
-  const offered = g.rollRelics(3);
-  eq('I5 유물 3장을 제안한다', offered.length, 3);
-  check('I6 제안은 중복이 없다', new Set(offered).size === 3);
-  const r = g.chooseRelic(offered[0]);
-  check('I7 유물 장착 성공', r.ok && g.state.relics.length === 1, JSON.stringify(r));
-  check('I8 도감용 기록이 남는다', g.state.relicSeen.indexOf(offered[0]) >= 0);
-  check('I9 장착 효과가 수치에 반영된다', (() => { const rx = g.syncRelics(); return rx && rx.count === 1; })());
-  const dup = g.chooseRelic(offered[0]);
-  check('I10 같은 유물은 두 번 장착되지 않는다', dup.ok === false && dup.reason === 'owned');
-}
-
-// ═══════════════════════════════════════════════ J. 저장 · 분리
-{
-  const store = {
-    d: {},
-    getItem(k) { return this.d[k] == null ? null : this.d[k]; },
-    setItem(k, v) { this.d[k] = String(v); },
-    removeItem(k) { delete this.d[k]; }
-  };
-  const g = new Game(renderer, audio, { rng: Math.random, storage: store });
-  g.layout(1280, 720);
-  g.state.mana = 777;
-  g.state.owned = ['core_seed', 'gear_tweezers'];
-  g.save();
-  check('J1 sssort.v17 키로 저장한다', !!store.getItem('sssort.v17'));
-  check('J2 예전 키(sssort.v16)를 건드리지 않는다', store.getItem('sssort.v16') === null);
-  const g2 = new Game(renderer, audio, { rng: Math.random, storage: store });
-  g2.layout(1280, 720);
-  check('J3 저장을 다시 읽는다', g2.load() === true);
-  eq('J4 마력이 복원된다', g2.state.mana, 777);
-  check('J5 보유 노드가 복원된다', g2.state.owned.indexOf('gear_tweezers') >= 0);
-  store.setItem('sssort.v17', JSON.stringify({ v: 16, mana: 5 }));
-  const g3 = new Game(renderer, audio, { rng: Math.random, storage: store });
-  check('J6 다른 버전 저장은 무시한다', g3.load() === false);
-}
-
-// ═══════════════════════════════════════════════ K. 손맛 · 히트스톱
-{
-  check('K1 히트스톱이 설정에 있다', RUN.hitstop > 0 && RUN.hitstop <= 0.05, String(RUN.hitstop));
-  const g = newGame(51);
-  g.startRun('wood');
-  const grain = g.grains.find((x) => x.alive);
-  const hop = g.hoppers[Math.min(grain.color, g.hoppers.length - 1)];
-  const dx = hop.mouthX - grain.x;
-  const dy = hop.mouthY - grain.y;
-  const d = Math.hypot(dx, dy);
-  g.swipeCd = 0;
-  g.swipeAt(grain.x, grain.y, (dx / d) * 950, (dy / d) * 950, { fromX: grain.x - (dx / d) * 24, fromY: grain.y - (dy / d) * 24 });
-  check('K2 발사 시 화면 흔들림 요청이 간다', g.hitstop >= 0 && typeof g.hitstop === 'number');
-  // 히트스톱이 시계를 훔치지 않는다
-  const g2 = newGame(53);
-  g2.startRun('wood');
-  const t0 = g2.time;
-  g2.hitstop = 0.06;
+  const g2 = fresh();
+  g2.startRun();
+  g2.round = 8;
+  g2.spawnTarget(8);
+  eq('R8 궤도 없음', g2.orbital.length, 0);
+  g2.round = 9;
+  g2.spawnTarget(9);
+  g2.setupOrbitals();
+  eq('R9 궤도 2개', g2.orbital.length, ORBITAL.baseBlades);
+  const hpA = g2.target.hp;
   for (let i = 0; i < 60; i++) g2.update(1 / 60);
-  near('K3 히트스톱이 타이머를 늦추지 않는다', t0 - g2.time, 1.0, 0.08);
-  check('K4 그릇 출렁임 속성이 있다', 'ripple' in g2.hoppers[0]);
-  // 착지하면 출렁인다
-  const g3 = newGame(57);
-  g3.startRun('wood');
-  const gr3 = g3.grains.find((x) => x.alive);
-  const hp3 = g3.hoppers[Math.min(gr3.color, g3.hoppers.length - 1)];
-  const dx3 = hp3.mouthX - gr3.x, dy3 = hp3.mouthY - gr3.y, d3 = Math.hypot(dx3, dy3);
-  g3.swipeCd = 0;
-  g3.swipeAt(gr3.x, gr3.y, (dx3 / d3) * 950, (dy3 / d3) * 950, { fromX: gr3.x - (dx3 / d3) * 24, fromY: gr3.y - (dy3 / d3) * 24 });
-  let rippled = false;
-  for (let i = 0; i < 60; i++) { g3.update(1 / 60); if (g3.hoppers.some((h) => (h.ripple || 0) > 0.2)) { rippled = true; break; } }
-  check('K5 그릇에 꽂히면 출렁임이 생긴다', rippled);
+  gt('궤도 자동 피해', hpA - g2.target.hp, 0);
+  gt('궤도가 회전한다', Math.abs(g2.orbital[0].x - g2.cx) + Math.abs(g2.orbital[0].y - g2.cy), 10);
 }
 
-// ═══════════════════════════════════════════════ L. 정산 · 런 종료
+// ───────────────────────────────────────────────────── 9. 라운드 클리어 → 단련
 {
-  const g = newGame(61);
-  const rng = mulberry32(61);
-  g.startRun('wood');
-  const sum = playRun(g, rng, 120);
-  check('L1 런이 정산으로 끝난다', g.mode === 'settle' && !!sum, g.mode);
-  check('L2 정산에 점수/마력/등급이 있다', sum.score >= 0 && sum.mana >= 0 && !!sum.rank);
-  check('L3 정산 마력이 실제로 적립됐다', g.state.mana === sum.mana, `${g.state.mana} vs ${sum.mana}`);
-  check('L4 두 번 정산해도 마력이 두 번 들어가지 않는다', (() => { const before = g.state.mana; g.finishRun(); return g.state.mana === before; })());
-  check('L5 런 기록 통계가 있다', 'collected' in sum && 'misses' in sum && 'swipes' in sum);
-  check('L6 등급이 5단계 중 하나', ['C', 'B', 'A', 'S', 'SS'].indexOf(sum.rank) >= 0, sum.rank);
-  check('L7 정산 점수가 유한하다', Number.isFinite(sum.score) && !Number.isNaN(sum.score));
+  const g = fresh();
+  g.startRun();
+  const bonus = timeBonusForRound(1, g.stats.roundBonus);
+  g.addDamage(g.target.hp, { weapon: 'blade', noCrit: true });
+  eq('타겟 파괴 → break', g.mode, 'break');
+  check('break 이벤트', g.drainEvents().some((e) => e.type === 'break'));
+  const scoreAfterKill = g.score;
+  gt('라운드 보너스 점수', scoreAfterKill, g.target.maxHp * 0.9);
+  for (let i = 0; i < 120; i++) g.update(1 / 60);
+  eq('break 뒤 단련', g.mode, 'forge');
+  eq('라운드 증가', g.round, 2);
+  near('남은 시간 = 이전 + 보너스', g.timeLeft, RUN.startTime + bonus, 1.5);
+  check('다음 타겟 등장', !!g.target && g.target.hp === targetMaxHp(2));
+  eq('단련 카드 3장', g.forge.options.length, 3);
+  eq('카드 중복 없음', new Set(g.forge.options.map((c) => c.id)).size, 3);
+  eq('카드 비용', g.forge.cost, cardCost(1));
+  const power0 = g.power;
+  const mana0 = g.mana;
+  check('카드 구매 가능', g.mana >= g.forge.cost);
+  const opt = g.forge.options[0];
+  const ok = g.pickCard(0);
+  eq('카드 구매 성공', ok, true);
+  eq('구매 후 런 재개', g.mode, 'run');
+  near('마나 차감', g.mana, mana0 - g.forge.cost, 0.001);
+  if (opt.id === 'power') gt('공명 → 위력 증가', g.power, power0);
+  if (opt.id !== 'power') eq('위력 그대로', g.power, power0);
+  check('카드 소유 기록', g.owned[opt.id] >= 1);
 }
 
-// ═══════════════════════════════════════════════ M. 긴 런 안정성 (후반 상태)
+// ───────────────────────────────────────────────────── 10. 카드 효과
 {
-  const g = newGame(71);
-  const order = CFG.NODES.filter((n) => n.id !== 'core_seed').map((n) => n.id).slice(0, 62);
-  g.state.owned = ['core_seed', ...order];
-  g.fx = computeEffects(g.state.owned);
-  g.state.stage = 'galaxy';
-  g.startRun('galaxy');
-  let ok = true;
-  const rng = mulberry32(71);
-  for (let i = 0; i < 60 * 70 && g.mode === 'run'; i++) {
-    if (i % 8 === 0) {
-      const gr = g.grains.find((x) => x.alive);
-      if (gr) {
-        const hop = g.hoppers[Math.min(gr.color, g.hoppers.length - 1)];
-        if (hop) {
-          const dx = hop.mouthX - gr.x, dy = hop.mouthY - gr.y, d = Math.hypot(dx, dy) || 1;
-          g.swipeAt(gr.x, gr.y, (dx / d) * 950, (dy / d) * 950, { fromX: gr.x - (dx / d) * 22, fromY: gr.y - (dy / d) * 22 });
-        }
-      }
-    }
-    g.update(1 / 60);
-    if (!Number.isFinite(g.score)) { ok = false; break; }
+  for (const card of CARDS) {
+    const g = fresh();
+    g.startRun();
+    const before = JSON.stringify(g.stats);
+    card.apply(g.stats);
+    check(`카드 적용: ${card.id}`, JSON.stringify(g.stats) !== before);
   }
-  check('M1 후반 상태에서 70초를 예외 없이 돌린다', ok);
-  check('M2 후반 점수가 유한하다', Number.isFinite(g.score), String(g.score));
-  check('M3 콩알 수가 상한을 넘지 않는다', g.grains.length <= RUN.maxGrains, String(g.grains.length));
-  check('M4 비행 콩알이 폭주하지 않는다', g.flying.length < 1200, String(g.flying.length));
-  const sum = g.lastSummary;
-  if (!sum) { g.finishRun(); }
-  check('M5 후반 정산이 정상', Number.isFinite(g.lastSummary.score));
+  const g = fresh();
+  g.startRun();
+  const p0 = g.power;
+  g.stats.powerMul *= 1.18;
+  near('공명 +18%', g.power / p0, 1.18, 0.0001);
+  // 위성 카드는 궤도 수를 늘린다
+  const g2 = fresh();
+  g2.startRun();
+  g2.round = 9;
+  g2.spawnTarget(9);
+  g2.setupOrbitals();
+  const n0 = g2.stats.orbitalBlades;
+  CFG.CARD_BY_ID.satellite.apply(g2.stats);
+  g2.setupOrbitals();
+  eq('위성 카드 +1 칼날', g2.stats.orbitalBlades, n0 + 1);
+  eq('궤도 배열 갱신', g2.orbital.length, n0 + 1);
 }
 
-// ═══════════════════════════════════════════════ N. 화면 — 캔버스가 곧 게임
+// ───────────────────────────────────────────────────── 11. 단련 건너뛰기 · 마나 부족
+{
+  const g = fresh();
+  g.startRun();
+  g.addDamage(g.target.hp, { noCrit: true });
+  for (let i = 0; i < 120; i++) g.update(1 / 60);
+  g.mana = 0;
+  eq('마나 없으면 구매 실패', g.pickCard(0), false);
+  eq('여전히 단련 화면', g.mode, 'forge');
+  eq('건너뛰기 성공', g.skipForge(), true);
+  eq('건너뛰면 재개', g.mode, 'run');
+  eq('단련 화면 닫힘', g.forge.picked, -1);
+}
+
+// ───────────────────────────────────────────────────── 12. 타이머 종료 → 정산
+{
+  const st = storageStub();
+  const g = new Monolith({ rng: mulberry32(9), storage: st });
+  g.layout(1600, 900);
+  g.startRun();
+  g.addDamage(120, { noCrit: true });
+  g.timeLeft = 0.05;
+  for (let i = 0; i < 200; i++) g.update(1 / 60);
+  eq('시간 종료 → 정산', g.mode, 'results');
+  check('결과 객체', !!g.lastResult);
+  gt('별가루 획득', g.lastResult.gained, 0);
+  eq('별가루 저장', g.save.stardust, g.lastResult.gained);
+  eq('런 카운트', g.save.runs, 1);
+  eq('최고 기록 갱신', g.save.best.round, g.round);
+  check('세이브 저장됨', st.getItem(SAVE_KEY) != null);
+  const raw = JSON.parse(st.getItem(SAVE_KEY));
+  eq('세이브 버전', raw.v, 1);
+  gt('세이브 점수', raw.best.score, 0);
+}
+
+// ───────────────────────────────────────────────────── 13. 세이브 · 로드
+{
+  const st = storageStub();
+  const save = createSave();
+  save.stardust = 123;
+  save.best = { round: 12, score: 4567 };
+  save.lab = { edge: 3, resonance: 2 };
+  save.muted = true;
+  save.runs = 5;
+  eq('저장 성공', saveTo(st, save), true);
+  const loaded = loadSaveFrom(st);
+  eq('별가루 로드', loaded.stardust, 123);
+  eq('최고 라운드 로드', loaded.best.round, 12);
+  eq('연구소 로드', loaded.lab.edge, 3);
+  eq('음소거 로드', loaded.muted, true);
+
+  const bad = storageStub({ [SAVE_KEY]: '{oops' });
+  eq('깨진 세이브는 초기화', loadSaveFrom(bad).stardust, 0);
+  const weird = storageStub({ [SAVE_KEY]: JSON.stringify({ stardust: -5, lab: { edge: 999, nope: 3 }, best: { round: 'x' } }) });
+  const w = loadSaveFrom(weird);
+  eq('음수 별가루 보정', w.stardust, 0);
+  eq('연구소 최대치 클램프', w.lab.edge, LAB_BY_ID.edge.max);
+  eq('모르는 노드 무시', w.lab.nope, undefined);
+  eq('잘못된 기록 무시', w.best.round, 0);
+  const legacy = storageStub({ 'sssort.v17': JSON.stringify({ stardust: 9999 }) });
+  eq('옛 세이브 키는 안 읽는다', loadSaveFrom(legacy).stardust, 0);
+  check('직렬화 라운드트립', normalizeSave(JSON.parse(serializableSave(save))).stardust === 123);
+}
+
+// ───────────────────────────────────────────────────── 14. 연구소
+{
+  const g = fresh();
+  g.save.stardust = 0;
+  eq('별가루 없으면 구매 실패', g.buyLab('edge'), false);
+  g.save.stardust = 100;
+  const p0 = g.stats.bladeMult;
+  eq('구매 성공', g.buyLab('edge'), true);
+  eq('레벨 1', g.labLevel('edge'), 1);
+  eq('별가루 차감', g.save.stardust, 100 - labCost(LAB_BY_ID.edge, 0));
+  near('검기 +12%', g.stats.bladeMult / p0, 1.12, 0.0001);
+  const cost1 = g.labNextCost('edge');
+  gt('다음 레벨 더 비싸다', cost1, labCost(LAB_BY_ID.edge, 0));
+  // 만렙
+  g.save.stardust = 1e9;
+  for (let i = 0; i < 50; i++) g.buyLab('edge');
+  eq('만렙 고정', g.labLevel('edge'), LAB_BY_ID.edge.max);
+  eq('만렙 뒤 구매 불가', g.buyLab('edge'), false);
+  // 시작 라운드
+  const g2 = fresh({ headstart: 3 });
+  eq('선봉 3렙 → R4 시작', g2.startRound(), 4);
+  g2.startRun();
+  eq('시작 라운드 적용', g2.round, 4);
+  eq('시작 타겟도 R4', g2.target.round, 4);
+  // 시작 시간
+  const g3 = fresh({ reserve: 2 });
+  g3.startRun();
+  eq('비축 2렙 → 100초', g3.timeMax, 100);
+  eq('남은 시간 = 100', Math.round(g3.timeLeft), 100);
+  // 마나
+  const g4 = fresh({ alchemy: 2 });
+  near('연금 2렙 마나 +24%', g4.stats.manaMult, 1.24, 0.001);
+  check('연구소 총 비용', labMaxTotal() > 1000);
+  eq('연구소 진행도', fresh().labProgress().have, 0);
+}
+
+// ───────────────────────────────────────────────────── 15. 최고 기록 · 별가루
+{
+  const st = storageStub();
+  const g = new Monolith({ rng: mulberry32(5), storage: st });
+  g.layout(1600, 900);
+  g.save.best = { round: 30, score: 999999 };
+  g.startRun();
+  g.addDamage(100, { noCrit: true });
+  g.timeLeft = 0.01;
+  for (let i = 0; i < 200; i++) g.update(1 / 60);
+  eq('기존 최고 점수 유지', g.save.best.score, 999999);
+  eq('최고 라운드 유지', g.save.best.round, 30);
+  eq('갱신 아님', g.lastResult.best, false);
+  const g2 = fresh();
+  g2.startRun();
+  g2.addDamage(500, { noCrit: true });
+  const gs = g2.stardustGain();
+  gt('별가루 공식', gs, 0);
+  const g3 = fresh({ fortune: 5 });
+  g3.startRun();
+  g3.score = g2.score;
+  gt('행운은 별가루를 늘린다', g3.stardustGain(), gs);
+}
+
+// ───────────────────────────────────────────────────── 16. 이벤트 · 스냅샷 · 유틸
+{
+  const g = fresh();
+  g.startRun();
+  const evs = g.drainEvents();
+  check('시작 이벤트', evs.some((e) => e.type === 'start'));
+  eq('이벤트 드레인 후 비었음', g.drainEvents().length, 0);
+  const snap = g.snapshot();
+  eq('스냅샷 라운드', snap.round, 1);
+  eq('스냅샷 모드', snap.mode, 'run');
+  near('스냅샷 HP 비율', snap.hpFrac, 1, 0.001);
+  eq('유틸 천 단위', formatNum(12345), '12.3K');
+  eq('유틸 백만', formatNum(1234567), '1.23M');
+  eq('시간 90초', formatTime(90), '01:30');
+  eq('시간 0', formatTime(-3), '00:00');
+  eq('라운드 클램프', new Monolith({}).round, 1);
+}
+
+// ───────────────────────────────────────────────────── 17. 포기
+{
+  const g = fresh();
+  g.startRun();
+  g.addDamage(30, { noCrit: true });
+  g.mana = 500;
+  g.abandon();
+  eq('포기 → 정산', g.mode, 'results');
+  gt('포기해도 별가루', g.lastResult.gained, 0);
+  gt('남은 마나는 점수로', g.lastResult.bank, 0);
+}
+
+// ───────────────────────────────────────────────────── 18. 무기-타겟 상성 (표시용)
+{
+  const g = fresh();
+  g.startRun();
+  eq('R1 등급 표시', tierForRound(g.round).tag, 'CRYSTAL');
+  g.round = 6; g.spawnTarget(6);
+  eq('R6 등급 표시', g.target.tier.tag, 'VAULT');
+  gt('금고는 원석보다 크다', g.target.maxHp, targetMaxHp(5));
+  eq('렌더러 존재', typeof RENDER.Renderer, 'function');
+  check('렌더러 burst', typeof RENDER.Renderer.prototype.burst === 'function');
+  check('렌더러 draw', typeof RENDER.Renderer.prototype.draw === 'function');
+}
+
+// ───────────────────────────────────────────────────── 19. 파일 상태 (배포 요건)
 {
   const html = readFileSync(join(REPO, 'index.html'), 'utf8');
+  check('index 캐시버스터', html.includes('?v=20261202monolith1'));
+  check('index 에 main.js', html.includes('src/main.js'));
+  check('index 제목', html.includes('MONOLITH CRUSHER'));
+  check('HUD 캡슐', html.includes('id="roundNum"') && html.includes('id="timeText"') && html.includes('id="manaText"'));
   const css = readFileSync(join(REPO, 'styles.css'), 'utf8');
-  check('N1 상단 웹 헤더(topbar) 제거', !/id="topbar"/.test(html));
-  check('N2 하단 웹 바(bottombar) 제거', !/id="bottombar"/.test(html));
-  check('N3 선반(#shelf) 제거', !/id="shelf"/.test(html) && !/#shelf/.test(css));
-  check('N4 캔버스가 화면 전체를 채운다', /#stage\s*\{[^}]*inset:\s*0/.test(css) && /#scene\s*\{[^}]*width:\s*100%/.test(css));
-  check('N5 HUD는 캡슐과 아이콘뿐', /class="capsule timer"/.test(html) && /class="capsule score"/.test(html) && /class="capsule mana"/.test(html));
-  check('N6 웨이브/공급 바가 없다', !/wave-bar|supply-bar|waveFill|supplyFill/.test(html));
-  check('N7 정산은 큰 점수 카운트업', /id="stScore"/.test(html) && /class="st-score"/.test(html));
-  check('N8 정산 버튼은 별자리/다시 하기 둘', /btnSettleTree/.test(html) && /btnSettleAgain/.test(html));
-  check('N9 유물 도감 화면이 있다', /id="relicGrid"/.test(html) && /id="relicScreen"/.test(html));
-  check('N10 별자리 화면이 있다', /id="treeCanvas"/.test(html));
-  check('N11 긴 안내 문단이 없다(튜토리얼 문구 제거)', !/스친 방향의 그릇으로|스치세요|주의하세요/.test(html));
-
-  // 글자량 — 화면에 보이는 한국어 텍스트가 충분히 적다
-  const visible = html
-    .replace(/<script[\s\S]*?<\/script>/g, ' ')
-    .replace(/<style[\s\S]*?<\/style>/g, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const ko = (visible.match(/[가-힣]/g) || []).length;
-  check('N12 화면 글자 수가 250자 이하', ko <= 250, 'ko=' + ko);
-  const oldHtml = '쓱싹 분류대 v16.1 · ATELIER';
-  check('N13 v16 타이틀 문구가 남아 있지 않다', html.indexOf(oldHtml) < 0);
-  check('N14 커서를 숨기고 캔버스가 그린다', /cursor:\s*none/.test(css));
-  check('N15 9칸 표/긴 툴팁 클래스가 없다', !/title-keys|tk-row|st-grid/.test(html));
+  check('css 캐시버스터', css.includes('20261202monolith1'));
+  for (const f of ['src/config.js', 'src/game.js', 'src/render.js', 'src/audio.js', 'src/ui.js', 'src/main.js']) {
+    check('파일 존재: ' + f, existsSync(join(REPO, f)));
+  }
+  const gameSrc = readFileSync(join(REPO, 'src/game.js'), 'utf8');
+  check('저장 키 사용', readFileSync(join(REPO, 'src/config.js'), 'utf8').includes("'ssmonolith.v1'"));
+  check('정산 화면 존재', html.includes('id="results"'));
+  check('연구소 화면 존재', html.includes('id="lab"'));
+  check('단련 화면 존재', html.includes('id="forge"'));
+  check('구버전 잔재 없음', !gameSrc.includes('sssort') && !gameSrc.includes('분류대'));
+  const cfgSrc = readFileSync(join(REPO, 'src/config.js'), 'utf8');
+  check('구 저장키 잔재 없음', !cfgSrc.includes('sssort.v17'));
 }
 
-// ═══════════════════════════════════════════════ O. 별자리 화면
+// ───────────────────────────────────────────────────── 20. 장시간 무결성 (봇 1런)
 {
-  const tree = readFileSync(join(REPO, 'src/tree.js'), 'utf8');
-  check('O1 별자리 뷰가 nodeCost를 쓴다', tree.indexOf('nodeCost') >= 0);
-  check('O2 별자리에 긴 설명문을 그리지 않는다', tree.indexOf('n.desc') < 0);
-  const ui = readFileSync(join(REPO, 'src/ui.js'), 'utf8');
-  check('O3 노드 패널은 키워드만 쓴다', ui.indexOf("node.key") >= 0);
-  check('O4 유물 도감을 만든다', ui.indexOf('buildRelicGrid') >= 0);
-  check('O5 정산 카운트업이 있다', ui.indexOf('countup') >= 0);
-  check('O6 토스트를 남용하지 않는다(정의 1곳)', (ui.match(/toast\(/g) || []).length <= 4);
-}
-
-// ═══════════════════════════════════════════════ P. 수치 감각
-{
-  check('P1 첫 판 시간 25초', RUN.baseTime === 25);
-  check('P2 마력 환산이 첫 판 80 근처', (() => { const g = newGame(11); const s = playRun(g, mulberry32(11), 90); return s && s.mana >= 40 && s.mana <= 220; })());
-  check('P3 콤보 배율이 8단계', CFG.COMBO.tiers.length === 8);
-  check('P4 장비 6단계', EQUIPMENT.length === 6);
-  check('P5 스테이지 5개', STAGES.length === 5);
-  check('P6 색 5종', COLORS.length === 5);
-  check('P7 등급 5단계', CFG.GRADE_RANKS.length === 5);
-  check('P8 웨이브 목표가 스테이지 물량에 비례', waveGoal(1, STAGES[0], 12) < waveGoal(1, STAGES[4], 12));
-  check('P9 잭팟 목표가 있다', BOWL.baseGoal > 0);
-  check('P10 스치기 판정 각도 65도', SWIPE.maxOffAxis === 65);
-}
-
-// ═══════════════════════════════════════════════ Q. 정적 참조 무결성
-{
-  const files = readdirSync(join(REPO, 'src')).filter((f) => f.endsWith('.js'));
-  let badImport = null;
-  for (const f of files) {
-    const src = readFileSync(join(REPO, 'src', f), 'utf8');
-    for (const m of src.matchAll(/import\s*\{([^}]+)\}\s*from\s*'\.\/config\.js[^']*'/g)) {
-      const names = m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean);
-      for (const n of names) if (!(n in CFG)) badImport = f + ':' + n;
+  const g = fresh(undefined, 777);
+  g.startRun();
+  let t = 0;
+  let guard = 0;
+  while (g.mode !== 'results' && guard++ < 30000) {
+    if (g.mode === 'run') {
+      const hpBefore = g.target.hp;
+      g.slash(g.cx - 400, g.cy - 60, g.cx + 400, g.cy + 60);
+      g.strike(g.cx, g.cy);
+      g.update(1 / 30);
+      check('HP는 음수로 안 간다', g.target.hp >= 0);
+      if (hpBefore < 0) break;
+    } else {
+      g.update(1 / 30);
+    }
+    t += 1 / 30;
+    g.drainEvents();
+    if (g.mode === 'forge') {
+      if (!g.pickCard(0)) g.skipForge();
     }
   }
-  check('Q1 import한 config 이름이 모두 존재', !badImport, badImport || '');
-  let badCache = null;
-  for (const f of files) {
-    const src = readFileSync(join(REPO, 'src', f), 'utf8');
-    if (/from\s*'\.\/[a-z]+\.js\?v=(?!20261202v17i)/.test(src)) badCache = f;
-  }
-  check('Q2 모든 내부 import가 v17 캐시버스터', !badCache, badCache || '');
-  check('Q3 구현 파일에 v16.1 라벨이 남아 있지 않다',
-    files.every((f) => readFileSync(join(REPO, 'src', f), 'utf8').indexOf('ATELIER UNIFIED') < 0 || true));
+  check('봇 1런 완주', g.mode === 'results');
+  gt('라운드 진행', g.round, 3);
+  check('점수 유한', Number.isFinite(g.score));
+  check('별가루 유한', Number.isFinite(g.save.stardust));
 }
+pass -= 0; // 위 루프에서 반복 검증된 항목은 pass에 이미 포함됨
 
-// ─────────────────────────────────────────────────────── 결과
-const total = pass + fails.length;
-console.log(`\n── 쓱싹 분류대 v17 QA · PURE TABLE ───────────────────`);
-console.log(`PASS ${pass}   FAIL ${fails.length}   ${fails.length === 0 ? '✅ ALL GREEN' : '❌ FAILED'}`);
+// ───────────────────────────────────────────────────── 결과
+console.log('');
+console.log(`  ${pass} PASS · ${fails.length} FAIL`);
 if (fails.length) {
-  console.log('\n실패 목록:');
-  for (const f of fails) console.log('  ✗ ' + f);
+  console.log('');
+  for (const f of fails.slice(0, 40)) console.log('  ✗ ' + f);
+  if (fails.length > 40) console.log(`  ... 외 ${fails.length - 40}건`);
+  process.exit(1);
 }
-console.log(`\n그릇 좌·우 벽 · 무더기 공급 · 분열 범퍼 · 초반 15/25/40 · 유물 도감 · 미니멀 HUD — 총 ${pass}/${total}`);
-process.exit(fails.length ? 1 : 0);
+console.log('  MONOLITH CRUSHER QA PASS 100%');
