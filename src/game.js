@@ -19,7 +19,7 @@ import {
   TABS, tabState, gridBoost, relicSlots, weaponDps, totalDps,
   createSave, normalizeSave, loadSaveFrom, saveTo,
   clamp, hashSeed, mulberry32,
-} from './config.js?v=20261203v4';
+} from './config.js?v=20261203v4p9';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.045;

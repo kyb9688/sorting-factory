@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4';
-import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p9';
+import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p9';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -1178,11 +1178,16 @@ export class Renderer {
       c.lineWidth = 2.6;
       c.beginPath(); c.moveTo(cx + wig * 0.3, top); c.lineTo(cx - wig * 0.3, bot); c.stroke();
       c.lineWidth = 1;
-      c.strokeStyle = 'rgba(232,224,255,0.32)';
-      for (let i = 0; i < 7; i++) {
-        const y = top + (bot - top) * ((i + 0.6) / 7);
-        const w = this.shape.rx * (0.2 + (i % 3) * 0.11);
-        c.beginPath(); c.moveTo(cx - w, y); c.lineTo(cx + w, y); c.stroke();
+      c.strokeStyle = 'rgba(232,224,255,0.3)';
+      // 새긴 룬 — 자(ruler)처럼 규칙적이지 않게 폭과 간격을 흔든다
+      const RY = [0.12, 0.24, 0.34, 0.46, 0.58, 0.7, 0.82];
+      const RW = [0.34, 0.2, 0.42, 0.26, 0.38, 0.22, 0.3];
+      const RO = [-0.1, 0.08, -0.04, 0.12, -0.08, 0.04, -0.02];
+      for (let i = 0; i < RY.length; i++) {
+        const y = top + (bot - top) * RY[i];
+        const w = this.shape.rx * RW[i];
+        const ox = this.shape.rx * RO[i];
+        c.beginPath(); c.moveTo(cx - w + ox, y); c.lineTo(cx + w + ox, y); c.stroke();
       }
       c.restore();
       // 발치의 고리 — 비석이 바닥에 박혀 있음을 알린다

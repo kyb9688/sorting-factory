@@ -12,7 +12,7 @@
 //   · 코어 정수는 보스를 부술 때마다 쌓인다. 유물 뽑기 · 환생에 쓴다.
 //   · UI 문구는 전부 한글. 영문 표기는 내부 식별자로만 남긴다.
 
-export const CACHE = '20261203v4';
+export const CACHE = '20261203v4p9';
 export const SAVE_KEY = 'ssmonolith.steam.v2';
 export const VERSION = '4.0.0';
 
@@ -139,7 +139,7 @@ export const TIERS = [
     id: 'void', from: 51, to: 999999, hpMul: 3.6,
     kr: '공허 모노리스', tag: '공허',
     accent: '#e9e3ff', accent2: '#8f7bff', ember: '#ffffff',
-    body: '#453a73', body2: '#05030f', spec: 1.2, shine: 120, ambient: 'rgba(150,130,255,0.16)',
+    body: '#332a5e', body2: '#04020c', spec: 1.25, shine: 128, ambient: 'rgba(150,130,255,0.16)',
     shape: 'monolith', rough: 0.01,
   },
 ];
@@ -378,7 +378,7 @@ export function bossSilhouette(tier) {
   const kind = tier && tier.shape;
   // 원근 투영(CAM 3.6)이 앞면을 최대 1.38배까지 키우므로, 형체별로 그만큼 되돌린다.
   // 이렇게 해야 다섯 보스가 '같은 크기'로 보이고 클릭 판정과도 어긋나지 않는다.
-  if (kind === 'monolith') return { x: 0.8, y: 1.0 };
+  if (kind === 'monolith') return { x: 0.82, y: 0.88 };
   if (kind === 'crystal') return { x: 0.9, y: 1.06 };
   if (kind === 'sphere') return { x: 0.9, y: 0.9 };
   if (kind === 'vault') return { x: 0.9, y: 0.8 };
