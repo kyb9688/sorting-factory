@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3k';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3k';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3l';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3l';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -1279,11 +1279,7 @@ export class Renderer {
         c.lineTo(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92);
       }
       c.stroke();
-      c.beginPath();
-      c.arc(0, 0, r * 1.06, -Math.PI / 2, -Math.PI / 2 + TAU * (s.t / s.life));
-      c.strokeStyle = `rgba(255,210,130,${0.95 * life})`;
-      c.lineWidth = 3.4;
-      c.stroke();
+      // 남은 시간은 별의 밝기로만 알린다 (테두리 링은 그리지 않는다)
       c.restore();
     }
   }
