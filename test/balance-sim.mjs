@@ -1,4 +1,4 @@
-// 쓱싹 분류대 v15.2 — 2시간 볼륨/밸런스 시뮬레이터
+// 쓱싹 분류대 v16 — CHAOS & SYNERGY 2시간 볼륨/밸런스 시뮬레이터
 //
 //   node test/balance-sim.mjs                # 1회(시드 고정) 전체 진행 시뮬레이션
 //   node test/balance-sim.mjs --seeds 3      # 3개 시드 평균
@@ -18,13 +18,14 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v15.2';
+const VER = process.env.SF_VER || '20261202v16';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
 const { Game } = await import(modUrl('src/game.js'));
 const {
-  NODES, NODE_BY_ID, RUN, STAGES, STAGE_BY_ID, SWIPE, computeEffects, gearFor
+  NODES, NODE_BY_ID, RUN, STAGES, STAGE_BY_ID, SWIPE, computeEffects, gearFor,
+  RELICS, RELIC_BY_ID, relicEffects, HYBRID, PINBALL, GATE
 } = CFG;
 
 // ──────────────────────────────────────────────────────────── 렌더러/오디오 스텁
@@ -48,24 +49,29 @@ function mulberry32(a) {
 // 위에서부터 사고 싶어 하는 순서. 앞 노드가 안 열렸으면 뒤 노드는 못 산다(전제 조건).
 // brief의 페이싱 표(0~10 / 10~30 / 30~60 / 60~95 / 95~120분)를 그대로 순서로 옮겼다.
 const BUILD_ORDER = [
-  // 0~10분 — 도입: 손맛 → 핀셋 → 슈트 → 모래시계 → 보석 공방
-  'gear_tweezers', 'sup_rate1', 'gim_hourglass1', 'sup_time1', 'stage2', 'gear_grip', 'shock1',
-  // 10~30분 — 초중반: 자석 주걱 · 보석 공방 · 충격파 · 분열/자석 콩
-  'gim_gold1', 'gim_magnet1', 'sup_rate2', 'gim_bomb1', 'gear_spatula', 'echo1', 'jackpot1',
-  'spirit1', 'gim_gold2', 'stage3', 'gear_rhythm',
-  // 30~60분 — 중반 전환: 소용돌이 집게(자동 선별) · 연금술 선반 · 자율 정령 · 폭탄 콩 · 스파크→피버 준비
-  'gear_tongs', 'gim_hourglass2', 'spirit2', 'sup_burst1', 'sup_time2', 'gim_split1',
-  'gim_magnet2', 'echo2', 'shock2', 'gear_precision', 'spark1', 'spark2',
-  // 60~95분 — 중후반: 피버 · 보텍스 스위퍼 · 수정 성운 · 반동석 · 정령 3~4기
-  'fever1', 'fever2', 'gear_tempo', 'gear_sweeper', 'stage4', 'gim_split2', 'gim_bomb2',
-  'spirit3', 'beacon1', 'gim_stone1', 'gim_stone2', 'sup_chute1', 'sup_rate3', 'jackpot2', 'beacon2',
-  // 95~120분 — 클라이맥스: 프리즘 · 은하수 · 무한 벨트 / 기믹 코어 / 비콘 강화
-  'gear_prism', 'stage5', 'gear_sonic', 'sup_chute2', 'sup_time3', 'spirit4',
-  'sup_belt', 'gim_core', 'gim_resonance'
+  // 0~10분 — 도입: 핀셋(1→3알) · 공급 · 가치 · 범퍼 3개 · 첫 게이트 · 모래시계 · 보석 공방
+  'gear_tweezers', 'sup_rate1', 'val1', 'pinball_b', 'gate1', 'gim_hourglass1', 'sup_time1', 'stage2', 'gear_grip',
+  // 10~30분 — 초중반: 범퍼 강화 · 자석 주걱 · 대량 공급 · 유물 4칸 · 충격파 · 분열/자석/황금 콩
+  'pinball_power', 'shock1', 'gim_gold1', 'gim_magnet1', 'gear_spatula', 'sup_rate2', 'relic_slot1',
+  'echo1', 'jackpot1', 'gim_bomb1',
+  // 30~60분 — 중반: 손놀림 리듬 · 소용돌이 집게(자동 선별) · ×3 게이트 · 연금술 선반 · 정령 · 가치 II
+  'gear_rhythm', 'gear_tongs', 'spirit1', 'sup_burst1', 'gim_hourglass2', 'stage3', 'gate2', 'val2',
+  'gim_split1', 'echo2', 'spirit2', 'gim_gold2',
+  // 60~95분 — 중후반: 피버 · 보텍스 스위퍼 · 수정 성운 · 범퍼 6개 · 유물 4장 제안 · 공급 폭포 준비
+  'gear_precision', 'gear_tempo', 'spark1', 'spark2', 'fever1', 'gear_sweeper', 'stage4', 'pinball_c',
+  'gim_magnet2', 'shock2', 'spirit3', 'sup_chute1', 'beacon1', 'gim_bomb2', 'jackpot2', 'relic_draw',
+  // 95~120분 — 클라이맥스: 프리즘 · 은하수 · ×5 게이트 · 유물 5칸 · 무한 벨트 · 기믹 코어 · 타짜의 손
+  'gear_prism', 'gear_sonic', 'stage5', 'fever2', 'sup_rate3', 'pinball_power2', 'gate3', 'val3',
+  'sup_chute2', 'sup_time2', 'sup_time3', 'gim_split2', 'spirit4', 'beacon2', 'gim_stone1', 'gim_stone2',
+  'sup_belt', 'gim_core', 'relic_slot2', 'taja', 'val4', 'gim_resonance'
 ];
 
-// 증강 선호(정산에서 3장 중 하나를 고른다) — 경제에 크게 기여하는 순서
-const AUGMENT_PRIORITY = ['greed', 'rapid', 'supply', 'clock', 'flick', 'wide', 'jackpot', 'gimmick', 'combo', 'spirit', 'shock', 'breaker', 'gold'];
+// v16 — 정산에서 유물 3장 중 하나를 고른다. 경제에 크게 기여하는 순서.
+const RELIC_PRIORITY = [
+  'master', 'crit_spark', 'pinball_king', 'gatekeeper', 'flood', 'lucky_gate', 'combo_bank',
+  'left_bias', 'perfect_rhythm', 'gold_split', 'tempo', 'chain_relic', 'fever_core', 'quiet_table',
+  'stone_alchemy', 'hoard'
+];
 
 // 빌드 순서가 전제 조건을 지키는지(앞에서 먼저 산다) 검사
 function checkBuildOrder() {
@@ -82,10 +88,12 @@ function checkBuildOrder() {
   return { missing, notListed, count: BUILD_ORDER.length };
 }
 
-function pickAugment(game) {
-  const offer = game.augmentOffer || [];
-  for (const id of AUGMENT_PRIORITY) if (offer.indexOf(id) >= 0) return id;
-  return offer[0] || null;
+function pickRelic(game) {
+  const offer = game.relicOffer || [];
+  const owned = new Set(game.state.relics || []);
+  const pool = offer.filter((id) => !owned.has(id));
+  for (const id of RELIC_PRIORITY) if (pool.indexOf(id) >= 0) return id;
+  return pool[0] || null;
 }
 
 // ───────────────────────────────────────────────────────────────── 사람 플레이어
@@ -263,7 +271,7 @@ function simulate(seed, opts = {}) {
       perGrain: s.collected ? s.score / s.collected : 0, combo: s.maxCombo, crits: s.crits,
       gold: s.gold, jackpots: s.jackpots, jackpotMult: s.jackpotMult, gimmicks: s.gimmickSum,
       bossKills: s.bossKills, swipes: s.swipes, accuracy: s.accuracy, fever: s.feverCount,
-      aug: s.augment
+      relics: (s.relics || []).length
     });
     if (opts.verbose) {
       console.log(`#${String(runIndex).padStart(3)} ${(clock / 60).toFixed(1).padStart(5)}분 ` +
@@ -272,12 +280,14 @@ function simulate(seed, opts = {}) {
         `g ${String(s.collected).padStart(5)} (${(s.collected / r.seconds).toFixed(0)}/s) ` +
         `per ${(s.collected ? s.score / s.collected : 0).toFixed(0).padStart(6)} ` +
         `combo ${String(s.maxCombo).padStart(4)} jp ${String(s.jackpots).padStart(3)}×${s.jackpotMult} ` +
-        `gim ${String(s.gimmickSum).padStart(4)} acc ${String(s.accuracy).padStart(3)}% n${game.state.owned.length}`);
+        `gim ${String(s.gimmickSum).padStart(4)} acc ${String(s.accuracy).padStart(3)}% n${game.state.owned.length} r${(s.relics || []).length}`);
     }
 
     // ── 정산: 증강 선택 → 노드 구매
-    const aug = pickAugment(game);
-    if (aug) game.chooseAugment(aug);
+    const relic = pickRelic(game);
+    if (relic) game.chooseRelic(relic);
+    // 룰렛은 절반만 도전한다(플레이어 성향) — 기대값이 1을 넘어도 리스크를 싫어할 수 있다.
+    if (game.rouletteAvailable() && rng() < 0.5) game.spinRoulette();
 
     let guard = 0;
     while (guard++ < 200) {
@@ -313,7 +323,7 @@ function simulate(seed, opts = {}) {
 function ladder(opts = {}) {
   const order = BUILD_ORDER.filter((id) => NODE_BY_ID[id]);
   for (const n of NODES) if (n.id !== 'core_seed' && order.indexOf(n.id) < 0) order.push(n.id);
-  const ks = opts.ks || [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+  const ks = opts.ks || [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 69];
   const rows = [];
   for (const k of ks) {
     const rng = mulberry32(4242 + k);
@@ -325,7 +335,7 @@ function ladder(opts = {}) {
     let stageId = 'wood';
     for (const s of STAGES) if (s.idx <= game.fx.stageMax) stageId = s.id;
     game.state.stage = stageId;
-    const r = playRun(game, rng, { minute: (k / 55) * 120 }, opts);
+    const r = playRun(game, rng, { minute: (k / 69) * 120 }, opts);
     const s = game.lastSummary || {};
     rows.push({
       k, stage: s.stageIdx, gear: s.gearLvl, mana: s.mana, score: s.score,
@@ -360,7 +370,7 @@ function ladder(opts = {}) {
 // 2) 목표 타임라인(분 → 보유 노드 수)에서 노드별 목표 간격을 정한다.
 // 3) 그 간격 동안 그 레벨로 벌 수입만큼이 곧 다음 노드의 값이다: cost(k+1) = n_k × I(k).
 // 이렇게 하면 '노드 하나 = n_k런'이 정확히 성립한다.
-const TARGET_NODES_AT = [[1.5, 1], [3, 2], [4.5, 3], [6, 4], [8, 5], [10, 6], [30, 18], [60, 31], [95, 45], [120, 55]];
+const TARGET_NODES_AT = [[1.5, 1], [3, 2], [4.5, 3], [6, 4], [8, 5], [10, 7], [30, 22], [60, 40], [95, 57], [120, 69]];
 
 function targetMinuteOf(i) {
   const pts = TARGET_NODES_AT;
@@ -389,7 +399,7 @@ function measureIncome(opts = {}) {
       let stageId = 'wood';
       for (const s of STAGES) if (s.idx <= game.fx.stageMax) stageId = s.id;
       game.state.stage = stageId;
-      const r = playRun(game, rng, { minute: (k / 55) * 120 }, opts);
+      const r = playRun(game, rng, { minute: (k / 69) * 120 }, opts);
       const sm = game.lastSummary || {};
       samples.push({ mana: sm.mana || 0, sec: r.seconds, stage: sm.stageIdx, gear: sm.gearLvl, rate: (sm.collected || 0) / r.seconds, per: sm.collected ? sm.score / sm.collected : 0 });
     }
@@ -491,7 +501,7 @@ function nodeImpact(opts = {}) {
       let stageId = 'wood';
       for (const s of STAGES) if (s.idx <= game.fx.stageMax) stageId = s.id;
       game.state.stage = stageId;
-      const r = playRun(game, rng, { minute: (k / 55) * 120 }, opts);
+      const r = playRun(game, rng, { minute: (k / 69) * 120 }, opts);
       const sm = game.lastSummary || {};
       return { mana: sm.mana || 0, sec: r.seconds, score: sm.score || 0 };
     };
@@ -515,7 +525,7 @@ function nodeImpact(opts = {}) {
 // ──────────────────────────────────────────────────────────────────── 리포트
 function report(res, opts = {}) {
   const { checkpoints, runs, buys } = res;
-  console.log('\n══════════ 쓱싹 분류대 v15.2 — 2시간 볼륨 시뮬레이션 ══════════');
+  console.log('\n══════════ 쓱싹 분류대 v16 — CHAOS & SYNERGY 2시간 볼륨 시뮬레이션 ══════════');
   console.log(`총 런 ${runs.length} · 누적 ${(res.clock / 60).toFixed(1)}분 · 노드 ${res.game.state.owned.length}/${NODES.length}`);
   const avgDur = runs.reduce((s, r) => s + r.dur, 0) / Math.max(1, runs.length);
   console.log(`평균 런 길이 ${avgDur.toFixed(1)}초 (첫 20런 ${(runs.slice(0, 20).reduce((s, r) => s + r.dur, 0) / Math.max(1, Math.min(20, runs.length))).toFixed(1)}초)`);
@@ -559,7 +569,9 @@ function report(res, opts = {}) {
   else for (const w of walls) console.log(`  ${w.minute.toFixed(1)}분 ${w.name}(${w.cost}) — ${w.gap}런 소요`);
   // 남은 노드(2시간 안에 못 산 것)
   const left = NODES.filter((n) => res.game.state.owned.indexOf(n.id) < 0 && n.id !== 'core_seed');
-  console.log('\n[2시간 시점 미해금]', left.length ? left.map((n) => `${n.name}(${n.cost})`).join(', ') : '없음 — 55/55 완성');
+  console.log('\n[2시간 시점 미해금]', left.length ? left.map((n) => `${n.name}(${n.cost})`).join(', ') : '없음 — ' + NODES.length + '/' + NODES.length + ' 완성');
+  const rl = res.game.state.relics || [];
+  console.log('[유물] ' + rl.length + '/' + res.game.relicSlots() + ' — ' + (rl.map((id) => (RELIC_BY_ID[id] || {}).name).join(', ') || '없음'));
   return { walls, left };
 }
 

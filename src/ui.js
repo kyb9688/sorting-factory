@@ -1,7 +1,7 @@
-// 쓱싹 분류대 v15 — HUD · 정산 · 별자리 화면 컨트롤러
+// 쓱싹 분류대 v16 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v15.2b';
-import { NodeTreeView } from './tree.js?v=20261202v15.2b';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, RELICS, RELIC_BY_ID, ROULETTE, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v16';
+import { NodeTreeView } from './tree.js?v=20261202v16';
 
 const $id = (id) => document.getElementById(id);
 
@@ -45,6 +45,22 @@ export class UI {
       stAugCards: $id('stAugCards'),
       stAugment: $id('stAugment'),
       hopperChips: $id('hopperChips'),
+      // v16
+      relicBar: $id('relicBar'),
+      rbSlots: $id('rbSlots'),
+      rbCount: $id('rbCount'),
+      stRelics: $id('stRelics'),
+      stRelicMeta: $id('stRelicMeta'),
+      stRelicEquipped: $id('stRelicEquipped'),
+      stRelicCards: $id('stRelicCards'),
+      stRoulette: $id('stRoulette'),
+      srWheel: $id('srWheel'),
+      srNeedle: $id('srNeedle'),
+      srLabels: $id('srLabels'),
+      srResult: $id('srResult'),
+      srOdds: $id('srOdds'),
+      btnRoulette: $id('btnRoulette'),
+      btnSettleKeep: $id('btnSettleKeep'),
       startHint: $id('startHint'),
       shockHint: $id('shockHint'),
       fps: $id('fps'),
@@ -91,6 +107,10 @@ export class UI {
     this.settleOpen = false;
     this.shockReady = true;
     this.hopChips = [];
+    this.relicChips = [];
+    this.relicPulseT = {};
+    this.rouletteBusy = false;
+    this.rouletteShown = null;
     this.tree = new NodeTreeView(this.dom.treeCanvas, game, {
       onSelect: (id) => this.updateTreePanel(id),
       onBuy: (res, id) => this.onBuy(res, id)
@@ -128,6 +148,9 @@ export class UI {
       this.startRun(stage);
     });
     $id('btnSettleTitle').addEventListener('click', () => { this.hideSettlement(); this.showTitle(); });
+    // v16 유물 · 룰렛
+    if (this.dom.btnRoulette) this.dom.btnRoulette.addEventListener('click', () => this.playRoulette());
+    if (this.dom.btnSettleKeep) this.dom.btnSettleKeep.addEventListener('click', () => this.keepSettle());
     $id('setSound').addEventListener('change', (e) => { g.state.muted = !e.target.checked; this.applySound(); g.audio && g.audio.setMuted(g.state.muted); this.syncSound(); g.save(); });
     $id('setShake').addEventListener('change', (e) => { g.state.settings.shake = e.target.checked; g.save(); });
     $id('setFps').addEventListener('change', (e) => { g.state.settings.fps = e.target.checked; this.setFps(e.target.checked, window.__fps || 60); g.save(); });
@@ -306,7 +329,16 @@ export class UI {
     d.stColors.innerHTML = (summary.byColor || []).map((c) =>
       `<div class="st-color"><i style="background:${c.color};color:${c.color}"></i>${c.name}<b>${c.count}</b></div>`
     ).join('');
-    this.renderAugmentCards();
+    this.renderRelicCards();
+    this.buildRoulette();
+    this.rouletteBusy = false;
+    this.syncRouletteState();
+    if (this.dom.srNeedle) {
+      this.dom.srNeedle.style.transition = 'none';
+      this.dom.srNeedle.style.transform = 'rotate(0deg)';
+    }
+    this._relicKey = '';
+    this.syncRelicBar();
     g.audio && g.audio.settle && g.audio.settle(summary.rank);
   }
 
@@ -355,6 +387,203 @@ export class UI {
   hideSettlement() {
     this.settleOpen = false;
     this.dom.settle.classList.add('hidden');
+  }
+
+  // ═════════════════════════════════════════ v16 유물 슬롯 바 / 정산 유물
+  syncRelicBar() {
+    const g = this.game;
+    const bar = this.dom.relicBar;
+    if (!bar) return;
+    const slots = g.relicSlots();
+    const list = g.state.relics || [];
+    const key = slots + '|' + list.join(',');
+    if (key !== this._relicKey) {
+      this._relicKey = key;
+      this.relicChips = [];
+      this.dom.rbSlots.innerHTML = '';
+      for (let i = 0; i < slots; i++) {
+        const r = RELIC_BY_ID[list[i]];
+        const el = document.createElement('div');
+        el.className = 'rb-card' + (r ? '' : ' empty');
+        el.style.setProperty('--tone', r ? r.tone : 'rgba(255,255,255,.25)');
+        el.innerHTML = r
+          ? `<span class="rb-ico">${r.icon}</span><b>${r.name}</b><i>${r.kind}</i><em></em>`
+          : `<span class="rb-ico">＋</span><b>빈 슬롯</b><i>런을 끝내면 유물</i><em></em>`;
+        this.dom.rbSlots.appendChild(el);
+        this.relicChips.push({ el, id: r ? r.id : null });
+      }
+      if (this.dom.rbCount) this.dom.rbCount.textContent = `${list.length} / ${slots}`;
+    }
+    bar.classList.toggle('hidden', g.mode !== 'run');
+  }
+
+  // 유물 발동 — 카드 번쩍 + 튀어오르기 + 배율 텍스트
+  pulseRelicCard(kind, text) {
+    const g = this.game;
+    if (!this.relicChips || !this.relicChips.length) return;
+    for (const chip of this.relicChips) {
+      if (!chip.id) continue;
+      const r = RELIC_BY_ID[chip.id];
+      if (!r) continue;
+      const hit = r.kind === kind || (kind === 'combo' && r.fx.comboStep) || kind === 'meta';
+      if (!hit) continue;
+      const el = chip.el;
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+      const em = el.querySelector('em');
+      if (em) { em.textContent = text || ''; }
+      setTimeout(() => el.classList.remove('flash'), 700);
+    }
+  }
+
+  renderRelicCards() {
+    const g = this.game;
+    if (!this.dom.stRelicCards) return;
+    const info = g.relicInfo ? g.relicInfo() : { slots: 3, equipped: [], offer: [] };
+    const offer = (g.relicOffer && g.relicOffer.length ? g.relicOffer : g.rollRelics(g.relicOfferSize())) || [];
+    g.relicOffer = offer;
+    if (this.dom.stRelicMeta) this.dom.stRelicMeta.textContent = `${info.slots}칸 · ${(g.state.relics || []).length}장`;
+    if (this.dom.stRelicEquipped) {
+      this.dom.stRelicEquipped.innerHTML = (g.state.relics || []).map((id) => {
+        const r = RELIC_BY_ID[id];
+        return r ? `<span class="rb-mini" style="--tone:${r.tone}"><i>${r.icon}</i>${r.name}</span>` : '';
+      }).join('') || '<span class="rb-none">아직 모은 유물이 없다</span>';
+    }
+    const full = (g.state.relics || []).length >= info.slots;
+    this.dom.stRelicCards.innerHTML = offer.map((id) => {
+      const r = RELIC_BY_ID[id];
+      if (!r) return '';
+      return `<button class="sa-card relic-card" data-relic="${id}" style="--tone:${r.tone}">
+        <span class="sa-ico">${r.icon}</span>
+        <b>${r.name}<small>${r.rarity}</small></b>
+        <i>${r.desc}</i>
+        <em>${full ? '교체' : '장착'}</em>
+      </button>`;
+    }).join('');
+    for (const el of this.dom.stRelicCards.querySelectorAll('.relic-card')) {
+      el.addEventListener('click', () => this.pickRelic(el.dataset.relic));
+    }
+  }
+
+  pickRelic(id) {
+    const g = this.game;
+    const res = g.chooseRelic(id);
+    if (!res.ok) {
+      if (res.reason === 'owned') this.toast('이미 가진 유물입니다', 'bad');
+      return;
+    }
+    const a = res.relic;
+    if (res.replaced) this.toast(`'${res.replaced.name}' → '${a.name}' 교체`, 'gold');
+    else this.toast(`유물 장착: ${a.name} — ${a.desc}`, 'gold');
+    this._relicKey = '';
+    this.syncRelicBar();
+    this.renderRelicCards();
+    this.syncAll();
+  }
+
+  // ═════════════════════════════════════════ v16 정산 더블 룰렛
+  buildRoulette() {
+    if (!this.dom.srLabels) return;
+    const table = this.game.rouletteTable();
+    this.dom.srWheel.style.setProperty('--seg', table.map((o, i) => `${o.color} ${i * (360 / table.length)}deg ${(i + 1) * (360 / table.length)}deg`).join(', '));
+    this.dom.srLabels.innerHTML = table.map((o, i) => {
+      const a = (i + 0.5) * (360 / table.length) - 90;
+      const rad = (a * Math.PI) / 180;
+      const x = 50 + Math.cos(rad) * 34;
+      const y = 50 + Math.sin(rad) * 34;
+      return `<span style="left:${x}%;top:${y}%;color:${o.color}">${o.label}<b>×${o.mult}</b></span>`;
+    }).join('');
+    if (this.dom.srOdds) {
+      this.dom.srOdds.textContent = this.game.fx.rouletteLuck
+        ? '타짜의 손 · 잭팟 12% · 더블 24% · 꽝 20%'
+        : '한 번뿐 · 잭팟 6% · 더블 16% · 꽝 30%';
+    }
+  }
+
+  syncRouletteState() {
+    const g = this.game;
+    const s = g.lastSummary;
+    if (!this.dom.stRoulette) return;
+    const done = !!(s && s.roulette);
+    if (this.dom.btnRoulette) {
+      this.dom.btnRoulette.disabled = done || this.rouletteBusy;
+      this.dom.btnRoulette.classList.toggle('used', done);
+    }
+    if (this.dom.srResult) {
+      if (done) {
+        const r = s.roulette;
+        const sign = r.deltaScore >= 0 ? '+' : '−';
+        this.dom.srResult.innerHTML = `<b style="color:${r.color}">${r.label} ×${r.mult}</b><span>${sign}${fmt(Math.abs(r.deltaScore))}점 · 총 <b>${fmt(s.score)}</b></span>`;
+      } else if (this.rouletteBusy) {
+        this.dom.srResult.innerHTML = '<b class="spinning">바늘이 도는 중…</b>';
+      } else {
+        this.dom.srResult.innerHTML = '<span>판돈을 걸까? 결과는 즉시 반영된다</span>';
+      }
+    }
+  }
+
+  playRoulette() {
+    const g = this.game;
+    if (this.rouletteBusy || !g.rouletteAvailable()) return;
+    const roll = g.rollRoulette();
+    if (!roll.ok) return;
+    this.rouletteBusy = true;
+    this.syncRouletteState();
+    const table = roll.table;
+    const seg = 360 / table.length;
+    // 현재 각도에서 결과 칸 중앙까지 3바퀴 + α
+    const target = 360 * 3 + (roll.index + 0.5) * seg + (this._wheelSpin || 0) * 7;
+    this._wheelSpin = (this._wheelSpin || 0) + 1;
+    if (this.dom.srNeedle) {
+      this.dom.srNeedle.style.transition = 'transform 1.55s cubic-bezier(.17,.85,.15,1)';
+      this.dom.srNeedle.style.transform = `rotate(${target}deg)`;
+    }
+    g.audio && g.audio.rouletteSpin && g.audio.rouletteSpin();
+    let ticks = 0;
+    const tick = setInterval(() => {
+      ticks++;
+      g.audio && g.audio.rouletteTick && g.audio.rouletteTick(ticks);
+      if (ticks > 26) clearInterval(tick);
+    }, 55);
+    setTimeout(() => {
+      clearInterval(tick);
+      const res = g.applyRoulette(roll.outcome);
+      this.rouletteBusy = false;
+      if (this.dom.srNeedle) {
+        const norm = target % 360;
+        this.dom.srNeedle.style.transition = 'none';
+        this.dom.srNeedle.style.transform = `rotate(${norm}deg)`;
+      }
+      this.syncRouletteState();
+      this.refreshSettleNumbers();
+      if (res.ok) {
+        const o = res.outcome;
+        const toastKind = o.mult > 1 ? 'gold' : o.mult < 1 ? 'bad' : '';
+        this.toast(`룰렛 ${o.label} ×${o.mult} — ${res.delta >= 0 ? '+' : '−'}${fmt(Math.abs(res.delta))}점`, toastKind);
+      }
+    }, 1600);
+  }
+
+  keepSettle() {
+    const g = this.game;
+    if (this.rouletteBusy) return;
+    g.settleConfirm();
+    this.syncRouletteState();
+  }
+
+  refreshSettleNumbers() {
+    const g = this.game;
+    const s = g.lastSummary;
+    if (!s) return;
+    this.dom.stScore.textContent = fmt(s.score);
+    this.dom.stMana.textContent = '+' + fmt(s.mana);
+    this.dom.stManaTotal.textContent = fmt(g.state.mana);
+    this.dom.stBest.classList.toggle('hidden', !s.best);
+    const el = this.dom.stScore;
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
   }
 
   // ─────────────────────────────────────────────────────────────── 별자리
@@ -514,6 +743,7 @@ d.feverFill.style.width = ((g.feverTime > 0 ? 1 : g.feverGauge / feverNeed) * 10
 
     // 그릇 칩
     this.updateHopperChips();
+    this.syncRelicBar();
 
     // 장비 — 런 중에만 표시(타이틀/정산/별자리 오버레이에 비치지 않게)
     if (d.gearTag) d.gearTag.classList.toggle('hidden', g.mode !== 'run');

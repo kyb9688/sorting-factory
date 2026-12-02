@@ -1,26 +1,67 @@
-# 🌪️ 쓱싹 분류대 · Vortex Sweeper — PC Edition
+# 🃏 쓱싹 분류대 · CHAOS & SYNERGY — PC Edition
 
 A top-down tabletop **sweeper** game for **desktop 16:9 / Steam**. Your cursor *is* a magnetic
 vortex: sweep it across the table and the grains spiral in, then fire out along glowing parabolic
 trails into their color-coded bowls — *papapapak*. Every run is a **time attack**; the score becomes
-**마력 (mana)**, which you spend on a **55-node constellation skill tree**, and the next run plays
-visibly differently. **v15.2** tunes the whole thing to a **~2-hour play-through** (55/55 in 118 minutes), and **v15.1** makes sorting itself the hand-feel: **swipe a bean toward the bowl of its color**
-and it flies there — swipe at the wrong bowl and it bounces off the rim (MISS, combo reset). From **Lv.4**
-auto-select kicks in and every swiped bean finds its own bowl. Under that sit **6 evolving tools**
-(chopsticks → tweezers → magnet spatula → vortex tongs → vortex sweeper → prism sonic aligner), a
-**continuous supply chute** that never lets the table go empty, **6 gimmick beans** (hourglass, magnet,
-bomb, split, gold, rebound stone), and the v14 **JACKPOT / Great Crystal / augment** layer.
+**마력 (mana)**, which you spend on a **70-node constellation skill tree**, and the next run plays
+visibly differently.
+
+**v16 「CHAOS & SYNERGY」** stacks four systems on top of that loop:
+
+* **🃏 Deck-building relics (16)** — after every run you pick 1 of 3 relic cards into a slot bar
+  (3 slots → 5 with the constellation). All relic effects **multiply**: pinball bounce ×1.35 per hit,
+  no-MISS combo +0.08× per 10 combo, left-bowl lead ×1.8, 15% ×4 crits, 35+ beans on the table ×1.6,
+  golden-bean split, and more. A card **flashes and jumps** with its multiplier text every time it fires.
+* **🎯 Physical pinball bumpers** — 1 bumper from the first run, up to **6** with the constellation.
+  A bean that clips a bumper goes *thunk-thunk* (pentatonic xylophone), stacks ×1.25~×2.0, throws a light
+  wave, then still lands in the bowl it was aimed at — **bounces never cause a fake MISS**.
+* **🎰 Multiplier gates** — ×2 / ×3 / ×5 gates sweep left-right above the bowl row. Beans that pass through
+  get the multiplier and a dopamine popup (up to 3 gates, ~×30 when they align).
+* **🎲 Settlement double roulette** — next to **[그대로 정산]** there is **[🎰 더블 룰렛 도전]**:
+  jackpot ×2.5 / double ×1.8 / break-even ×1.0 / bust ×0.4, once per run. The **타짜의 손** node raises the odds.
+
+And the whole thing is built on a **violent contrast**: the first run is deliberately *stingy* —
+**2.8 beans/sec, 1 bean per swipe, 46px radius, 0.22s cooldown, 10 points a bean** — while the late game
+becomes a **waterfall**: 80~130 beans/sec, 14~15 beans per swipe, and runs that end in the **hundreds of
+millions** (measured: first run ≈ 1,900 pts → late runs 0.1~4억, peak 10억).
 
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
 ```bash
-node test/qa.mjs           # PASS 312 / FAIL 0
-node test/balance-sim.mjs # 2시간 볼륨 시뮬레이션 (122분 · 96런 · 55/55)
-npm run serve         # http://localhost:8080
+node test/qa.mjs           # PASS 356 / FAIL 0
+node test/balance-sim.mjs  # 2시간 볼륨 시뮬레이션 (124.3분 · 111런 · 70/70)
+npm run serve              # http://localhost:8080
 ```
 
 ---
+
+## v16 — CHAOS & SYNERGY: 유물 덱 · 핀볼 범퍼 · 배율 게이트 · 더블 룰렛
+
+### 극단적 낙차 (초반 답답함 → 후반 폭포)
+| | 1런차 (Lv.1 나무 젓가락) | 후반 (Lv.6 · 별자리 · 유물 5장) |
+|---|---|---|
+| 공급 | **2.8알/초** | **80~130알/초** (슈트 3개 · ×8.7 배율) |
+| 한 번 스치기 | **1알** | **14~15알** |
+| 반경 / 쿨다운 | **46px / 0.22초** | 190px / 0.055초 |
+| 알 하나 | **10점** | 최대 8만점 |
+| 런 점수 | **~1,900점** (첫 런 실측 1,924) | **1억~4억** (최고 10.1억) |
+
+초반에는 콩알이 모자라 "한 알씩 손으로 치는" 답답함이 남고, 첫 업그레이드(핀셋 3알)가 오는 순간
+테이블이 눈에 띄게 풀린다. 후반에는 슈트 세 개가 콩알 폭포를 쏟고, 유물·범퍼·게이트·잭팟이 곱해져
+숫자가 억 단위로 뜬다.
+
+### 유물 16종 (곱연산 시너지)
+`핀볼 광신도`(튕김당 ×1.35) · `무결점 리듬`(MISS 0 콤보 +0.08) · `왼쪽 그릇 선도`(×1.8) · `별빛 결정`(15% ×4 크리)
+· `홍수`(35알 이상 ×1.6) · `황금 분열`(3갈래) · `콤보 금고` · `게이트 수호자`(×1.5) · `연쇄 유물` · `박자 장인`
+· `돌의 연금술` · `피버 심장` · `수집가의 손`(+10%) · `행운의 문` · `고요한 작업대`(1알 ×2.2) · `달인의 경지`(60초마다 ×1.1)
+— 런이 끝나면 3장(넓은 초대 노드로 4장) 중 1장, 슬롯이 차면 가장 오래된 유물과 교체.
+
+### 검증
+- `node test/qa.mjs` → **PASS 356 / FAIL 0** (유물 슬롯·시너지, 범퍼 반사·배율·판정 유지, 게이트 통과, 룰렛 확률/정산,
+  초반 1알·0.22초·46px 계약, 후반 폭포 배율까지 포함)
+- `node test/balance-sim.mjs --seeds 3` → **124.3 / 119.2 / 127.7분 · 전부 70/70 완성**
+- 라이브 스크린샷 4장: `verification/sorting-factory-v16/`
 
 ## v15.2 — 총 플레이 2시간 볼륨 (2H BALANCE)
 

@@ -4,10 +4,10 @@
 // 커서를 빠르게 움직여 콩알을 스치면, 커서의 이동 방향에 가장 가까운 그릇으로 날아간다.
 // 클릭은 충격파(마법 해금 후)만. Lv.4부터는 스치기만 해도 자동 선별.
 
-import { Renderer } from './render.js?v=20261202v15.2b';
-import { AudioEngine } from './audio.js?v=20261202v15.2b';
-import { Game } from './game.js?v=20261202v15.2b';
-import { UI } from './ui.js?v=20261202v15.2b';
+import { Renderer } from './render.js?v=20261202v16';
+import { AudioEngine } from './audio.js?v=20261202v16';
+import { Game } from './game.js?v=20261202v16';
+import { UI } from './ui.js?v=20261202v16';
 
 const ERRORS = [];
 window.__errs = ERRORS;

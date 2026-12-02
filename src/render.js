@@ -4,7 +4,7 @@
 // 장비별 커서(젓가락·핀셋·주걱·집게·스위퍼·프리즘), 기믹 콩알, 포물선 궤적,
 // 파티클, 플로팅 숫자, 충격파, 배너. 규칙은 game.js가 정한다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v15.2b';
+import { COLORS, STAGES } from './config.js?v=20261202v16';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -388,6 +388,8 @@ export class Renderer {
     this.drawBeacons(ctx, game, s);
     this.drawGrains(ctx, game, s);
     this.drawBoss(ctx, game, s);
+    this.drawBumpers(ctx, game, s);
+    this.drawGates(ctx, game, s);
     this.drawOrbitAndCursor(ctx, game, s);
     this.drawFlights(ctx, game, s);
     this.drawSpirits(ctx, game, s);
@@ -686,6 +688,122 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(20,14,8,.55)';
       ctx.fillText('SUPPLY', x, top + 12 * s);
+      ctx.restore();
+    }
+  }
+
+  // ─────────────────────────────────── v16 물리 핀볼 범퍼
+  drawBumpers(ctx, game, s) {
+    const list = game.bumpers || [];
+    if (!list.length) return;
+    const t = this.time;
+    for (const b of list) {
+      const hit = b.hit || 0;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + b.phase);
+      const r = b.r * (1 + hit * 0.16);
+      ctx.save();
+      // 가속 링 — 범퍼를 감싸는 회전하는 점선 고리
+      ctx.globalAlpha = 0.25 + pulse * 0.25 + hit * 0.4;
+      ctx.strokeStyle = '#9fe7ff';
+      ctx.lineWidth = (1.4 + hit * 2.2) * s;
+      ctx.setLineDash([5 * s, 6 * s]);
+      ctx.lineDashOffset = -t * 26 * s * b.spin;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r * 1.55, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      // 몸통
+      const g = ctx.createRadialGradient(b.x - r * 0.35, b.y - r * 0.4, 1, b.x, b.y, r);
+      g.addColorStop(0, '#f2fdff');
+      g.addColorStop(0.4, '#7cd4ea');
+      g.addColorStop(1, '#1d4a63');
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r, 0, TAU);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(220,250,255,' + (0.5 + hit * 0.5) + ')';
+      ctx.lineWidth = (1.6 + hit * 2.4) * s;
+      ctx.stroke();
+      // 중심 캡
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r * 0.46, 0, TAU);
+      ctx.fillStyle = hit > 0.2 ? '#fffdf6' : 'rgba(255,255,255,.82)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r * 0.2, 0, TAU);
+      ctx.fillStyle = '#1d4a63';
+      ctx.fill();
+      // 히트 링
+      if (hit > 0.02) {
+        ctx.globalAlpha = hit * 0.8;
+        ctx.strokeStyle = '#e8fbff';
+        ctx.lineWidth = 2.4 * s;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, r * (1 + (1 - hit) * 1.3), 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      // 배율 라벨
+      ctx.font = `700 ${8 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(232,250,255,.9)';
+      ctx.fillText('×' + (b.mult || 1.25).toFixed(2), b.x, b.y + r + 11 * s);
+      ctx.restore();
+    }
+  }
+
+  // ───────────────────────────── v16 배율 게이트(×2/×3/×5)
+  drawGates(ctx, game, s) {
+    const list = game.gates || [];
+    if (!list.length) return;
+    for (const g of list) {
+      const flash = g.flash || 0;
+      const w = g.w * (1 + flash * 0.12);
+      const h = 30 * s;
+      const x = g.x;
+      const y = g.y;
+      ctx.save();
+      // 빛기둥
+      const beam = ctx.createLinearGradient(0, y - h, 0, y + h * 0.7);
+      beam.addColorStop(0, 'rgba(255,215,120,0)');
+      beam.addColorStop(0.5, `rgba(255,225,150,${0.16 + flash * 0.3})`);
+      beam.addColorStop(1, 'rgba(255,215,120,0.02)');
+      ctx.fillStyle = beam;
+      ctx.fillRect(x - w / 2, y - h, w, h * 1.7);
+      // 좌우 기둥
+      for (const side of [-1, 1]) {
+        const px = x + side * w / 2;
+        ctx.beginPath();
+        ctx.moveTo(px, y - h);
+        ctx.lineTo(px, y + h * 0.55);
+        ctx.strokeStyle = `rgba(255,236,180,${0.55 + flash * 0.45})`;
+        ctx.lineWidth = (2 + flash * 2) * s;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(px, y - h, (2.6 + flash * 1.6) * s, 0, TAU);
+        ctx.fillStyle = '#fff3c4';
+        ctx.fill();
+      }
+      // 위/아래 레일
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2, y - h);
+      ctx.lineTo(x + w / 2, y - h);
+      ctx.strokeStyle = `rgba(255,215,120,${0.28 + flash * 0.5})`;
+      ctx.lineWidth = (1.4 + flash) * s;
+      ctx.setLineDash([7 * s, 8 * s]);
+      ctx.lineDashOffset = this.time * 40 * s;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 배율 텍스트
+      ctx.font = `800 ${15 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = flash > 0.1 ? '#fffbe8' : 'rgba(255,236,180,.92)';
+      ctx.shadowColor = 'rgba(255,210,110,.85)';
+      ctx.shadowBlur = 12 + flash * 16;
+      ctx.fillText('×' + g.mult, x, y - 3 * s);
+      ctx.shadowBlur = 0;
       ctx.restore();
     }
   }

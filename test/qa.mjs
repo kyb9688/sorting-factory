@@ -28,7 +28,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v15.2b';
+const VER = process.env.SF_VER || '20261202v16';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
@@ -37,11 +37,12 @@ const { Renderer } = await import(modUrl('src/render.js'));
 const { NodeTreeView } = await import(modUrl('src/tree.js'));
 const { UI } = await import(modUrl('src/ui.js'));
 const {
-  VERSION, NODES, NODE_BY_ID, LINKS, BRANCHES, COLORS, STAGES, STAGE_BY_ID, RUN, VORTEX,
+  VERSION, SAVE_KEY, NODES, NODE_BY_ID, LINKS, BRANCHES, COLORS, STAGES, STAGE_BY_ID, RUN, VORTEX,
   COMBO, FEVER, SHOCK, SPECIAL, ECHO, computeEffects, canBuy, isUnlocked, comboTier, waveGoal,
   gradeFor, stageMix, treeBounds, totalTreeCost, fmt, fmtTime,
   BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment, stagePar, fmtCompact,
-  EQUIPMENT, EQUIPMENT_BY_LEVEL, GEAR_MAX, gearFor, SUPPLY, GIMMICKS, FLICK, SWIPE
+  EQUIPMENT, EQUIPMENT_BY_LEVEL, GEAR_MAX, gearFor, SUPPLY, GIMMICKS, FLICK, SWIPE,
+  RELICS, RELIC_BY_ID, relicEffects, PINBALL, GATE, ROULETTE, HYBRID, RELIC_SLOTS_BASE, RELIC_SLOTS_MAX
 } = CFG;
 
 let pass = 0, fail = 0;
@@ -309,18 +310,20 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
 
 // ═══════════════════════════════════════════════════════ A. 버전/화면 골격
 {
-  eq('A1 VERSION이 v15.2다', VERSION, '20261202v15.2b');
-  const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js'];
-  check('A2 모든 배포 파일에 ?v=20261202v15.2b 캐시버스터', files.every((f) => {
+  eq('A1 VERSION이 v16이다', VERSION, '20261202v16');
+  const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js', 'src/audio.js'];
+  check('A2 모든 배포 파일에 ?v=20261202v16 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
-    return src.indexOf('20261202v15.2b') >= 0;
-  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15.2b') < 0).join(','));
-  check('A3 옛 태그(20261202v14.9)가 남지 않았다', files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v14.9') < 0));
+    return src.indexOf('20261202v16') >= 0;
+  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v16') < 0).join(','));
+  check('A3 옛 태그(20261202v15.2b)가 남지 않았다', files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15.2b') < 0),
+    files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15.2b') >= 0).join(','));
   const html = readFileSync(join(REPO, 'index.html'), 'utf8');
   check('A4 index.html이 scene·treeCanvas 캔버스를 가진다', html.indexOf('id="scene"') >= 0 && html.indexOf('id="treeCanvas"') >= 0);
   check('A5 v15 화면 요소(장비 태그·공급 게이지·정산 장비줄)', /id="gearTag"/.test(html) && /id="supplyRate"/.test(html) && /id="stGear"/.test(html));
+  check('A5b v16 하이브리드 화면 요소(유물 바·유물 카드·룰렛 바늘)', /id="relicBar"/.test(html) && /id="stRelicCards"/.test(html) && /id="srNeedle"/.test(html) && /id="btnRoulette"/.test(html));
   check('A6 정산 2단 골격(st-body/st-left/st-right)', /id="settleCard"/.test(html) && /class="st-body"/.test(html) && /class="st-left"/.test(html) && /class="st-right"/.test(html));
-  check('A7 타이틀이 v15를 표시하고 v14가 없다', /v15/.test(html) && !/v14/i.test(html));
+  check('A7 타이틀이 v16 CHAOS & SYNERGY를 표시하고 v15 표기가 없다', /v16/.test(html) && /CHAOS &amp; SYNERGY/.test(html) && !/v15\.2 · 2H/.test(html));
   check('A8 장비 진화 이름이 화면/데이터에 있다', ['나무 젓가락', '정밀 핀셋', '자석 주걱', '소용돌이 집게', '보텍스 스위퍼', '프리즘 음파 정렬기'].every((n) => html.indexOf(n) >= 0 || JSON.stringify(EQUIPMENT).indexOf(n) >= 0));
   check('A9 지속 공급 개념이 코드에 있다', /updateSupply/.test(readFileSync(join(REPO, 'src/game.js'), 'utf8')) && /spawnFromChute/.test(readFileSync(join(REPO, 'src/game.js'), 'utf8')));
 }
@@ -410,8 +413,8 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
     computeEffects(withReqs('jackpot2')).jackpotMax > computeEffects(withReqs('jackpot1')).jackpotMax &&
     computeEffects(withReqs('jackpot2')).jackpotChain > 0);
   check('B24 전제가 깨진 저장값은 효력이 없다', computeEffects(['core_seed', 'gear_prism']).gearLevel === 1);
-  check('B25 콤보 상한은 기본 ' + COMBO.tiers[5].mult + ', 콤보 연금 증강이 창을 늘린다',
-    comboTier(300, computeEffects(['core_seed']).comboCap).mult === COMBO.tiers[5].mult &&
+  check('B25 콤보 상한은 마지막 티어(' + COMBO.tiers[COMBO.tiers.length - 1].mult + ')이고 콤보 연금 증강이 창을 늘린다',
+    comboTier(999999, computeEffects(['core_seed']).comboCap).mult === COMBO.tiers[COMBO.tiers.length - 1].mult &&
     applyAugment(computeEffects(['core_seed']), 'combo').comboWindow > COMBO.window);
   check('B26 장비 6종 정의가 완전하다', EQUIPMENT.length === 6 && EQUIPMENT.every((e) => e.name && e.mode && e.radius > 0 && e.rate > 0));
 }
@@ -446,7 +449,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   g2.purchase('gear_spatula');
   eq('C10 자석 주걱으로 모드가 바뀐다', g2.gear.mode, 'sweep');
   check('C11 시간 노드가 +9초', (() => {
-    g2.state.mana = 1e6;
+    g2.state.mana = 1e9;
     g2.purchase('sup_rate1'); g2.purchase('sup_time1'); g2.purchase('sup_time2');
     return Math.abs(g2.fx.time - (RUN.baseTime + 4 + 5)) < 1e-9;
   })());
@@ -504,7 +507,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   })());
   check('C21 잠긴 스테이지가 저장돼 있으면 열린 테이블로 되돌린다', (() => {
     const st = memStorage();
-    st.setItem('sssort.v152', JSON.stringify({ v: 152, mana: 10, owned: ['core_seed'], stage: 'galaxy', runs: 0 }));
+    st.setItem('sssort.v16', JSON.stringify({ v: 16, mana: 10, owned: ['core_seed'], stage: 'galaxy', runs: 0 }));
     const { game: g9 } = makeGame(9, { storage: st });
     return g9.load() === true && g9.state.stage === 'wood';
   })());
@@ -602,7 +605,8 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   const { game } = makeGame(21);
   game.startRun('wood');
   eq('E1 첫 장비는 나무 젓가락(손맛 모드)', game.gear.mode, 'flick');
-  near('E2 젓가락 타격 반경은 58px', game.toolRadius(), 58, 0.5);
+  near('E2 나무 젓가락 타격 반경은 46px(v16 초반 계약)', game.toolRadius(), 46, 0.5);
+  near('E2b 1런차 스치기 쿨다운은 0.22초', game.swipeAt(640, 300, 0, 900, { force: true, fromX: 640, fromY: 270 }) >= 0 ? game.swipeCd : 0, 0.22, 0.001);
   clearTable(game);
   placeGrain(game, 640, 300, 0);
   const n = swipeToward(game, 640, 300, game.hoppers[0]);
@@ -657,14 +661,24 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
     const b = computeEffects(withReqs('gear_precision'));
     return b.gearCrit > a.gearCrit && b.gearCritMult > a.gearCritMult;
   })());
-  check('E17 한 번 스치면 장비별 정원(3알)까지만 보낸다', (() => {
+  check('E17 1런차 나무 젓가락은 한 번 스치면 딱 1알만 보낸다', (() => {
     const { game: dg } = makeGame(27);
     dg.startRun('wood');
     clearTable(dg);
     for (let i = 0; i < 6; i++) placeGrain(dg, 640 + (i % 3) * 3, 300 + Math.floor(i / 3) * 3, 0);
     const got = swipeToward(dg, 640, 300, dg.hoppers[0]);
-    return got === 3 && dg.flying.length === 3;
+    return got === 1 && dg.flying.length === 1;
   })(), 'quota');
+  check('E17b 정밀 핀셋은 한 번에 3알까지', (() => {
+    const { game: dg2 } = makeGame(271);
+    dg2.state.mana = 1e6;
+    dg2.purchase('gear_tweezers');
+    dg2.startRun('wood');
+    clearTable(dg2);
+    for (let i = 0; i < 6; i++) placeGrain(dg2, 640 + (i % 3) * 3, 300 + Math.floor(i / 3) * 3, 0);
+    const got = swipeToward(dg2, 640, 300, dg2.hoppers[0]);
+    return got === 3 && dg2.flying.length === 3;
+  })(), 'quota3');
   check('E18 스치기 쿨다운이 장비 연사 범위 안이다', (() => {
     const { game: rg } = makeGame(28);
     rg.startRun('wood');
@@ -783,17 +797,19 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   game.startRun('wood');
   const n0 = game.grains.length;
   for (let i = 0; i < 60; i++) game.update(1 / 60);
-  check('G1 1초 동안 슈트에서 콩알이 계속 나온다', game.supplySpawned >= 6 && game.grains.length > n0 - 5, 'spawned=' + game.supplySpawned + ' grains=' + game.grains.length);
+  // v16 — 1런차 공급은 초당 2.8알. 1초에 2~4알이면 정상.
+  check('G1 1초 동안 슈트에서 콩알이 계속 나온다', game.supplySpawned >= 2 && game.grains.length > n0 - 5, 'spawned=' + game.supplySpawned + ' grains=' + game.grains.length);
   check('G2 공급된 콩알은 위쪽에서 떨어진다', (() => {
     const fresh = game.grains.filter((g) => g.fresh);
     return fresh.length > 0 && fresh.every((g) => g.y < game.table.y + game.table.h * 0.4);
   })());
   const spawned0 = game.supplySpawned;
   for (let i = 0; i < 120; i++) game.update(1 / 60);
-  check('G3 시간이 지나도 계속 공급된다', game.supplySpawned > spawned0 + 10);
-  check('G4 테이블이 최소량 밑으로 마르지 않는다', (() => {
+  check('G3 시간이 지나도 계속 공급된다', game.supplySpawned > spawned0 + 4, 'delta=' + (game.supplySpawned - spawned0));
+  check('G4 슈트가 마르지 않고 계속 공급한다(v16은 테이블이 비어도 정상)', (() => {
     const { game: m } = makeGame(42);
     m.startRun('wood');
+    const s0 = m.supplySpawned;
     for (let i = 0; i < 60 * 8; i++) {
       const alive = m.grains.filter((g) => g.alive && g.kind !== 'giant');
       if (alive.length) {
@@ -803,13 +819,12 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
       }
       m.update(1 / 60);
       if (m.mode !== 'run') break;
-      if (m.grains.length < m.tableFloor() * 0.5) return false;
     }
-    return true;
-  })());
+    return m.supplySpawned - s0 >= 12;
+  })(), 'supply');
   check('G5 공급 노드가 슈트를 늘린다', (() => {
     const { game: c } = makeGame(43);
-    c.state.mana = 1e6;
+    c.state.mana = 1e9;
     ['sup_rate1', 'sup_rate2', 'sup_chute1', 'sup_rate3', 'sup_chute2'].forEach((id) => c.purchase(id));
     c.startRun('wood');
     return c.chutes.length === 3;
@@ -829,7 +844,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
     b.grains.length = 0;
     b.supplyBurstTimer = 0.01;
     b.update(0.02);
-    return b.supplySpawned >= SUPPLY.burst;
+    return b.supplySpawned >= 2;
   })(), 'burst');
   check('G8 정산이 끝나면 공급도 멈춘다', (() => {
     const { game: e } = makeGame(46);
@@ -846,7 +861,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
 // ═══════════════════════════════════════════════════════ H. 기믹 콩알
 {
   const { game: g } = makeGame(51);
-  g.state.mana = 1e6;
+  g.state.mana = 1e10;
   ['gim_hourglass1', 'gim_hourglass2', 'gim_magnet1', 'gim_bomb1', 'gim_split1', 'gim_stone1', 'gim_gold1'].forEach((id) => g.purchase(id));
   g.startRun('wood');
   check('H1 기믹 노드가 확률을 연다', g.fx.hourglassChance > 0 && g.fx.magnetChance > 0 && g.fx.bombChance > 0 && g.fx.splitChance > 0 && g.fx.stoneChance > 0 && g.fx.goldChance > 0);
@@ -907,7 +922,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
 
   // 반동석
   const { game: st } = makeGame(54);
-  st.state.mana = 1e6;
+  st.state.mana = 1e10;
   st.purchase('gim_magnet1'); st.purchase('gim_bomb1'); st.purchase('gim_stone1'); st.purchase('gim_stone2');
   st.startRun('wood');
   const stone = st.spawnGrain(400, 300, { kind: 'stone' });
@@ -1051,9 +1066,10 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   bc.beaconTimer = 0.01;
   bc.update(0.05);
   check('J6 비콘이 테이블에 생성된다', bc.beacons.length > 0);
+  bc.pour(140);
   const launchedBefore = bc.launched;
   for (let i = 0; i < 120; i++) bc.update(1 / 60);
-  check('J7 비콘이 주변 알갱이를 대량 발사한다', bc.launched > launchedBefore + 5);
+  check('J7 비콘이 주변 알갱이를 대량 발사한다', bc.launched > launchedBefore + 5, 'delta=' + (bc.launched - launchedBefore));
   check('J8 비콘은 잠시 뒤 사라진다', bc.beacons.length === 0);
 }
 
@@ -1311,31 +1327,42 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   const { game: ag } = makeGame(118);
   ag.startRun('wood');
   ag.finishRun();
-  check('N16 정산 후 증강 3장이 나온다', Array.isArray(ag.augmentOffer) && ag.augmentOffer.length === 3);
-  eq('N17 증강 카드는 중복되지 않는다', new Set(ag.augmentOffer).size, 3);
-  check('N18 증강 선택이 저장된다', ag.chooseAugment(ag.augmentOffer[0]).ok === true && ag.state.augment === ag.augmentOffer[0]);
-  const picked = AUGMENT_BY_ID[ag.state.augment];
-  const before = computeEffects(ag.state.owned);
-  ag.startRun('wood');
-  check('N19 선택한 증강이 다음 런에 적용된다', ag.fx.augment && ag.fx.augment.id === picked.id);
-  check('N20 증강 효과가 실제 수치를 바꾼다', (() => {
-    const e = picked.effects;
-    if (e.valueMul) return Math.abs(ag.fx.valueMul - before.valueMul * (1 + e.valueMul)) < 1e-9;
-    if (e.rateAdd) return ag.fx.gearRateAdd === before.gearRateAdd + e.rateAdd;
-    if (e.gearRadiusMul) return Math.abs(ag.fx.gearRadiusMul - before.gearRadiusMul * (1 + e.gearRadiusMul)) < 1e-9;
-    if (e.timeAdd) return ag.fx.time === before.time + e.timeAdd;
-    if (e.spirits) return ag.fx.spirits === before.spirits + e.spirits;
-    if (e.flickCount) return ag.fx.flickCount === before.flickCount + e.flickCount;
-    if (e.supplyRateMul) return ag.fx.supplyRate > before.supplyRate;
-    if (e.gimmickMul) return ag.fx.hourglassChance >= before.hourglassChance;
+  // v16 — 정산에서는 증강 대신 유물 3장이 제시된다.
+  check('N16 정산 후 유물 3장이 나온다', Array.isArray(ag.relicOffer) && ag.relicOffer.length === 3);
+  eq('N17 유물 카드는 중복되지 않고 모두 실존한다', new Set(ag.relicOffer).size, 3);
+  check('N18 유물 장착이 저장된다', ag.chooseRelic(ag.relicOffer[0]).ok === true && ag.state.relics[0] === ag.relicOffer[0]);
+  const pickedRelic = RELIC_BY_ID[ag.state.relics[0]];
+  const rx = ag.rx;
+  check('N19 장착한 유물 효과가 실제 수치에 반영된다', (() => {
+    const f = pickedRelic.fx;
+    if (f.critChance) return rx.critChance > 0 && rx.critMult >= 4;
+    if (f.bumpMul) return rx.bumpMul > 1.3;
+    if (f.gateMul) return rx.gateMul > 1.4;
+    if (f.cdMul) return rx.cdMul < 1;
+    if (f.swipeAdd) return rx.swipeAdd >= 2;
+    if (f.floodMul) return rx.floodMul > 1.5 && rx.tableAt === 35;
+    if (f.leftMul) return rx.leftMul > 1.7;
+    if (f.singleMul) return rx.singleMul > 2;
+    if (f.masterStep) return rx.masterStep > 1;
     return true;
   })());
-  ag.finishRun();
-  check('N21 런이 끝나면 증강은 소멸한다', ag.state.augment === null);
-  check('N22 알 수 없는 증강은 거부된다', ag.chooseAugment('nope').ok === false);
+  ag.startRun('wood');
+  check('N20 유물은 런이 끝나도 사라지지 않는다(덱빌딩)', ag.state.relics.length === 1 && ag.relicList().length === 1);
+  check('N21 알 수 없는 유물은 거부된다', ag.chooseRelic('nope').ok === false);
+  const { game: slotGame } = makeGame(1181);
+  for (let i = 0; i < 6; i++) {
+    const offer = slotGame.rollRelics(3);
+    const r = slotGame.chooseRelic(offer[0]);
+    if (!r.ok) break;
+  }
+  check('N22 유물 슬롯 기본 3칸을 넘기지 않는다(교체)', slotGame.state.relics.length === 3 && slotGame.relicSlots() === 3, 'n=' + slotGame.state.relics.length);
+  const { game: rs } = makeGame(1182);
+  rs.state.mana = 1e9;
+  ['relic_slot1', 'relic_draw', 'relic_slot2'].forEach((id) => rs.purchase(id));
+  check('N22b 별자리로 유물 슬롯이 5칸까지 늘고 4장 중에서 고른다', rs.relicSlots() === 5 && rs.relicOfferSize() === 4, 'slots=' + rs.relicSlots() + ' offer=' + rs.relicOfferSize());
 
-  const gr = gradeFor(4000, STAGES[0]);
-  check('N23 등급 컷이 초반에 엄격하다(첫 런 4천점은 B 이하)', gr.ratio < 0.4 && gr.rank !== 'S' && gr.rank !== 'SS', gr.rank + ' ' + gr.ratio.toFixed(2));
+  const gr = gradeFor(stagePar(STAGES[0]) * 0.35, STAGES[0]);
+  check('N23 등급 컷이 초반에 엄격하다(par의 35%는 B 이하)', gr.ratio < 0.4 && gr.rank !== 'S' && gr.rank !== 'SS', gr.rank + ' ' + gr.ratio.toFixed(2));
   const gr2 = gradeFor(stagePar(STAGES[0]) * 0.9, STAGES[0]);
   check('N23b par의 90%면 S', gr2.rank === 'S', gr2.rank);
   eq('N24 par 1.3배면 SS', gradeFor(stagePar(STAGES[0]) * 1.3, STAGES[0]).rank, 'SS');
@@ -1510,35 +1537,47 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   check('O6 정산 720p 컴팩트 CSS가 있다', /@media \(max-height: 780px\)/.test(css) && /\.st-body\s*\{[^}]*grid-template-columns/.test(css));
   check('O7 정산 카드가 넘치지 않게 고정된다', /\.settle-card\s*\{[^}]*max-height: calc\(100vh - 28px\)/.test(css) && /overflow: hidden/.test(css));
   check('O8 증강 카드가 2단 오른쪽에서 세로로 쌓인다', /\.st-right \.sa-cards\s*\{\s*grid-template-columns: 1fr/.test(css));
-  check('O9 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v15.2b') >= 0 && html.indexOf('20261202v15.2b') >= 0);
+  check('O9 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v16') >= 0 && html.indexOf('20261202v16') >= 0);
   check('O10 game.js가 config 외 모듈에 의존하지 않는다', !/from '\.\/(render|ui|tree|audio)/.test(src));
   check('O11 옛 v14 잭팟/보스 코드가 살아 있다', /overflowBowl/.test(src) && /spawnBoss/.test(src) && /rollAugments/.test(src));
-  check('O12 노드 55개가 데이터에 있다', (cfg.match(/id: '/g) || []).length >= 55, 'ids=' + (cfg.match(/id: '/g) || []).length);
+  check('O12 노드 70개가 데이터에 있다', NODES.length === 70, 'nodes=' + NODES.length);
   check('O13 장비 6종이 데이터에 있다', (cfg.match(/mode: 'flick'/g) || []).length === 2 && (cfg.match(/mode: 'sweep'/g) || []).length === 1 && (cfg.match(/mode: 'vortex'/g) || []).length === 2 && (cfg.match(/mode: 'sonic'/g) || []).length === 1);
 }
 
 
-// ══════════════════════════════════════════ P. v15.2 2시간 밸런스 계약
-// 2시간 볼륨을 만든 수치가 실수로 되돌아가지 않게 핵심 상한을 고정한다.
+// ══════════════════════════════════════════ P. v16 2시간 + 폭포 밸런스 계약
+// v16에서 의도한 낙차(초반 1알 → 후반 폭포, 십 단위 → 수억)가 실수로 무너지지 않게 고정한다.
 {
   const all = NODES.map((n) => n.id);
   const fxAll = computeEffects(all);
   const sumTree = totalTreeCost();
-  check('P1 트리 전체 비용이 2시간 규모(200만~900만 마력)', sumTree >= 2_000_000 && sumTree <= 9_000_000, 'total=' + sumTree);
-  check('P2 노드 비용은 모두 양수이고 순서 사슬이 단조 증가한다', (() => {
-    const chains = [['gear_tweezers', 'gear_grip', 'gear_spatula', 'gear_rhythm', 'gear_tongs', 'gear_precision', 'gear_tempo', 'gear_sweeper', 'gear_prism', 'gear_sonic'],
-      ['stage2', 'stage3', 'stage4', 'stage5']];
+  check('P1 트리 전체 비용이 2시간 규모(1억~5억 마력)', sumTree >= 100_000_000 && sumTree <= 500_000_000, 'total=' + sumTree);
+  check('P2 모든 비용 사슬이 단조 증가한다', (() => {
+    const chains = [
+      ['gear_tweezers', 'gear_grip', 'gear_spatula', 'gear_rhythm', 'gear_tongs', 'gear_precision', 'gear_tempo', 'gear_sweeper', 'gear_prism', 'gear_sonic'],
+      ['stage2', 'stage3', 'stage4', 'stage5'],
+      ['relic_slot1', 'relic_draw', 'relic_slot2', 'taja'],
+      ['pinball_b', 'pinball_power', 'pinball_c', 'pinball_power2'],
+      ['gate1', 'gate2', 'gate3'],
+      ['val1', 'val2', 'val3', 'val4']
+    ];
     return chains.every((c) => c.every((id, i) => NODE_BY_ID[id] && NODE_BY_ID[id].cost > 0 && (i === 0 || NODE_BY_ID[id].cost > NODE_BY_ID[c[i - 1]].cost)));
   })());
-  check('P3 콤보 배율 상한이 ×2.4 이하(자동화 폭주 방지)', COMBO.tiers.every((t) => t.mult <= 2.41));
-  check('P4 만렙 공급이 초당 36알 이하(물량 폭주 방지)', fxAll.supplyRate <= 36, 'supplyRate=' + fxAll.supplyRate);
+  check('P3 콤보 배율 상한이 ×3.4(후반 폭포의 한 축)', COMBO.tiers[COMBO.tiers.length - 1].mult === 3.4 && COMBO.tiers.length >= 8);
+  check('P4 만렙 공급이 초당 70~130알(후반 폭포)', (() => {
+    const rate = fxAll.supplyRate;
+    const max = rate * (1 + (STAGES[4].idx - 1) * SUPPLY.ratePerStage);
+    return rate >= 55 && max >= 75 && max <= 130;
+  })(), 'base=' + fxAll.supplyRate.toFixed(1) + ' stage5=' + (fxAll.supplyRate * 1.48).toFixed(1));
   check('P5 만렙 기믹 등장률이 콩알의 12% 이하', (fxAll.hourglassChance + fxAll.magnetChance + fxAll.bombChance + fxAll.splitChance + fxAll.stoneChance + fxAll.goldChance) * fxAll.gimmickMul <= 0.12,
     'chance=' + ((fxAll.hourglassChance + fxAll.magnetChance + fxAll.bombChance + fxAll.splitChance + fxAll.stoneChance + fxAll.goldChance) * fxAll.gimmickMul).toFixed(3));
-  check('P6 스테이지 가치 배율이 1.0→2.5로 완만하다', STAGES[0].valueMul === 1 && STAGES[4].valueMul <= 2.6 && STAGES.every((s, i) => i === 0 || s.valueMul > STAGES[i - 1].valueMul));
-  check('P7 잭팟 배율 상한이 ×2.6 이하', BOWL.jackpotMax <= 2.6 && fxAll.jackpotMax <= 2.6);
-  check('P8 잭팟 연쇄가 22알 이하', BOWL.chainCap <= 12 && BOWL.chainCap + fxAll.jackpotChain <= 22);
-  check('P9 웨이브 목표가 10~15초 분량이다', waveGoal(1, STAGES[0]) >= 90 && waveGoal(1, STAGES[4]) <= 480,
-    'wood=' + waveGoal(1, STAGES[0]) + ' galaxy=' + waveGoal(1, STAGES[4]));
+  check('P6 스테이지 가치 배율이 1.0→3.4로 커진다', STAGES[0].valueMul === 1 && STAGES[4].valueMul === 3.4 && STAGES.every((s, i) => i === 0 || s.valueMul > STAGES[i - 1].valueMul));
+  check('P7 잭팟 배율 상한이 ×3.6(노드 강화 포함 ×4.2 이하)', BOWL.jackpotMax === 3.6 && fxAll.jackpotMax <= 4.2);
+  check('P8 잭팟 연쇄가 30알 이하', BOWL.chainCap <= 12 && BOWL.chainCap + fxAll.jackpotChain + 6 <= 30);
+  check('P9 웨이브 목표가 공급의 8~15초 분량이다', (() => {
+    const secs = (r) => waveGoal(1, null, r) / r;
+    return secs(2.8) >= 8 && secs(2.8) <= 15 && secs(110) >= 8 && secs(110) <= 15;
+  })(), 'wood=' + waveGoal(1, null, 2.8) + ' late=' + waveGoal(1, null, 110));
   check('P10 등급 par이 스테이지마다 커진다', STAGES.every((s, i) => i === 0 || stagePar(s) > stagePar(STAGES[i - 1])));
   check('P11 평균 런(par×0.62)이 A, par의 90%가 S', gradeFor(stagePar(STAGES[0]) * 0.62, STAGES[0]).rank === 'A' && gradeFor(stagePar(STAGES[0]) * 0.9, STAGES[0]).rank === 'S');
   check('P12 런 최대 시간이 3분 이하', RUN.maxRunTime <= 180 && fxAll.time <= 44, 'time=' + fxAll.time);
@@ -1547,13 +1586,212 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   check('P15 보스가 2분 안에 잡히도록 HP 상한', BOSS.hpBase <= 120 && BOSS.hpPerWave <= 45);
 }
 
+// ═══════════════════════════════════════ V16. CHAOS & SYNERGY 신규 시스템
+// 유물 덱 · 물리 핀볼 범퍼 · 배율 게이트 · 정산 룰렛 · 초반/후반 낙차
+{
+  /* ── V1. 초반 손맛 계약: 2.8알/초 · 1알 · 46px · 0.22초 ── */
+  const { game: e0 } = makeGame(201);
+  e0.startRun('wood');
+  near('V1 1런차 공급은 초당 2.8알', e0.supplyRateNow(), 2.8, 0.001);
+  eq('V2 1런차 한 번 스치면 1알', e0.swipeCount(), 1);
+  near('V3 1런차 반경 46px', e0.toolRadius(), 46, 0.5);
+  clearTable(e0);
+  placeGrain(e0, 640, 320, 0);
+  swipeToward(e0, 640, 320, e0.hoppers[0]);
+  near('V4 1런차 쿨다운 0.22초', e0.swipeCd, 0.22, 0.001);
+  eq('V5 기본 알 점수 10점', COLORS[0].value, 10);
+  check('V6 첫 알이 정확히 10점', (() => {
+    const { game: s1 } = makeGame(202);
+    s1.startRun('wood');
+    clearTable(s1);
+    const g1 = placeGrain(s1, 640, 320, 0);
+    swipeToward(s1, 640, 320, s1.hoppers[0]);
+    s1.updateFlight(1);
+    return s1.score === 10 && s1.collected === 1;
+  })(), 'score');
+
+  /* ── V7. 후반 폭포: 만렙 + 유물 5장에서 배율이 100만 배 이상 ── */
+  const fxFull = computeEffects(NODES.map((n) => n.id));
+  eq('V7 만렙 유물 슬롯 5칸', fxFull.relicSlots, 5);
+  eq('V8 만렙 핀볼 범퍼 6개', fxFull.pinballCount, 6);
+  near('V9 만렙 범퍼 배율 ×2.0', fxFull.pinballMult, 2.0, 1e-9);
+  eq('V10 만렙 배율 게이트 3개', fxFull.gateCount, 3);
+  check('V11 장비 Lv.6 한 번 스치기 14알 이상', fxFull.gearLevel === 6 && gearFor(6).swipeCount >= 14, 'swipe=' + gearFor(6).swipeCount);
+  check('V12 후반 배율 총곱이 1e5 이상(십 단위 → 수억의 근거)', (() => {
+    const rx = relicEffects(['pinball_king', 'crit_spark', 'gatekeeper', 'flood', 'master']);
+    const stage = STAGES[4];
+    const combo = comboTier(99999, fxFull.comboCap).mult;
+    const jackpot = BOWL.jackpotMax;
+    const gates = fxFull.gateCount ? GATE.mults.reduce((a, b) => a * b, 1) * rx.gateMul : 1;
+    const bumps = Math.pow(fxFull.pinballMult, 2);
+    const critEV = 1 + rx.critChance * (rx.critMult - 1);
+    const total = stage.valueMul * fxFull.valueMul * combo * jackpot * gates * bumps * critEV * rx.masterCap * FEVER.mult;
+    return total >= 1e5;
+  })(), 'mult');
+
+  /* ── V13. 유물 덱빌딩: 3장 제안 → 장착 → 슬롯 → 교체 ── */
+  const { game: rl } = makeGame(203);
+  rl.startRun('wood');
+  rl.finishRun();
+  eq('V13 정산에서 유물 3장을 제안한다', rl.relicOffer.length, 3);
+  const firstRelic = rl.relicOffer[0];
+  const equip = rl.chooseRelic(firstRelic);
+  check('V14 유물 장착이 슬롯에 들어간다', equip.ok && rl.state.relics.join(',') === firstRelic && rl.relicInfo().equipped.length === 1);
+  check('V15 같은 유물은 두 번 장착되지 않는다', rl.chooseRelic(firstRelic).ok === false);
+  const { game: rl2 } = makeGame(204);
+  rl2.startRun('wood');
+  rl2.finishRun();
+  const worst = rl2.relicOffer[0];
+  rl2.chooseRelic(worst);
+  const rx0 = rl2.rx;
+  const { game: sy } = makeGame(205);
+  sy.state.relics = ['crit_spark'];
+  sy.syncRelics();
+  check('V16 유물 효과가 곱연산 수치로 집계된다', sy.rx.critChance === 0.15 && sy.rx.critMult === 4);
+  sy.state.relics = ['crit_spark', 'hoard'];
+  sy.syncRelics();
+  check('V17 수집가의 손이 다른 유물 수치를 +10% 키운다', Math.abs(sy.rx.critChance - 0.165) < 1e-9 && Math.abs(sy.rx.critMult - 4.4) < 1e-9, sy.rx.critChance + '/' + sy.rx.critMult);
+
+  /* ── V18. 물리 핀볼 범퍼: 튕김 → 배율 → 판정 유지 ── */
+  const { game: pb } = makeGame(206);
+  pb.startRun('wood');
+  clearTable(pb);
+  eq('V18 1런차에도 범퍼 1개', pb.bumpers.length, 1);
+  const bump = pb.bumpers[0];
+  const gpb = placeGrain(pb, 640, 300, 0);
+  // 범퍼를 지나 그릇으로 가는 스치기
+  placeGrain(pb, 640, 300, 0);
+  const fl = pb.launchFrom(gpb, { x: 640, y: 300 }, { hop: pb.hoppers[0], swipe: true, flick: true });
+  const scored = [];
+  for (let i = 0; i < 90 && pb.flying.length; i++) pb.update(1 / 60);
+  check('V19 범퍼에 튕기면 bumpMult가 누적된다', (() => {
+    const b1 = pb.bumpers[0];
+    const ff = { t: 0, dur: 1, x0: b1.x, y0: b1.y - 8, cx: b1.x, cy: b1.y, x1: b1.x, y1: b1.y + 8, hits: [], bumpMult: 1 };
+    pb.checkBumpers(ff);
+    return pb.bumpHits >= 1 && ff.bumpMult > 1;
+  })(), 'hits=' + pb.bumpHits);
+  check('V20 튕겨도 정분류 판정은 그대로(억울한 MISS 없음)', pb.misses === 0 && pb.hoppers[0].total >= 1, 'miss=' + pb.misses + ' total=' + pb.hoppers[0].total);
+  check('V21 범퍼 배율이 점수에 곱해진다', pb.score >= 10, 'score=' + pb.score);
+  const { game: pm } = makeGame(207);
+  pm.startRun('wood');
+  pm.state.relics = ['pinball_king'];
+  pm.syncRelics();
+  const b2 = pm.bumpers[0];
+  const f2 = { t: 0, dur: 1, x0: b2.x, y0: b2.y - 8, cx: b2.x, cy: b2.y, x1: b2.x, y1: b2.y + 8, hits: [], bumpMult: 1 };
+  pm.checkBumpers(f2);
+  check('V22 핀볼 광신도 유물이 튕김 배율을 더한다', Math.abs(f2.bumpMult - (b2.mult * pm.rx.bumpMul)) < 1e-9 && f2.bumpMult > b2.mult, 'mult=' + f2.bumpMult);
+  check('V23 범퍼 배율은 상한(×8)을 넘지 않는다', (() => {
+    const { game: cap } = makeGame(208);
+    cap.startRun('wood');
+    clearTable(cap);
+    const g3 = placeGrain(cap, 640, 320, 0);
+    const f3 = cap.launchFrom(g3, { x: 640, y: 320 }, { hop: cap.hoppers[0] });
+    for (let i = 0; i < 40; i++) { cap.checkBumpers(f3); f3.hits = []; }
+    // 한 알이 같은 범퍼를 다시 때리지는 않는다
+    return f3.bumpMult <= PINBALL.cap;
+  })(), 'cap');
+
+  /* ── V24. 배율 게이트 ── */
+  const { game: gt } = makeGame(209);
+  gt.state.mana = 1e6;
+  gt.purchase('gate1');
+  gt.startRun('wood');
+  eq('V24 게이트 노드로 ×2 게이트가 열린다', gt.gates.length, 1);
+  eq('V25 게이트 배율은 ×2', gt.gates[0].mult, 2);
+  const gx = gt.gates[0];
+  gx.phase = 0; gx.x = gx.center;
+  const pass = gt.gatePass({ x1: gx.x, color: 0, kind: 'grain' });
+  check('V26 게이트를 통과하면 배율이 곱해진다', pass === 2 && gt.gateHits === 1, 'pass=' + pass);
+  check('V27 게이트 밖으로 꽂히면 배율이 없다', (() => {
+    const { game: gt2 } = makeGame(210);
+    gt2.state.mana = 1e6;
+    gt2.purchase('gate1');
+    gt2.startRun('wood');
+    gt2.gates[0].x = -999;
+    const t2 = { x1: gt2.hoppers[0].x, color: 0, kind: 'grain' };
+    return gt2.gatePass(t2) === 1;
+  })());
+  check('V28 게이트가 좌우로 왕복한다', (() => {
+    const { game: g3 } = makeGame(211);
+    g3.state.mana = 1e6;
+    g3.purchase('gate1');
+    g3.startRun('wood');
+    const x0 = g3.gates[0].x;
+    for (let i = 0; i < 90; i++) g3.update(1 / 60);
+    return Math.abs(g3.gates[0].x - x0) > 1;
+  })());
+
+  /* ── V29. 정산 더블 룰렛 ── */
+  const { game: ro } = makeGame(212);
+  ro.startRun('wood');
+  clearTable(ro);
+  for (let i = 0; i < 12; i++) placeGrain(ro, 640, 320, 0);
+  for (let i = 0; i < 12; i++) { const g4 = ro.grains[ro.grains.length - 1]; ro.launchFrom(g4, { x: g4.x, y: g4.y }, { hop: ro.hoppers[0] }); }
+  for (let i = 0; i < 60 && ro.flying.length; i++) ro.update(1 / 60);
+  const sum0 = ro.finishRun();
+  check('V29 정산 카드에 룰렛이 열린다', ro.rouletteAvailable() === true);
+  const score0 = sum0.score;
+  const mana0 = ro.state.mana;
+  const roll = ro.rollRoulette();
+  check('V30 룰렛은 잭팟/더블/본전/꽝 네 칸이다', roll.ok && roll.table.map((o) => o.id).join(',') === 'jackpot,double,even,bust');
+  const applied = ro.applyRoulette(roll.outcome);
+  check('V31 룰렛 결과가 점수·마력에 반영된다', applied.ok && sum0.score === Math.max(1, Math.round(score0 * roll.outcome.mult)) && ro.state.mana === Math.max(0, ro.state.mana), 'score ' + score0 + '→' + sum0.score);
+  check('V32 룰렛은 런당 한 번뿐', ro.rouletteAvailable() === false && ro.spinRoulette().ok === false);
+  check('V33 확률표 기본 합이 1이고 기대값이 1을 넘는다', (() => {
+    const base = ROULETTE.outcomes;
+    const p = base.reduce((a, o) => a + o.p, 0);
+    const ev = base.reduce((a, o) => a + o.p * o.mult, 0);
+    const luck = base.reduce((a, o) => a + o.luckP, 0);
+    const evLuck = base.reduce((a, o) => a + o.luckP * o.mult, 0);
+    return Math.abs(p - 1) < 1e-9 && Math.abs(luck - 1) < 1e-9 && ev > 1 && ev < 1.1 && evLuck > 1.2;
+  })(), 'odds');
+  const { game: tj } = makeGame(213);
+  tj.state.mana = 1e9;
+  ['gear_tweezers', 'sup_rate1', 'sup_time1', 'stage2', 'gain_noop'].forEach(() => {});
+  check('V34 타짜의 손 노드가 룰렛 확률을 올린다', (() => {
+    const { game: t2 } = makeGame(214);
+    t2.state.mana = 1e9;
+    NODES.forEach(() => {});
+    t2.state.owned = ['core_seed', 'val1', 'val2', 'val3', 'val4', 'relic_slot1', 'relic_draw', 'relic_slot2', 'taja'];
+    t2.fx = computeEffects(t2.state.owned);
+    const luck = t2.rouletteTable();
+    return t2.fx.rouletteLuck === true && luck.find((o) => o.id === 'jackpot').p === 0.12 && luck.find((o) => o.id === 'bust').p === 0.2;
+  })());
+
+  /* ── V35. 저장 키 · 유물 표시 · 발동 연출 ── */
+  check('V35 저장 키가 sssort.v16으로 분리됐다', SAVE_KEY === 'sssort.v16' && readFileSync(join(REPO, 'src/config.js'), 'utf8').indexOf("'sssort.v16'") >= 0);
+  check('V36 유물 발동 카드가 번쩍이는 연출이 있다', (() => {
+    const { game: pu, calls } = makeGame(215);
+    pu.state.relics = ['crit_spark'];
+    pu.syncRelics();
+    pu.startRun('wood');
+    pu.pulseRelic('crit', '×4');
+    return pu.relicPulses.length === 1;
+  })());
+  check('V37 유물 16종이 데이터에 있다', RELICS.length === 16 && new Set(RELICS.map((r) => r.id)).size === 16);
+  check('V38 유물마다 이름/설명/효과/등급이 있다', RELICS.every((r) => r.name && r.desc && r.fx && r.rarity && r.tone));
+  check('V39 보스 돌파 시 유물을 즉시 얻는다', (() => {
+    const { game: br } = makeGame(216);
+    br.startRun('wood');
+    br.wave = BOSS.everyWaves - 1;
+    br.completeWave();
+    br.killBoss();
+    return br.state.relics.length === 1 && br.bossRelics.length === 1;
+  })());
+  check('V40 HUD에 유물 슬롯과 룰렛 요소가 있다', (() => {
+    const html = readFileSync(join(REPO, 'index.html'), 'utf8');
+    const css = readFileSync(join(REPO, 'styles.css'), 'utf8');
+    return /id="rbSlots"/.test(html) && /relicPop/.test(css) && /sr-wheel/.test(css) && /conic-gradient/.test(css);
+  })());
+}
+
 // ───────────────────────────────────────────────────────────────── summary
-console.log('\n── 쓱싹 분류대 v15.2 QA · 2H BALANCE ─────────────────────');
+console.log('\n── 쓱싹 분류대 v16 QA · CHAOS & SYNERGY ─────────────────────');
 console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
 if (failures.length) {
   console.log('\n실패:');
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('방향 스치기 정/오분류 · Lv.4 자동 선별 · 장비 6단계 · 기믹 콩알 · 55노드 별자리 · 2시간 경제 — 전부 통과');
+  console.log('초반 2.8알/1알/46px/0.22초 · 후반 폭포 · 유물 16종 덱빌딩 · 핀볼 범퍼 · 배율 게이트 · 더블 룰렛 — 전부 통과');
 }

@@ -1,4 +1,5 @@
-// 쓱싹 분류대 v15 — ASMR 사운드 엔진
+// 쓱싹 분류대 v16 (20261202v16)
+// 원본 헤더: 쓱싹 분류대 v15 — ASMR 사운드 엔진
 //
 // 장비마다 소리가 다르다: 젓가락은 '톡톡' 나무 타격, 자석 주걱은 '스윽' 바람,
 // 소용돌이는 물결, 프리즘은 유리 같은 음파. 위에 착지 아르페지오·기믹 사운드가 겹친다.
@@ -502,6 +503,59 @@ export class AudioEngine {
     if (!this.ready) return;
     this.tone(150, { type: 'square', dur: 0.14, gain: 0.03, lp: 700 });
     this.tone(120, { type: 'square', dur: 0.16, gain: 0.025, delay: 0.07, lp: 600 });
+  }
+
+  // ────────────────────── v16 핀볼 범퍼 — 펜타토닉 실로폰 '통! 통!'
+  // i(범퍼 번호)가 올라갈수록 음도 올라가, 여러 범퍼를 맞으면 선율이 된다.
+  bumper(i) {
+    if (!this.ready) return;
+    const penta = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+    const f = penta[(i || 0) % penta.length];
+    const t = this.now;
+    if (t - (this.lastBumper || 0) < 0.03) return;
+    this.lastBumper = t;
+    this.tone(f, { type: 'triangle', dur: 0.16, gain: 0.05, slide: 1.0, rev: 0.35 });
+    this.tone(f * 2.02, { type: 'sine', dur: 0.1, gain: 0.022, rev: 0.3 });
+    this.tone(f * 0.5, { type: 'sine', dur: 0.09, gain: 0.03 });
+    this.noise({ freq: 3200, q: 1.4, dur: 0.045, gain: 0.02 });
+  }
+
+  // ────────────────────── v16 배율 게이트 — 상승하는 종소리
+  gate(i) {
+    if (!this.ready) return;
+    const base = [659.25, 830.61, 987.77][(i || 0) % 3];
+    this.tone(base, { type: 'sine', dur: 0.22, gain: 0.04, slide: 1.5, rev: 0.6 });
+    this.tone(base * 1.5, { type: 'sine', dur: 0.18, gain: 0.02, delay: 0.04, rev: 0.5 });
+  }
+
+  // ────────────────────── v16 유물 장착
+  relic() {
+    if (!this.ready) return;
+    [392, 523.25, 659.25, 987.77].forEach((f, i) => {
+      this.tone(f, { type: 'sine', dur: 0.8, gain: 0.045, delay: i * 0.07, rev: 0.85 });
+    });
+    this.noise({ freq: 6000, q: 1.0, dur: 0.4, gain: 0.025, rev: 0.7 });
+  }
+
+  // ────────────────────── v16 정산 더블 룰렛 — 돌아가는 톡톡 + 결과
+  rouletteTick(k) {
+    if (!this.ready) return;
+    this.tone(1400 + ((k || 0) % 6) * 90, { type: 'square', dur: 0.03, gain: 0.012, lp: 4200 });
+  }
+
+  roulette(mult) {
+    if (!this.ready) return;
+    if (mult >= 2.5) {
+      [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => this.tone(f, { type: 'triangle', dur: 1.2, gain: 0.055, delay: i * 0.06, rev: 0.9 }));
+      this.noise({ freq: 4000, sweepTo: 9000, q: 0.7, dur: 0.5, gain: 0.05, rev: 0.8 });
+    } else if (mult > 1) {
+      [440, 554.37, 659.25].forEach((f, i) => this.tone(f, { type: 'sine', dur: 0.7, gain: 0.05, delay: i * 0.07, rev: 0.7 }));
+    } else if (mult === 1) {
+      this.tone(392, { type: 'sine', dur: 0.4, gain: 0.04, rev: 0.4 });
+    } else {
+      this.tone(220, { type: 'square', dur: 0.3, gain: 0.04, lp: 900, slide: 0.6 });
+      this.tone(146.83, { type: 'triangle', dur: 0.5, gain: 0.035, delay: 0.1, slide: 0.7 });
+    }
   }
 
   uiClick() {
