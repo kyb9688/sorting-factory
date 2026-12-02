@@ -4,7 +4,7 @@
 // 장비별 커서(젓가락·핀셋·주걱·집게·스위퍼·프리즘), 기믹 콩알, 포물선 궤적,
 // 파티클, 플로팅 숫자, 충격파, 배너. 규칙은 game.js가 정한다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v17f';
+import { COLORS, STAGES } from './config.js?v=20261202v17g';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -309,21 +309,41 @@ export class Renderer {
     g.fillStyle = base;
     g.fillRect(t.x, t.y, t.w, t.h);
 
-    // 나뭇결 / 결정 결
-    const lines = st.id === 'wood' ? 30 : 22;
+    // 나뭇결 / 결정 결 — 결이 보여야 '작업대'로 읽힌다
+    const lines = st.id === 'wood' ? 34 : 24;
     g.globalAlpha = 0.5;
     for (let i = 0; i < lines; i++) {
       const y = t.y + (i + Math.random() * 0.6) * (t.h / lines);
       g.beginPath();
       g.strokeStyle = i % 3 === 0 ? pal.grain1 : pal.grain2;
-      g.globalAlpha = 0.09 + (i % 5) * 0.012;
-      g.lineWidth = (1 + (i % 3)) * s;
+      g.globalAlpha = 0.16 + (i % 5) * 0.03;
+      g.lineWidth = (1 + (i % 3) * 1.2) * s;
       g.moveTo(t.x, y);
       for (let x = 0; x <= t.w; x += 46 * s) {
-        g.lineTo(t.x + x, y + Math.sin((x / (120 * s)) + i) * 5 * s);
+        g.lineTo(t.x + x, y + Math.sin((x / (120 * s)) + i) * 6 * s);
       }
       g.stroke();
     }
+    // 옹이 — 나무판의 표식 두 곳
+    for (let k = 0; k < 3; k++) {
+      const kx = t.x + t.w * (0.18 + k * 0.31) + Math.random() * 40 * s;
+      const ky = t.y + t.h * (0.30 + (k % 2) * 0.38);
+      for (let r = 1; r <= 4; r++) {
+        g.beginPath();
+        g.strokeStyle = pal.grain2;
+        g.globalAlpha = 0.10 + r * 0.02;
+        g.lineWidth = 1.1 * s;
+        g.ellipse(kx, ky, (7 + r * 6) * s, (4 + r * 4) * s, 0.3, 0, TAU);
+        g.stroke();
+      }
+    }
+    // 안쪽 그늘 — 테이블 깊이
+    g.globalAlpha = 1;
+    const inner = g.createRadialGradient(t.x + t.w / 2, t.y + t.h * 0.45, Math.min(t.w, t.h) * 0.22, t.x + t.w / 2, t.y + t.h * 0.5, Math.max(t.w, t.h) * 0.62);
+    inner.addColorStop(0, 'rgba(0,0,0,0)');
+    inner.addColorStop(1, 'rgba(0,0,0,.30)');
+    g.fillStyle = inner;
+    g.fillRect(t.x, t.y, t.w, t.h);
     // 은은한 빛 웅덩이 — 따뜻한 작업등
     const glow = g.createRadialGradient(t.x + t.w * 0.42, t.y + t.h * 0.28, 10, t.x + t.w * 0.42, t.y + t.h * 0.28, t.w * 0.72);
     glow.addColorStop(0, 'rgba(255,214,150,.10)');
