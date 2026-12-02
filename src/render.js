@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3h';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3h';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3i';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3i';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -266,8 +266,9 @@ export class Renderer {
       w: heavy ? 7 : 3, hot: true, impact: true,
     });
 
-    // 데미지 숫자 — 모든 타격에 뜬다
-    if (this.popups.length < 20) {
+    // 데미지 숫자 — 보스 최대 체력의 1% 미만은 띄우지 않는다 (화면이 숫자로 덮이지 않게)
+    const minPop = (game.target ? game.target.maxHp : 1000) * 0.012;
+    if (this.popups.length < 20 && (ev.dmg >= minPop || ev.crit || ev.heavy)) {
       this.popups.push({
         x: x + (Math.random() - 0.5) * 30, y: y - 10,
         vx: (Math.random() - 0.5) * 170, vy: -330 - Math.random() * 130,
@@ -1077,8 +1078,8 @@ export class Renderer {
       c.restore();
     }
 
-    // 보스 주위를 도는 잔해 — 모든 등급 공통, 크기만 다르다
-    if (this.debris.length) {
+    // 보스 주위를 도는 잔해 — 타이틀에서는 숨긴다
+    if (this.debris.length && game.mode !== 'title') {
       const R2 = this.baseR;
       for (const d of this.debris) {
         const a = d.a + this.t * d.sp;
