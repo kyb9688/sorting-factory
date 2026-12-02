@@ -432,7 +432,8 @@ export class Renderer {
     this.prepare(game);
 
     const tier = game.target ? game.target.tier : tierForRound(game.round);
-    this.updateFx(dt, game);
+    // 멈춤 상태에서는 이펙트도 멈춘다 (연출이 그대로 남는다)
+    this.updateFx(game.paused ? 0 : dt, game);
 
     const shake = this.shake;
     this.shake = Math.max(0, this.shake - dt * 3.4);
