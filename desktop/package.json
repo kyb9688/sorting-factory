@@ -47,14 +47,14 @@
       ]
     },
     "portable": {
-      "artifactName": "MonolithCrusher-${version}-portable.exe"
+      "artifactName": "MonolithBreaker-${version}-portable.exe"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "shortcutName": "모노리스 크러셔",
-      "artifactName": "MonolithCrusher-${version}-setup.exe"
+      "artifactName": "MonolithBreaker-${version}-setup.exe"
     }
   }
 }
