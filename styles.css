@@ -1,4 +1,4 @@
-/* 쓱싹 분류대 v17 · PURE TABLE (?v=20261202v17e)
+/* 쓱싹 분류대 v17 · PURE TABLE (?v=20261202v17f)
    원칙: 화면은 게임이다. 웹 문서 같은 띠·카드·표를 두지 않는다.
    플레이 중 떠 있는 것은 둥근 캡슐 3개와 아이콘 4개뿐이다. */
 
@@ -457,7 +457,7 @@ html, body {
   gap: 14px;
   overflow-y: auto;
 }
-.relic-head { display: flex; align-items: center; justify-content: space-between; }
+.relic-head { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 940px; }
 .rh-title { font-family: "Gowun Batang", serif; font-size: 20px; letter-spacing: .08em; }
 .rh-title b { font-family: "IBM Plex Sans KR", sans-serif; font-size: 12px; color: rgba(244, 234, 214, .4); margin-left: 8px; letter-spacing: .06em; }
 .relic-grid {
