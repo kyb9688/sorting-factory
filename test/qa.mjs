@@ -1812,7 +1812,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   const bumperBody = render.slice(render.indexOf('drawBumpers(ctx, game, s) {'), render.indexOf('drawGates(ctx, game, s) {'));
   const gateBody = render.slice(render.indexOf('drawGates(ctx, game, s) {'), render.indexOf('drawBoss(ctx, game, s) {'));
   check('Q6 범퍼가 황동 링으로 그려진다', bumperBody.indexOf('rgba(217,180,121') >= 0 && bumperBody.indexOf('#fffaf0') >= 0);
-  check('Q7 게이트가 황동 기둥 + 배율 명판을 그린다', gateBody.indexOf('roundRect') >= 0 && gateBody.indexOf('160,203,176') >= 0 && gateBody.indexOf('post') >= 0);
+  check('Q7 게이트가 황동 기둥 + 배율 명판을 그린다', gateBody.indexOf('roundRect') >= 0 && gateBody.indexOf('166,208,182') >= 0 && gateBody.indexOf('post') >= 0);
   check('Q8 룰렛 4칸이 크림·골드·앰버·버건디 팔레트다', (() => {
     const colors = ROULETTE.outcomes.map((o) => o.color.toLowerCase());
     return colors.length === 4 && colors.indexOf('#e0b25f') >= 0 && colors.indexOf('#f0e4c8') >= 0

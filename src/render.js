@@ -855,9 +855,9 @@ export class Renderer {
       // 커튼 — 가운데는 은은한 에메랄드, 가장자리는 골드로 흐르는 빛
       const curtain = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
       curtain.addColorStop(0, 'rgba(217,180,121,0)');
-      curtain.addColorStop(0.18, `rgba(224,186,126,${0.3 + flash * 0.3})`);
-      curtain.addColorStop(0.5, `rgba(160,203,176,${0.34 + flash * 0.34})`);
-      curtain.addColorStop(0.82, `rgba(224,186,126,${0.3 + flash * 0.3})`);
+      curtain.addColorStop(0.18, `rgba(228,192,134,${0.4 + flash * 0.3})`);
+      curtain.addColorStop(0.5, `rgba(166,208,182,${0.46 + flash * 0.32})`);
+      curtain.addColorStop(0.82, `rgba(228,192,134,${0.4 + flash * 0.3})`);
       curtain.addColorStop(1, 'rgba(217,180,121,0)');
       ctx.fillStyle = curtain;
       ctx.fillRect(x - w / 2, y - h * 0.55, w, h * 1.15);
@@ -890,7 +890,7 @@ export class Renderer {
         post.addColorStop(0.45, '#f0d8ac');
         post.addColorStop(1, '#6d4f2c');
         ctx.fillStyle = post;
-        ctx.fillRect(px - 1.7 * s, y - h, 3.4 * s, h * 1.62);
+        ctx.fillRect(px - 2 * s, y - h, 4 * s, h * 1.62);
         ctx.beginPath();
         ctx.arc(px, y - h, 3.6 * s, 0, TAU);
         ctx.fillStyle = '#f0d8ac';

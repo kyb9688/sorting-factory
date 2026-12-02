@@ -1028,8 +1028,8 @@ body.muted .icon-btn .ico-off { display: block; }
   .hud-timer { width: 140px; }
   .hud-combo { width: 132px; }
   .hud-score b, .hud-mana b { font-size: 18px; }
-  .rb-card { width: 78px; }
-  .rb-card b { max-width: 52px; font-size: 9px; }
+  .rb-card { width: 96px; }
+  .rb-card b { max-width: 68px; font-size: 9px; }
   .augment-tag { max-width: 200px; }
 }
 @media (max-width: 1180px) {
