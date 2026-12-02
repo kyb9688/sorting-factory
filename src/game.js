@@ -18,7 +18,7 @@ import {
   RELICS, RELIC_BY_ID, RELIC_SLOTS_BASE, RELIC_SLOTS_MAX, RELIC_OFFER_BASE, relicEffects,
   RELIC_UNLOCK_RUNS, PINBALL, GATE, ROULETTE, HYBRID, SAVE_KEY, SAVE_VERSION, TABLE, BOWL_SLOTS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact, nodeCost
-} from './config.js?v=20261202v17g';
+} from './config.js?v=20261202v17h';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1172,7 +1172,7 @@ export class Game {
     if (this.renderer) {
       this.renderer.addRing && this.renderer.addRing(c.x, c.y, col.glow || col.fill, { r0: 20, r1: R, life: 0.55, width: 6 });
       this.renderer.addRing && this.renderer.addRing(c.x, c.y, 'rgba(255,240,215,.7)', { r0: 10, r1: R * 0.72, life: 0.4, width: 2 });
-      this.renderer.addText && this.renderer.addText(c.x, c.y - 46 * this.scale, '음파 정렬 · ' + col.name + ' ' + n + '알', { color: '#ffd7f4', size: 15 });
+      if (n > 0) this.renderer.addText && this.renderer.addText(c.x, c.y - 46 * this.scale, String(n), { color: '#ffd7f4', size: 15 });
     }
     this.audio && this.audio.sonic && this.audio.sonic();
     return n;
@@ -1501,7 +1501,11 @@ export class Game {
       this.pulseRelic('gate', '×' + g.mult);
       if (this.renderer) {
         this.renderer.addRing && this.renderer.addRing(g.x, g.y, 'rgba(255,215,120,.95)', { r0: 12, r1: g.w * 0.9, life: 0.34, width: 4 });
-        this.renderer.addText && this.renderer.addText(f.x1, g.y - 16 * this.scale, '×' + g.mult + '!', { color: '#ffe59a', size: 16, crit: true });
+        // 같은 게이트의 숫자가 화면을 덮지 않게 0.3초에 한 번만 띄운다
+        if (!g.shoutAt || this.t - g.shoutAt > 0.3) {
+          g.shoutAt = this.t;
+          this.renderer.addText && this.renderer.addText(f.x1, g.y - 16 * this.scale, '×' + g.mult, { color: '#ffe59a', size: 16, crit: true });
+        }
       }
       this.audio && this.audio.gate && this.audio.gate(g.i);
     }
@@ -1758,7 +1762,7 @@ export class Game {
     this.feverCount++;
     this.pulseRelic('fever', '피버');
     if (this.renderer) {
-      this.renderer.banner && this.renderer.banner('FEVER OVERDRIVE', '시간 정지 · 전 범위 흡입 · ×' + this.feverMultNow().toFixed(1), '#ffd05e');
+      this.renderer.banner && this.renderer.banner('FEVER ×' + this.feverMultNow().toFixed(1), '', '#ffd05e');
       this.renderer.addRing && this.renderer.addRing(this.cursor.x, this.cursor.y, 'rgba(255,208,94,.9)', { r0: 20, r1: 340, life: 0.85, width: 8 });
     }
     this.audio && this.audio.fever && this.audio.fever();
@@ -1776,7 +1780,7 @@ export class Game {
   triggerResonance() {
     this.resonanceTime = SPECIAL.resonanceTime;
     if (this.renderer) {
-      this.renderer.banner && this.renderer.banner('공명', '모든 가치 ×' + SPECIAL.resonanceMult + ' · 6초', '#e6c896');
+      this.renderer.banner && this.renderer.banner('×' + SPECIAL.resonanceMult, '', '#e6c896');
       this.renderer.addRing && this.renderer.addRing(this.cursor.x, this.cursor.y, 'rgba(240,205,150,.9)', { r0: 12, r1: 300, life: 0.9, width: 6 });
     }
     this.audio && this.audio.resonance && this.audio.resonance();
@@ -2050,7 +2054,7 @@ export class Game {
       angle: this.rng() * TAU
     };
     if (this.renderer) {
-      this.renderer.banner && this.renderer.banner('대왕 결정체 강림', BOSS.life + '초 안에 부숴라!', '#f2c98a');
+      this.renderer.banner && this.renderer.banner('BOSS', String(BOSS.life), '#f2c98a');
       this.renderer.flash && this.renderer.flash(0.14);
       this.renderer.shake && this.renderer.shake(7);
     }
@@ -2078,7 +2082,7 @@ export class Game {
     if (b.t >= b.life) {
       b.alive = false;
       if (this.renderer) {
-        this.renderer.banner && this.renderer.banner('대왕 결정체 도망', '다음 웨이브에 다시 온다', '#b9c0cc');
+        this.renderer.banner && this.renderer.banner('MISS', '', '#b9c0cc');
         this.renderer.addText && this.renderer.addText(b.x, b.y - 30, '놓쳤다…', { color: '#c8ced8', size: 16 });
       }
       this.audio && this.audio.deny && this.audio.deny();
@@ -2121,7 +2125,7 @@ export class Game {
     this.time = Math.min(this.time + BOSS.timeAdd, this.timeMax + 20);
     if (this.renderer) {
       this.renderer.flash && this.renderer.flash(0.24);
-      this.renderer.banner && this.renderer.banner('대왕 결정체 파쇄!', '+' + BOSS.timeAdd + '초 · 결정 파편 폭우 · +' + fmt(bonus), '#ffe27a');
+      this.renderer.banner && this.renderer.banner('+' + fmt(bonus), '+' + BOSS.timeAdd + '초', '#ffe27a');
       this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(255,240,210,.95)', { r0: 20, r1: 420, life: 0.9, width: 10 });
       this.renderer.addPop && this.renderer.addPop(b.x, b.y, '#dff8ff', 34, 420);
       this.renderer.shake && this.renderer.shake(16);
@@ -2146,7 +2150,7 @@ export class Game {
     this.syncRelics();
     this.layoutPinball();
     this.layoutGates();
-    if (this.renderer) this.renderer.banner && this.renderer.banner('유물 획득 · ' + r.name, r.desc, r.tone);
+    if (this.renderer) this.renderer.banner && this.renderer.banner(r.tag || r.name, '', r.tone);
     this.audio && this.audio.relic && this.audio.relic();
     return r;
   }

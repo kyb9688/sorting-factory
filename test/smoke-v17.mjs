@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const V = '20261202v17g';
+const V = '20261202v17h';
 const mod = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${V}`;
 
 const CFG = await import(mod('src/config.js'));
