@@ -9,8 +9,8 @@
 import {
   STAGES, STAGE_BY_ID, NODES, BRANCHES, EQUIPMENT, RELICS, RELIC_BY_ID,
   RUN, fmt, fmtCompact, gradeFor, nodeCost
-} from './config.js?v=20261202v17c';
-import { NodeTreeView } from './tree.js?v=20261202v17c';
+} from './config.js?v=20261202v17d';
+import { NodeTreeView } from './tree.js?v=20261202v17d';
 
 const $id = (id) => document.getElementById(id);
 const FALLBACK = { textContent: '', classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, addEventListener() {}, getBoundingClientRect() { return { width: 0, height: 0, left: 0, top: 0 }; }, style: {} };
