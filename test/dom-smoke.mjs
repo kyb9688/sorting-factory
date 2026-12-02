@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const V = '20261202v17h';
+const V = '20261202v17i';
 
 // ─── 최소 DOM 스텁
 function makeCtx() {

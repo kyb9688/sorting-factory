@@ -9,8 +9,8 @@
 import {
   STAGES, STAGE_BY_ID, NODES, BRANCHES, EQUIPMENT, RELICS, RELIC_BY_ID,
   RUN, fmt, fmtCompact, gradeFor, nodeCost
-} from './config.js?v=20261202v17h';
-import { NodeTreeView } from './tree.js?v=20261202v17h';
+} from './config.js?v=20261202v17i';
+import { NodeTreeView } from './tree.js?v=20261202v17i';
 
 const $id = (id) => document.getElementById(id);
 const FALLBACK = { textContent: '', classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, addEventListener() {}, getBoundingClientRect() { return { width: 0, height: 0, left: 0, top: 0 }; }, style: {} };
@@ -255,8 +255,9 @@ export class UI {
   buildRelicGrid() {
     const grid = $id('relicGrid');
     if (!grid) return;
-    const seen = new Set(this.game.state.relicSeen || []);
     const equipped = new Set(this.game.state.relics || []);
+    // 장착한 유물은 반드시 '발견'으로 센다(불러오기 후에도 0/16으로 보이지 않게)
+    const seen = new Set([...(this.game.state.relicSeen || []), ...equipped]);
     grid.innerHTML = '';
     for (const r of RELICS) {
       const has = seen.has(r.id) || equipped.has(r.id);

@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v17h';
+const VER = process.env.SF_VER || '20261202v17i';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));

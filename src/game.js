@@ -18,7 +18,7 @@ import {
   RELICS, RELIC_BY_ID, RELIC_SLOTS_BASE, RELIC_SLOTS_MAX, RELIC_OFFER_BASE, relicEffects,
   RELIC_UNLOCK_RUNS, PINBALL, GATE, ROULETTE, HYBRID, SAVE_KEY, SAVE_VERSION, TABLE, BOWL_SLOTS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact, nodeCost
-} from './config.js?v=20261202v17h';
+} from './config.js?v=20261202v17i';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2705,6 +2705,7 @@ export class Game {
       this.state.stage = STAGE_BY_ID[data.stage] ? data.stage : 'wood';
       this.state.runs = Math.max(0, Number(data.runs) || 0);
       this.state.relics = Array.isArray(data.relics) ? data.relics.filter((id) => RELIC_BY_ID[id]).slice(0, RELIC_SLOTS_MAX) : [];
+      for (const id of this.state.relics) if (this.state.relicSeen.indexOf(id) < 0) this.state.relicSeen.push(id);
       this.state.relicSeen = Array.isArray(data.relicSeen) ? data.relicSeen.filter((id) => RELIC_BY_ID[id]) : [];
       this.state.rouletteSpins = Math.max(0, Number(data.rouletteSpins) || 0);
       this.state.rouletteWins = Math.max(0, Number(data.rouletteWins) || 0);

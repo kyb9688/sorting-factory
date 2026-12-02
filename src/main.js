@@ -3,10 +3,10 @@
 // 입력은 하나다. 마우스를 그릇 쪽으로 '쓱' 긋는다. 그게 전부.
 // 클릭은 후반에 해금되는 충격파, Tab은 별자리, C는 유물 도감.
 
-import { Renderer } from './render.js?v=20261202v17h';
-import { AudioEngine } from './audio.js?v=20261202v17h';
-import { Game } from './game.js?v=20261202v17h';
-import { UI } from './ui.js?v=20261202v17h';
+import { Renderer } from './render.js?v=20261202v17i';
+import { AudioEngine } from './audio.js?v=20261202v17i';
+import { Game } from './game.js?v=20261202v17i';
+import { UI } from './ui.js?v=20261202v17i';
 
 const ERRORS = [];
 window.__errs = ERRORS;
