@@ -998,7 +998,8 @@ export class Renderer {
     const spx = cx + Math.cos(yaw * 1.4 + 0.7) * this.shape.rx * 0.42;
     const spy = cy - this.shape.ry * 0.46 + Math.sin(this.t * 0.5) * this.shape.ry * 0.05;
     const sg = c.createRadialGradient(spx, spy, 0, spx, spy, this.shape.rx * 0.8);
-    sg.addColorStop(0, `rgba(255,250,240,${0.13 + Math.sin(this.t * 1.7) * 0.03})`);
+    const specK = tier.shape === 'monolith' ? 0.55 : 1;
+    sg.addColorStop(0, `rgba(255,250,240,${(0.13 + Math.sin(this.t * 1.7) * 0.03) * specK})`);
     sg.addColorStop(0.5, 'rgba(255,245,230,0.04)');
     sg.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = sg;
