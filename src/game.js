@@ -2062,6 +2062,7 @@ export class Game {
       this.state.settings = { fps: false, shake: true, ...(data.settings || {}) };
       this.fx = computeEffects(this.state.owned);
       this.gear = gearFor(this.fx.gearLevel);
+      this.state.stage = this.safeStageId(this.state.stage);
       this.syncSpirits();
       this.layout(this.viewW, this.viewH);
       return true;
@@ -2116,6 +2117,16 @@ export class Game {
   stageUnlocked(stageId) {
     const st = STAGE_BY_ID[stageId];
     return !!st && st.idx <= this.fx.stageMax;
+  }
+
+  // 저장된 스테이지가 잠겨 있으면(트리 변경·초기화 등) 열린 첫 테이블로 되돌린다.
+  // 이걸 안 하면 타이틀의 '런 시작'이 "잠긴 테이블입니다"로 막혀 아예 플레이할 수 없다.
+  safeStageId(stageId) {
+    const id = stageId || this.state.stage;
+    const st = STAGE_BY_ID[id];
+    if (st && st.idx <= this.fx.stageMax) return st.id;
+    const first = STAGES.find((s) => s.idx <= this.fx.stageMax);
+    return first ? first.id : STAGES[0].id;
   }
 
   unlockedStages() {

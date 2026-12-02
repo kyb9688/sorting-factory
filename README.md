@@ -15,7 +15,7 @@ bomb, split, gold, rebound stone), and the v14 **JACKPOT / Great Crystal / augme
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
 ```bash
-node test/qa.mjs      # PASS 294 / FAIL 0
+node test/qa.mjs      # PASS 296 / FAIL 0
 npm run serve         # http://localhost:8080
 ```
 

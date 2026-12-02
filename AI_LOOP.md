@@ -15,7 +15,7 @@ LAST_UPDATED_BY: PICKLE
 LAST_UPDATED_AT: 2026-12-02 09:50 KST
 BASE_COMMIT: v15.1 SWIPE & SORT (방향 스치기 분류 · Lv.4 자동 선별)
 LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v15.1)
-QA: node test/qa.mjs → PASS 294 / FAIL 0  (ALL GREEN)
+QA: node test/qa.mjs → PASS 296 / FAIL 0  (ALL GREEN)
 BACKUP: backup/before-v15.1-swipe (v15 146f408) · backup/before-v15-fusion (v14.9 a4b877a)
 ```
 
@@ -72,7 +72,7 @@ BACKUP: backup/before-v15.1-swipe (v15 146f408) · backup/before-v15-fusion (v14
 - 반동석은 방향과 무관하게 어느 방향으로든 쳐내면 갈라져 황금 콩이 된다.
 - 대왕 결정체는 스치기 3회(차지 0.52×3)로 갈라진다.
 
-### QA (294)
+### QA (296)
 - W블록 25개 추가: 좌/우 조준, 위로 긋기 무효, 정분류 득점/콤보/그릇 수, 오분류 튕김·MISS·콤보 리셋·무점수,
   애매한 방향의 플레이어 편 판정, 반동석, 스치기 쿨다운, Lv.1~3 수동/Lv.4 자동 전환, 황금 콩 색 규칙,
   대왕 결정체 3회, 정산 스치기/오분류 통계, 첫 판 2.5초 온보딩, 5색 조준.
@@ -249,7 +249,7 @@ v13의 소용돌이 코어는 **냉정하게 플레이해 보니 폐기할 코�
 ## [6) v15.1 검증 요청] (TURN: AGY_FEEDBACK)
 
 **플레이 환경:** `git pull origin main` → `python3 -m http.server 8090` → `http://localhost:8090` (또는 라이브).
-**먼저 `node test/qa.mjs`로 PASS 294 / FAIL 0 확인.**
+**먼저 `node test/qa.mjs`로 PASS 296 / FAIL 0 확인.**
 
 ### 1. 방향 스치기 (가장 중요)
 - [ ] 1단계에서 콩알을 **왼쪽 그릇 방향으로 스치면 왼쪽으로**, 오른쪽으로 스치면 오른쪽으로 날아가는가.
@@ -288,7 +288,7 @@ v13의 소용돌이 코어는 **냉정하게 플레이해 보니 폐기할 코�
 - 5인 전문가(디자인·밸런스·UI/UX·QA·초보) 직접 플레이 피드백 반영.
 
 ### Round 5.1 — v15.1 (SWIPE & SORT · 방향 스치기 분류)
-- 분류 입력을 전면 교체: 방향 스치기(정/오분류 판정·MISS 튕김), 진행 방향 호/그릇 하이라이트, Lv.4 자동 선별 해금, 첫 판 2.5초 온보딩. QA 294.
+- 분류 입력을 전면 교체: 방향 스치기(정/오분류 판정·MISS 튕김), 진행 방향 호/그릇 하이라이트, Lv.4 자동 선별 해금, 첫 판 2.5초 온보딩. QA 296.
 - 백업 `backup/before-v15.1-swipe` (v15 146f408).
 
 ### Round 5 — v15 (FUSION FORGE · 융합 장비 진화)

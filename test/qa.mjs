@@ -498,6 +498,16 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
     const { game: g8 } = makeGame(8, { storage: st });
     return g8.load() === true && g8.state.mana === 4321 && g8.state.owned.indexOf('radius1') < 0 && g8.state.owned.indexOf('gear_tweezers') >= 0;
   })());
+  check('C21 잠긴 스테이지가 저장돼 있으면 열린 테이블로 되돌린다', (() => {
+    const st = memStorage();
+    st.setItem('sssort.v15', JSON.stringify({ v: 15, mana: 10, owned: ['core_seed'], stage: 'galaxy', runs: 0 }));
+    const { game: g9 } = makeGame(9, { storage: st });
+    return g9.load() === true && g9.state.stage === 'wood';
+  })());
+  check('C22 safeStageId가 잠긴/없는 id를 열린 테이블로 바꾼다', (() => {
+    const { game: g10 } = makeGame(10);
+    return g10.safeStageId('galaxy') === 'wood' && g10.safeStageId('nope') === 'wood' && g10.safeStageId('wood') === 'wood';
+  })());
 }
 
 // ═════════════════════════════════════════════════════════ D. 런 루프

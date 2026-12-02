@@ -192,7 +192,9 @@ export class UI {
   // ─────────────────────────────────────────────────────────────── 런 흐름
   startRun(stageId) {
     const g = this.game;
-    const res = g.startRun(stageId || g.state.stage);
+    const target = g.safeStageId ? g.safeStageId(stageId || g.state.stage) : (stageId || g.state.stage);
+    if (target !== (stageId || g.state.stage)) this.toast('잠긴 테이블이라 열린 테이블로 시작합니다', 'bad');
+    const res = g.startRun(target);
     if (!res.ok) {
       this.toast(res.reason === 'locked' ? '잠긴 테이블입니다' : '시작할 수 없습니다', 'bad');
       return false;
