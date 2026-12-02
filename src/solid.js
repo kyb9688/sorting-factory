@@ -314,7 +314,7 @@ export function drawMesh(ctx, mesh, o) {
     }
     const lam = Math.max(0, nx1 * LIGHT[0] + ny2 * LIGHT[1] + nz2 * LIGHT[2]);
     const specRaw = Math.pow(Math.max(0, nx1 * HALF[0] + ny2 * HALF[1] + nz2 * HALF[2]), tier.shine || 30) * (tier.spec || 0.5);
-    const spec = Math.min(0.62, specRaw) * (0.55 + f.tone * 0.7);
+    const spec = Math.min(0.46, specRaw) * (0.5 + f.tone * 0.6);
     const fres = Math.pow(1 - nz2, 3.2);
     const rim = fres * (o.rim == null ? 0.85 : o.rim);
     let z = 0;
@@ -336,7 +336,7 @@ export function drawMesh(ctx, mesh, o) {
     const shade = (0.42 + item.lam * 0.86) * ao;
     let c = mix(col.body2, col.body, clamp01(shade));
     // 재질 결 — 면마다 아주 조금씩 밝기를 달리해 판금/암석의 결을 만든다
-    const tv = 0.86 + f.tone * 0.3;
+    const tv = 0.88 + f.tone * 0.22;
     const sp = item.spec * 255;
     const rm = item.rim;
     c = [

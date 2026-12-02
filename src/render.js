@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3b';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3b';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3c';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3c';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -734,10 +734,10 @@ export class Renderer {
     } else if (kind === 'sphere') {
       // 융합로 — 바닥 육각 격자와 스캔라인
       const gy = this.cy + R * 0.95;
-      c.globalAlpha = 0.16;
+      c.globalAlpha = 0.055;
       c.strokeStyle = tier.accent;
       c.lineWidth = 1;
-      const step = Math.max(40, R * 0.3);
+      const step = Math.max(52, R * 0.34);
       for (let i = -10; i <= 10; i++) {
         const x = this.cx + i * step;
         c.beginPath();
@@ -747,10 +747,10 @@ export class Renderer {
       }
       for (let j = 1; j < 7; j++) {
         const y = gy + Math.pow(j / 7, 1.7) * (h - gy);
-        c.globalAlpha = 0.1 + (j / 7) * 0.08;
+        c.globalAlpha = 0.04 + (j / 7) * 0.05;
         c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke();
       }
-      c.globalAlpha = 0.06;
+      c.globalAlpha = 0.035;
       for (let i = 0; i < 3; i++) {
         const y = ((t * 40 + i * 260) % (h + 200)) - 100;
         c.fillStyle = tier.accent;
@@ -916,7 +916,7 @@ export class Renderer {
     c.save();
     c.globalCompositeOperation = 'lighter';
     const sg = c.createRadialGradient(cx - this.shape.rx * 0.42, cy - this.shape.ry * 0.5, 0, cx - this.shape.rx * 0.42, cy - this.shape.ry * 0.5, this.shape.rx * 0.85);
-    sg.addColorStop(0, `rgba(255,250,240,${0.16 + Math.sin(this.t * 1.7) * 0.04})`);
+    sg.addColorStop(0, `rgba(255,250,240,${0.1 + Math.sin(this.t * 1.7) * 0.03})`);
     sg.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = sg;
     c.beginPath();
@@ -992,22 +992,21 @@ export class Renderer {
     const st = t ? t.stage : 0;
     const frac = t ? clamp(t.hp / t.maxHp, 0, 1) : 1;
     const kind = tier.shape;
-    c.save();
-    c.globalCompositeOperation = 'lighter';
     if (kind === 'vault') {
-      // 금고문 — 중앙 원판과 볼트, 안쪽에서 새는 빛
+      c.save();
+      c.globalCompositeOperation = 'lighter';
       const dw = R * 0.46;
       const glow = 0.5 + Math.sin(this.t * 1.6) * 0.12 + (1 - frac) * 0.3;
       const g = c.createRadialGradient(cx, cy, 0, cx, cy, dw * 1.35);
-      g.addColorStop(0, `rgba(255,206,120,${0.32 * glow})`);
+      g.addColorStop(0, `rgba(255,206,120,${0.3 * glow})`);
       g.addColorStop(0.55, `rgba(255,140,50,${0.12 * glow})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g;
       c.beginPath(); c.arc(cx, cy, dw * 1.35, 0, TAU); c.fill();
-      c.strokeStyle = `rgba(255,220,160,${0.5 + glow * 0.3})`;
-      c.lineWidth = 2.4;
+      c.strokeStyle = `rgba(255,220,160,${0.45 + glow * 0.3})`;
+      c.lineWidth = 2.2;
       c.beginPath(); c.arc(cx, cy, dw * 0.72, 0, TAU); c.stroke();
-      c.strokeStyle = 'rgba(255,190,110,0.4)';
+      c.strokeStyle = 'rgba(255,190,110,0.38)';
       c.lineWidth = 1.2;
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * TAU + this.t * 0.06;
@@ -1016,78 +1015,62 @@ export class Renderer {
         c.lineTo(cx + Math.cos(a) * dw * 0.95, cy + Math.sin(a) * dw * 0.95);
         c.stroke();
       }
+      c.restore();
     } else if (kind === 'sphere') {
-      // 융합로 — 적도 링 두 개와 회전하는 계측 눈금
-      const rr = R * 1.12;
-      for (let pass = 0; pass < 2; pass++) {
-        const tilt = pass ? 0.55 : 0;
-        c.save();
-        c.translate(cx, cy);
-        c.rotate(tilt);
-        c.strokeStyle = pass ? 'rgba(150,140,255,0.5)' : 'rgba(120,235,255,0.62)';
-        c.lineWidth = pass ? 2 : 3.4;
-        c.beginPath();
-        c.ellipse(0, 0, rr * 1.02, rr * (pass ? 0.5 : 0.26), 0, 0, TAU);
-        c.stroke();
-        c.restore();
-      }
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      const rr = R * 1.06;
+      c.strokeStyle = 'rgba(120,235,255,0.55)';
+      c.lineWidth = 3;
+      c.beginPath(); c.ellipse(cx, cy, rr, rr * 0.26, 0, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(150,140,255,0.4)';
+      c.lineWidth = 2;
+      c.beginPath(); c.ellipse(cx, cy, rr * 0.99, rr * 0.46, 0.6, 0, TAU); c.stroke();
       const pulse = 0.5 + Math.sin(this.t * 3.4) * 0.2 + (1 - frac) * 0.3;
-      const g = c.createRadialGradient(cx, cy, 0, cx, cy, R * 0.7);
-      g.addColorStop(0, `rgba(200,250,255,${0.3 * pulse})`);
-      g.addColorStop(0.6, `rgba(90,200,255,${0.1 * pulse})`);
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, R * 0.66);
+      g.addColorStop(0, `rgba(210,250,255,${0.26 * pulse})`);
+      g.addColorStop(0.6, `rgba(90,200,255,${0.09 * pulse})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g;
-      c.beginPath(); c.arc(cx, cy, R * 0.7, 0, TAU); c.fill();
+      c.beginPath(); c.arc(cx, cy, R * 0.66, 0, TAU); c.fill();
+      c.restore();
     } else if (kind === 'crystal') {
-      // 거신 — 표면을 타고 흐르는 용암 균열
-      c.strokeStyle = `rgba(255,120,50,${0.24 + (1 - frac) * 0.4})`;
-      c.lineWidth = 2.2;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = `rgba(255,120,50,${0.22 + (1 - frac) * 0.34})`;
+      c.lineWidth = 2;
       for (let i = 0; i < 3; i++) {
-        const a0 = (i / 3) * TAU + 0.6 + this.t * 0.05;
+        const a0 = (i / 3) * TAU + 0.6 + Math.sin(this.t * 0.4 + i) * 0.1;
         c.beginPath();
-        let x = cx + Math.cos(a0) * R * 0.2, y = cy + Math.sin(a0) * R * 1.05;
-        c.moveTo(x, y);
+        c.moveTo(cx + Math.cos(a0) * R * 0.16, cy + R * 0.94);
         for (let k = 1; k <= 4; k++) {
-          x = cx + Math.cos(a0 + k * 0.45) * R * (0.2 + k * 0.16);
-          y = cy + Math.sin(a0 + k * 0.3) * R * (1.05 - k * 0.24);
-          c.lineTo(x, y);
+          const px = cx + Math.cos(a0 + k * 0.42) * R * (0.18 + k * 0.14);
+          const py = cy + R * (0.94 - k * 0.22);
+          c.lineTo(px, py);
         }
         c.stroke();
       }
+      c.restore();
     } else if (kind === 'monolith') {
-      // 공허 — 비석을 감싸 도는 룬 고리
-      c.strokeStyle = `rgba(180,160,255,${0.3 + Math.sin(this.t * 1.2) * 0.1})`;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = `rgba(180,160,255,${0.26 + Math.sin(this.t * 1.2) * 0.08})`;
       c.lineWidth = 1.6;
-      c.beginPath();
-      c.ellipse(cx, cy + R * 0.2, R * 1.3, R * 0.34, 0, 0, TAU);
-      c.stroke();
-      const runs = 12;
-      c.strokeStyle = 'rgba(210,200,255,0.55)';
-      for (let i = 0; i < runs; i++) {
-        const a = (i / runs) * TAU + this.t * 0.3;
-        const ex = cx + Math.cos(a) * R * 1.3;
-        const ey = cy + R * 0.2 + Math.sin(a) * R * 0.34;
+      c.beginPath(); c.ellipse(cx, cy + R * 0.2, R * 1.28, R * 0.32, 0, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(210,200,255,0.5)';
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU + this.t * 0.3;
+        const ex = cx + Math.cos(a) * R * 1.28;
+        const ey = cy + R * 0.2 + Math.sin(a) * R * 0.32;
         c.beginPath();
         c.moveTo(ex, ey - 6); c.lineTo(ex, ey + 6);
         c.stroke();
       }
-    } else {
-      // 잔해 — 아래로 깔리는 먼지 그림자
-      c.globalCompositeOperation = 'source-over';
-      c.globalAlpha = 0.16 + (1 - frac) * 0.12;
-      const g = c.createRadialGradient(cx, cy + R * 0.7, 0, cx, cy + R * 0.7, R * 1.1);
-      g.addColorStop(0, 'rgba(120,140,165,0.35)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g;
-      c.beginPath();
-      c.ellipse(cx, cy + R * 0.7, R * 1.1, R * 0.3, 0, 0, TAU);
-      c.fill();
+      c.restore();
     }
-    c.restore();
 
     // 보스 주위를 도는 잔해 — 모든 등급 공통, 크기만 다르다
     if (this.debris.length) {
-      c.save();
       const R2 = this.baseR;
       for (const d of this.debris) {
         const a = d.a + this.t * d.sp;
@@ -1095,20 +1078,20 @@ export class Renderer {
         const y = cy + Math.sin(a) * R2 * d.r * 0.42 + d.y * R2 * 0.5;
         const s = R2 * d.s * (0.7 + Math.sin(this.t * 1.6 + d.ph) * 0.3);
         c.save();
+        c.globalAlpha = 0.85;
         c.translate(x, y);
         c.rotate(a + d.tilt);
         c.beginPath();
         c.moveTo(0, -s); c.lineTo(s * 0.9, s * 0.2); c.lineTo(0, s); c.lineTo(-s * 0.8, s * 0.1);
         c.closePath();
-        c.fillStyle = 'rgba(30,36,46,0.9)';
+        c.fillStyle = 'rgba(28,34,44,0.92)';
         c.fill();
         c.strokeStyle = tier.accent;
-        c.globalAlpha = 0.5;
+        c.globalAlpha = 0.45;
         c.lineWidth = 1;
         c.stroke();
         c.restore();
       }
-      c.restore();
     }
   }
 
