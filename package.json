@@ -1,5 +1,5 @@
 {
-  "name": "sorting-factory",
+  "name": "monolith-breaker",
   "private": true,
   "type": "module",
   "scripts": {

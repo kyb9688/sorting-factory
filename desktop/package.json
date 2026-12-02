@@ -1,8 +1,8 @@
 {
-  "name": "monolith-crusher-pc",
-  "productName": "Monolith Crusher",
+  "name": "monolith-breaker-pc",
+  "productName": "Monolith Breaker",
   "version": "1.0.0",
-  "description": "MONOLITH CRUSHER — round-based monolith smashing incremental (PC / Steam desktop build)",
+  "description": "MONOLITH BREAKER — round-based monolith smashing incremental (PC / Steam desktop build)",
   "main": "electron-main.js",
   "author": "kyb9688",
   "license": "UNLICENSED",
