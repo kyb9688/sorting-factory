@@ -6,7 +6,7 @@ import {
   RELICS, RELIC_BY_ID, LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
   CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt, contractsUnlocked, MILESTONES, starTotalCost,
   BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost, TIERS,
-} from './config.js?v=20261203v4';
+} from './config.js?v=20261203v4p1';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
