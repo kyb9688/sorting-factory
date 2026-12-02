@@ -926,8 +926,8 @@ export class Renderer {
     const title = game.mode === 'title';
     c.save();
     if (title) {
-      c.translate(cx, cy + R * 0.5);
-      c.scale(0.66, 0.66);
+      c.translate(cx, cy + R * 0.46);
+      c.scale(0.8, 0.8);
       c.translate(-cx, -cy);
     }
 
@@ -983,8 +983,8 @@ export class Renderer {
       drawMesh(c, this.mesh, {
         cx, cy, rx: this.shape.rx * off.scale, ry: this.shape.ry * off.scale,
         yaw, pitch, tier, alpha: title ? 0.88 : 1, flash: off.flash, holes: this.holes,
-        buildClip: true, exposure: game.mode === 'title' ? 1.15 : 1,
-        dim: title ? 0.28 : 0, rim: game.mode === 'title' ? 1.2 : (tier.shape === 'monolith' ? 0.5 : 0.85),
+        buildClip: true, exposure: game.mode === 'title' ? 1.4 : 1,
+        dim: title ? 0.16 : 0, rim: game.mode === 'title' ? 1.2 : (tier.shape === 'monolith' ? 0.5 : 0.85),
         edgeA: tier.shape === 'vault' ? 0.3 : 0.13,
         edgeW: tier.shape === 'vault' ? 1.1 : 0.8,
       });
