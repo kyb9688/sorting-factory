@@ -371,6 +371,26 @@ export class AudioEngine {
     this.noise({ freq: 6000, q: 1.4, dur: 0.14, gain: 0.05, rev: 0.3 });
   }
 
+  // ───────────────────────────────────────────── v15.1 방향 스치기
+  swipe(n, wrong) {
+    if (!this.ready) return;
+    const t = this.now;
+    if (t - (this.lastSwipe || 0) < 0.045) return;
+    this.lastSwipe = t;
+    // 빠르게 지나가는 바람 — 얇은 노이즈 스윕
+    this.noise({ freq: 700, sweepTo: 2600, q: 0.9, dur: 0.075, gain: 0.024 + Math.min(0.02, (n || 0) * 0.003), rev: 0.2 });
+    this.tone(520 + Math.min(500, (n || 1) * 60), { type: 'triangle', dur: 0.05, gain: 0.013, slide: 1.2 });
+    if (wrong) this.tone(210, { type: 'sine', dur: 0.09, gain: 0.016, slide: 0.8 });
+  }
+
+  miss(hadCombo) {
+    if (!this.ready) return;
+    // 그릇 테두리에 톡 튕기고 굴러 돌아오는 둔탁한 소리
+    this.noise({ freq: 900, sweepTo: 420, q: 1.6, dur: 0.12, gain: 0.05 });
+    this.tone(hadCombo ? 180 : 260, { type: 'sine', dur: 0.14, gain: 0.028, slide: 0.72 });
+    if (hadCombo) this.tone(140, { type: 'triangle', dur: 0.2, gain: 0.018, delay: 0.06, slide: 0.8 });
+  }
+
   // ───────────────────────────────────────────── v15 장비 · 기믹 소리
   flick(n, stones) {
     if (!this.ready) return;

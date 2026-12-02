@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v15 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v15';
-import { NodeTreeView } from './tree.js?v=20261202v15';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v15.1';
+import { NodeTreeView } from './tree.js?v=20261202v15.1';
 
 const $id = (id) => document.getElementById(id);
 
@@ -229,7 +229,7 @@ export class UI {
     const g = this.game;
     if (!this.dom.gearName || !g.gearInfo) return;
     const info = g.gearInfo();
-    const modeLabel = { flick: '손맛', sweep: '쓸기', vortex: '소용돌이', sonic: '음파' }[info.mode] || '';
+    const modeLabel = info.auto ? '자동 선별' : '방향 스치기';
     if (this.last.gear !== info.lvl) {
       this.dom.gearIcon.textContent = info.icon;
       this.dom.gearName.textContent = info.name;
@@ -446,6 +446,7 @@ export class UI {
       return;
     }
     this.toast(`'${res.node.name}' 해금 — ${fmt(res.node.cost)} 마력`, 'gold');
+    if (res.evolved && res.gear && res.gear.lvl >= 4) this.toast('자동 선별 해금! 이제 스치기만 하면 각자 자기 그릇으로 갑니다', 'gold');
     this.updateTreePanel(id);
     this.syncTree();
     this.syncAll();

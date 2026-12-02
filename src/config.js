@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v15 — 융합 리부트 설정
 //
 // v15에서 바뀐 것:
-//   1) 장비 진화 — 나무 젓가락(톡톡 튕기기) → 정밀 핀셋 → 자석 주걱(쓸기)
+//   1) 장비 진화 — 입력은 v15.1에서 방향 스치기로 통일, 장비는 손모양/반경/자동 선별
 //      → 소용돌이 집게 → 보텍스 스위퍼 → 프리즘 음파 정렬기.
 //      장비마다 '조작 방식'과 손맛이 완전히 달라진다.
 //   2) 지속 공급 — 제한 시간이 남아 있는 한 상단 슈트에서 콩알이 계속 쏟아진다.
@@ -11,8 +11,8 @@
 // 이 파일은 게임의 모든 '숫자와 데이터'를 담는다. game.js(시뮬레이션),
 // render.js(그리기), ui.js(화면), tree.js(노드 별자리)가 여기서만 값을 읽는다.
 
-export const VERSION = '20261202v15';
-export const VERSION_LABEL = 'v15 · FUSION FORGE';
+export const VERSION = '20261202v15.1';
+export const VERSION_LABEL = 'v15.1 · SWIPE & SORT';
 
 // ────────────────────────────────────────────────────────────────── 런 규칙
 export const RUN = {
@@ -46,56 +46,58 @@ export const SUPPLY = {
 };
 
 // ─────────────────────────────────────────────────────────────── 장비 진화
-// mode: flick(손으로 튕기기) | sweep(쓸기+흡입) | vortex(소용돌이) | sonic(음파)
-// radius: 기준 해상도(1280×720) 흡입/타격 반경, rate: 초당 툴 액션 수
+// mode는 장비의 '손모양'이다. 분류 입력은 모든 단계가 방향 스치기(swipe)로 통일된다.
+//   flick(젓가락·핀셋) → sweep(자석 주걱) → vortex(집게·스위퍼) → sonic(프리즘)
+// swipeCount: 한 번 스칠 때 보내는 알 수, auto: Lv.4부터 자동 선별 해금
+// radius: 기준 해상도(1280×720) 스치기 반경, rate: 초당 툴 액션 수
 export const EQUIPMENT = [
   {
     lvl: 1, id: 'chopsticks', name: '나무 젓가락', en: 'WOODEN CHOPSTICKS', icon: '〃',
-    mode: 'flick', radius: 58, rate: 5.2, flickCount: 3,
+    mode: 'flick', radius: 58, rate: 5.2, flickCount: 3, swipeCount: 3, auto: false,
     color: '#e8c48a', glow: 'rgba(232,196,138,.55)',
-    tagline: '톡톡 튕겨 보내는 손맛',
-    desc: '클릭한 알갱이를 그릇으로 톡 튕긴다. 드래그하면 지나간 알갱이가 줄줄이 날아간다.',
-    tip: '클릭 · 드래그로 톡톡 튕기세요'
+    tagline: '맞는 그릇 방향으로 쓱',
+    desc: '알갱이를 맞는 색 그릇 방향으로 스치면 그쪽으로 휙 날아간다. 틀린 그릇으로 보내면 튕겨 돌아온다.',
+    tip: '맞는 색 그릇 방향으로 쓱 스치세요'
   },
   {
     lvl: 2, id: 'tweezers', name: '정밀 핀셋', en: 'PRECISION TWEEZERS', icon: '✂',
-    mode: 'flick', radius: 74, rate: 7.4, flickCount: 4,
+    mode: 'flick', radius: 74, rate: 7.4, flickCount: 4, swipeCount: 4, auto: false,
     color: '#bfe6ee', glow: 'rgba(191,230,238,.55)',
-    tagline: '정확하게, 더 멀리',
-    desc: '집게가 길어져 더 멀리 있는 알갱이까지 집어 튕긴다. 한 번에 네 알, 결정타도 터진다.',
-    tip: '더 멀리 · 한 번에 4알'
+    tagline: '더 넓게, 한 번에 네 알',
+    desc: '스치는 범위가 넓어져 멀리 있는 알갱이까지 걸린다. 한 번 스칠 때 네 알을 보낸다.',
+    tip: '넓게 스치면 한 번에 4알'
   },
   {
     lvl: 3, id: 'spatula', name: '자석 주걱', en: 'MAGNET SPATULA', icon: '⌒',
-    mode: 'sweep', radius: 126, rate: 12, flickCount: 0,
+    mode: 'sweep', radius: 126, rate: 12, flickCount: 0, swipeCount: 6, auto: false,
     color: '#8fe3ff', glow: 'rgba(143,227,255,.5)',
-    tagline: '쓸면 자석처럼 빨려 든다',
-    desc: '주걱으로 쓸면 넓은 부채꼴이 자석이 되어 알갱이를 빨아들여 그릇으로 밀어 넣는다.',
-    tip: '드래그로 쓸면 자석처럼 빨려 듭니다'
+    tagline: '주걱이 알갱이를 끌어당긴다',
+    desc: '주걱이 지나간 부채꼴이 자석이 되어 알갱이를 끌어당긴다. 스친 방향의 그릇으로 한 번에 여섯 알.',
+    tip: '끌어당겨 스치면 한 번에 6알'
   },
   {
     lvl: 4, id: 'tongs', name: '소용돌이 집게', en: 'VORTEX TONGS', icon: '⋈',
-    mode: 'vortex', radius: 150, rate: 16, flickCount: 0,
+    mode: 'vortex', radius: 150, rate: 16, flickCount: 0, swipeCount: 8, auto: true,
     color: '#b48bff', glow: 'rgba(180,139,255,.55)',
-    tagline: '집게 끝에 소용돌이가 열린다',
-    desc: '두 갈래 집게 사이로 소용돌이가 솟아 알갱이를 궤도에 묶고 연달아 발사한다.',
-    tip: '집게 사이 소용돌이가 알아서 빨아들입니다'
+    tagline: '이 단계부터 자동 선별 해금!',
+    desc: '스치기만 하면 알갱이들이 각자 자기 색 그릇을 알아서 찾아간다. 틀린 방향으로 쳐도 튕기지 않는다.',
+    tip: '자동 선별 · 스치기만 하면 알아서 분류'
   },
   {
     lvl: 5, id: 'sweeper', name: '보텍스 스위퍼', en: 'VORTEX SWEEPER', icon: '✺',
-    mode: 'vortex', radius: 176, rate: 21, flickCount: 0,
+    mode: 'vortex', radius: 176, rate: 21, flickCount: 0, swipeCount: 10, auto: true,
     color: '#ffd75e', glow: 'rgba(255,215,94,.55)',
-    tagline: '테이블을 쓸어 담는 회오리',
-    desc: '거대한 회오리가 지나간 자리를 통째로 삼킨다. 잔상 회오리까지 겹쳐 손을 놓아도 쓸린다.',
-    tip: '거대 회오리로 테이블을 쓸어 담으세요'
+    tagline: '자동 선별 · 회오리가 테이블을 쓸어 담는다',
+    desc: '거대한 회오리가 지나간 자리를 통째로 삼키고, 스친 알갱이는 각자 자기 그릇으로 날아간다.',
+    tip: '자동 선별 · 거대 회오리로 쓸어 담으세요'
   },
   {
     lvl: 6, id: 'prism', name: '프리즘 음파 정렬기', en: 'PRISM SONIC ALIGNER', icon: '◭',
-    mode: 'sonic', radius: 205, rate: 26, flickCount: 0,
+    mode: 'sonic', radius: 205, rate: 26, flickCount: 0, swipeCount: 12, auto: true,
     color: '#ff9ddb', glow: 'rgba(255,157,219,.55)',
-    tagline: '빛과 음파가 색을 가른다',
-    desc: '프리즘이 색파를 뿜어 한 색을 통째로 정렬한다. 흡입과 음파가 동시에 테이블을 뒤덮는다.',
-    tip: '음파가 한 색을 통째로 정렬합니다'
+    tagline: '자동 선별 · 빛과 음파가 색을 가른다',
+    desc: '프리즘이 색파를 뿜어 한 색을 통째로 정렬한다. 스친 알갱이는 자동 선별로 각자 자기 그릇으로.',
+    tip: '자동 선별 · 음파가 한 색을 통째로 정렬'
   }
 ];
 export const EQUIPMENT_BY_LEVEL = Object.fromEntries(EQUIPMENT.map((e) => [e.lvl, e]));
@@ -121,6 +123,26 @@ export const VORTEX = {
   idleRadius: 0.86,
   launchMin: 0.06,
   orbitCap: 90
+};
+
+// ───────────────────────────────────────────────────── 방향 스치기(스와이프)
+// 커서를 minSpeed 이상으로 움직여 콩알을 스치면, 커서의 이동 벡터(vx,vy)에
+// 가장 가까운 방향의 그릇으로 콩알이 날아간다. 그릇 색이 콩알 색과 다르면 튕겨 돌아온다.
+// Lv.4(소용돌이 집게)부터는 autoSelect가 켜져 방향과 무관하게 자기 그릇으로 간다.
+export const SWIPE = {
+  minSpeed: 430,         // 이 속도(px/s, 1280 기준) 이상 움직여야 '스치기'로 인정
+  showSpeed: 130,        // 이 이상이면 방향 조준 표시가 뜬다
+  minTravel: 16,         // 스치기 사이 최소 이동 거리(px)
+  cooldownMul: 1.85,     // 초당 스치기 횟수 = 장비 rate × 이 배율
+  cooldownMin: 0.055,
+  cooldownMax: 0.18,
+  maxOffAxis: 65,        // 아래로 향하는 스치기만 인정(수직에서 ±65° 이내)
+  ambiguousPx: 26,       // 두 그릇 사이에서 이만큼 애매하면 콩알 색 그릇으로
+  fanDeg: 55,            // 좌우 그릇을 가르는 관대한 판정 폭(보고서/툴팁용)
+  autoLevel: 4,          // 이 장비 레벨부터 자동 선별
+  beanCool: 0.3,         // 튕겨 돌아온 콩알이 다시 스치이지 않을 때까지(초)
+  bounce: { dur: 0.2, up: 330, side: 190 },
+  maxPerSwipe: 24
 };
 
 // ───────────────────────────────────────────────────────────── 손맛(튕기기)
@@ -218,7 +240,7 @@ export const AUGMENTS = [
   { id: 'clock', name: '시간 도둑', icon: '⌛', tone: '#b48bff', desc: '런 제한 시간 +7초 · 가치 −10%', effects: { timeAdd: 7, valueMul: -0.1 } },
   { id: 'spirit', name: '정령 계약', icon: '❋', tone: '#6fd6a4', desc: '자율 정령 +1기', effects: { spirits: 1 } },
   { id: 'combo', name: '콤보 연금', icon: '∞', tone: '#ffb85c', desc: '콤보 유지 시간 +60%', effects: { comboWindowMul: 0.6 } },
-  { id: 'flick', name: '손맛 폭주', icon: '〃', tone: '#e8c48a', desc: '한 번에 튕기는 알 +2 · 결정타 +6%', effects: { flickCount: 2, gearCrit: 0.06 } },
+  { id: 'flick', name: '손맛 폭주', icon: '〃', tone: '#e8c48a', desc: '한 번 스치는 알 +2 · 결정타 +6%', effects: { flickCount: 2, gearCrit: 0.06 } },
   { id: 'supply', name: '공급 과부하', icon: '⇊', tone: '#8fe3ff', desc: '콩알 공급 +45%', effects: { supplyRateMul: 0.45 } },
   { id: 'gimmick', name: '기믹 수확', icon: '✹', tone: '#ff9ddb', desc: '기믹 콩알 등장 +60% · 효과 +20%', effects: { gimmickMul: 0.6 } }
 ];
@@ -448,21 +470,21 @@ const GEAR_NODES = lane([
   { id: 'gear_tweezers', name: '정밀 핀셋', tier: 1, cost: 90, req: ['core_seed'], icon: '✂', c: 0, r: 0, cols: 10, effects: { gearLevel: 2 },
     desc: '나무 젓가락을 정밀 핀셋으로 바꾼다. 사거리 +28%, 한 번에 4알, 연사가 빨라진다.', flavor: 'equipment evolves' },
   { id: 'gear_grip', name: '손아귀 강화', tier: 2, cost: 260, req: ['gear_tweezers'], icon: '⌇', c: 1, r: 0, cols: 10, effects: { gearRadiusMul: 0.14, flickPower: 0.15 },
-    desc: '장비 반경 +14%, 튕기는 힘 +15%. 손끝이 닿는 범위가 눈에 띄게 넓어진다.' },
+    desc: '장비 반경 +14%, 스치는 힘 +15%. 손끝이 닿는 범위가 눈에 띄게 넓어진다.' },
   { id: 'gear_spatula', name: '자석 주걱', tier: 3, cost: 1600, req: ['gear_grip'], icon: '⌒', c: 2, r: 0, cols: 10, effects: { gearLevel: 3 },
-    desc: '쓸기 장비로 진화. 주걱이 지나간 부채꼴이 자석이 되어 알갱이를 빨아들인다.' },
+    desc: '자석 주걱으로 진화. 끌어당겨 스치면 한 번에 6알. 방향은 아직 직접 맞혀야 한다.' },
   { id: 'gear_rhythm', name: '손놀림 리듬', tier: 4, cost: 3200, req: ['gear_spatula'], icon: '⇉', c: 3, r: 0, cols: 10, effects: { gearRateAdd: 3, flickCount: 1 },
-    desc: '초당 액션 +3회, 튕기는 알 +1. 같은 손놀림에 더 많은 알이 날아간다.' },
+    desc: '초당 스치기 +3회, 보내는 알 +1. 같은 손놀림에 더 많은 알이 날아간다.' },
   { id: 'gear_tongs', name: '소용돌이 집게', tier: 5, cost: 12000, req: ['gear_rhythm'], icon: '⋈', c: 4, r: 0, cols: 10, effects: { gearLevel: 4 },
-    desc: '소용돌이 장비로 진화. 집게 사이 회오리가 알갱이를 궤도에 묶고 자동으로 발사한다.' },
+    desc: '소용돌이 집게로 진화. 이 단계부터 자동 선별 해금 — 스치기만 하면 각자 자기 그릇으로. 집게 회오리도 그대로.' },
   { id: 'gear_precision', name: '결정타 손끝', tier: 6, cost: 25000, req: ['gear_tongs'], icon: '✸', c: 5, r: 0, cols: 10, effects: { gearCrit: 0.08, gearCritMult: 0.9 },
     desc: '결정타 확률 +8%, 결정타 배율 +0.9. 손끝이 닿는 순간 숫자가 터진다.' },
   { id: 'gear_tempo', name: '폭주 손놀림', tier: 7, cost: 45000, req: ['gear_precision'], icon: '⇶', c: 6, r: 0, cols: 10, effects: { gearRateAdd: 5, gearRadiusMul: 0.1 },
     desc: '초당 액션 +5회, 반경 +10%. 장비가 손을 앞질러 나간다.' },
   { id: 'gear_sweeper', name: '보텍스 스위퍼', tier: 8, cost: 95000, req: ['gear_tempo'], icon: '✺', c: 7, r: 0, cols: 10, effects: { gearLevel: 5 },
-    desc: '보텍스 스위퍼로 진화. 거대 회오리와 잔상이 테이블을 통째로 쓸어 담는다.' },
+    desc: '보텍스 스위퍼로 진화. 자동 선별 유지 — 거대 회오리와 잔상이 테이블을 통째로 쓸어 담는다.' },
   { id: 'gear_prism', name: '프리즘 음파 정렬기', tier: 9, cost: 700000, req: ['gear_sweeper'], icon: '◭', c: 8, r: 0, cols: 10, effects: { gearLevel: 6, sonicCd: -0.6 },
-    desc: '최종 진화. 프리즘 음파가 한 색을 통째로 정렬한다. 음파 주기 −0.6초.' },
+    desc: '최종 진화. 자동 선별 유지 — 프리즘 음파가 한 색을 통째로 정렬한다. 음파 주기 −0.6초.' },
   { id: 'gear_sonic', name: '음파 공명', tier: 10, cost: 750000, req: ['gear_prism'], icon: '≋', c: 9, r: 0, cols: 10, effects: { sonicCd: -0.9, sonicPower: 26, gearRateAdd: 4 },
     desc: '음파 주기 −0.9초, 음파가 한 번에 26알 더 정렬한다. 테이블이 파도처럼 물든다.' }
 ], 'gear');

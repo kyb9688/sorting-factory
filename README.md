@@ -4,27 +4,42 @@ A top-down tabletop **sweeper** game for **desktop 16:9 / Steam**. Your cursor *
 vortex: sweep it across the table and the grains spiral in, then fire out along glowing parabolic
 trails into their color-coded bowls — *papapapak*. Every run is a **time attack**; the score becomes
 **마력 (mana)**, which you spend on a **55-node constellation skill tree**, and the next run plays
-visibly differently. **v15** rebuilds the hand-feel itself: **6 evolving tools** (chopsticks → tweezers → magnet
-spatula → vortex tongs → vortex sweeper → prism sonic aligner), a **continuous supply chute**
-that never lets the table go empty, **6 gimmick beans** (hourglass, magnet, bomb, split, gold,
-rebound stone), and the v14 **JACKPOT / Great Crystal / augment** layer. One run ≈ one minute.
+visibly differently. **v15.1** makes sorting itself the hand-feel: **swipe a bean toward the bowl of its color**
+and it flies there — swipe at the wrong bowl and it bounces off the rim (MISS, combo reset). From **Lv.4**
+auto-select kicks in and every swiped bean finds its own bowl. Under that sit **6 evolving tools**
+(chopsticks → tweezers → magnet spatula → vortex tongs → vortex sweeper → prism sonic aligner), a
+**continuous supply chute** that never lets the table go empty, **6 gimmick beans** (hourglass, magnet,
+bomb, split, gold, rebound stone), and the v14 **JACKPOT / Great Crystal / augment** layer.
 
 **Play (browser):** https://kyb9688.github.io/sorting-factory/
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
 ```bash
-node test/qa.mjs      # PASS 267 / FAIL 0
+node test/qa.mjs      # PASS 293 / FAIL 0
 npm run serve         # http://localhost:8080
 ```
 
 ---
 
+## v15.1 — 방향 스치기 분류 · Lv.4 자동 선별 (SWIPE & SORT)
+
+v15는 "분류 느낌"이 아니라 클리커 같았다. v15.1은 **입력 자체**를 분류로 바꿨다.
+
+- **방향 스치기** — 맞는 색 그릇 방향으로 마우스를 쓱 스치면 콩알이 그쪽으로 날아간다(클릭 불필요).
+  틀린 그릇으로 보내면 테두리에 톡 튕겨 돌아오고 `MISS`, 콤보 리셋, 분류되지 않는다.
+- **방향 피드백** — 커서 주변의 얇은 진행 방향 호·화살촉, 대상 그릇의 은은한 하이라이트,
+  그릇까지 이어지는 옅은 점선. 위로 긋는 스치는 회색으로 무효 표시.
+- **Lv.4 자동 선별 해금** — 소용돌이 집게부터는 스치기만 하면 각자 자기 색 그릇으로.
+  Lv.1~3은 직접 방향을 맞혀야 한다(3→4→6알).
+- **첫 판 온보딩** — 1단계 첫 런에 2.5초 얇은 안내 띠, 하단 힌트 `스치기 · 방향 분류`.
+- **기믹 규칙** — 모래시계·자석·폭탄·분열·황금은 자기 색 그릇으로 갈 때 발동, 반동석은 어느 방향으로든 쳐내면 황금.
+
 ## v15 — 융합 장비 진화 · 지속 공급 · 기믹 콩알 (FUSION FORGE)
 
 v14의 소용돌이는 강력했지만 **처음부터 끝까지 같은 손맛**이었다. v15는 플레이 방식을 네 번 갈아엎는다.
 
-- **장비 6단계 진화** — ① 나무 젓가락(클릭·드래그로 톡톡 튕기기) → ② 정밀 핀셋 → ③ 자석 주걱(쓸기+흡입)
-  → ④ 소용돌이 집게(궤도) → ⑤ 보텍스 스위퍼 → ⑥ 프리즘 음파 정렬기(한 색 통째 정렬).
+- **장비 6단계 진화** — ① 나무 젓가락 → ② 정밀 핀셋 → ③ 자석 주걱(끌어당김) → ④ 소용돌이 집게(자동 선별)
+  → ⑤ 보텍스 스위퍼 → ⑥ 프리즘 음파 정렬기(한 색 통째 정렬).
   단계마다 반경 58→205px, 초당 액션 5.2→26회, 커서 연출과 사운드가 전부 바뀐다.
 - **지속 공급** — 상단 슈트가 제한 시간 동안 콩알을 계속 토한다(기본 12알/초). 테이블이 최소량 밑으로
   떨어지면 2.2배 가속 + 0.9초 버스트. 공급 노드로 슈트를 3개까지 늘린다.
@@ -115,14 +130,14 @@ v12까지는 젓가락으로 한 알씩 집어 옮기는 정적 분류 게임이
 ## 조작
 | 입력 | 동작 |
 |---|---|
-| 마우스 이동 | 소용돌이 쓸기 |
+| 마우스 스치기 | 맞는 색 그릇 방향으로 콩알 보내기 (Lv.4부터 자동 선별) |
 | 좌클릭 · `Space` | 충격파 (대형 원석 파쇄) — 마법 노드 해금 후 |
 | `Tab` | 소용돌이 별자리 열기/닫기 |
 | `Esc` | 설정 / 닫기 |
 | `M` | 소리 |
 | `F3` | FPS 표시 |
 
-터치: 드래그로 쓸기, 탭으로 충격파.
+터치: 손가락으로 그릇 방향 스치기, 탭으로 충격파.
 
 ---
 
@@ -141,7 +156,7 @@ test/qa.mjs         210 checks (Node에서 실제 모듈 실행, 캔버스/DOM�
 ```
 
 ## 배포
-`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v15`을
+`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v15.1`을
 `index.html`·`src/*.js`·`test/qa.mjs`에서 일괄 갱신한다.
 
 ## AI 루프

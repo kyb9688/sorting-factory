@@ -3,7 +3,7 @@
 // 리스트형 상점이 아니라, 드래그로 옮기고 휠로 확대되는 별자리 판.
 // 노드는 전제 조건과 연결선으로 이어져 있고, 해금하면 빛이 흐른다.
 
-import { NODES, NODE_BY_ID, LINKS, BRANCHES, EQUIPMENT_BY_LEVEL, canBuy, isUnlocked, fmt } from './config.js?v=20261202v15';
+import { NODES, NODE_BY_ID, LINKS, BRANCHES, EQUIPMENT_BY_LEVEL, canBuy, isUnlocked, fmt } from './config.js?v=20261202v15.1';
 
 const BW = 2200;
 const BH = 1120;
@@ -13,8 +13,8 @@ const EFFECT_LABEL = {
   gearLevel: (v) => `장비 진화 → ${(EQUIPMENT_BY_LEVEL[v] || {}).name || 'Lv.' + v}`,
   gearRadiusMul: (v) => `장비 반경 +${Math.round(v * 100)}%`,
   gearRateAdd: (v) => `초당 액션 +${v}회`,
-  flickCount: (v) => `한 번에 튕기는 알 +${v}`,
-  flickPower: (v) => `튕기는 힘 +${Math.round(v * 100)}%`,
+  flickCount: (v) => `한 번에 보내는 알 +${v}`,
+  flickPower: (v) => `스치는 힘 +${Math.round(v * 100)}%`,
   gearCrit: (v) => `결정타 확률 +${Math.round(v * 100)}%`,
   gearCritMult: (v) => `결정타 배율 +${v.toFixed(1)}`,
   sonicCd: (v) => `음파 주기 ${v > 0 ? '+' : ''}${v}초`,

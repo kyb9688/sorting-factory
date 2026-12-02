@@ -27,7 +27,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v15';
+const VER = process.env.SF_VER || '20261202v15.1';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
@@ -40,7 +40,7 @@ const {
   COMBO, FEVER, SHOCK, SPECIAL, ECHO, computeEffects, canBuy, isUnlocked, comboTier, waveGoal,
   gradeFor, stageMix, treeBounds, totalTreeCost, fmt, fmtTime,
   BOWL, BOSS, AUGMENTS, AUGMENT_BY_ID, applyAugment, stagePar, fmtCompact,
-  EQUIPMENT, EQUIPMENT_BY_LEVEL, GEAR_MAX, gearFor, SUPPLY, GIMMICKS, FLICK
+  EQUIPMENT, EQUIPMENT_BY_LEVEL, GEAR_MAX, gearFor, SUPPLY, GIMMICKS, FLICK, SWIPE
 } = CFG;
 
 let pass = 0, fail = 0;
@@ -228,7 +228,8 @@ function stubs() {
     addText(x, y, text, opts) { calls.texts++; calls.textLog.push({ x, y, text, opts }); },
     addBolt() { calls.bolts++; }, addConfetti() { calls.confetti++; }, banner() { calls.banners++; },
     fountain() { calls.fountains++; }, flash() { calls.flashes++; },
-    shake() { calls.shakes++; }, layout() {}, setSize() {}, clearFX() {}, draw() {}
+    shake() { calls.shakes++; }, layout() {}, setSize() {}, clearFX() {}, draw() {},
+    setHint(text, life) { calls.hints = (calls.hints || 0) + 1; calls.hintLog = { text, life }; }
   };
   const audioCalls = [];
   const audio = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { audioCalls.push([k, ...a]); }) });
@@ -270,14 +271,49 @@ function buyAll(game) {
   return n;
 }
 
+// ──────────────────────────────── v15.1 방향 스치기 테스트 헬퍼
+function clearTable(game) {
+  game.grains = [];
+  game.orbiting = [];
+  game.flying = [];
+}
+
+function placeGrain(game, x, y, color, kind) {
+  return game.spawnGrain(x, y, { color, kind: kind || 'grain', vx: 0, vy: 0 });
+}
+
+// (x,y)에서 그릇 hop 방향으로 스친다. fromX/fromY를 주지 않으면 진행 방향 24px 뒤에서 긋는다.
+function swipeToward(game, x, y, hop, opts = {}) {
+  const dx = hop.x - x;
+  const dy = hop.mouthY - y;
+  const d = Math.hypot(dx, dy) || 1;
+  const ux = dx / d;
+  const uy = dy / d;
+  const speed = opts.speed || 900;
+  return game.swipeAt(x, y, ux * speed, uy * speed, {
+    force: true,
+    fromX: opts.fromX == null ? x - ux * 24 : opts.fromX,
+    fromY: opts.fromY == null ? y - uy * 24 : opts.fromY
+  });
+}
+
+function swipeDir(game, x, y, ax, ay, opts = {}) {
+  const d = Math.hypot(ax, ay) || 1;
+  return game.swipeAt(x, y, (ax / d) * (opts.speed || 900), (ay / d) * (opts.speed || 900), {
+    force: true,
+    fromX: opts.fromX == null ? x - (ax / d) * 24 : opts.fromX,
+    fromY: opts.fromY == null ? y - (ay / d) * 24 : opts.fromY
+  });
+}
+
 // ═══════════════════════════════════════════════════════ A. 버전/화면 골격
 {
-  eq('A1 VERSION이 v15다', VERSION, '20261202v15');
+  eq('A1 VERSION이 v15.1이다', VERSION, '20261202v15.1');
   const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js'];
-  check('A2 모든 배포 파일에 ?v=20261202v15 캐시버스터', files.every((f) => {
+  check('A2 모든 배포 파일에 ?v=20261202v15.1 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
-    return src.indexOf('20261202v15') >= 0;
-  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15') < 0).join(','));
+    return src.indexOf('20261202v15.1') >= 0;
+  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15.1') < 0).join(','));
   check('A3 옛 태그(20261202v14.9)가 남지 않았다', files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v14.9') < 0));
   const html = readFileSync(join(REPO, 'index.html'), 'utf8');
   check('A4 index.html이 scene·treeCanvas 캔버스를 가진다', html.indexOf('id="scene"') >= 0 && html.indexOf('id="treeCanvas"') >= 0);
@@ -521,11 +557,14 @@ function buyAll(game) {
   sc.startRun('wood');
   let f2 = 0;
   while (sc.mode === 'run' && f2 < 60 * 60) {
-    const alive = sc.grains.filter((g) => g.alive && g.kind !== 'stone');
-    if (alive.length) {
-      const g = alive[(f2 * 7) % alive.length];
-      sc.setPointer(g.x, g.y);
-      sc.flickAt(g.x, g.y);
+    if (f2 % 10 === 0) {
+      const alive = sc.grains.filter((g) => g.alive && g.kind !== 'stone' && g.kind !== 'giant');
+      if (alive.length) {
+        const g = alive[(f2 * 7) % alive.length];
+        const own = sc.hoppers[Math.min(g.color, sc.hoppers.length - 1)];
+        sc.setPointer(g.x, g.y);
+        swipeToward(sc, g.x, g.y, own);
+      }
     }
     sc.update(1 / 60);
     f2++;
@@ -550,15 +589,15 @@ function buyAll(game) {
   game.startRun('wood');
   eq('E1 첫 장비는 나무 젓가락(손맛 모드)', game.gear.mode, 'flick');
   near('E2 젓가락 타격 반경은 58px', game.toolRadius(), 58, 0.5);
-  const target = game.grains.find((g) => g.alive && g.kind !== 'stone');
-  const n = game.flickAt(target.x, target.y);
-  check('E3 클릭하면 사거리 안 알갱이가 튕겨 날아간다', n >= 1 && game.flying.length >= 1, 'n=' + n + ' flying=' + game.flying.length);
-  check('E4 한 번에 최대 3알까지', n <= 3, 'n=' + n);
-  check('E5 튕긴 직후에는 쿨다운이 걸린다', game.flickCd > 0 && game.flickAt(target.x, target.y) === 0);
-  const launch0 = game.ln === undefined ? game.launched : game.launched;
+  clearTable(game);
+  placeGrain(game, 640, 300, 0);
+  const n = swipeToward(game, 640, 300, game.hoppers[0]);
+  check('E3 맞는 그릇 방향으로 스치면 알이 날아간다', n >= 1 && game.flying.length >= 1, 'n=' + n + ' flying=' + game.flying.length);
+  check('E4 정분류는 그 알색의 그릇으로 간다', game.flying.length > 0 && game.flying.every((f) => !f.wrong && f.hop === game.hoppers[0]));
+  check('E5 스친 직후에는 쿨다운이 걸린다', game.swipeCd > 0 && game.swipeAt(640, 300, 0, 900, { fromX: 640, fromY: 250 }) === 0);
   for (let i = 0; i < 30; i++) game.update(1 / 60);
-  check('E6 쿨다운이 지나면 다시 튕긴다', game.flickCd === 0 && game.flickAt(target.x, target.y) >= 0);
-  check('E7 튕긴 알이 그릇에 꽂히며 점수가 오른다', game.score > 0 && game.collected >= 1, 'score=' + game.score);
+  check('E6 쿨다운이 지나면 풀린다', game.swipeCd === 0);
+  check('E7 스친 알이 그릇에 꽂히며 점수가 오른다', game.score > 0 && game.collected >= 1, 'score=' + game.score);
   check('E8 착지마다 콤보가 쌓인다', game.combo >= 1);
   eq('E9 첫 알갱이 가치 = 기본가(콤보0, 크리 없음)', (() => {
     const { game: vg } = makeGame(22);
@@ -604,29 +643,27 @@ function buyAll(game) {
     const b = computeEffects(withReqs('gear_precision'));
     return b.gearCrit > a.gearCrit && b.gearCritMult > a.gearCritMult;
   })());
-  check('E17 드래그 중에는 연사로 계속 튕긴다', (() => {
+  check('E17 한 번 스치면 장비별 정원(3알)까지만 보낸다', (() => {
     const { game: dg } = makeGame(27);
     dg.startRun('wood');
-    const g = dg.grains[0];
-    dg.setPointer(g.x, g.y);
-    dg.flickHeld = true;
-    for (let i = 0; i < 60; i++) dg.update(1 / 60);
-    return dg.flickCountRun >= 3;
-  })(), 'flickCountRun');
-  check('E18 초당 튕김 수가 장비 연사를 넘지 않는다', (() => {
+    clearTable(dg);
+    for (let i = 0; i < 6; i++) placeGrain(dg, 640 + (i % 3) * 3, 300 + Math.floor(i / 3) * 3, 0);
+    const got = swipeToward(dg, 640, 300, dg.hoppers[0]);
+    return got === 3 && dg.flying.length === 3;
+  })(), 'quota');
+  check('E18 스치기 쿨다운이 장비 연사 범위 안이다', (() => {
     const { game: rg } = makeGame(28);
     rg.startRun('wood');
-    const g = rg.grains[0];
-    rg.setPointer(g.x, g.y);
-    rg.flickHeld = true;
-    for (let i = 0; i < 120; i++) rg.update(1 / 60);
-    return rg.flickCountRun <= rg.flickRate() * 2.4 + 3;
-  })());
-  check('E19 튕긴 궤적이 포물선으로 솟는다', (() => {
+    clearTable(rg);
+    placeGrain(rg, 640, 300, 0);
+    swipeToward(rg, 640, 300, rg.hoppers[0]);
+    return rg.swipeCd >= SWIPE.cooldownMin - 1e-9 && rg.swipeCd <= SWIPE.cooldownMax + 1e-9;
+  })(), 'swipeCd');
+  check('E19 날아가는 궤적이 포물선으로 솟는다', (() => {
     const { game: tg } = makeGame(29);
     tg.startRun('wood');
     const g = tg.grains[0];
-    tg.flickAt(g.x, g.y);
+    tg.launchFrom(g, { x: g.x, y: g.y });
     const a = tg.flightPoint(tg.flying[0], 0.5);
     return a.y < Math.max(tg.flying[0].y0, tg.flying[0].y1);
   })());
@@ -655,16 +692,28 @@ function buyAll(game) {
   const r0 = g1.toolRadius();
   check('F5 진화하면 반경이 커진다', r1 > r0 * 2.5, r0 + '→' + r1);
 
-  // 자석 주걱(쓸기)
+  // 자석 주걱(끌어당김 + 수동 스치기 6알)
   const { game: sw } = makeGame(33);
   sw.state.mana = 1e6;
   ['gear_tweezers', 'gear_grip', 'gear_spatula'].forEach((id) => sw.purchase(id));
   sw.startRun('wood');
-  for (let i = 0; i < 180; i++) {
-    sw.setPointer(480 + Math.sin(i / 7) * 260, 300 + Math.cos(i / 9) * 140);
-    sw.update(1 / 60);
-  }
-  check('F6 자석 주걱은 쓸면 자동으로 빨아들여 발사한다', sw.launched >= 8 && sw.collected >= 4, 'launched=' + sw.launched + ' collected=' + sw.collected);
+  clearTable(sw);
+  for (let i = 0; i < 8; i++) placeGrain(sw, 620 + (i % 4) * 4, 300 + Math.floor(i / 4) * 4, 0);
+  const swHits = swipeToward(sw, 620, 300, sw.hoppers[0]);
+  check('F6 자석 주걱은 방향 스치기로 한 번에 6알을 보낸다', swHits === 6 && sw.autoSelect() === false, 'hits=' + swHits);
+  check('F6b 자석 주걱은 쓸면 알갱이를 끌어당긴다', (() => {
+    const { game: pm } = makeGame(33);
+    pm.state.mana = 1e6;
+    ['gear_tweezers', 'gear_grip', 'gear_spatula'].forEach((id) => pm.purchase(id));
+    pm.startRun('wood');
+    clearTable(pm);
+    const g = placeGrain(pm, 700, 300, 0);
+    pm.setPointer(640, 300);
+    pm.cursor.x = 640; pm.cursor.y = 300;
+    pm.cursor.vx = -900; pm.cursor.vy = 0; pm.cursor.speed = 900;
+    pm.updateSweep(1 / 30, pm.tool());
+    return g.vx < 0;
+  })());
 
   // 소용돌이 집게
   const { game: vt } = makeGame(34);
@@ -732,11 +781,11 @@ function buyAll(game) {
     const { game: m } = makeGame(42);
     m.startRun('wood');
     for (let i = 0; i < 60 * 8; i++) {
-      const alive = m.grains.filter((g) => g.alive);
+      const alive = m.grains.filter((g) => g.alive && g.kind !== 'giant');
       if (alive.length) {
         const g = alive[i % alive.length];
         m.setPointer(g.x, g.y);
-        if (i % 3 === 0) m.flickAt(g.x, g.y);
+        if (i % 20 === 0) swipeToward(m, g.x, g.y, m.hoppers[Math.min(g.color, m.hoppers.length - 1)]);
       }
       m.update(1 / 60);
       if (m.mode !== 'run') break;
@@ -1106,7 +1155,7 @@ function buyAll(game) {
     check('M6 공급 게이지가 표시된다', /\/s/.test(dom.byId.get('supplyRate').textContent));
     throwsNot('M7 런 시작', () => { ui.startRun('wood'); });
     eq('M8 런 시작 후 모드', game.mode, 'run');
-    check('M9 시작 힌트가 장비에 맞다', /튕기/.test(dom.byId.get('startHintTitle').textContent), dom.byId.get('startHintTitle').textContent);
+    check('M9 시작 힌트가 장비에 맞다', /스치/.test(dom.byId.get('startHintTitle').textContent), dom.byId.get('startHintTitle').textContent);
     throwsNot('M10 런 중 HUD 변화', () => {
       for (let i = 0; i < 120; i++) { game.update(1 / 60); ui.update(1 / 60); }
     });
@@ -1277,6 +1326,140 @@ function buyAll(game) {
   check('N25 applyAugment가 방어적이다', applyAugment(null, 'greed') === null && applyAugment(computeEffects(['core_seed']), 'nope').gearLevel === 1);
 }
 
+// ═════════════════════════════ W. 방향 스치기(스와이프) 분류 — v15.1
+{
+  // 조준 — 스친 방향이 그릇 줄의 어느 그릇 앞으로 꽂히는지
+  const { game } = makeGame(71);
+  game.startRun('wood');
+  const aimL = game.aimBowl(640, 300, -300, 420);
+  const aimR = game.aimBowl(640, 300, 300, 420);
+  check('W1 왼쪽으로 스치면 왼쪽 그릇을 조준한다', !!aimL && aimL.index === 0 && aimL.hop === game.hoppers[0], aimL && aimL.index);
+  check('W2 오른쪽으로 스치면 오른쪽 그릇을 조준한다', !!aimR && aimR.index === 1 && aimR.hop === game.hoppers[1], aimR && aimR.index);
+  check('W3 위로 긋는 스치는 보내기가 아니다', game.aimBowl(640, 300, 100, -400) === null && game.swipeAt(640, 300, 100, -400, { force: true }) === 0);
+  check('W4 아래로 향하면 조준이 유효하다', game.swipeValid(aimL) && game.swipeValid(aimR) && !game.swipeValid({ off: Math.PI / 2 }));
+  check('W5 조준 판정 폭이 관대하다(±55° 이상)', SWIPE.maxOffAxis >= 55 && SWIPE.fanDeg >= 45);
+
+  // 정분류
+  const { game: c1 } = makeGame(72);
+  c1.startRun('wood');
+  clearTable(c1);
+  placeGrain(c1, 640, 320, 0);
+  const cn = swipeToward(c1, 640, 320, c1.hoppers[0]);
+  check('W6 정분류 — 맞는 그릇으로 날아간다', cn === 1 && c1.flying.length === 1 && !c1.flying[0].wrong && c1.flying[0].hop === c1.hoppers[0], 'n=' + cn);
+  for (let i = 0; i < 40; i++) c1.update(1 / 60);
+  check('W7 정분류는 점수·콤보·그릇 수를 올린다', c1.score > 0 && c1.combo >= 1 && c1.hoppers[0].count >= 1 && c1.misses === 0, 'score=' + c1.score);
+
+  // 오분류
+  const { game: w1, calls: w1calls } = makeGame(73);
+  w1.startRun('wood');
+  clearTable(w1);
+  w1.combo = 12;
+  w1.comboTimer = 2.5;
+  w1.hoppers[1].count = 0;
+  const wg = placeGrain(w1, 640, 320, 0);
+  const wn = swipeToward(w1, 640, 320, w1.hoppers[1]);
+  check('W8 틀린 그릇 방향으로 스치면 오분류로 날아간다', wn === 1 && w1.flying.length === 1 && w1.flying[0].wrong === true && w1.flying[0].hop === w1.hoppers[1], 'n=' + wn);
+  const score0 = w1.score;
+  let bframes = 0;
+  while (w1.misses === 0 && bframes < 60) { w1.update(1 / 60); bframes++; }
+  check('W9 오분류는 그릇 테두리에 튕겨 테이블로 돌아온다', w1.misses === 1 && w1.grains.indexOf(wg) >= 0 && wg.alive === true && wg.cool > 0, 'mis=' + w1.misses + ' cool=' + wg.cool + ' frames=' + bframes);
+  check('W10 오분류는 점수·그릇 수를 올리지 않고 콤보를 끊는다', w1.score === score0 && w1.hoppers[1].count === 0 && w1.combo === 0);
+  check('W11 오분류 튕김에 MISS 텍스트가 뜬다', w1calls.textLog.some((t) => t.text === 'MISS'));
+
+  // 애매한 방향은 플레이어 편
+  const { game: a1 } = makeGame(74);
+  a1.startRun('wood');
+  clearTable(a1);
+  placeGrain(a1, 640, 320, 1);
+  const an = swipeDir(a1, 640, 320, 0, 900);
+  check('W12 두 그릇 사이 애매한 방향은 플레이어 편으로 정분류', an === 1 && a1.flying.every((f) => !f.wrong && f.hop === a1.hoppers[1]), 'n=' + an);
+
+  // 반동석
+  const { game: st } = makeGame(75);
+  st.startRun('wood');
+  clearTable(st);
+  const stone = placeGrain(st, 640, 320, 0, 'stone');
+  const sn = swipeDir(st, 640, 320, 40, 500);
+  check('W13 반동석은 어느 방향으로든 쓸면 깨져 황금이 된다', sn >= 1 && !stone.alive && st.gimmickCount.stone >= 1 && (st.bossRain.length + st.grains.filter((g) => g.kind === 'gold').length) >= 1);
+
+  // 쿨다운
+  const { game: cd } = makeGame(76);
+  cd.startRun('wood');
+  clearTable(cd);
+  placeGrain(cd, 640, 320, 0);
+  swipeToward(cd, 640, 320, cd.hoppers[0]);
+  const firstCd = cd.swipeCd;
+  placeGrain(cd, 640, 320, 0);
+  check('W14 스치기 쿨다운 동안에는 다시 나가지 않는다', firstCd > 0 && cd.swipeAt(640, 320, 0, 900, { fromX: 640, fromY: 280 }) === 0);
+
+  // 자동 선별 해금
+  check('W15 장비 데이터에 자동 선별 구간이 있다', EQUIPMENT.slice(0, 3).every((e) => e.auto === false) && EQUIPMENT.slice(3).every((e) => e.auto === true));
+  const { game: a4 } = makeGame(77);
+  a4.state.mana = 1e6;
+  ['gear_tweezers', 'gear_grip', 'gear_spatula', 'gear_rhythm', 'gear_tongs'].forEach((id) => a4.purchase(id));
+  a4.startRun('wood');
+  check('W16 Lv.4 소용돌이 집게부터 자동 선별이 켜진다', a4.gear.lvl === 4 && a4.autoSelect() === true, 'lvl=' + a4.gear.lvl);
+  clearTable(a4);
+  placeGrain(a4, 640, 320, 0);
+  const an4 = swipeToward(a4, 640, 320, a4.hoppers[1]);
+  check('W17 자동 선별은 틀린 방향으로 쳐도 자기 그릇으로 보낸다', an4 === 1 && a4.flying.every((f) => !f.wrong && f.hop === a4.hoppers[0]), 'n=' + an4);
+  check('W18 Lv.3 자석 주걱은 아직 수동 분류다', (() => {
+    const { game: m3 } = makeGame(77);
+    m3.state.mana = 1e6;
+    ['gear_tweezers', 'gear_grip', 'gear_spatula'].forEach((id) => m3.purchase(id));
+    m3.startRun('wood');
+    clearTable(m3);
+    placeGrain(m3, 640, 320, 0);
+    swipeToward(m3, 640, 320, m3.hoppers[1]);
+    return m3.autoSelect() === false && m3.flying.length === 1 && m3.flying[0].wrong === true;
+  })());
+
+  // 기믹 콩 규칙
+  const { game: gm } = makeGame(78);
+  gm.startRun('wood');
+  clearTable(gm);
+  placeGrain(gm, 640, 320, 0, 'gold');
+  swipeToward(gm, 640, 320, gm.hoppers[1]);
+  check('W19 황금 콩도 자기 색 그릇 규칙을 따른다', gm.flying.length === 1 && gm.flying[0].wrong === true);
+
+  // 대왕 결정체
+  const { game: gb } = makeGame(79);
+  gb.startRun('wood');
+  clearTable(gb);
+  const giant = placeGrain(gb, 640, 320, 0, 'giant');
+  for (let i = 0; i < 3; i++) swipeDir(gb, 640, 320, 0, 900);
+  check('W20 대왕 결정체는 세 번 스치면 갈라진다', !giant.alive && gb.giantsShattered >= 1, 'shattered=' + gb.giantsShattered);
+
+  // 정산 통계
+  const { game: sm } = makeGame(80);
+  sm.startRun('wood');
+  clearTable(sm);
+  placeGrain(sm, 640, 320, 0);
+  swipeToward(sm, 640, 320, sm.hoppers[1]);
+  for (let i = 0; i < 30; i++) sm.update(1 / 60);
+  const sum = sm.finishRun();
+  check('W21 정산에 스치기/오분류 통계가 담긴다', sum.misses === 1 && sum.swipes === 1 && sum.accuracy === 0, JSON.stringify({ m: sum.misses, s: sum.swipes, a: sum.accuracy }));
+
+  // 첫 판 온보딩
+  const { game: ob, calls: obc } = makeGame(81);
+  ob.startRun('wood');
+  check('W22 첫 판에 2.5초 스치기 안내 배너가 뜬다', obc.hints === 1 && /스치|스쳐/.test(obc.hintLog.text) && obc.hintLog.life === 2.5, obc.hintLog && obc.hintLog.text);
+  const { game: ob2, calls: ob2c } = makeGame(82);
+  ob2.state.runs = 3;
+  ob2.startRun('wood');
+  check('W23 두 번째 판부터는 안내 배너가 뜨지 않는다', !ob2c.hints);
+
+  // 장비별 스치기 정원
+  check('W24 장비가 오를수록 한 번에 보내는 알이 는다', EQUIPMENT.every((e, i) => i === 0 || e.swipeCount > EQUIPMENT[i - 1].swipeCount) && EQUIPMENT[5].swipeCount >= 12);
+
+  // 5색에서도 다섯 그릇 모두 조준된다
+  const { game: g5 } = makeGame(83);
+  g5.state.stage = 'galaxy';
+  g5.fx.stageMax = 5;
+  g5.startRun('galaxy');
+  check('W25 5색에서도 다섯 그릇 모두 조준된다', g5.hoppers.length === 5 && g5.hoppers.every((h) => { const a = g5.aimBowl(h.x, 300, 0, 900); return a && a.index === h.i; }));
+}
+
 // ═══════════════════════════════════════════════════ O. 소스 정적 검사
 {
   const src = readFileSync(join(REPO, 'src/game.js'), 'utf8');
@@ -1284,7 +1467,7 @@ function buyAll(game) {
   const treeSrc = readFileSync(join(REPO, 'src/tree.js'), 'utf8');
   const css = readFileSync(join(REPO, 'styles.css'), 'utf8');
   const html = readFileSync(join(REPO, 'index.html'), 'utf8');
-  check('O1 장비 모드 분기가 코드에 있다', /mode === 'flick'/.test(src) && /updateSweep/.test(src) && /sonicPulse/.test(src));
+  check('O1 방향 스치기 분기가 코드에 있다', /updateSwipe/.test(src) && /swipeAt/.test(src) && /bounceOff/.test(src) && /updateSweep/.test(src) && /sonicPulse/.test(src));
   check('O2 지속 공급이 코드에 있다', /spawnFromChute/.test(src) && /supplyAcc/.test(src) && /tableFloor/.test(src));
   check('O3 기믹 6종이 코드에 있다', ['hourglassBonus', 'magnetBean', 'bombBean', 'splitBean', 'shatterStone'].every((k) => src.indexOf(k) >= 0));
   check('O4 별자리 패닝/줌이 구현됐다', /onWheel/.test(treeSrc) && /cam\.zoom/.test(treeSrc));
@@ -1292,7 +1475,7 @@ function buyAll(game) {
   check('O6 정산 720p 컴팩트 CSS가 있다', /@media \(max-height: 780px\)/.test(css) && /\.st-body\s*\{[^}]*grid-template-columns/.test(css));
   check('O7 정산 카드가 넘치지 않게 고정된다', /\.settle-card\s*\{[^}]*max-height: calc\(100vh - 28px\)/.test(css) && /overflow: hidden/.test(css));
   check('O8 증강 카드가 2단 오른쪽에서 세로로 쌓인다', /\.st-right \.sa-cards\s*\{\s*grid-template-columns: 1fr/.test(css));
-  check('O9 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v15') >= 0 && html.indexOf('20261202v15') >= 0);
+  check('O9 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v15.1') >= 0 && html.indexOf('20261202v15.1') >= 0);
   check('O10 game.js가 config 외 모듈에 의존하지 않는다', !/from '\.\/(render|ui|tree|audio)/.test(src));
   check('O11 옛 v14 잭팟/보스 코드가 살아 있다', /overflowBowl/.test(src) && /spawnBoss/.test(src) && /rollAugments/.test(src));
   check('O12 노드 55개가 데이터에 있다', (cfg.match(/id: '/g) || []).length >= 55, 'ids=' + (cfg.match(/id: '/g) || []).length);
@@ -1300,12 +1483,12 @@ function buyAll(game) {
 }
 
 // ───────────────────────────────────────────────────────────────── summary
-console.log('\n── 쓱싹 분류대 v15 QA · FUSION FORGE ─────────────────────');
+console.log('\n── 쓱싹 분류대 v15.1 QA · SWIPE & SORT ─────────────────────');
 console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
 if (failures.length) {
   console.log('\n실패:');
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('장비 6단계 진화 · 지속 공급 · 기믹 콩알 6종 · 55노드 별자리 — 전부 통과');
+  console.log('방향 스치기 정/오분류 · Lv.4 자동 선별 · 장비 6단계 · 기믹 콩알 · 55노드 별자리 — 전부 통과');
 }

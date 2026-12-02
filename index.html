@@ -4,12 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>쓱싹 분류대 · 융합 장비 진화 — v15</title>
-<meta name="description" content="나무 젓가락으로 톡톡 튕겨 시작해 자석 주걱·소용돌이 집게·프리즘 음파 정렬기로 진화하는 타임어택 ASMR 분류 게임. 지속 공급 슈트와 기믹 콩알, 그릇 잭팟·대왕 결정체·런 증강." />
+<meta name="description" content="맞는 색 그릇 방향으로 쓱 스치는 분류로 시작해 자석 주걱·소용돌이 집게·프리즘 음파 정렬기로 진화하는 타임어택 ASMR 분류 게임. 지속 공급 슈트와 기믹 콩알, 그릇 잭팟·대왕 결정체·런 증강." />
 <meta name="theme-color" content="#171226" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261202v15" />
+<link rel="stylesheet" href="./styles.css?v=20261202v15.1" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23171226'/%3E%3Cpath d='M32 32c0-8 6-13 13-13' stroke='%238fe3ff' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 32c0 8-6 13-13 13' stroke='%23ffd75e' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23fffdf6'/%3E%3Ccircle cx='49' cy='16' r='3' fill='%23ffd75e'/%3E%3Ccircle cx='15' cy='48' r='3' fill='%238fe3ff'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -28,7 +28,7 @@
       </div>
       <div class="brand-text">
         <div class="brand-title">쓱싹 분류대</div>
-        <div class="brand-sub">FUSION FORGE · v15</div>
+        <div class="brand-sub">SWIPE &amp; SORT · v15.1</div>
       </div>
     </div>
 
@@ -100,8 +100,8 @@
     <div id="waveTag" class="wave-tag"></div>
     <div id="startHint" class="start-hint">
       <span class="sh-ico">🥢</span>
-      <b id="startHintTitle">마우스를 움직여 쓸어 담으세요</b>
-      <i id="startHintSub">알갱이를 그릇으로 톡톡 튕겨 보내는 손맛</i>
+      <b id="startHintTitle">맞는 색 그릇 방향으로 쓱 스치세요</b>
+      <i id="startHintSub">스친 방향의 그릇으로 콩알이 날아갑니다 · 틀리면 튕겨 돌아옵니다</i>
     </div>
     <div id="shockHint" class="shock-hint hidden">클릭 · <kbd>Space</kbd> 충격파</div>
     <div id="fps" class="fps hidden">60 FPS</div>
@@ -122,8 +122,7 @@
     </div>
     <div id="hopperChips" class="hopper-chips" aria-label="그릇별 담긴 수"></div>
     <div class="key-hints">
-      <span><kbd>드래그</kbd> 톡톡</span>
-      <span><kbd>클릭</kbd> 장비</span>
+      <span><kbd>스치기</kbd> 방향 분류</span>
       <span><kbd>Space</kbd> 충격파</span>
       <span><kbd>Tab</kbd> 별자리</span>
     </div>
@@ -136,12 +135,12 @@
     <div class="title-glow"></div>
     <div class="title-layout">
       <div class="title-inner">
-        <div class="title-eyebrow"><span></span>FUSION FORGE · TIME ATTACK<span></span></div>
+        <div class="title-eyebrow"><span></span>SWIPE &amp; SORT · TIME ATTACK<span></span></div>
         <h1 class="title-main">쓱싹 분류대</h1>
-        <div class="title-en">FUSION FORGE</div>
-        <p class="title-desc">나무 젓가락의 톡톡 튕기기에서 시작해<br/>자석 주걱 · 소용돌이 집게 · 프리즘 음파 정렬기로 진화한다.<br/>제한 시간이 끝날 때까지 슈트는 멈추지 않는다.</p>
+        <div class="title-en">SWIPE &amp; SORT</div>
+        <p class="title-desc">콩알을 맞는 색 그릇 방향으로 쓱 스쳐 보내는 분류에서 시작해<br/>자석 주걱 · 소용돌이 집게 · 프리즘 음파 정렬기로 진화한다.<br/>Lv.4부터는 스치기만 하면 자동 선별. 슈트는 멈추지 않는다.</p>
         <div class="title-feats">
-          <span><b>EVOLVE</b> 6단계 장비 진화 — 조작이 바뀐다</span>
+          <span><b>EVOLVE</b> 6단계 장비 진화 — Lv.4부터 자동 선별</span>
           <span><b>SUPPLY</b> 지속 공급 슈트가 콩알을 토한다</span>
           <span><b>GIMMICK</b> 모래시계·자석·폭탄·분열 콩</span>
           <span><b>JACKPOT</b> 그릇 폭발 · 대왕 결정체 · 증강</span>
@@ -156,14 +155,14 @@
         </div>
         <div class="title-footer">
           <span id="titleRecord">아직 기록이 없습니다</span>
-          <span id="titleVersion">v15 · FUSION FORGE</span>
+          <span id="titleVersion">v15.1 · SWIPE &amp; SORT</span>
         </div>
       </div>
       <div class="title-keys">
         <div class="tk-head">한 판의 흐름 <span>1 MINUTE LOOP</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>젓가락</kbd></span><span class="tk-v">클릭·드래그로 알갱이를 톡톡 튕긴다</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>자석 주걱</kbd></span><span class="tk-v">쓸면 부채꼴이 자석이 되어 빨아들인다</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>소용돌이</kbd></span><span class="tk-v">집게·스위퍼가 테이블을 통째로 쓸어 담는다</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>스치기</kbd></span><span class="tk-v">맞는 색 그릇 방향으로 마우스를 쓱 — 틀리면 튕겨 돌아온다</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>자석 주걱</kbd></span><span class="tk-v">지나간 부채꼴이 알갱이를 끌어당긴다</span></div>
+        <div class="tk-row"><span class="tk-k"><kbd>자동 선별</kbd></span><span class="tk-v">Lv.4 소용돌이 집게부터 — 스치면 각자 자기 그릇으로</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>프리즘</kbd></span><span class="tk-v">음파가 한 색을 통째로 정렬한다</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>공급</kbd></span><span class="tk-v">빠르게 치울수록 슈트가 더 쏟아진다</span></div>
         <div class="tk-row"><span class="tk-k"><kbd>기믹 콩</kbd></span><span class="tk-v">시간·자석·폭탄·분열·황금·반동석</span></div>
@@ -269,6 +268,6 @@
 
   <div id="fatal" class="hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261202v15"></script>
+<script type="module" src="./src/main.js?v=20261202v15.1"></script>
 </body>
 </html>

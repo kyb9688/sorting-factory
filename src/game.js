@@ -11,15 +11,24 @@
 //   4) v14 계승 — 타임어택 · 잭팟 · 대왕 결정체 · 증강 카드
 
 import {
-  VERSION, RUN, VORTEX, FLICK, SUPPLY, COMBO, FEVER, SHOCK, SPARK, ECHO, SPIRIT, BEACON,
+  VERSION, RUN, VORTEX, FLICK, SWIPE, SUPPLY, COMBO, FEVER, SHOCK, SPARK, ECHO, SPIRIT, BEACON,
   SPECIAL, BOWL, BOSS, GIMMICKS, EQUIPMENT, gearFor, GEAR_MAX,
   AUGMENTS, AUGMENT_BY_ID, applyAugment,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
-} from './config.js?v=20261202v15';
+} from './config.js?v=20261202v15.1';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// 점과 선분 사이 거리 — 빠르게 지나간 커서가 콩알을 '스쳤는지' 판정한다.
+const segDist = (px, py, x0, y0, x1, y1) => {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const l2 = dx * dx + dy * dy;
+  if (l2 <= 1e-6) return Math.hypot(px - x0, py - y0);
+  const u = clamp(((px - x0) * dx + (py - y0) * dy) / l2, 0, 1);
+  return Math.hypot(px - (x0 + u * dx), py - (y0 + u * dy));
+};
 
 export class Game {
   constructor(renderer, audio, opts = {}) {
@@ -38,7 +47,18 @@ export class Game {
     this.hoppers = [];
     this.chutes = [];
     this.cursor = { x: 640, y: 320, px: 640, py: 320, vx: 0, vy: 0, speed: 0, active: false };
-    this.pointer = { x: 640, y: 320 };
+    // pointer는 실제 마우스 위치 — 스치기 판정은 부드러운 커서가 아니라 이쪽 속도를 쓴다
+    // (144Hz에서도 커서 보간에 속도가 깎이지 않게).
+    this.pointer = { x: 640, y: 320, vx: 0, vy: 0, speed: 0 };
+    this.prevPointer = { x: 640, y: 320 };
+    this.pointerStep = 0;
+    // v15.1 방향 스치기
+    this.swipeCd = 0;
+    this.swipeTravel = 0;
+    this.swipeAim = null;
+    this.swipeAimLog = null;
+    this.swipes = 0;
+    this.misses = 0;
 
     this.t = 0;
     this.mode = 'title';            // title | run | settle | tree
@@ -231,12 +251,21 @@ export class Game {
     this.applyStageGrainMix();
     this.syncSpirits();
     this.mode = 'run';
+    // 첫 판 온보딩 — 1단계 첫 런에서만 2.5초짜리 얇은 배너
+    if (stage.idx === 1 && this.state.runs === 0 && this.renderer && this.renderer.setHint) {
+      this.renderer.setHint('콩알을 맞는 색 그릇 방향으로 쓱 스쳐 보내세요!', 2.5);
+    }
     this.timeMax = this.fx.time + (stage.timeAdd || 0);
     this.time = this.timeMax;
     this.wave = 1;
     this.waveGoalValue = waveGoal(1, stage);
     this.hoppers.forEach((h) => { h.goal = this.bowlGoal(); h.count = 0; h.level = 0; });
     this.sonicTimer = this.fx.sonicCd;
+    // 런 시작 직후 포인터가 순간이동한 것으로 오인하지 않게
+    this.prevPointer = { x: this.pointer.x, y: this.pointer.y };
+    this.pointerStep = 0;
+    this.swipeTravel = 0;
+    this.swipeCd = 0;
     // 첫 물량은 슈트에서 '푸웅' — 이후로는 지속 공급이 이어받는다.
     this.pour(stage.drop);
     this.supplyAcc = 0;
@@ -305,6 +334,14 @@ export class Game {
     this.flickCd = 0;
     this.flickHeld = false;
     this.flickCountRun = 0;
+    this.swipeCd = 0;
+    this.swipeTravel = 0;
+    this.swipeAim = null;
+    this.swipeAimLog = null;
+    this.swipes = 0;
+    this.misses = 0;
+    this.swipeHitRun = 0;
+    this.onboardTimer = 0;
     this.supplyAcc = 0;
     this.supplyBurstTimer = SUPPLY.burstEvery;
     this.supplySpawned = 0;
@@ -482,6 +519,14 @@ export class Game {
 
   updateCursor(dt) {
     const c = this.cursor;
+    const p = this.pointer;
+    const pdx = p.x - this.prevPointer.x;
+    const pdy = p.y - this.prevPointer.y;
+    p.vx = pdx / dt;
+    p.vy = pdy / dt;
+    p.speed = Math.hypot(p.vx, p.vy);
+    this.pointerStep = Math.hypot(pdx, pdy);
+    this.prevPointer = { x: p.x, y: p.y };
     const k = Math.min(1, dt * 26);
     const nx = c.x + (this.pointer.x - c.x) * k;
     const ny = c.y + (this.pointer.y - c.y) * k;
@@ -539,14 +584,15 @@ export class Game {
     // ── 지속 공급 — 시간이 남아 있는 한 슈트는 멈추지 않는다.
     if (!this.ended) this.updateSupply(dt);
 
-    // ── 장비별 조작
+    // ── v15.1 방향 스치기 — 모든 장비가 공통으로 쓰는 분류 입력
     this.flickCd = Math.max(0, this.flickCd - dt);
-    if (tool.mode === 'flick') {
-      // 드래그 중이면 커서 자리에서 계속 톡톡 튕긴다.
-      if (this.flickHeld && !this.ended) this.flickAt(this.cursor.x, this.cursor.y, { hold: true });
-    } else if (tool.mode === 'sweep') {
+    this.updateSwipe(dt);
+
+    // ── 장비별 보너스 손맛
+    if (tool.mode === 'sweep') {
+      // 자석 주걱: 발사 없이 알갱이를 커서 쪽으로 끌어당긴다.
       this.updateSweep(dt, tool);
-    } else {
+    } else if (tool.mode === 'vortex' || tool.mode === 'sonic') {
       const R = this.toolRadius();
       this.applyVortex(this.cursor, dt, {
         radius: R,
@@ -658,25 +704,213 @@ export class Game {
     }
   }
 
-  // ─────────────────────────────────────────────────────── 자석 주걱(쓸기)
+  // ────────────────────────────────────── v15.1 방향 스치기(스와이프) 분류
+  // Lv.1~3은 스친 방향의 그릇으로 보내고, 틀린 그릇이면 튕겨 돌아온다.
+  // Lv.4부터는 자동 선별 — 방향과 무관하게 각자 자기 색 그릇으로 날아간다.
+  autoSelect() {
+    const tool = this.gear || this.tool();
+    return !!((tool && tool.auto) || (this.fx && this.fx.gearLevel >= SWIPE.autoLevel));
+  }
+
+  swipeCount() {
+    const tool = this.gear || this.tool();
+    const base = tool && tool.swipeCount ? tool.swipeCount : 3;
+    const bonus = Math.max(0, (this.fx && this.fx.flickCount ? this.fx.flickCount : 3) - 3);
+    return Math.max(1, Math.min(SWIPE.maxPerSwipe, Math.round(base + bonus)));
+  }
+
+  // 스치기 방향을 그릇 줄(mouthY)까지 연장해 어느 그릇 앞으로 꽂히는지 본다.
+  // 그릇은 모두 아래 한 줄에 있으므로, 방향 벡터는 사실상 그릇 줄 위의 x 한 점으로 결정된다.
+  aimBowl(x, y, vx, vy) {
+    if (!this.hoppers || !this.hoppers.length) return null;
+    if (!(vy > 0.5)) return null; // 위/수평으로 긋는 스치는 보내기가 아니다
+    const lineY = this.hoppers[0].mouthY;
+    const px = x + ((lineY - y) * vx) / vy;
+    const off = Math.atan2(Math.abs(vx), vy);
+    let best = null;
+    for (const h of this.hoppers) {
+      const d = Math.abs(px - h.x);
+      if (!best || d < best.dist) best = { hop: h, index: h.i, px, off, dist: d };
+    }
+    return best;
+  }
+
+  // 조준이 유효한가 — 아래로 향하고 수직에서 너무 벗어나지 않은 스치기
+  swipeValid(aim) {
+    return !!aim && aim.off <= (SWIPE.maxOffAxis * Math.PI) / 180;
+  }
+
+  updateSwipe(dt) {
+    const p = this.pointer;
+    const s = this.scale;
+    this.swipeCd = Math.max(0, this.swipeCd - dt);
+
+    // 조준 표시 — 움직이는 동안 '지금 내가 어느 그릇 쪽으로 치는지'를 상시 보여준다.
+    if (this.mode === 'run' && !this.ended && p.speed > SWIPE.showSpeed * s) {
+      const aim = this.aimBowl(p.x, p.y, p.vx, p.vy);
+      this.swipeAim = aim ? {
+        index: aim.index,
+        angle: Math.atan2(p.vy, p.vx),
+        px: aim.px,
+        off: aim.off,
+        ok: this.swipeValid(aim),
+        color: aim.hop.color.id,
+        glow: aim.hop.color.glow || aim.hop.color.fill,
+        auto: this.autoSelect(),
+        t: this.t
+      } : null;
+    } else {
+      this.swipeAim = null;
+    }
+
+    if (this.mode !== 'run' || this.ended) { this.swipeTravel = 0; return; }
+    this.swipeTravel += this.pointerStep || 0;
+    // 창 이동·화면 밖 복귀처럼 순간이동한 프레임은 판정하지 않는다.
+    if ((this.pointerStep || 0) > 160 * s) { this.swipeTravel = 0; return; }
+    if (this.swipeCd > 0) return;
+    if (p.speed < SWIPE.minSpeed * s) return;
+    if (this.swipeTravel < SWIPE.minTravel * s) return;
+    // 한 번의 손놀림은 한 번만 판정한다.
+    this.swipeTravel = 0;
+    const fromX = p.x - p.vx * dt;
+    const fromY = p.y - p.vy * dt;
+    this.swipeAt(p.x, p.y, p.vx, p.vy, { fromX, fromY });
+  }
+
+  // 방향 스치기 한 번 — 실제 분류 판정/발사
+  swipeAt(x, y, vx, vy, opts = {}) {
+    if (this.mode !== 'run' || this.ended) return 0;
+    const s = this.scale;
+    const speed = Math.hypot(vx || 0, vy || 0);
+    if (speed < SWIPE.minSpeed * s) return 0;
+    if (this.swipeCd > 0 && !opts.force) return 0;
+    const aim = this.aimBowl(x, y, vx, vy);
+    if (!aim) return 0;
+    const dir = Math.atan2(vy, vx);
+    // 위로 긋거나 너무 누운 손놀림은 '보내기'가 아니다 — 조준 표시도 회색으로 남는다.
+    if (!this.swipeValid(aim)) return 0;
+
+    const R = this.toolRadius() * (1 + Math.min(0.5, speed / (SWIPE.minSpeed * 5)));
+    const x0 = opts.fromX == null ? this.cursor.px : opts.fromX;
+    const y0 = opts.fromY == null ? this.cursor.py : opts.fromY;
+    const hits = [];
+    for (const g of this.grains) {
+      if (!g.alive || (g.cool || 0) > 0) continue;
+      const d = segDist(g.x, g.y, x0, y0, x, y);
+      if (d <= R) hits.push({ g, d });
+    }
+    hits.sort((a, b) => a.d - b.d);
+
+    const quota = this.swipeCount();
+    const auto = this.autoSelect();
+    // 수동 분류: 커서 끝에 닿은 첫 콩알이 이번 손놀림의 '대상 색'이다.
+    // 같은 손놀림에 걸린 다른 색은 옆으로 밀려나기만 하고, 분류로 세지 않는다.
+    const lead = hits.find((h) => h.g.kind !== 'stone' && h.g.kind !== 'giant');
+    const leadColor = lead ? lead.g.color : -1;
+    let correct = 0, wrong = 0, stones = 0, used = 0;
+    for (const { g } of hits) {
+      if (used >= quota) break;
+      if (!auto && leadColor >= 0 && g.kind !== 'stone' && g.kind !== 'giant' && g.color !== leadColor) {
+        // 스친 다른 색은 살짝 밀려나기만 한다.
+        const dx = g.x - x;
+        const dy = g.y - y;
+        const d = Math.hypot(dx, dy) || 1;
+        g.vx += (dx / d) * 150 * s;
+        g.vy += (dy / d) * 150 * s;
+        continue;
+      }
+      used++;
+      if (g.kind === 'stone') {
+        // 반동석은 어느 방향으로든 쳐내면 갈라져 황금 콩이 된다.
+        this.shatterStone(g);
+        stones++;
+        continue;
+      }
+      if (g.kind === 'giant') {
+        // 대왕 결정체는 세 번 정도 스쳐야 갈라진다.
+        g.charge = (g.charge || 0) + 0.52;
+        if (g.charge >= SPECIAL.giantCharge) this.shatterGiant(g, 'swipe');
+        continue;
+      }
+      const own = this.hoppers[Math.min(g.color, this.hoppers.length - 1)];
+      let bad = false;
+      if (!auto && own && aim.hop !== own) {
+        // 스친 방향이 두 그릇 사이에서 애매하면 플레이어 편으로 정분류.
+        const ownDist = Math.abs(aim.px - own.x);
+        bad = (ownDist - aim.dist) >= SWIPE.ambiguousPx;
+      }
+      if (bad) {
+        this.launchFrom(g, { x: g.x, y: g.y }, { hop: aim.hop, wrong: true, swipe: true });
+        wrong++;
+      } else {
+        this.launchFrom(g, { x: g.x, y: g.y }, { hop: own, swipe: true });
+        correct++;
+      }
+    }
+
+    this.swipes++;
+    this.swipeHitRun += correct + wrong + stones;
+    this.swipeCd = clamp(SWIPE.cooldownMul / Math.max(0.5, this.toolRate()), SWIPE.cooldownMin, SWIPE.cooldownMax);
+    this.swings.push({ x, y, angle: dir, t: 0, life: FLICK.swipeLife, power: 1, aim: aim.index, correct, wrong });
+    if (this.renderer) {
+      this.renderer.addRing && this.renderer.addRing(x, y, wrong ? 'rgba(255,150,110,.7)' : (aim.hop.color.glow || 'rgba(255,240,200,.8)'), { r0: R * 0.18, r1: R * 0.92, life: 0.22, width: 2 });
+      if (correct + wrong + stones > 0) this.renderer.addPop && this.renderer.addPop(x, y, aim.hop.color.fill, Math.min(10, 3 + correct), 90);
+    }
+    this.audio && this.audio.swipe && this.audio.swipe(correct + wrong + stones, wrong > 0);
+    this.swipeAimLog = { index: aim.index, correct, wrong, stones, at: this.t };
+    return correct + wrong + stones;
+  }
+
+  // 오분류 — 그릇 테두리에 튕겨 테이블로 돌아온다. 분류되지 않으므로 점수도 없다.
+  bounceOff(f) {
+    const s = this.scale;
+    const t = this.table;
+    const g = f.grain;
+    const hop = f.hop;
+    if (g) {
+      g.alive = true;
+      g.orbit = false;
+      g.charge = 0;
+      g.x = clamp((hop ? hop.x : f.x1) + (this.rng() - 0.5) * 34 * s, t.x + g.r, t.x + t.w - g.r);
+      g.y = t.y + t.h - 16 * s;
+      g.vx = (this.rng() - 0.5) * 2 * SWIPE.bounce.side * s;
+      g.vy = -SWIPE.bounce.up * s * (0.85 + this.rng() * 0.3);
+      g.cool = SWIPE.beanCool;
+      this.grains.push(g);
+      this.renderer && this.renderer.addPop && this.renderer.addPop(g.x, g.y, COLORS[g.color] ? COLORS[g.color].fill : '#ffb08a', 10, 180);
+    }
+    this.misses++;
+    const hadCombo = this.combo > 0;
+    this.combo = 0;
+    this.comboTierIdx = 0;
+    this.comboTimer = 0;
+    this.flickCountRun += 1;
+    if (this.renderer) {
+      this.renderer.addText && this.renderer.addText(f.x1, f.y1 - 14 * s, 'MISS', { color: '#ff9a7c', size: 15, crit: true });
+      this.renderer.addRing && this.renderer.addRing(f.x1, f.y1, 'rgba(255,130,100,.85)', { r0: 6, r1: 34, life: 0.34, width: 3 });
+    }
+    this.audio && this.audio.miss && this.audio.miss(hadCombo);
+  }
+
+  // ─────────────────────────────────────────────────────── 자석 주걱(끌어당김)
+  // 스치기 판정은 공통 입력이 맡고, 주걱은 그 주변을 자석처럼 당기는 보너스만 준다.
   updateSweep(dt, tool) {
+    void tool;
     const R = this.toolRadius();
     const c = this.cursor;
-    // 커서가 움직이는 방향의 살짝 앞을 쓴다.
+    const move = Math.min(1, c.speed / (SWIPE.minSpeed * this.scale));
+    if (move < 0.06) return;
     const sp = Math.max(1, c.speed);
     const ux = c.speed > 20 ? c.vx / sp : Math.cos(this.t * 1.4);
     const uy = c.speed > 20 ? c.vy / sp : Math.sin(this.t * 1.4);
     const src = { x: c.x + ux * R * 0.22, y: c.y + uy * R * 0.22 };
-    this.launchAcc += dt * this.launchRate();
-    const allow = Math.floor(this.launchAcc);
-    this.launchAcc -= allow;
     this.applyVortex(src, dt, {
       radius: R,
-      strength: (this.fx.suctionMul || 1) * 1.35,
-      mode: 'direct',
+      strength: (this.fx.suctionMul || 1) * 1.6 * move,
+      mode: 'none',
       spin: VORTEX.spin * 0.55,
       coreRatio: 0.62,
-      maxCapture: Math.max(0, allow)
+      maxCapture: 0
     });
   }
 
@@ -724,6 +958,7 @@ export class Game {
     const drag = Math.exp(-VORTEX.drag * dt);
     for (const g of this.grains) {
       if (!g.alive) continue;
+      if (g.cool > 0) g.cool = Math.max(0, g.cool - dt);
       if (g.kind !== 'giant' && g.kind !== 'stone') {
         g.vx *= drag;
         g.vy *= drag;
@@ -797,51 +1032,10 @@ export class Game {
     }
   }
 
-  // ───────────────────────────────────────────────────── 손맛: 톡톡 튕기기
-  flickAt(x, y, opts = {}) {
-    if (this.mode !== 'run' || this.ended) return 0;
-    const tool = this.gear || this.tool();
-    if (tool.mode !== 'flick') return 0;
-    if (this.flickCd > 0) return 0;
-    const R = this.toolRadius();
-    const c = { x: x == null ? this.cursor.x : x, y: y == null ? this.cursor.y : y };
-    const ax = c.x - this.cursor.px;
-    const ay = c.y - this.cursor.py;
-    const angle = Math.atan2(ay, ax);
-    this.swings.push({ x: c.x, y: c.y, angle, t: 0, life: FLICK.swipeLife, power: 1 });
-    this.flickCountRun++;
-    this.flickCd = 1 / Math.max(0.5, this.flickRate()) * FLICK.cooldownPad;
-
-    // 반동석이 사거리에 있으면 젓가락으로 갈라 버린다(역이용).
-    let stones = 0;
-    for (const g of [...this.grains]) {
-      if (g.kind !== 'stone' || !g.alive) continue;
-      if (Math.hypot(g.x - c.x, g.y - c.y) <= R * 1.1) { this.shatterStone(g); stones++; }
-    }
-
-    const near = [];
-    for (const g of this.grains) {
-      if (!g.alive || g.kind === 'stone') continue;
-      const d = Math.hypot(g.x - c.x, g.y - c.y);
-      if (d <= R) near.push({ g, d });
-    }
-    near.sort((a, b) => a.d - b.d);
-    const want = Math.max(1, Math.round((this.fx.flickCount || 3)));
-    const picked = near.slice(0, want);
-    for (const o of picked) {
-      this.launchFrom(o.g, { x: o.g.x, y: o.g.y }, { flick: true });
-    }
-    if (this.renderer) {
-      this.renderer.addRing && this.renderer.addRing(c.x, c.y, tool.glow || 'rgba(255,240,200,.8)', { r0: R * 0.2, r1: R, life: 0.26, width: 3 });
-      if (picked.length) this.renderer.addPop && this.renderer.addPop(c.x, c.y, tool.color, 4, 90);
-    }
-    this.audio && this.audio.flick && this.audio.flick(picked.length, stones);
-    return picked.length + stones;
-  }
-
-  setFlicking(on) {
-    this.flickHeld = !!on;
-    if (on) this.flickAt(this.cursor.x, this.cursor.y);
+  // 클릭만 하고 움직이지 않으면 아무 일도 일어나지 않는다 — 스치기가 유일한 분류 입력.
+  // (예전 flickAt은 v15.1에서 방향 스치기(swipeAt)로 대체되었다.)
+  swipeHint() {
+    return this.autoSelect() ? '스치기만 하면 자동 선별' : '맞는 색 그릇 방향으로 쓱 스치세요';
   }
 
   updateEchoes(dt) {
@@ -914,7 +1108,7 @@ export class Game {
   launchFrom(g, from, opts = {}) {
     if (!g) return null;
     g.alive = false;
-    const hop = this.hoppers[Math.min(g.color, this.hoppers.length - 1)] || this.hoppers[0];
+    const hop = opts.hop || this.hoppers[Math.min(g.color, this.hoppers.length - 1)] || this.hoppers[0];
     const s = this.scale;
     const x0 = from ? from.x : g.x;
     const y0 = from ? from.y : g.y;
@@ -944,7 +1138,9 @@ export class Game {
       hop,
       sparkDepth: opts.sparkDepth || 0,
       chain: !!opts.chain,
-      flick: !!opts.flick
+      flick: !!opts.flick,
+      swipe: !!opts.swipe,
+      wrong: !!opts.wrong
     });
     this.launched++;
     this.audio && this.audio.launch && this.audio.launch();
@@ -960,7 +1156,10 @@ export class Game {
     }
     if (done.length === 0) return;
     this.flying = this.flying.filter((f) => f.t < f.dur);
-    for (const f of done) this.land(f);
+    for (const f of done) {
+      if (f.wrong) this.bounceOff(f);
+      else this.land(f);
+    }
   }
 
   flightPoint(f, t) {
@@ -1699,6 +1898,9 @@ export class Game {
       bossBonus: this.bossBonus || 0,
       augment: this.fx.augment ? this.fx.augment.id : null,
       maxCombo: this.comboMax,
+      misses: this.misses || 0,
+      swipes: this.swipes || 0,
+      accuracy: this.swipes ? Math.round((this.collected / Math.max(1, this.collected + this.misses)) * 100) : 100,
       waves: this.wave,
       waveBonuses: this.waveBonuses,
       bonusTime: this.waveBonuses * RUN.waveBonus,
@@ -1922,6 +2124,7 @@ export class Game {
     return {
       lvl: t.lvl, name: t.name, en: t.en, icon: t.icon, mode: t.mode,
       color: t.color, tagline: t.tagline, desc: t.desc, tip: t.tip,
+      auto: this.autoSelect(), swipeCount: this.swipeCount(),
       radius: this.toolRadius(), rate: this.toolRate()
     };
   }

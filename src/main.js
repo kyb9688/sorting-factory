@@ -1,12 +1,13 @@
 // 쓱싹 분류대 v15 — 부트 · 입력 · 메인 루프
 //
-// 장비에 따라 입력이 달라진다: 젓가락/핀셋은 클릭·드래그로 톡톡 튕기고,
-// 주걱/집게/스위퍼/프리즘은 쓸면 흡입된다. Space는 충격파.
+// v15.1: 분류 입력은 모든 장비가 '방향 스치기(스와이프)'로 통일된다.
+// 커서를 빠르게 움직여 콩알을 스치면, 커서의 이동 방향에 가장 가까운 그릇으로 날아간다.
+// 클릭은 충격파(마법 해금 후)만. Lv.4부터는 스치기만 해도 자동 선별.
 
-import { Renderer } from './render.js?v=20261202v15';
-import { AudioEngine } from './audio.js?v=20261202v15';
-import { Game } from './game.js?v=20261202v15';
-import { UI } from './ui.js?v=20261202v15';
+import { Renderer } from './render.js?v=20261202v15.1';
+import { AudioEngine } from './audio.js?v=20261202v15.1';
+import { Game } from './game.js?v=20261202v15.1';
+import { UI } from './ui.js?v=20261202v15.1';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -87,15 +88,15 @@ canvas.addEventListener('pointerdown', (e) => {
     // 제목/정산/별자리 위에서는 클릭이 게임을 건드리지 않는다.
     return;
   }
-  const tool = game.tool();
-  if (tool.mode === 'flick') {
-    // 젓가락·핀셋: 누르는 순간 튕기고, 드래그하면 계속 튕긴다.
-    game.flickHeld = true;
-    game.flickAt(l.x, l.y);
-    return;
+  // v15.1: 클릭은 분류가 아니다 — 분류는 마우스를 그릇 방향으로 스치는 것.
+  let hintedSwipe = false;
+  if (!game.autoSelect() && !game._hintSwipe) {
+    game._hintSwipe = true;
+    hintedSwipe = true;
+    ui.toast('클릭이 아니라, 맞는 색 그릇 방향으로 마우스를 쓱 스치세요', 'bad');
   }
   const r = game.shockwave();
-  if (!r.ok && r.reason === 'locked' && !game._hintShock) {
+  if (!r.ok && r.reason === 'locked' && !game._hintShock && !hintedSwipe) {
     game._hintShock = true;
     ui.toast('충격파는 별자리 [마법] 가지에서 해금합니다', 'bad');
   }

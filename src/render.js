@@ -4,7 +4,7 @@
 // 장비별 커서(젓가락·핀셋·주걱·집게·스위퍼·프리즘), 기믹 콩알, 포물선 궤적,
 // 파티클, 플로팅 숫자, 충격파, 배너. 규칙은 game.js가 정한다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v15';
+import { COLORS, STAGES } from './config.js?v=20261202v15.1';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -35,6 +35,7 @@ export class Renderer {
     this.bolts = [];
     this.confetti = [];
     this.banners = [];
+    this.hint = null;
     this.shakeT = 0;
     this.shakeAmp = 0;
     this.flashT = 0;
@@ -75,6 +76,7 @@ export class Renderer {
     this.bolts = [];
     this.confetti = [];
     this.banners = [];
+    this.hint = null;
     this.flashT = 0;
   }
 
@@ -108,6 +110,11 @@ export class Renderer {
   shake(amp) {
     this.shakeAmp = Math.max(this.shakeAmp, amp);
     this.shakeT = 0.24;
+  }
+
+  // v15.1 첫 판 온보딩 — 테이블 위에 얇게 떠 있는 안내 띠
+  setHint(text, life) {
+    this.hint = { text, t: 0, life: life || 2.5 };
   }
 
   banner(text, sub, color) {
@@ -391,6 +398,7 @@ export class Renderer {
     this.drawTexts(ctx, d, s);
     this.drawConfetti(ctx, d);
     this.drawBanners(ctx, d, s);
+    this.drawHint(ctx, game, s);
     this.drawOverlays(ctx, game, s);
     if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - d * 1.9);
 
@@ -437,6 +445,35 @@ export class Renderer {
       ctx.globalAlpha = 0.6 + pulse * 0.4;
       ctx.stroke();
       ctx.globalAlpha = 1;
+
+      // v15.1 방향 조준 — 지금 스치는 방향의 그릇을 은은하게 밝힌다.
+      const aim = game.swipeAim;
+      if (aim && aim.index === h.i) {
+        const beat = 0.5 + 0.5 * Math.sin(this.time * 11);
+        const on = aim.ok ? 1 : 0.4;
+        ctx.save();
+        const beam = ctx.createLinearGradient(0, y - 46 * s, 0, y + hh * 0.12);
+        beam.addColorStop(0, 'rgba(255,255,255,0)');
+        beam.addColorStop(1, aim.ok ? 'rgba(255,242,196,.20)' : 'rgba(200,206,218,.08)');
+        ctx.fillStyle = beam;
+        ctx.fillRect(h.x - w * 0.4, y - 46 * s, w * 0.8, 46 * s + hh * 0.12);
+        ctx.globalAlpha = (0.35 + beat * 0.45) * on;
+        ctx.strokeStyle = aim.ok ? (col.light || col.fill) : 'rgba(198,204,214,.8)';
+        ctx.lineWidth = (2 + beat * 1.8) * s;
+        ctx.beginPath();
+        ctx.ellipse(h.x, y + hh * 0.1, w * 0.47, hh * 0.26, 0, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        if (aim.ok) {
+          ctx.font = `700 ${9 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = col.light || '#fff3c4';
+          ctx.globalAlpha = 0.5 + beat * 0.4;
+          ctx.fillText(aim.auto ? 'AUTO' : '이쪽', h.x, y - 12 * s);
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
 
       // 담긴 양
       const fill = clamp((h.count || 0) / 180, 0, 0.92);
@@ -770,6 +807,9 @@ export class Renderer {
     const tool = game.tool ? game.tool() : null;
     const mode = tool ? tool.mode : 'vortex';
 
+    // 방향 스치기 조준 — 어느 그릇 쪽으로 치는지 커서 주변에 바로 보여준다.
+    this.drawSwipeAim(ctx, game, s);
+
     // 장비별 커서 — v15의 손맛은 여기서 갈린다.
     if (mode === 'flick') {
       this.drawFlickCursor(ctx, game, s, R, tool);
@@ -901,6 +941,101 @@ export class Renderer {
       this.drawPrism(ctx, c.x, c.y, R, s, t);
     }
     this.drawSwings(ctx, game, s, tool);
+  }
+
+  // v15.1 방향 스치기 조준 — 얇은 진행 방향 호 + 화살촉 + 대상 그릇 방향 점선
+  drawSwipeAim(ctx, game, s) {
+    const aim = game.swipeAim;
+    const c = game.cursor;
+    if (!aim || !c.active || game.mode !== 'run') return;
+    const R = Math.max(48, game.toolRadius ? game.toolRadius() : 80);
+    const r = R * 0.94;
+    const t = this.time;
+    const ok = !!aim.ok;
+    const col = ok ? (aim.glow || 'rgba(255,240,200,.85)') : 'rgba(188,196,210,.7)';
+
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(aim.angle);
+    const spread = ok ? 0.6 : 0.38;
+    // 얇은 잔상 호 — 두 겹으로 겹쳐 세련되게
+    ctx.beginPath();
+    ctx.arc(0, 0, r, -spread, spread);
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = ok ? 0.5 : 0.24;
+    ctx.lineWidth = 2.2 * s;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.82, -spread * 0.72, spread * 0.72);
+    ctx.globalAlpha = ok ? 0.24 : 0.12;
+    ctx.lineWidth = 1.1 * s;
+    ctx.stroke();
+    // 진행 방향 화살촉
+    ctx.globalAlpha = ok ? 0.85 - 0.15 * Math.sin(t * 9) : 0.4;
+    ctx.beginPath();
+    ctx.moveTo(r + 9 * s, 0);
+    ctx.lineTo(r - 3 * s, -6.5 * s);
+    ctx.lineTo(r - 3 * s, 6.5 * s);
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // 대상 그릇까지 아주 옅은 점선 — "이쪽으로 간다"
+    if (ok) {
+      const hop = game.hoppers[aim.index];
+      if (hop) {
+        ctx.save();
+        ctx.setLineDash([2.5 * s, 8 * s]);
+        ctx.globalAlpha = 0.14 + 0.07 * Math.sin(t * 7);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.2 * s;
+        ctx.beginPath();
+        ctx.moveTo(c.x + Math.cos(aim.angle) * r * 0.6, c.y + Math.sin(aim.angle) * r * 0.6);
+        ctx.lineTo(hop.x, hop.mouthY - 2 * s);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // 첫 판 얇은 안내 띠 — 테이블 위쪽 중앙
+  drawHint(ctx, game, s) {
+    const h = this.hint;
+    if (!h) return;
+    const k = h.t / h.life;
+    const inK = Math.min(1, h.t / 0.22);
+    const outK = k > 0.78 ? (1 - k) / 0.22 : 1;
+    const a = Math.max(0, Math.min(inK, outK));
+    if (a <= 0.001) return;
+    const w = Math.min(this.w * 0.7, 620 * s);
+    const x = (this.w - w) / 2;
+    const y = game.table.y + 18 * s;
+    const hh = 30 * s;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+    grad.addColorStop(0, 'rgba(10,14,22,0)');
+    grad.addColorStop(0.12, 'rgba(10,14,22,.62)');
+    grad.addColorStop(0.88, 'rgba(10,14,22,.62)');
+    grad.addColorStop(1, 'rgba(10,14,22,0)');
+    ctx.fillStyle = grad;
+    roundRect(ctx, x, y, w, hh, hh / 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,240,200,.28)';
+    ctx.lineWidth = 1 * s;
+    roundRect(ctx, x + 0.5 * s, y + 0.5 * s, w - 1 * s, hh - 1 * s, hh / 2);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 ${13 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+    ctx.fillStyle = '#fff6dc';
+    ctx.shadowColor = 'rgba(255,220,150,.5)';
+    ctx.shadowBlur = 8 * s;
+    ctx.fillText(h.text, this.w / 2, y + hh / 2 + 0.5 * s);
+    ctx.restore();
   }
 
   // 젓가락 / 핀셋 — 손끝에 두 자루가 모인다.
@@ -1354,6 +1489,10 @@ export class Renderer {
 
   drawBanners(ctx, d, s) {
     this.banners = this.banners.filter((b) => (b.t += d) < b.life);
+    if (this.hint) {
+      this.hint.t += d;
+      if (this.hint.t >= this.hint.life) this.hint = null;
+    }
     const n = this.banners.length;
     // 동시에 뜬 배너는 겹치지 않게 위아래로 나눠 그린다.
     for (let bi = 0; bi < n; bi++) {
