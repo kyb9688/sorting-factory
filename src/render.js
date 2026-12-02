@@ -1041,9 +1041,12 @@ export class Renderer {
         c.stroke();
         c.restore();
       } else if (p.type === 'smoke') {
-        c.fillStyle = p.color;
-        c.globalAlpha = a * 0.18;
-        c.beginPath(); c.arc(p.x, p.y, p.size, 0, TAU); c.fill();
+        const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(2, p.size));
+        g.addColorStop(0, p.color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = g;
+        c.globalAlpha = a * 0.3;
+        c.beginPath(); c.arc(p.x, p.y, Math.max(2, p.size), 0, TAU); c.fill();
       }
     }
     c.globalAlpha = 1;
