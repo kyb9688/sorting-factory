@@ -12,7 +12,7 @@
 //   · 코어 정수는 보스를 부술 때마다 쌓인다. 유물 뽑기 · 환생에 쓴다.
 //   · UI 문구는 전부 한글. 영문 표기는 내부 식별자로만 남긴다.
 
-export const CACHE = '20261203v4p5';
+export const CACHE = '20261203v4p6';
 export const SAVE_KEY = 'ssmonolith.steam.v2';
 export const VERSION = '4.0.0';
 

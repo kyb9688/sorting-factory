@@ -374,7 +374,8 @@ export function drawMesh(ctx, mesh, o) {
     const shade = (0.42 + item.lam * 0.86) * ao;
     let c = mix(col.body2, col.body, clamp01(shade));
     // 재질 결 — 면마다 아주 조금씩 밝기를 달리해 판금/암석의 결을 만든다
-    const tv = 0.88 + f.tone * 0.22;
+    // 판금/암석의 결 — 이웃한 면도 미세하게 다르게 (넓은 판이 한 색으로 뭉개지지 않게)
+    const tv = 0.86 + f.tone * 0.2 + ((f.jitter || 0.5) - 0.5) * 0.07;
     const sp = item.spec * 255;
     const rm = item.rim;
     c = [
@@ -399,9 +400,9 @@ export function drawMesh(ctx, mesh, o) {
     ctx.closePath();
     ctx.fill();
     // 면 가장자리를 살짝 조여 판재/결정의 이음매를 남긴다 (가장자리일수록 진하게)
-    const edgeA = 0.13 + item.fres * 0.2;
+    const edgeA = (o.edgeA == null ? 0.13 : o.edgeA) + item.fres * 0.2;
     ctx.strokeStyle = `rgba(0,0,0,${edgeA.toFixed(3)})`;
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = o.edgeW == null ? 0.8 : o.edgeW;
     ctx.stroke();
   }
 

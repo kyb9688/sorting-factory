@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p5';
-import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p5';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p6';
+import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p6';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -931,7 +931,7 @@ export class Renderer {
     c.translate(0, -floorY);
     drawMesh(c, this.mesh, {
       cx, cy, rx: this.shape.rx * off.scale, ry: this.shape.ry * off.scale,
-      yaw, pitch, tier, alpha: 0.3, dim: 0.55, flash: 0,
+      yaw, pitch, tier, alpha: 0.2, dim: 0.7, flash: 0,
     });
     c.restore();
     }
@@ -939,13 +939,13 @@ export class Renderer {
     c.save();
     c.translate(cx, floorY + R * 0.12);
     c.scale(1, 0.42);
-    const fade = c.createRadialGradient(0, 0, R * 0.1, 0, 0, R * 2.3);
+    const fade = c.createRadialGradient(0, 0, R * 0.1, 0, 0, R * 3.2);
     fade.addColorStop(0, 'rgba(4,5,8,0.88)');
     fade.addColorStop(0.55, 'rgba(4,5,8,0.6)');
     fade.addColorStop(1, 'rgba(4,5,8,0)');
     c.fillStyle = fade;
     // 거대한 원 대신 사각 채움 — 그라디언트가 0으로 떨어지므로 경계가 보이지 않는다
-    c.fillRect(-R * 2.3, -R * 2.3, R * 4.6, R * 4.6);
+    c.fillRect(-R * 3.2, -R * 3.2, R * 6.4, R * 6.4);
     c.restore();
 
     // 본체 — 방금 일섬으로 갈라졌다면 두 동강으로 나눠 그린다
@@ -961,6 +961,8 @@ export class Renderer {
         yaw, pitch, tier, alpha: title ? 0.88 : 1, flash: off.flash, holes: this.holes,
         buildClip: true, exposure: game.mode === 'title' ? 1.15 : 1,
         dim: title ? 0.28 : 0, rim: game.mode === 'title' ? 1.2 : 0.85,
+        edgeA: tier.shape === 'vault' ? 0.3 : 0.13,
+        edgeW: tier.shape === 'vault' ? 1.1 : 0.8,
       });
     }
     if (!title) this.drawTierDeco(c, game, tier, cx, cy, effR, t);
@@ -1179,13 +1181,14 @@ export class Renderer {
       c.globalCompositeOperation = 'lighter';
       for (let i = 0; i < segs; i++) {
         if (i < gone) continue;
-        const a0 = (i / segs) * TAU + this.t * 0.1;
-        const a1 = a0 + (TAU / segs) * 0.6;
-        const ph = (t.phase || 0) * 0.18;
-        c.strokeStyle = `rgba(255,${118 + (i % 3) * 26},78,${0.28 + ph})`;
-        c.lineWidth = 4 + ph * 6;
+        const a0 = (i / segs) * TAU + this.t * 0.06;
+        const a1 = a0 + (TAU / segs) * 0.58;
+        const ph = (t.phase || 0) * 0.16;
+        c.strokeStyle = `rgba(255,${112 + (i % 3) * 26},74,${0.3 + ph})`;
+        c.lineWidth = 5 + ph * 6;
         c.beginPath();
-        c.ellipse(cx, cy + this.shape.ry * 0.04, this.shape.rx * 1.18, this.shape.ry * 1.16, 0, a0, a1);
+        // 발치를 조이는 '결계' — 공중에 뜬 선이 아니라 바닥에 박힌 고리
+        c.ellipse(cx, cy + this.shape.ry * 0.9, this.shape.rx * 1.24, this.shape.ry * 0.22, 0, a0, a1);
         c.stroke();
       }
       c.restore();
