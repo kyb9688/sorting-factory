@@ -7,7 +7,7 @@ import {
   pickCards, CARD_BY_ID, LAB, LAB_BY_ID, labCost,
   createSave, normalizeSave, loadSaveFrom, saveTo,
   clamp, hashSeed, mulberry32,
-} from './config.js';
+} from './config.js?v=20261202monolith1b';
 
 const TAU = Math.PI * 2;
 

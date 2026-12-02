@@ -1,6 +1,6 @@
 // MONOLITH CRUSHER — DOM UI (HUD · 단련 · 정산 · 연구소)
 
-import { LAB, WEAPONS, ORBITAL, tierForRound, formatNum, formatTime } from './config.js';
+import { LAB, WEAPONS, ORBITAL, tierForRound, formatNum, formatTime } from './config.js?v=20261202monolith1b';
 
 const $ = (id) => document.getElementById(id);
 

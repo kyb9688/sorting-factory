@@ -3,11 +3,11 @@
 // 마우스 하나로 전부 한다. 드래그=베기, 클릭=타격, 홀드=드릴.
 // 1·2·3 무기, Tab 전환, Esc 멈춤.
 
-import { Renderer } from './render.js';
-import { AudioEngine } from './audio.js';
-import { Monolith } from './game.js';
-import { UI } from './ui.js';
-import { clamp, tierForRound, RUN } from './config.js';
+import { Renderer } from './render.js?v=20261202monolith1b';
+import { AudioEngine } from './audio.js?v=20261202monolith1b';
+import { Monolith } from './game.js?v=20261202monolith1b';
+import { UI } from './ui.js?v=20261202monolith1b';
+import { clamp, tierForRound, RUN } from './config.js?v=20261202monolith1b';
 
 const ERRORS = [];
 window.__errs = ERRORS;

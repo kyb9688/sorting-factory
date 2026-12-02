@@ -1,7 +1,7 @@
 // MONOLITH CRUSHER — 캔버스 렌더러
 // 화면의 95%는 이 캔버스다. 배경 · 거대 타겟 · 파쇄 이펙트 · 궤도 칼날.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, hashSeed } from './config.js';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, hashSeed } from './config.js?v=20261202monolith1b';
 
 const TAU = Math.PI * 2;
 
