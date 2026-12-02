@@ -1,19 +1,14 @@
-// MONOLITH BREAKER — 입체 다면체 메시 + 면별 조명 (v3)
+// MONOLITH BREAKER — PBR 3D 프로시저럴 조형 · 재질 생성기 (WebGL2 Three.js + QA 호환)
 //
-// 평면 다각형 대신 진짜 3D 정점을 만들어 원근 투영한다. 각 면은 자기 법선을 가지고
-// 스포트라이트(램버트) · 스페큘러 하이라이트 · 프레넬 림 · 면 가장자리 음영을 따로 받는다.
-// 캔버스 2D로 그리지만 보이는 것은 입체다.
-//
-// v3에서 달라진 점
-//   · 바위가 '회색 공'이 아니라 부서진 암석이 되도록 다중 옥타브 변위 + 면 색 변화를 넣었다.
-//   · 금고는 판금 이음매와 리벳이 읽히도록 면을 판재 단위로 나누고 가장자리를 어둡게 조인다.
-//   · 융합로는 띠(밴드) 구조, 거신은 날카로운 결정면, 공허는 룬이 새겨진 비석으로 형태를 나눴다.
-//   · 스페큘러 클램프 + 프레넬 림으로 하얗게 타는 면과 까맣게 죽는 면을 없앴다.
-//   · damage(holes)를 주면 그 자리 면이 사라져 실제로 떨어져 나간 구멍으로 보인다.
+// 1) buildMesh(shape, seed, rng): 순수 수학 메시 생성 (Node QA 호환 · 시드별 바위 실루엣 변주 유지)
+// 2) buildBoss3D(THREE, tier, seed, rng): 스팀 상용화급 5티어 고유 PBR 3D 모노리스 조립
+//    · 1티어(rock/잔해): 거친 현무암/광석 노멀·러프니스 + 시드별 다중 옥타브 FBM 3D 변형 + 광맥 결정
+//    · 2티어(vault/증기 금고): 황동·강철 메탈릭 판재, 리벳, 증기 파이프, 압력 게이지, 탈락 가능한 3D 장갑판
+//    · 3티어(sphere/티타늄 융합로): 티타늄 외피 + 회전하는 3축 자이로 링 + 내부 발광 플라즈마 코어
+//    · 4티어(crystal/흑요석 거신): 고광택 유리질 흑요석(Clearcoat) + 내부 마그마 균열 발광(Emission)
+//    · 5티어(monolith/공허 모노리스): 좁고 높은 테이퍼드 룬 석주(4면 정중앙 평면 UV), 궤도 파편, 발치 결계
 
-const CAM = 3.6;
-const LIGHT = norm([-0.46, -0.78, 0.62]);
-const HALF = norm([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
+const TAU = Math.PI * 2;
 
 function norm(v) {
   const l = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -22,14 +17,13 @@ function norm(v) {
 function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
 function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
-// 값 잡음 — 정점마다 매끄럽게 이어지는 변위를 만든다
+// ─────────────────────────────────────────────── 3D 노이즈 (시드별 프로시저럴 변위)
 function hash3(x, y, z) {
   const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
   return s - Math.floor(s);
 }
-function noise3(x, y, z) {
+export function noise3(x, y, z) {
   const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
   const xf = x - xi, yf = y - yi, zf = z - zi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
@@ -41,16 +35,16 @@ function noise3(x, y, z) {
   const x11 = lerp(c(0, 1, 1), c(1, 1, 1), u);
   return lerp(lerp(x00, x10, v), lerp(x01, x11, v), w);
 }
-function fbm3(x, y, z, oct = 3) {
-  let a = 0.5, f = 1, sum = 0, norm = 0;
+export function fbm3(x, y, z, oct = 3) {
+  let a = 0.5, f = 1, sum = 0, n = 0;
   for (let i = 0; i < oct; i++) {
     sum += a * noise3(x * f, y * f, z * f);
-    norm += a; a *= 0.5; f *= 2.03;
+    n += a; a *= 0.5; f *= 2.03;
   }
-  return sum / norm;
+  return sum / n;
 }
 
-// ─────────────────────────────────────────────── 메시 생성기
+// ─────────────────────────────────────────────── 순수 수학 메시 (QA · 충돌 참조용)
 function icosphere(subdiv = 1) {
   const t = (1 + Math.sqrt(5)) / 2;
   let verts = [
@@ -70,7 +64,11 @@ function icosphere(subdiv = 1) {
       const key = a < b ? `${a}:${b}` : `${b}:${a}`;
       let i = cache.get(key);
       if (i != null) return i;
-      const m = norm([(verts[a][0] + verts[b][0]) / 2, (verts[a][1] + verts[b][1]) / 2, (verts[a][2] + verts[b][2]) / 2]);
+      const m = norm([
+        (verts[a][0] + verts[b][0]) / 2,
+        (verts[a][1] + verts[b][1]) / 2,
+        (verts[a][2] + verts[b][2]) / 2,
+      ]);
       verts.push(m);
       i = verts.length - 1;
       cache.set(key, i);
@@ -92,7 +90,7 @@ function sphereGrid(lon = 14, lat = 9) {
   for (let j = 0; j <= lat; j++) {
     const phi = -Math.PI / 2 + (j / lat) * Math.PI;
     for (let i = 0; i < lon; i++) {
-      const th = (i / lon) * Math.PI * 2;
+      const th = (i / lon) * TAU;
       verts.push([Math.cos(phi) * Math.cos(th), Math.sin(phi), Math.cos(phi) * Math.sin(th)]);
     }
   }
@@ -109,8 +107,7 @@ function sphereGrid(lon = 14, lat = 9) {
   return { verts, faces };
 }
 
-// 둥근 모서리 상자 — 금고. 판재가 보이도록 면을 나누고 미세하게 부풀린다.
-function roundedBox(lon = 16, lat = 12, k = 0.34) {
+function roundedBoxData(lon = 16, lat = 12, k = 0.34) {
   const g = sphereGrid(lon, lat);
   const verts = g.verts.map((v) => {
     const m = Math.max(Math.abs(v[0]), Math.abs(v[1]), Math.abs(v[2])) || 1;
@@ -119,23 +116,23 @@ function roundedBox(lon = 16, lat = 12, k = 0.34) {
   return { verts, faces: g.faces };
 }
 
-function crystal(rng) {
+function crystalData(rng) {
   const sides = 9;
   const rings = [-1, -0.66, -0.12, 0.42, 0.78];
   const verts = [];
   const faces = [];
   rings.forEach((y, j) => {
-    const rw = j === 0 || j === rings.length - 1 ? 0.5 : 0.96;
+    const rw = j === 0 || j === rings.length - 1 ? 0.52 : 0.96;
     for (let i = 0; i < sides; i++) {
-      const a = (i / sides) * Math.PI * 2 + j * 0.14 + (rng() - 0.5) * 0.14;
+      const a = (i / sides) * TAU + j * 0.14 + (rng() - 0.5) * 0.14;
       const rr = rw * (0.82 + rng() * 0.26);
-      verts.push([Math.cos(a) * rr * 0.78, y + (rng() - 0.5) * 0.07, Math.sin(a) * rr]);
+      verts.push([Math.cos(a) * rr * 0.82, y + (rng() - 0.5) * 0.07, Math.sin(a) * rr]);
     }
   });
   const top = verts.length;
-  verts.push([0, 1.16, 0]);
+  verts.push([0, 1.18, 0]);
   const bot = verts.length;
-  verts.push([0, -1.16, 0]);
+  verts.push([0, -1.14, 0]);
   for (let j = 0; j < rings.length - 1; j++) {
     for (let i = 0; i < sides; i++) {
       faces.push([
@@ -154,9 +151,10 @@ function crystal(rng) {
   return { verts, faces };
 }
 
-function monolith(rng) {
+function monolithData(rng) {
   const nx = 4, ny = 7;
   const verts = [];
+  const uvs = [];
   const faces = [];
   const sides = [
     (u, v) => [u, v, 1],
@@ -164,9 +162,8 @@ function monolith(rng) {
     (u, v) => [-u, v, -1],
     (u, v) => [-1, v, u],
   ];
-  // 위로 갈수록 좁아지는 비석 — 아래는 넓게 박혀 있고 위는 뾰족하다
   const taper = (v) => 0.56 + 0.44 * Math.pow((1 - (v + 1) / 2), 0.72);
-  for (const f of sides) {
+  sides.forEach((f, sIdx) => {
     const base = verts.length;
     for (let j = 0; j <= ny; j++) {
       for (let i = 0; i <= nx; i++) {
@@ -174,12 +171,14 @@ function monolith(rng) {
         const v = (j / ny) * 2 - 1;
         const p = f(u, v);
         const tp = taper(v);
-        const jit = 0.018;
+        const jit = 0.014;
         verts.push([
           p[0] * tp * (1 + (rng() - 0.5) * jit),
           p[1] * 1.04 * (1 + (rng() - 0.5) * jit * 2),
           p[2] * tp * (1 + (rng() - 0.5) * jit),
         ]);
+        // 각 면 정중앙에 룬 홈이 오도록 4분할 평면 UV 부여
+        uvs.push([sIdx * 0.25 + (i / nx) * 0.25, j / ny]);
       }
     }
     for (let j = 0; j < ny; j++) {
@@ -192,11 +191,13 @@ function monolith(rng) {
         ]);
       }
     }
-  }
+  });
   const top = verts.length;
-  verts.push([0, 1.2, 0]);
+  verts.push([0, 1.24, 0]);
+  uvs.push([0.5, 1.0]);
   const bot = verts.length;
   verts.push([0, -1.04, 0]);
+  uvs.push([0.5, 0.0]);
   for (let s = 0; s < 4; s++) {
     const base = s * (nx + 1) * (ny + 1);
     const a = base + ny * (nx + 1);
@@ -204,20 +205,19 @@ function monolith(rng) {
     faces.push([top, a, b]);
     faces.push([bot, b, a]);
   }
-  return { verts, faces };
+  return { verts, uvs, faces };
 }
 
-// 부서진 암석 — 80면. 정점을 여러 스케일로 밀어 넣어 큰 균열과 잔 자국을 함께 만든다.
-// 보스마다 시드가 달라 실루엣도 달라진다 (같은 바위가 반복되지 않게).
-function rock(rng) {
-  const g = icosphere(1);
+function rockData(rng, subdiv = 1) {
+  const g = icosphere(subdiv);
   const ox = rng() * 61.7, oy = rng() * 53.3, oz = rng() * 47.9;
-  const sx = 0.98 + rng() * 0.12, sy = 0.8 + rng() * 0.12, sz = 0.92 + rng() * 0.14;
+  const sx = 0.98 + rng() * 0.12, sy = 0.82 + rng() * 0.12, sz = 0.92 + rng() * 0.14;
   const verts = g.verts.map((v) => {
     const n1 = fbm3(v[0] * 2.1 + ox, v[1] * 2.1 + oy, v[2] * 2.1 + oz, 3) - 0.5;
     const n2 = fbm3(v[0] * 5.4 + ox * 3.1, v[1] * 5.4 + oy * 1.7, v[2] * 5.4 + oz * 2.3, 2) - 0.5;
-    const r = 0.86 + n1 * 0.42 + n2 * 0.13;
-    return [v[0] * r * 1.06 * sx, v[1] * r * 0.84 * sy, v[2] * r * sz];
+    const ridge = Math.abs(fbm3(v[0] * 3.2 + oy, v[1] * 3.2 + oz, v[2] * 3.2 + ox, 2) - 0.5);
+    const r = 0.85 + n1 * 0.42 + n2 * 0.14 - ridge * 0.12;
+    return [v[0] * r * 1.04 * sx, v[1] * r * 0.86 * sy, v[2] * r * sz];
   });
   return { verts, faces: g.faces };
 }
@@ -225,11 +225,11 @@ function rock(rng) {
 export function buildMesh(shape, seed, rng) {
   const r = rng || (() => 0.5);
   let m;
-  if (shape === 'vault') m = roundedBox(16, 12, 0.32);
+  if (shape === 'vault') m = roundedBoxData(16, 12, 0.32);
   else if (shape === 'sphere') m = sphereGrid(18, 11);
-  else if (shape === 'crystal') m = crystal(r);
-  else if (shape === 'monolith') m = monolith(r);
-  else m = rock(r);
+  else if (shape === 'crystal') m = crystalData(r);
+  else if (shape === 'monolith') m = monolithData(r);
+  else m = rockData(r, 1);
 
   const faces = m.faces.map((idx) => {
     const p = idx.map((i) => m.verts[i]);
@@ -238,229 +238,809 @@ export function buildMesh(shape, seed, rng) {
     for (const v of p) { c[0] += v[0]; c[1] += v[1]; c[2] += v[2]; }
     c[0] /= p.length; c[1] /= p.length; c[2] /= p.length;
     if (dot(n, c) < 0) { idx = [...idx].reverse(); n = [-n[0], -n[1], -n[2]]; }
-    // 같은 방향을 보는 면끼리는 같은 재질 값을 갖도록 법선 기반으로 톤을 잡는다.
-    // 면의 위치도 조금 섞어, 넓은 판금/비석도 판마다 미세하게 다른 결이 보이게 한다.
     const key = fbm3(n[0] * 3.3 + c[0] * 1.6 + 5.1, n[1] * 3.3 + c[1] * 1.6 + 9.4, n[2] * 3.3 + c[2] * 1.6 + 1.7, 2);
     return { i: idx, n, c, tone: key, jitter: r() };
   });
   return { verts: m.verts, faces, shape, id: seed, proj: m.verts.map(() => ({ x: 0, y: 0, z: 0 })) };
 }
 
-// ─────────────────────────────────────────────── 그리기
-function rgb(hex) {
-  const h = hex.replace('#', '');
-  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-}
-function mix(a, b, t) {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+// ─────────────────────────────────────────────── Three.js BufferGeometry 변환기
+function dataToGeometry(THREE, data, flat = true) {
+  const positions = [];
+  const uvs = [];
+  const hasExplicitUV = Array.isArray(data.uvs);
+  const pushTri = (a, b, c) => {
+    const p0 = data.verts[a], p1 = data.verts[b], p2 = data.verts[c];
+    const n = cross(sub(p1, p0), sub(p2, p0));
+    const mid = [(p0[0] + p1[0] + p2[0]) / 3, (p0[1] + p1[1] + p2[1]) / 3, (p0[2] + p1[2] + p2[2]) / 3];
+    const flip = dot(n, mid) < 0;
+    const idxs = flip ? [a, c, b] : [a, b, c];
+    for (const idx of idxs) {
+      const p = data.verts[idx];
+      positions.push(p[0], p[1], p[2]);
+      if (hasExplicitUV) {
+        const uv = data.uvs[idx];
+        uvs.push(uv[0], uv[1]);
+      } else {
+        const u = 0.5 + Math.atan2(p[2], p[0]) / TAU;
+        const v = 0.5 + p[1] * 0.46;
+        uvs.push(u, v);
+      }
+    }
+  };
+  for (const f of data.faces) {
+    if (f.length === 3) {
+      pushTri(f[0], f[1], f[2]);
+    } else if (f.length === 4) {
+      pushTri(f[0], f[1], f[2]);
+      pushTri(f[0], f[2], f[3]);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  if (!flat) {
+    const pos = geo.attributes.position;
+    const nor = geo.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+      const l = Math.hypot(px, py, pz) || 1;
+      const nx = nor.getX(i) * 0.55 + (px / l) * 0.45;
+      const ny = nor.getY(i) * 0.55 + (py / l) * 0.45;
+      const nz = nor.getZ(i) * 0.55 + (pz / l) * 0.45;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nor.setXYZ(i, nx / nl, ny / nl, nz / nl);
+    }
+    nor.needsUpdate = true;
+  }
+  geo.computeBoundingSphere();
+  return geo;
 }
 
-const colorCache = new Map();
-function tierColors(tier) {
-  let c = colorCache.get(tier.id);
-  if (!c) {
-    c = {
-      body: rgb(tier.body), body2: rgb(tier.body2), accent: rgb(tier.accent),
-      accent2: rgb(tier.accent2 || tier.accent), ember: rgb(tier.ember || tier.accent),
-    };
-    colorCache.set(tier.id, c);
-  }
+// ─────────────────────────────────────────────── 프로시저럴 PBR 텍스처 캐시
+const texCache = new Map();
+
+function makeCanvas(size = 512) {
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
   return c;
 }
 
-/**
- * 표면 장식(균열·구멍·인장)을 보스 실루엣 안으로 자른다.
- * drawMesh 에 buildClip: true 로 그린 프레임의 경로를 쓴다.
- * 경로가 없으면(구형 브라우저) 자르지 않고 true 를 돌려준다.
- */
-export function clipToMesh(ctx, mesh) {
-  if (mesh && mesh.clipPath) {
-    ctx.clip(mesh.clipPath);
-    return true;
+function heightToNormal(THREE, heightCanvas, strength = 2.4) {
+  const w = heightCanvas.width, h = heightCanvas.height;
+  const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = makeCanvas(w);
+  const octx = out.getContext('2d');
+  const img = octx.createImageData(w, h);
+  const dst = img.data;
+  const at = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const l = Math.hypot(dx, dy, 1);
+      const idx = (y * w + x) * 4;
+      dst[idx] = ((-dx / l) * 0.5 + 0.5) * 255;
+      dst[idx + 1] = ((-dy / l) * 0.5 + 0.5) * 255;
+      dst[idx + 2] = ((1 / l) * 0.5 + 0.5) * 255;
+      dst[idx + 3] = 255;
+    }
   }
-  return false;
+  octx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(out);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 
-/**
- * 입체를 그린다. o = { cx, cy, rx, ry, yaw, pitch, tier, flash, alpha, tint, dim, holes, rim, buildClip }
- * holes: [{u, v, r}] — 메시 로컬 좌표(단위 구)에서 이 원 안의 면은 그리지 않는다(떨어져 나간 자리).
- */
-export function drawMesh(ctx, mesh, o) {
-  const { cx, cy, rx, ry, tier } = o;
-  const yaw = o.yaw || 0;
-  const pitch = o.pitch || 0;
-  const alpha = o.alpha == null ? 1 : o.alpha;
-  const col = tierColors(tier);
-  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-  const cosX = Math.cos(pitch), sinX = Math.sin(pitch);
-  const verts = mesh.verts;
-  const proj = mesh.proj;
-  const holes = o.holes;
+function wrapTex(THREE, canvas, srgb = false) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
 
-  for (let i = 0; i < verts.length; i++) {
-    const v = verts[i];
-    const x1 = v[0] * cosY + v[2] * sinY;
-    const z1 = -v[0] * sinY + v[2] * cosY;
-    const y1 = v[1];
-    const y2 = y1 * cosX - z1 * sinX;
-    const z2 = y1 * sinX + z1 * cosX;
-    const persp = CAM / (CAM - z2);
-    const p = proj[i];
-    p.x = cx + x1 * persp * rx;
-    p.y = cy + y2 * persp * ry;
-    p.z = z2;
-  }
+export function getTierTextures(THREE, shape) {
+  if (texCache.has(shape)) return texCache.get(shape);
+  const S = shape === 'rock' ? 256 : 512;
+  const alb = makeCanvas(S), actx = alb.getContext('2d');
+  const hgt = makeCanvas(S), hctx = hgt.getContext('2d');
+  const rgh = makeCanvas(S), rctx = rgh.getContext('2d');
+  const emi = makeCanvas(S), ectx = emi.getContext('2d');
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, S, S);
 
-  const list = mesh._list || (mesh._list = []);
-  list.length = 0;
-  for (const f of mesh.faces) {
-    const nx0 = f.n[0], ny0 = f.n[1], nz0 = f.n[2];
-    const nx1 = nx0 * cosY + nz0 * sinY;
-    const nz1 = -nx0 * sinY + nz0 * cosY;
-    const ny2 = ny0 * cosX - nz1 * sinX;
-    const nz2 = ny0 * sinX + nz1 * cosX;
-    if (nz2 <= 0.015) continue; // 뒷면 cull
-    if (holes && holes.length) {
-      const c = f.c;
-      let gone = false;
-      for (let h = 0; h < holes.length; h++) {
-        const ho = holes[h];
-        const du = c[0] - ho.u, dv = c[1] - ho.v, dw = c[2] - ho.w;
-        if (du * du + dv * dv + dw * dw < ho.r * ho.r) { gone = true; break; }
+  if (shape === 'rock') {
+    // 1티어: 묵직한 현무암 + 은은한 광석 맥
+    const aImg = actx.createImageData(S, S);
+    const hImg = hctx.createImageData(S, S);
+    const rImg = rctx.createImageData(S, S);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const u = x / S, v = y / S;
+        const nx = Math.cos(u * TAU) * 2.4, ny = Math.sin(u * TAU) * 2.4;
+        const nz = Math.cos(v * TAU) * 2.4, nw = Math.sin(v * TAU) * 2.4;
+        const n1 = fbm3(nx + 4.1, ny + 7.2, nz + nw * 0.7 + 1.3, 4);
+        const n2 = fbm3(nx * 3.1 + 11.4, ny * 3.1 + 2.7, nz * 3.1 + 5.9, 3);
+        const cr = Math.abs(fbm3(nx * 2.2 + 2.1, nz * 2.2 + 8.3, ny * 2.2, 3) - 0.5);
+        const vein = cr < 0.022 ? (1 - cr / 0.022) : 0;
+        const hVal = Math.max(0, Math.min(1, n1 * 0.65 + n2 * 0.35 - vein * 0.22));
+        const idx = (y * S + x) * 4;
+        const base = 44 + hVal * 58;
+        aImg.data[idx] = Math.min(255, base * 0.92 + vein * 42);
+        aImg.data[idx + 1] = Math.min(255, base * 0.98 + vein * 54);
+        aImg.data[idx + 2] = Math.min(255, base * 1.08 + vein * 68);
+        aImg.data[idx + 3] = 255;
+
+        const hv = (hVal * 255) | 0;
+        hImg.data[idx] = hImg.data[idx + 1] = hImg.data[idx + 2] = hv;
+        hImg.data[idx + 3] = 255;
+
+        const rv = ((0.95 - n2 * 0.18 - vein * 0.45) * 255) | 0;
+        rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = Math.max(50, Math.min(255, rv));
+        rImg.data[idx + 3] = 255;
       }
-      if (gone) continue;
     }
-    const lam = Math.max(0, nx1 * LIGHT[0] + ny2 * LIGHT[1] + nz2 * LIGHT[2]);
-    const specRaw = Math.pow(Math.max(0, nx1 * HALF[0] + ny2 * HALF[1] + nz2 * HALF[2]), tier.shine || 30) * (tier.spec || 0.5);
-    const spec = Math.min(0.46, specRaw) * (0.5 + f.tone * 0.6);
-    const fres = Math.pow(1 - nz2, 3.2);
-    const rim = fres * (o.rim == null ? 0.85 : o.rim);
-    let z = 0;
-    for (const i of f.i) z += proj[i].z;
-    list.push({ f, z: z / f.i.length, lam, spec, rim, fres });
-  }
-  list.sort((a, b) => a.z - b.z);
+    actx.putImageData(aImg, 0, 0);
+    hctx.putImageData(hImg, 0, 0);
+    rctx.putImageData(rImg, 0, 0);
+  } else if (shape === 'vault') {
+    // 2티어: 황동·강철 메탈릭 판재 + 리벳 + 용접 이음매
+    actx.fillStyle = '#4e3518';
+    actx.fillRect(0, 0, S, S);
+    hctx.fillStyle = '#808080';
+    hctx.fillRect(0, 0, S, S);
+    rctx.fillStyle = '#5a5a5a';
+    rctx.fillRect(0, 0, S, S);
 
-  // 화면상 실루엣 = 보이는 앞면들의 합집합. 표면에 붙는 균열·구멍·인장을
-  // 이 경로로 잘라야 형체 밖으로 삐져나오지 않는다 (흑요석 균열 버그의 원인).
-  if (o.buildClip) {
-    mesh.clipPath = null;
-    if (typeof Path2D !== 'undefined') {
-      const path = new Path2D();
-      for (const item of list) {
-        const fi = item.f.i;
-        const first = proj[fi[0]];
-        path.moveTo(first.x, first.y);
-        for (let k = 1; k < fi.length; k++) {
-          const q = proj[fi[k]];
-          path.lineTo(q.x, q.y);
+    for (let i = 0; i < 900; i++) {
+      const y = Math.random() * S;
+      const a = 0.035 + Math.random() * 0.06;
+      actx.fillStyle = Math.random() > 0.5 ? `rgba(255,205,120,${a})` : `rgba(14,8,4,${a})`;
+      actx.fillRect(0, y, S, 1 + Math.random() * 2);
+      rctx.fillStyle = `rgba(${70 + (Math.random() * 55) | 0},${70 + (Math.random() * 55) | 0},${70 + (Math.random() * 55) | 0},0.25)`;
+      rctx.fillRect(0, y, S, 2);
+    }
+
+    const cells = 4;
+    const step = S / cells;
+    for (let gy = 0; gy < cells; gy++) {
+      for (let gx = 0; gx < cells; gx++) {
+        const px = gx * step, py = gy * step;
+        const steel = (gx + gy) % 2 === 1;
+        actx.fillStyle = steel ? 'rgba(42,48,58,0.58)' : 'rgba(136,92,36,0.42)';
+        actx.fillRect(px + 4, py + 4, step - 8, step - 8);
+        actx.strokeStyle = '#120a04';
+        actx.lineWidth = 6;
+        actx.strokeRect(px + 1, py + 1, step - 2, step - 2);
+        hctx.strokeStyle = '#0c0c0c';
+        hctx.lineWidth = 7;
+        hctx.strokeRect(px + 1, py + 1, step - 2, step - 2);
+        rctx.strokeStyle = '#d4d4d4';
+        rctx.lineWidth = 7;
+        rctx.strokeRect(px + 1, py + 1, step - 2, step - 2);
+
+        const inset = 16;
+        const rivets = [
+          [px + inset, py + inset], [px + step - inset, py + inset],
+          [px + inset, py + step - inset], [px + step - inset, py + step - inset],
+          [px + step * 0.5, py + inset], [px + step * 0.5, py + step - inset],
+          [px + inset, py + step * 0.5], [px + step - inset, py + step * 0.5],
+        ];
+        for (const [rx, ry] of rivets) {
+          const g = hctx.createRadialGradient(rx, ry, 0, rx, ry, 6.5);
+          g.addColorStop(0, '#ffffff');
+          g.addColorStop(0.65, '#c8c8c8');
+          g.addColorStop(1, '#505050');
+          hctx.fillStyle = g;
+          hctx.beginPath(); hctx.arc(rx, ry, 6.5, 0, TAU); hctx.fill();
+
+          actx.fillStyle = '#cf9e4e';
+          actx.beginPath(); actx.arc(rx, ry, 5, 0, TAU); actx.fill();
+          actx.strokeStyle = '#1e1206';
+          actx.lineWidth = 1.6;
+          actx.stroke();
+
+          rctx.fillStyle = '#2e2e2e';
+          rctx.beginPath(); rctx.arc(rx, ry, 5, 0, TAU); rctx.fill();
         }
-        path.closePath();
       }
-      mesh.clipPath = path;
+    }
+    ectx.strokeStyle = 'rgba(255,130,36,0.38)';
+    ectx.lineWidth = 2;
+    for (let g = 0; g <= cells; g++) {
+      ectx.beginPath(); ectx.moveTo(0, g * step); ectx.lineTo(S, g * step); ectx.stroke();
+      ectx.beginPath(); ectx.moveTo(g * step, 0); ectx.lineTo(g * step, S); ectx.stroke();
+    }
+  } else if (shape === 'sphere') {
+    // 3티어: 티타늄 합금 외피 + 시안 플라즈마 슬릿
+    actx.fillStyle = '#2d465a';
+    actx.fillRect(0, 0, S, S);
+    hctx.fillStyle = '#888888';
+    hctx.fillRect(0, 0, S, S);
+    rctx.fillStyle = '#404040';
+    rctx.fillRect(0, 0, S, S);
+
+    for (let i = 0; i < 700; i++) {
+      const y = Math.random() * S;
+      actx.fillStyle = Math.random() > 0.5 ? 'rgba(175,220,255,0.05)' : 'rgba(8,16,24,0.08)';
+      actx.fillRect(0, y, S, 1.5);
+    }
+    const rows = 4, cols = 6;
+    for (let r = 0; r < rows; r++) {
+      const y = (r / rows) * S;
+      actx.fillStyle = '#0e1a24';
+      actx.fillRect(0, y - 3, S, 6);
+      hctx.fillStyle = '#181818';
+      hctx.fillRect(0, y - 4, S, 8);
+      if (r === 2) {
+        ectx.fillStyle = '#5ee2ff';
+        ectx.fillRect(0, y - 4, S, 8);
+      }
+    }
+    for (let c = 0; c < cols; c++) {
+      const x = (c / cols) * S;
+      actx.fillStyle = '#12222e';
+      actx.fillRect(x - 2, 0, 4, S);
+      hctx.fillStyle = '#222222';
+      hctx.fillRect(x - 3, 0, 6, S);
+      ectx.fillStyle = 'rgba(100,228,255,0.48)';
+      ectx.fillRect(x - 1.5, S * 0.25, 3, S * 0.5);
+    }
+  } else if (shape === 'crystal') {
+    // 4티어: 짙은 유리질 흑요석 + 내부 마그마 균열 발광
+    actx.fillStyle = '#170a10';
+    actx.fillRect(0, 0, S, S);
+    hctx.fillStyle = '#909090';
+    hctx.fillRect(0, 0, S, S);
+    rctx.fillStyle = '#222222';
+    rctx.fillRect(0, 0, S, S);
+
+    for (let i = 0; i < 65; i++) {
+      const x = Math.random() * S, y = Math.random() * S;
+      const rad = 18 + Math.random() * 64;
+      actx.strokeStyle = 'rgba(115,52,72,0.2)';
+      actx.lineWidth = 1.5;
+      actx.beginPath(); actx.arc(x, y, rad, Math.random() * TAU, Math.random() * TAU); actx.stroke();
+      hctx.strokeStyle = 'rgba(195,195,195,0.22)';
+      hctx.lineWidth = 2;
+      hctx.beginPath(); hctx.arc(x, y, rad, 0, Math.PI * 0.8); hctx.stroke();
+    }
+
+    for (let v = 0; v < 14; v++) {
+      let x = (v / 14) * S + (Math.random() - 0.5) * 30;
+      let y = 0;
+      ectx.beginPath();
+      hctx.beginPath();
+      rctx.beginPath();
+      ectx.moveTo(x, y);
+      hctx.moveTo(x, y);
+      rctx.moveTo(x, y);
+      for (let s = 0; s < 14; s++) {
+        x += (Math.random() - 0.5) * 44;
+        y += S / 12;
+        ectx.lineTo(x, y);
+        hctx.lineTo(x, y);
+        rctx.lineTo(x, y);
+      }
+      ectx.strokeStyle = 'rgba(255,60,22,0.58)';
+      ectx.lineWidth = 10;
+      ectx.stroke();
+      ectx.strokeStyle = '#ffbe64';
+      ectx.lineWidth = 3.0;
+      ectx.stroke();
+
+      hctx.strokeStyle = '#141414';
+      hctx.lineWidth = 6;
+      hctx.stroke();
+
+      rctx.strokeStyle = '#b0b0b0';
+      rctx.lineWidth = 6;
+      rctx.stroke();
+    }
+  } else {
+    // 5티어(monolith): 심연의 공허 석주 + 4면 정중앙 불규칙 룬 새김
+    actx.fillStyle = '#171230';
+    actx.fillRect(0, 0, S, S);
+    hctx.fillStyle = '#888888';
+    hctx.fillRect(0, 0, S, S);
+    rctx.fillStyle = '#3c3c3c';
+    rctx.fillRect(0, 0, S, S);
+
+    for (let i = 0; i < 420; i++) {
+      const x = Math.random() * S, y = Math.random() * S;
+      const w = 14 + Math.random() * 60, h = 2 + Math.random() * 6;
+      actx.fillStyle = Math.random() > 0.5 ? 'rgba(110,92,190,0.09)' : 'rgba(5,3,14,0.16)';
+      actx.fillRect(x, y, w, h);
+    }
+
+    const RY = [0.14, 0.25, 0.35, 0.47, 0.59, 0.71, 0.83];
+    const RW = [0.36, 0.22, 0.44, 0.28, 0.40, 0.24, 0.32];
+    const RO = [-0.08, 0.06, -0.03, 0.09, -0.06, 0.04, -0.02];
+    for (let face = 0; face < 4; face++) {
+      const fw = S / 4;
+      const fx = face * fw;
+      const cx = fx + fw * 0.5;
+
+      // 면 가장자리 어두운 베벨
+      actx.strokeStyle = 'rgba(6,4,16,0.75)';
+      actx.lineWidth = 5;
+      actx.strokeRect(fx + 2, 2, fw - 4, S - 4);
+
+      // 정중앙 세로 룬 홈
+      hctx.strokeStyle = '#101010';
+      hctx.lineWidth = 6;
+      hctx.beginPath(); hctx.moveTo(cx, S * 0.08); hctx.lineTo(cx, S * 0.92); hctx.stroke();
+
+      ectx.strokeStyle = 'rgba(165,142,255,0.52)';
+      ectx.lineWidth = 7;
+      ectx.beginPath(); ectx.moveTo(cx, S * 0.08); ectx.lineTo(cx, S * 0.92); ectx.stroke();
+      ectx.strokeStyle = '#f2edff';
+      ectx.lineWidth = 2.4;
+      ectx.stroke();
+
+      // 불규칙 가로 룬 획
+      for (let i = 0; i < RY.length; i++) {
+        const y = S * RY[i];
+        const hw = fw * RW[i] * 0.54;
+        const ox = fw * RO[i];
+        hctx.lineWidth = 4;
+        hctx.beginPath(); hctx.moveTo(cx - hw + ox, y); hctx.lineTo(cx + hw + ox, y); hctx.stroke();
+
+        ectx.strokeStyle = 'rgba(186,164,255,0.68)';
+        ectx.lineWidth = 4.5;
+        ectx.beginPath(); ectx.moveTo(cx - hw + ox, y); ectx.lineTo(cx + hw + ox, y); ectx.stroke();
+        ectx.strokeStyle = '#ffffff';
+        ectx.lineWidth = 1.6;
+        ectx.stroke();
+      }
     }
   }
 
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.lineJoin = 'round';
-  for (const item of list) {
-    const { f } = item;
-    // 면마다 램버트 + 아래쪽은 어둡게 (간이 앰비언트 오클루전)
-    let cy0 = 0;
-    for (const k of f.i) cy0 += mesh.verts[k][1];
-    cy0 /= f.i.length;
-    const ao = 0.66 + 0.34 * (1 - (cy0 + 1) / 2);
-    const shade = (0.42 + item.lam * 0.86) * ao;
-    let c = mix(col.body2, col.body, clamp01(shade));
-    // 재질 결 — 면마다 아주 조금씩 밝기를 달리해 판금/암석의 결을 만든다
-    // 판금/암석의 결 — 이웃한 면도 미세하게 다르게 (넓은 판이 한 색으로 뭉개지지 않게)
-    const tv = 0.86 + f.tone * 0.2 + ((f.jitter || 0.5) - 0.5) * 0.07;
-    const sp = item.spec * 255;
-    const rm = item.rim;
-    c = [
-      Math.min(255, c[0] * tv + sp + col.accent[0] * rm * 0.26 + col.ember[0] * rm * 0.05),
-      Math.min(255, c[1] * tv + sp + col.accent[1] * rm * 0.26 + col.ember[1] * rm * 0.05),
-      Math.min(255, c[2] * tv + sp + col.accent[2] * rm * 0.26 + col.ember[2] * rm * 0.05),
+  const maps = {
+    map: wrapTex(THREE, alb, true),
+    normalMap: heightToNormal(THREE, hgt, shape === 'rock' ? 3.4 : 2.3),
+    roughnessMap: wrapTex(THREE, rgh, false),
+    emissiveMap: wrapTex(THREE, emi, true),
+  };
+  texCache.set(shape, maps);
+  return maps;
+}
+
+// ─────────────────────────────────────────────── 5티어 PBR 3D 보스 조립기
+export function buildBoss3D(THREE, tier, seed, rng) {
+  const r = rng || (() => 0.5);
+  const shape = tier.shape || 'rock';
+  const maps = getTierTextures(THREE, shape);
+
+  const group = new THREE.Group();
+  const disposablesGeo = [];
+  const disposablesMat = [];
+  const materials = [];
+  const armorPlates = [];
+  const gyroRings = [];
+  const orbitShards = [];
+  const steamNozzles = [];
+  let innerCore = null;
+  let footRing = null;
+  let hitMesh = null;
+
+  const trackGeo = (g) => { disposablesGeo.push(g); return g; };
+  const trackMat = (m) => { disposablesMat.push(m); materials.push(m); return m; };
+
+  if (shape === 'rock') {
+    // ── 1티어: 잔해 덩어리 (Subdiv-2 다면 현무암 + 광석 결정 클러스터)
+    const data = rockData(r, 2);
+    const geo = trackGeo(dataToGeometry(THREE, data, true));
+    const mat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#7f8c9a'),
+      map: maps.map,
+      normalMap: maps.normalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: maps.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.14,
+      emissive: new THREE.Color('#281408'),
+      emissiveIntensity: 0.0,
+      flatShading: true,
+    }));
+    hitMesh = new THREE.Mesh(geo, mat);
+    hitMesh.castShadow = true;
+    hitMesh.receiveShadow = true;
+    group.add(hitMesh);
+
+    // 암석 속에 박힌 어두운 금속 광석 결정
+    const oreMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#5a7288'),
+      roughness: 0.34,
+      metalness: 0.78,
+      emissive: new THREE.Color('#4278a8'),
+      emissiveIntensity: 0.18,
+      flatShading: true,
+    }));
+    const oreGeo = trackGeo(new THREE.OctahedronGeometry(0.105, 0));
+    for (let i = 0; i < 7; i++) {
+      const th = r() * TAU;
+      const ph = (r() - 0.5) * 1.3;
+      const dir = new THREE.Vector3(Math.cos(th) * Math.cos(ph), Math.sin(ph), Math.sin(th) * Math.cos(ph));
+      const m = new THREE.Mesh(oreGeo, oreMat);
+      m.position.copy(dir).multiplyScalar(0.72 + r() * 0.11);
+      m.scale.set(0.55 + r() * 0.45, 0.85 + r() * 0.65, 0.55 + r() * 0.45);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      group.add(m);
+    }
+
+    // 주위를 떠도는 잔해 조각 4개
+    const debGeo = trackGeo(new THREE.DodecahedronGeometry(0.075, 0));
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(debGeo, mat);
+      m.scale.set(0.8 + r() * 0.6, 0.5 + r() * 0.5, 0.7 + r() * 0.5);
+      group.add(m);
+      orbitShards.push({
+        mesh: m, a: r() * TAU, r: 1.24 + r() * 0.24, y: (r() - 0.5) * 0.65,
+        sp: (0.28 + r() * 0.24) * (i % 2 ? 1 : -1), tilt: r() * TAU,
+      });
+    }
+  } else if (shape === 'vault') {
+    // ── 2티어: 증기 금고 (강철·황동 메탈릭 코어 + 탈락형 3D 장갑판 + 증기 파이프 + 압력 게이지)
+    const data = roundedBoxData(18, 12, 0.32);
+    const geo = trackGeo(dataToGeometry(THREE, data, false));
+    const bodyMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#b68646'),
+      map: maps.map,
+      normalMap: maps.normalMap,
+      normalScale: new THREE.Vector2(1.3, 1.3),
+      roughnessMap: maps.roughnessMap,
+      roughness: 0.36,
+      metalness: 0.84,
+      emissive: new THREE.Color('#ff7a1c'),
+      emissiveMap: maps.emissiveMap,
+      emissiveIntensity: 0.32,
+    }));
+    hitMesh = new THREE.Mesh(geo, bodyMat);
+    hitMesh.castShadow = true;
+    hitMesh.receiveShadow = true;
+    group.add(hitMesh);
+
+    const coreGeo = trackGeo(new THREE.SphereGeometry(0.66, 18, 14));
+    const coreMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#ff9d3b'),
+      emissive: new THREE.Color('#ff6216'),
+      emissiveIntensity: 1.4,
+      roughness: 0.4,
+    }));
+    innerCore = new THREE.Mesh(coreGeo, coreMat);
+    group.add(innerCore);
+
+    const plateMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#74552e'),
+      map: maps.map,
+      normalMap: maps.normalMap,
+      roughness: 0.34,
+      metalness: 0.86,
+      emissive: new THREE.Color('#240e04'),
+      emissiveIntensity: 0.0,
+    }));
+    const plateGeo = trackGeo(new THREE.BoxGeometry(0.56, 0.44, 0.1));
+    const rivetGeo = trackGeo(new THREE.SphereGeometry(0.032, 8, 6));
+    const brassMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#dba858'),
+      roughness: 0.26,
+      metalness: 0.9,
+    }));
+
+    const plateSpecs = [
+      { p: [-0.42, 0.42, 0.86], rot: [0, 0, 0] },
+      { p: [0.42, 0.42, 0.86], rot: [0, 0, 0] },
+      { p: [-0.42, -0.42, 0.86], rot: [0, 0, 0] },
+      { p: [0.42, -0.42, 0.86], rot: [0, 0, 0] },
+      { p: [-0.94, 0.32, 0.24], rot: [0, -Math.PI / 2, 0] },
+      { p: [0.94, 0.32, 0.24], rot: [0, Math.PI / 2, 0] },
+      { p: [-0.94, -0.32, 0.24], rot: [0, -Math.PI / 2, 0] },
+      { p: [0.94, -0.32, 0.24], rot: [0, Math.PI / 2, 0] },
     ];
-    if (o.tint) c = mix(c, o.tint, 0.2);
-    if (o.dim) c = mix(c, [4, 4, 6], o.dim);
-    if (o.exposure && o.exposure !== 1) {
-      // 타이틀 화면 같은 곳에서 보스를 조금 더 밝혀 '키 아트'로 보이게 한다
-      c = [Math.min(255, c[0] * o.exposure), Math.min(255, c[1] * o.exposure), Math.min(255, c[2] * o.exposure)];
+    for (const sp of plateSpecs) {
+      const pGrp = new THREE.Group();
+      const plate = new THREE.Mesh(plateGeo, plateMat);
+      plate.castShadow = true;
+      pGrp.add(plate);
+      for (const sx of [-0.21, 0.21]) {
+        for (const sy of [-0.15, 0.15]) {
+          const rv = new THREE.Mesh(rivetGeo, brassMat);
+          rv.position.set(sx, sy, 0.055);
+          pGrp.add(rv);
+        }
+      }
+      pGrp.position.set(sp.p[0], sp.p[1], sp.p[2]);
+      pGrp.rotation.set(sp.rot[0], sp.rot[1], sp.rot[2]);
+      group.add(pGrp);
+      armorPlates.push({
+        mesh: pGrp,
+        detached: false,
+        homePos: pGrp.position.clone(),
+        homeRot: pGrp.rotation.clone(),
+      });
     }
-    ctx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
-    ctx.beginPath();
-    const first = proj[f.i[0]];
-    ctx.moveTo(first.x, first.y);
-    for (let k = 1; k < f.i.length; k++) {
-      const p = proj[f.i[k]];
-      ctx.lineTo(p.x, p.y);
+
+    const pipeGeo = trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 1.38, 12));
+    const flangeGeo = trackGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.08, 12));
+    for (const side of [-1, 1]) {
+      const pipe = new THREE.Mesh(pipeGeo, brassMat);
+      pipe.position.set(side * 0.98, 0.05, -0.18);
+      group.add(pipe);
+      for (const fy of [-0.45, 0.05, 0.55]) {
+        const fl = new THREE.Mesh(flangeGeo, brassMat);
+        fl.position.set(side * 0.98, fy, -0.18);
+        group.add(fl);
+      }
+      steamNozzles.push(new THREE.Vector3(side * 0.98, 0.76, -0.18));
     }
-    ctx.closePath();
-    ctx.fill();
-    // 면 가장자리를 살짝 조여 판재/결정의 이음매를 남긴다 (가장자리일수록 진하게)
-    const edgeA = (o.edgeA == null ? 0.13 : o.edgeA) + item.fres * 0.2;
-    ctx.strokeStyle = `rgba(0,0,0,${edgeA.toFixed(3)})`;
-    ctx.lineWidth = o.edgeW == null ? 0.8 : o.edgeW;
-    ctx.stroke();
+
+    const dialGroup = new THREE.Group();
+    dialGroup.position.set(0, 0, 0.95);
+    const bezelGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.055, 12, 28));
+    const bezel = new THREE.Mesh(bezelGeo, brassMat);
+    dialGroup.add(bezel);
+    const glassGeo = trackGeo(new THREE.CircleGeometry(0.28, 24));
+    const glassMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#ffbe64'),
+      emissive: new THREE.Color('#ff7a20'),
+      emissiveIntensity: 0.92,
+      roughness: 0.18,
+      metalness: 0.15,
+    }));
+    const glass = new THREE.Mesh(glassGeo, glassMat);
+    glass.position.z = -0.02;
+    dialGroup.add(glass);
+
+    const wheelHub = new THREE.Group();
+    const spokeGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.54, 8));
+    for (let i = 0; i < 3; i++) {
+      const spk = new THREE.Mesh(spokeGeo, brassMat);
+      spk.rotation.z = (i / 3) * Math.PI;
+      wheelHub.add(spk);
+    }
+    const centerCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.075, 0.09, 0.08, 12)), brassMat);
+    centerCap.rotation.x = Math.PI / 2;
+    wheelHub.add(centerCap);
+    wheelHub.position.z = 0.03;
+    dialGroup.add(wheelHub);
+    group.add(dialGroup);
+    gyroRings.push(wheelHub);
+  } else if (shape === 'sphere') {
+    // ── 3티어: 티타늄 융합로 (티타늄 외피 + 내부 발광 플라즈마 코어 + 3중 회전 자이로 링)
+    const shellGeo = trackGeo(new THREE.IcosahedronGeometry(0.84, 3));
+    const shellMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#5a809c'),
+      map: maps.map,
+      normalMap: maps.normalMap,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: maps.roughnessMap,
+      roughness: 0.24,
+      metalness: 0.9,
+      emissive: new THREE.Color('#42dcff'),
+      emissiveMap: maps.emissiveMap,
+      emissiveIntensity: 1.05,
+    }));
+    hitMesh = new THREE.Mesh(shellGeo, shellMat);
+    hitMesh.castShadow = true;
+    hitMesh.receiveShadow = true;
+    group.add(hitMesh);
+
+    const coreGeo = trackGeo(new THREE.SphereGeometry(0.54, 24, 18));
+    const coreMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#b6f2ff'),
+      emissive: new THREE.Color('#4ce2ff'),
+      emissiveIntensity: 1.8,
+      roughness: 0.12,
+    }));
+    innerCore = new THREE.Mesh(coreGeo, coreMat);
+    group.add(innerCore);
+
+    const lensMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#ccf6ff'),
+      emissive: new THREE.Color('#4edfff'),
+      emissiveIntensity: 1.45,
+      roughness: 0.1,
+      metalness: 0.1,
+    }));
+    const lensRingMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#86a6be'),
+      roughness: 0.22,
+      metalness: 0.94,
+    }));
+    const lensGeo = trackGeo(new THREE.SphereGeometry(0.25, 18, 12));
+    const collarGeo = trackGeo(new THREE.TorusGeometry(0.27, 0.045, 12, 28));
+    for (const sz of [0.76, -0.76]) {
+      const l = new THREE.Mesh(lensGeo, lensMat);
+      l.scale.set(1, 1, 0.35);
+      l.position.z = sz;
+      group.add(l);
+      const col = new THREE.Mesh(collarGeo, lensRingMat);
+      col.position.z = sz;
+      group.add(col);
+    }
+
+    const ringConfigs = [
+      { rad: 1.14, tube: 0.042, rot: [Math.PI * 0.42, 0.1, 0], em: '#5ce4ff' },
+      { rad: 1.24, tube: 0.032, rot: [-Math.PI * 0.32, 0.5, 0.4], em: '#9d8bff' },
+      { rad: 1.02, tube: 0.026, rot: [0.22, -0.4, Math.PI * 0.35], em: '#8eeeff' },
+    ];
+    const nodeGeo = trackGeo(new THREE.OctahedronGeometry(0.068, 0));
+    for (const cfg of ringConfigs) {
+      const rGrp = new THREE.Group();
+      const ringMat = trackMat(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#6f96b2'),
+        roughness: 0.22,
+        metalness: 0.92,
+        emissive: new THREE.Color(cfg.em),
+        emissiveIntensity: 0.32,
+      }));
+      const rMesh = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(cfg.rad, cfg.tube, 14, 56)), ringMat);
+      rGrp.add(rMesh);
+
+      const nodeMat = trackMat(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#ffffff'),
+        emissive: new THREE.Color(cfg.em),
+        emissiveIntensity: 1.6,
+      }));
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * TAU;
+        const nd = new THREE.Mesh(nodeGeo, nodeMat);
+        nd.position.set(Math.cos(a) * cfg.rad, Math.sin(a) * cfg.rad, 0);
+        rGrp.add(nd);
+      }
+      rGrp.rotation.set(cfg.rot[0], cfg.rot[1], cfg.rot[2]);
+      group.add(rGrp);
+      gyroRings.push(rGrp);
+    }
+  } else if (shape === 'crystal') {
+    // ── 4티어: 흑요석 거신 (고광택 유리질 흑요석 Clearcoat + 내부 마그마 균열 발광)
+    const data = crystalData(r);
+    const geo = trackGeo(dataToGeometry(THREE, data, true));
+    const obsMat = trackMat(new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#240f18'),
+      map: maps.map,
+      normalMap: maps.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughnessMap: maps.roughnessMap,
+      roughness: 0.14,
+      metalness: 0.26,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      reflectivity: 0.9,
+      emissive: new THREE.Color('#ff551c'),
+      emissiveMap: maps.emissiveMap,
+      emissiveIntensity: 1.25,
+      flatShading: true,
+    }));
+    hitMesh = new THREE.Mesh(geo, obsMat);
+    hitMesh.castShadow = true;
+    hitMesh.receiveShadow = true;
+    group.add(hitMesh);
+
+    const coreGeo = trackGeo(new THREE.OctahedronGeometry(0.46, 1));
+    const coreMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#ffaa55'),
+      emissive: new THREE.Color('#ff4d18'),
+      emissiveIntensity: 1.9,
+    }));
+    innerCore = new THREE.Mesh(coreGeo, coreMat);
+    group.add(innerCore);
+
+    const spikeGeo = trackGeo(new THREE.ConeGeometry(0.22, 0.85, 5));
+    const spikes = [
+      { p: [-0.52, 0.34, 0.16], r: [0.15, 0, 0.62], s: 0.9 },
+      { p: [0.54, 0.26, -0.14], r: [-0.18, 0, -0.58], s: 0.95 },
+      { p: [-0.36, -0.45, 0.38], r: [0.45, 0.2, 0.45], s: 0.7 },
+      { p: [0.4, -0.38, -0.34], r: [-0.42, -0.2, -0.48], s: 0.72 },
+    ];
+    for (const sp of spikes) {
+      const m = new THREE.Mesh(spikeGeo, obsMat);
+      m.position.set(sp.p[0], sp.p[1], sp.p[2]);
+      m.rotation.set(sp.r[0], sp.r[1], sp.r[2]);
+      m.scale.setScalar(sp.s);
+      m.castShadow = true;
+      group.add(m);
+    }
+
+    const shardGeo = trackGeo(new THREE.OctahedronGeometry(0.11, 0));
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(shardGeo, obsMat);
+      m.scale.set(0.55, 1.45, 0.55);
+      group.add(m);
+      orbitShards.push({
+        mesh: m, a: (i / 5) * TAU + r(), r: 1.18 + r() * 0.26, y: (r() - 0.5) * 0.9,
+        sp: (0.35 + r() * 0.3) * (i % 2 ? 1 : -1), tilt: r() * TAU,
+      });
+    }
+  } else {
+    // ── 5티어: 공허 모노리스 (부유 룬 석주 + 4면 정중앙 불규칙 룬 + 궤도 파편 + 발치 결계)
+    const data = monolithData(r);
+    const geo = trackGeo(dataToGeometry(THREE, data, true));
+    const monoMat = trackMat(new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#271e4c'),
+      map: maps.map,
+      normalMap: maps.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: maps.roughnessMap,
+      roughness: 0.28,
+      metalness: 0.48,
+      clearcoat: 0.7,
+      clearcoatRoughness: 0.16,
+      emissive: new THREE.Color('#a88dff'),
+      emissiveMap: maps.emissiveMap,
+      emissiveIntensity: 1.4,
+      flatShading: true,
+    }));
+    hitMesh = new THREE.Mesh(geo, monoMat);
+    hitMesh.castShadow = true;
+    hitMesh.receiveShadow = true;
+    group.add(hitMesh);
+
+    const apexGeo = trackGeo(new THREE.OctahedronGeometry(0.14, 0));
+    const apexMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#ffffff'),
+      emissive: new THREE.Color('#cbbaff'),
+      emissiveIntensity: 2.2,
+      roughness: 0.08,
+    }));
+    innerCore = new THREE.Mesh(apexGeo, apexMat);
+    innerCore.position.set(0, 1.38, 0);
+    group.add(innerCore);
+
+    const runeShardGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.26, 0.055));
+    const runeShardMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#3b2e6e'),
+      roughness: 0.26,
+      metalness: 0.65,
+      emissive: new THREE.Color('#b69eff'),
+      emissiveIntensity: 1.0,
+    }));
+    for (let i = 0; i < 7; i++) {
+      const m = new THREE.Mesh(runeShardGeo, runeShardMat);
+      group.add(m);
+      orbitShards.push({
+        mesh: m, a: (i / 7) * TAU, r: 1.32 + (i % 3) * 0.18, y: ((i / 6) - 0.5) * 1.45,
+        sp: (0.42 + (i % 3) * 0.12) * (i % 2 ? 1 : -1), tilt: (r() - 0.5) * 0.7,
+      });
+    }
+
+    const footGrp = new THREE.Group();
+    const fMat = trackMat(new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#bca8ff'),
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }));
+    const ring1 = new THREE.Mesh(trackGeo(new THREE.RingGeometry(1.12, 1.19, 48)), fMat);
+    ring1.rotation.x = -Math.PI / 2;
+    footGrp.add(ring1);
+    const ring2 = new THREE.Mesh(trackGeo(new THREE.RingGeometry(1.36, 1.4, 48)), fMat);
+    ring2.rotation.x = -Math.PI / 2;
+    footGrp.add(ring2);
+    footGrp.position.y = -1.04;
+    group.add(footGrp);
+    footRing = footGrp;
   }
 
-  // 구멍 가장자리 — 떨어져 나간 자리는 움푹 파인 어둠 + 안쪽에서 새는 열.
-  // 실루엣 밖으로 번지지 않도록 클립한다 (표면에 붙은 구멍으로 보이게).
-  if (holes && holes.length) {
-    ctx.save();
-    clipToMesh(ctx, mesh);
-    ctx.globalCompositeOperation = 'source-over';
-    for (const h of holes) {
-      const px = cx + h.u * rx;
-      const py = cy + h.v * ry;
-      const rr = Math.max(6, h.r * rx * 1.5);
-      // 파인 자리 — 깊게 꺼진 어둠. 테두리만 살짝 타오른다 (혹처럼 보이지 않게)
-      ctx.beginPath();
-      const pts = 9;
-      for (let i = 0; i < pts; i++) {
-        const a = (i / pts) * Math.PI * 2 + h.u * 3.1;
-        const k = 0.5 + ((i * 37 + Math.abs(h.v * 100)) % 10) / 26;
-        const gx = px + Math.cos(a) * rr * k;
-        const gy = py + Math.sin(a) * rr * k;
-        if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
-      }
-      ctx.closePath();
-      ctx.fillStyle = `rgba(2,2,4,${0.96 * alpha})`;
-      ctx.fill();
-      ctx.strokeStyle = `rgba(255,${h.hot ? 130 : 80},50,${0.16 * alpha})`;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(px, py, 0, px, py, rr);
-      g.addColorStop(0, `rgba(255,${h.hot ? 170 : 90},60,${0.42 * alpha})`);
-      g.addColorStop(0.55, `rgba(255,80,30,${0.16 * alpha})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(px, py, rr, 0, Math.PI * 2); ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    ctx.restore();
-  }
-
-  if (o.flash > 0.02) {
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha * Math.min(0.19, o.flash * 0.2);
-    ctx.fillStyle = '#fff6e4';
-    for (const item of list) {
-      const f = item.f;
-      const first = proj[f.i[0]];
-      ctx.beginPath();
-      ctx.moveTo(first.x, first.y);
-      for (let k = 1; k < f.i.length; k++) {
-        const p = proj[f.i[k]];
-        ctx.lineTo(p.x, p.y);
-      }
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  ctx.restore();
+  return {
+    group,
+    hitMesh,
+    materials,
+    armorPlates,
+    gyroRings,
+    innerCore,
+    orbitShards,
+    footRing,
+    steamNozzles,
+    shape,
+    dispose() {
+      for (const g of disposablesGeo) g.dispose();
+      for (const m of disposablesMat) m.dispose();
+    },
+  };
 }

@@ -21,6 +21,9 @@ window.addEventListener('unhandledrejection', (e) => fatal(String((e && e.reason
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('scene');
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+});
 const renderer = new Renderer(canvas);
 const audio = new AudioEngine();
 const storage = (() => { try { return window.localStorage; } catch (e) { return null; } })();
@@ -274,6 +277,10 @@ if (jump >= 1 && Number.isFinite(hpFracParam) && hpFracParam > 0 && hpFracParam 
   const f = clamp(hpFracParam, 0.02, 0.99);
   game.target.hp = Math.max(1, Math.round(game.target.maxHp * f));
   game.target.stage = f <= 0.2 ? 4 : f <= 0.4 ? 3 : f <= 0.6 ? 2 : 1;
+  if (game.target.wall) {
+    game.target.phase = f <= BASE.wallPhaseAt[1] ? 2 : f <= BASE.wallPhaseAt[0] ? 1 : 0;
+  }
+  renderer.prepare(game);
 }
 const labTab = params.get('lab');
 if (labTab) {
