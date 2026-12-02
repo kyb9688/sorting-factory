@@ -28,7 +28,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v15.2';
+const VER = process.env.SF_VER || '20261202v15.2b';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
@@ -309,12 +309,12 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
 
 // ═══════════════════════════════════════════════════════ A. 버전/화면 골격
 {
-  eq('A1 VERSION이 v15.2다', VERSION, '20261202v15.2');
+  eq('A1 VERSION이 v15.2다', VERSION, '20261202v15.2b');
   const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js'];
-  check('A2 모든 배포 파일에 ?v=20261202v15.2 캐시버스터', files.every((f) => {
+  check('A2 모든 배포 파일에 ?v=20261202v15.2b 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
-    return src.indexOf('20261202v15.2') >= 0;
-  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15.2') < 0).join(','));
+    return src.indexOf('20261202v15.2b') >= 0;
+  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15.2b') < 0).join(','));
   check('A3 옛 태그(20261202v14.9)가 남지 않았다', files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v14.9') < 0));
   const html = readFileSync(join(REPO, 'index.html'), 'utf8');
   check('A4 index.html이 scene·treeCanvas 캔버스를 가진다', html.indexOf('id="scene"') >= 0 && html.indexOf('id="treeCanvas"') >= 0);
@@ -1510,7 +1510,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   check('O6 정산 720p 컴팩트 CSS가 있다', /@media \(max-height: 780px\)/.test(css) && /\.st-body\s*\{[^}]*grid-template-columns/.test(css));
   check('O7 정산 카드가 넘치지 않게 고정된다', /\.settle-card\s*\{[^}]*max-height: calc\(100vh - 28px\)/.test(css) && /overflow: hidden/.test(css));
   check('O8 증강 카드가 2단 오른쪽에서 세로로 쌓인다', /\.st-right \.sa-cards\s*\{\s*grid-template-columns: 1fr/.test(css));
-  check('O9 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v15.2') >= 0 && html.indexOf('20261202v15.2') >= 0);
+  check('O9 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v15.2b') >= 0 && html.indexOf('20261202v15.2b') >= 0);
   check('O10 game.js가 config 외 모듈에 의존하지 않는다', !/from '\.\/(render|ui|tree|audio)/.test(src));
   check('O11 옛 v14 잭팟/보스 코드가 살아 있다', /overflowBowl/.test(src) && /spawnBoss/.test(src) && /rollAugments/.test(src));
   check('O12 노드 55개가 데이터에 있다', (cfg.match(/id: '/g) || []).length >= 55, 'ids=' + (cfg.match(/id: '/g) || []).length);

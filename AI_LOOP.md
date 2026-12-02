@@ -14,7 +14,7 @@ TURN: AGY_FEEDBACK
 LAST_UPDATED_BY: PICKLE
 LAST_UPDATED_AT: 2026-12-02 10:30 KST
 BASE_COMMIT: v15.2 2H BALANCE (총 플레이 2시간 볼륨 · 경제/비용 곡선 전면 재조정)
-LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v15.2)
+LIVE: https://kyb9688.github.io/sorting-factory/  (?v=20261202v15.2b)
 QA: node test/qa.mjs → PASS 312 / FAIL 0  (ALL GREEN)
 BALANCE: node test/balance-sim.mjs → 118.2분 · 98런 · 55/55
 BACKUP: backup/before-v15.2-balance (v15.1 672d968) · backup/before-v15.1-swipe (v15 146f408)
@@ -67,6 +67,7 @@ BACKUP: backup/before-v15.2-balance (v15.1 672d968) · backup/before-v15.1-swipe
 - **노드 툴팁 수치 전면 정정** — 바뀐 값(공급 +2~5알/초, 기믹 +0.2~0.8%, 피버 ×2→×3)에 설명을 맞췄다.
 - **저장 키를 `sssort.v152`로 분리** — v15.1의 6분 완주 세이브가 새 2시간 곡선을 건너뛰지 않게 새 저장으로 시작한다
   (예전 키는 지우지 않고 그대로 둔다).
+- **캐시버스터 `20261202v15.2b`** — 조정 중에 여러 v15.2 빌드가 같은 URL로 올라가 브라우저가 옛 빌드를 물고 있을 수 있어, 최종 빌드에만 붙는 값을 따로 뒀다.
 - **웨이브 목표**: 34×1.34^n → **스테이지 물량 × 0.55 × 1.28^n**(한 웨이브 10~15초).
 - **런 길이**: 시간 연장 +5/6/8 → +4/5/6초, 모래시계 연장 상한 22 → 14초 → 초반 35초 · 후반 65~75초.
 - **비용 곡선**: 55노드 총 330만 → **727만 마력**, 최저 890(정밀 핀셋) ~ 최고 71만(기믹 공명).

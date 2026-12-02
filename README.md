@@ -172,7 +172,7 @@ test/balance-sim.mjs 2시간 볼륨 시뮬레이터 — 진행 전체·파워 �
 ```
 
 ## 배포
-`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v15.2`을
+`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v15.2b`을
 `index.html`·`src/*.js`·`test/qa.mjs`에서 일괄 갱신한다.
 
 ## AI 루프
