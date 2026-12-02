@@ -20,7 +20,7 @@
 // 이 파일은 게임의 모든 '숫자와 데이터'를 담는다. game.js(시뮬레이션),
 // render.js(그리기), ui.js(화면), tree.js(노드 별자리)가 여기서만 값을 읽는다.
 
-export const VERSION = '20261202v16';
+export const VERSION = '20261202v16b';
 export const VERSION_LABEL = 'v16 · CHAOS & SYNERGY';
 export const SAVE_KEY = 'sssort.v16';
 export const SAVE_VERSION = 16;

@@ -310,9 +310,9 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
 
 // ═══════════════════════════════════════════════════════ A. 버전/화면 골격
 {
-  eq('A1 VERSION이 v16이다', VERSION, '20261202v16');
+  eq('A1 VERSION이 v16이다', VERSION, '20261202v16b');
   const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js', 'src/audio.js'];
-  check('A2 모든 배포 파일에 ?v=20261202v16 캐시버스터', files.every((f) => {
+  check('A2 모든 배포 파일에 ?v=20261202v16b 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
     return src.indexOf('20261202v16') >= 0;
   }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v16') < 0).join(','));
