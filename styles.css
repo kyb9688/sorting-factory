@@ -281,7 +281,7 @@ html, body {
 
 /* ══════════════════════════ 정산 ══════════════════════════ */
 .res-wrap {
-  min-width: 460px; text-align: center;
+  min-width: 520px; text-align: center;
   padding: 40px 46px 34px;
   background: linear-gradient(180deg, rgba(20, 25, 34, 0.96), rgba(8, 10, 14, 0.98));
   border: 1px solid var(--line2);
@@ -374,7 +374,7 @@ html, body {
 /* 배선도 */
 .grid-wrap { display: flex; flex-direction: column; align-items: center; gap: 20px; }
 .grid-board {
-  position: relative; width: min(58vh, 480px); height: min(58vh, 480px);
+  position: relative; width: min(64vh, 560px); height: min(64vh, 560px);
   background: radial-gradient(circle at 50% 50%, rgba(20, 26, 36, 0.6), rgba(6, 8, 11, 0.4));
   border: 1px solid var(--line); border-radius: 10px;
 }
@@ -428,16 +428,17 @@ html, body {
 /* 시련 */
 .contract-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; width: min(1020px, 100%); }
 .contract-card {
-  padding: 16px 14px; border: 1px solid var(--line); border-radius: 6px;
-  background: linear-gradient(180deg, rgba(20, 25, 33, 0.85), rgba(9, 11, 15, 0.9));
-  cursor: pointer; color: var(--dim); display: flex; flex-direction: column; gap: 6px;
+  padding: 15px 16px 14px; border: 1px solid var(--line); border-radius: 6px;
+  background: linear-gradient(180deg, rgba(22, 27, 36, 0.9), rgba(9, 11, 15, 0.92));
+  cursor: pointer; color: var(--dim); display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  text-align: left; min-height: 112px;
   transition: border-color 0.15s ease, transform 0.15s ease;
 }
 .contract-card:hover { transform: translateY(-2px); border-color: rgba(255, 107, 92, 0.5); }
-.contract-card .cc-top { display: flex; align-items: center; gap: 8px; }
+.contract-card .cc-top { display: flex; align-items: center; gap: 8px; width: 100%; }
 .contract-card .cc-glyph { font-size: 17px; color: var(--danger); }
 .contract-card .cc-name { font-size: 12px; color: var(--ink); }
-.contract-card .cc-desc { font-size: 10px; color: var(--faint); }
+.contract-card .cc-desc { font-size: 10.5px; color: var(--faint); line-height: 1.45; }
 .contract-card .cc-reward { font-family: var(--serif); font-size: 10px; color: var(--gold); margin-top: auto; }
 .contract-card.on { border-color: rgba(255, 120, 90, 0.65); background: rgba(44, 18, 14, 0.55); box-shadow: 0 0 24px rgba(255, 90, 60, 0.1); }
 .contract-card.locked { opacity: 0.32; cursor: default; }
