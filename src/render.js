@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3g';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3g';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3h';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3h';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -641,8 +641,9 @@ export class Renderer {
     const t = this.t;
     const pulse = 0.78 + Math.sin(t * 0.55) * 0.22;
     // 그라디언트는 보스가 바뀔 때만 새로 만든다 (매 프레임 생성은 비싸다)
-    if (!this._ambGrad || this._ambKey !== tier.id) {
-      this._ambKey = tier.id;
+    const ambKey = tier.id + ':' + Math.round(this.cx) + ':' + Math.round(this.cy) + ':' + Math.round(this.baseR);
+    if (!this._ambGrad || this._ambKey !== ambKey) {
+      this._ambKey = ambKey;
       const rg = c.createRadialGradient(this.cx, this.cy + this.baseR * 0.1, 0, this.cx, this.cy, this.baseR * 3.4);
       rg.addColorStop(0, tier.ambient || 'rgba(120,150,190,0.10)');
       rg.addColorStop(0.55, 'rgba(0,0,0,0)');

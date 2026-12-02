@@ -380,9 +380,9 @@ export function drawMesh(ctx, mesh, o) {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  if (o.flash > 0.01) {
+  if (o.flash > 0.02) {
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha * Math.min(0.3, o.flash * 0.28);
+    ctx.globalAlpha = alpha * Math.min(0.19, o.flash * 0.2);
     ctx.fillStyle = '#fff6e4';
     for (const item of list) {
       const f = item.f;
