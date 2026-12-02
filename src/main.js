@@ -1,13 +1,13 @@
 // MONOLITH BREAKER — 부트 · 입력 · 메인 루프
 //
-// 마우스 하나로 전부 한다. 드래그=참격, 클릭=타격, 홀드=관통.
-// 1·2·3 무기, Tab 전환, Esc 멈춤, M 소리.
+// 마우스 하나로 전부 한다. 길게 긋기=참격, 클릭=타격, 누르고 있기=관통.
+// 1·2·3 무기, Tab 강화, Esc 멈춤, M 소리.
 
-import { Renderer } from './render.js?v=20261202steam1b';
-import { AudioEngine } from './audio.js?v=20261202steam1b';
-import { MonolithBreaker } from './game.js?v=20261202steam1b';
-import { UI } from './ui.js?v=20261202steam1b';
-import { clamp, tierForRound, CARDS, pickCards, roundLimit } from './config.js?v=20261202steam1b';
+import { Renderer } from './render.js?v=20261203v2';
+import { AudioEngine } from './audio.js?v=20261203v2';
+import { MonolithBreaker } from './game.js?v=20261203v2';
+import { UI } from './ui.js?v=20261203v2';
+import { clamp, tierForRound, STARS, BASE } from './config.js?v=20261203v2';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -70,6 +70,7 @@ canvas.addEventListener('pointerdown', (e) => {
   game.setPointer(p.x, p.y);
   lastPt = p;
   dragging = true;
+  game.stroke = { x1: p.x, y1: p.y, x2: p.x, y2: p.y, len: 0 };
   if (game.mode !== 'run') return;
   if (game.weapon === 'hammer') game.strike(p.x, p.y);
   else if (game.weapon === 'drill') game.setHolding(true);
@@ -81,12 +82,14 @@ canvas.addEventListener('pointermove', (e) => {
   if (!dragging || game.mode !== 'run') return;
   if (game.weapon === 'blade') {
     const d = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
-    if (d > 6) {
-      const steps = Math.ceil(d / 18);
+    if (d > 4) {
+      const steps = Math.max(1, Math.ceil(d / 14));
       for (let i = 1; i <= steps; i++) {
         const t0 = (i - 1) / steps, t1 = i / steps;
-        game.slash(lastPt.x + (p.x - lastPt.x) * t0, lastPt.y + (p.y - lastPt.y) * t0,
-          lastPt.x + (p.x - lastPt.x) * t1, lastPt.y + (p.y - lastPt.y) * t1);
+        game.slash(
+          lastPt.x + (p.x - lastPt.x) * t0, lastPt.y + (p.y - lastPt.y) * t0,
+          lastPt.x + (p.x - lastPt.x) * t1, lastPt.y + (p.y - lastPt.y) * t1,
+        );
       }
       lastPt = p;
     }
@@ -98,6 +101,13 @@ canvas.addEventListener('pointermove', (e) => {
 function release() {
   if (!dragging) return;
   dragging = false;
+  const st = game.stroke;
+  if (st && game.weapon === 'blade') {
+    const c = game.chord(st.x1, st.y1, st.x2, st.y2);
+    if (!c.hit && st.len > 30) game.events.push({ type: 'slash', x1: st.x1, y1: st.y1, x2: st.x2, y2: st.y2, hit: false });
+    else game.endStroke();
+  }
+  game.stroke = null;
   game.setHolding(false);
 }
 canvas.addEventListener('pointerup', release);
@@ -129,15 +139,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'Tab') {
     e.preventDefault();
-    if (g.mode === 'run') g.cycleWeapon(1);
+    if (ui.labOpen) { ui.closeLab(); return; }
+    ui.openLab(g.mode === 'run' || g.mode === 'break' ? 'run' : (g.mode === 'results' ? 'results' : 'title'));
     return;
   }
   if (k >= '1' && k <= '3') {
-    if (g.mode === 'forge') {
-      const i = Number(k) - 1;
-      if (g.pickCard(i)) audio.card();
-      return;
-    }
     if (g.mode !== 'run') return;
     const id = { 1: 'blade', 2: 'hammer', 3: 'drill' }[k];
     if (g.switchWeapon(id)) audio.ui(); else audio.error();
@@ -153,7 +159,6 @@ window.addEventListener('keydown', (e) => {
     if (ui.labOpen) { ui.closeLab(); return; }
     if (g.mode === 'title') { audio.ui(); ui.startRun(); return; }
     if (g.mode === 'results') { audio.ui(); ui.startRun(); return; }
-    if (g.mode === 'forge') { e.preventDefault(); g.skipForge(); return; }
     return;
   }
   if ((k === 'q' || k === 'Q') && g.paused) {
@@ -195,43 +200,43 @@ audio.setMuted(game.save.muted);
 ui.renderTitleMeta();
 ui.onMode('title');
 
-// 검증용 파라미터 (제품 기능 아님): ?round=12&time=90&cards=10&lab=grid&echoes=800
+// 검증용 파라미터 (제품 기능 아님): ?round=12&gold=900&cores=40&cards=…&lab=relics&hp=0.5
 const params = new URLSearchParams(location.search);
 const jump = Number(params.get('round'));
-const jumpTime = Number(params.get('time'));
-const cards = Number(params.get('cards'));
-const echoes = Number(params.get('echoes'));
-if (Number.isFinite(echoes) && echoes > 0) { game.save.echoes = echoes; ui.renderTitleMeta(); }
+const jumpGold = Number(params.get('gold'));
+const jumpCores = Number(params.get('coins') || params.get('cores'));
+const jumpStars = Number(params.get('stars'));
+const jumpRebirth = Number(params.get('rebirths'));
+if (Number.isFinite(jumpCores) && jumpCores > 0) { game.save.cores = jumpCores; ui.renderTitleMeta(); }
+if (Number.isFinite(jumpRebirth) && jumpRebirth > 0) { game.save.rebirths = jumpRebirth; game.resetStats(); }
 if (jump >= 1) {
   const r = clamp(Math.floor(jump), 1, 999);
-  const rtier = tierForRound(r);
-  // 시작 라운드부터 지금까지의 카드 성장을 대충 재현한다 (검증용)
   ui.startRun();
   game.round = r;
-  game.timeMax = Number.isFinite(jumpTime) && jumpTime > 0 ? jumpTime : roundLimit(r, game.stats.timeMul);
-  game.timeLeft = game.timeMax;
-  if (Number.isFinite(cards) && cards > 0) {
-    const rng = Math.random;
-    for (let i = 0; i < cards; i++) {
-      const opts = pickCards(Math.max(2, r), game.stats, rng, 1);
-      if (opts[0]) { opts[0].apply(game.stats); game.owned[opts[0].id] = (game.owned[opts[0].id] || 0) + 1; }
+  if (Number.isFinite(jumpGold) && jumpGold > 0) game.gold = jumpGold;
+  if (Number.isFinite(jumpStars) && jumpStars > 0) {
+    // 검증용 — 별자리를 균등하게 켜 둔 상태
+    for (let i = 0; i < jumpStars; i++) {
+      const node = STARS[i % STARS.length];
+      game.stars[node.id] = Math.min(node.max, (game.stars[node.id] || 0) + 1);
+      if ((i + 1) % STARS.length === 0) break;
     }
+    game.resetStats();
   }
+  game.timeMax = game.stats ? Math.min(BASE.runTimeCap, BASE.runTime + BASE.timeNode * (game.stars.time || 0) + 0.5 * Math.min(20, game.save.rebirths || 0)) : BASE.runTime;
+  game.timeLeft = game.timeMax;
   game.spawnTarget(r);
   game.timeLeft = game.timeMax;
-  ui.showBanner(`ROUND ${r}`, rtier.tag, 1200);
+  ui.showBanner(`${r}라운드`, tierForRound(r).kr, 1200);
 }
 if (params.get('dev') === '1') {
-  // 검증용 샘플 상태 (제품 기능 아님)
-  game.save.echoes = Math.max(game.save.echoes, 900);
-  game.save.best.round = 40;
+  game.save.cores = Math.max(game.save.cores, 120);
+  game.save.best.round = 45;
   game.save.chips = ['blade-hammer', 'hammer-drill', 'blade-drill', 'hammer-orbital'];
   game.save.links = ['blade-hammer', 'hammer-drill'];
   game.save.relics = ['heart', 'smith', 'eye', 'hourglass', 'shard', 'coil'];
   game.save.equipped = ['heart', 'smith', 'eye'];
-  game.save.lab.power = 3;
-  game.save.lab.edge = 2;
-  game.save.lab.orbit = 1;
+  game.save.rebirths = 6;
   game.save.seenContracts = { hurry: true, titan: true };
   game.save.contracts = ['hurry'];
   game.resetStats();
@@ -239,20 +244,14 @@ if (params.get('dev') === '1') {
 }
 const hpFracParam = Number(params.get('hp'));
 if (jump >= 1 && Number.isFinite(hpFracParam) && hpFracParam > 0 && hpFracParam < 1 && game.target) {
-  // 검증용: 손상된 상태의 균열·장갑 탈락을 확인한다
   const f = clamp(hpFracParam, 0.02, 0.99);
   game.target.hp = Math.max(1, Math.round(game.target.maxHp * f));
   game.target.stage = f <= 0.2 ? 4 : f <= 0.4 ? 3 : f <= 0.6 ? 2 : 1;
-  game.target.crack = 1 - f;
-  if (game.target.tier.id === 'fusor') {
-    const alive = 4 - Math.min(4, game.target.stage);
-    for (let i = 0; i < 4; i++) if (renderer.deco && renderer.deco.plates) renderer.deco.plates[i].gone = i >= alive;
-  }
 }
 const labTab = params.get('lab');
 if (labTab) {
-  ui.openLab('title');
-  ui.tab = ['stars', 'grid', 'relics', 'contracts'].includes(labTab) ? labTab : 'stars';
+  ui.openLab(jump >= 1 ? 'run' : 'title');
+  ui.tab = ['stars', 'relics', 'grid', 'rebirth', 'contracts'].includes(labTab) ? labTab : 'stars';
   ui.renderLab();
 }
 
@@ -260,4 +259,4 @@ requestAnimationFrame(loop);
 
 window.addEventListener('beforeunload', () => game.saveGame());
 document.addEventListener('visibilitychange', () => { if (document.hidden) game.saveGame(); });
-setInterval(() => { if (game.mode === 'run' || game.mode === 'forge') game.saveGame(); }, 15000);
+setInterval(() => { if (game.mode === 'run' || game.mode === 'break') game.saveGame(); }, 15000);

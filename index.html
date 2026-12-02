@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>MONOLITH BREAKER · 모노리스 브레이커</title>
-<meta name="description" content="거대한 하나를 부순다. 약점을 꿰뚫고, 피버로 터뜨리고, 환생으로 더 깊이 — MONOLITH BREAKER." />
+<meta name="description" content="거대한 하나를 부순다. 칼날로 가로질러 베고, 골드로 별을 켜고, 코어로 유물을 뽑는다 — MONOLITH BREAKER." />
 <meta name="theme-color" content="#07080b" />
 <meta property="og:title" content="MONOLITH BREAKER" />
 <meta property="og:description" content="거대한 하나를 부순다. 끝없이." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=IBM+Plex+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261202steam1c" />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=IBM+Plex+Sans+KR:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css?v=20261203v2" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307080b'/%3E%3Cpath d='M32 8 L50 20 L46 52 L18 52 L14 20 Z' fill='%23293240' stroke='%23ffd98a' stroke-width='2'/%3E%3Cpath d='M32 16 L38 34 L34 46 L26 40 L28 28 Z' fill='none' stroke='%235fe6ff' stroke-width='1.6'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -20,108 +20,108 @@
     <canvas id="scene"></canvas>
   </main>
 
-  <!-- ══════════ HUD ══════════ -->
+  <!-- ══════════ 상단 HUD ══════════ -->
   <div id="hud" class="hidden" aria-live="polite">
     <div class="hud-top">
       <div class="cap round">
-        <span class="k">ROUND</span>
+        <span class="k">라운드</span>
         <b id="roundNum">1</b>
-        <em id="tierTag">RUBBLE</em>
+        <em id="tierTag">잔해 덩어리</em>
       </div>
       <div class="cap timer" id="timerCap">
-        <b id="timeText">02:00</b>
+        <span class="k">남은 시간</span>
+        <b id="timeText">12.0초</b>
         <span class="bar"><s id="timeBar"></s></span>
       </div>
       <div class="cap power">
-        <span class="k">DPS</span>
+        <span class="k">초당 피해</span>
         <b id="dpsText">0</b>
       </div>
-      <div class="cap echoes">
-        <span class="k">✦</span>
-        <b id="echoText">0</b>
+      <div class="cap gold">
+        <span class="k">골드</span>
+        <b id="goldText">0</b>
+      </div>
+      <div class="cap cores">
+        <span class="k">코어</span>
+        <b id="coreText">0</b>
       </div>
     </div>
     <div class="fever" id="feverWrap">
       <div class="fever-fill" id="feverFill"></div>
-      <span class="fever-label" id="feverLabel">RESONANCE</span>
+      <span class="fever-label" id="feverLabel">공명</span>
     </div>
-    <div class="hud-bottom" id="weaponBar"></div>
+    <div class="hud-bottom">
+      <div id="weaponBar" class="weapon-bar"></div>
+      <div class="hud-keys">
+        <span><b>Tab</b> 강화</span>
+        <i></i>
+        <span><b>Esc</b> 멈춤</span>
+        <i></i>
+        <span><b>M</b> 소리</span>
+      </div>
+    </div>
   </div>
 
   <!-- ══════════ 타이틀 ══════════ -->
   <section id="title" class="overlay title">
     <div class="title-wrap">
-      <div class="kicker">AN INCREMENTAL MONOLITH BREAKER</div>
+      <div class="kicker">하나를 부수는 게임</div>
       <h1>MONOLITH<span>BREAKER</span></h1>
-      <p class="tagline">거대한 하나를 부순다.<br>부술수록 더 거대해진다.</p>
+      <p class="tagline">거대한 하나를 가로질러 벤다.<br>벨수록 더 거대해진다.</p>
       <div class="title-actions">
-        <button id="btnStart" class="big-btn"><span>출격</span><i>ENTER</i></button>
-        <button id="btnLabTitle" class="ghost-btn"><span>연구소</span><i id="titleEchoes">✦ 0</i></button>
+        <button id="btnStart" class="big-btn"><span>출격</span><i>엔터</i></button>
+        <button id="btnLabTitle" class="ghost-btn"><span>강화</span><i id="titleCores">코어 0</i></button>
       </div>
-      <div class="record" id="titleRecord">최고 기록 · ROUND 0</div>
+      <div class="record" id="titleRecord">최고 기록 · 0라운드</div>
       <div class="controls">
-        <span><b>드래그</b> 참격</span><i></i>
+        <span><b>길게 긋기</b> 참격</span><i></i>
         <span><b>클릭</b> 타격</span><i></i>
-        <span><b>홀드</b> 관통</span><i></i>
-        <span><b>1 2 3</b> 무기</span><i></i>
-        <span><b>M</b> 소리</span>
+        <span><b>누르고 있기</b> 관통</span><i></i>
+        <span><b>1 2 3</b> 무기</span>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 단련(카드) ══════════ -->
-  <section id="forge" class="overlay forge hidden">
-    <div class="forge-head">
-      <div class="fh-k">FORGE</div>
-      <div class="fh-round" id="forgeRound">ROUND 2</div>
-    </div>
-    <div class="cards" id="forgeCards"></div>
-    <div class="forge-foot">
-      <span class="hint">하나를 새긴다 <i>1 2 3</i></span>
-      <button id="btnSkip" class="skip-btn">건너뛰기 <i>ENTER</i></button>
-    </div>
-  </section>
-
-  <!-- ══════════ 정산 / 환생 ══════════ -->
+  <!-- ══════════ 정산 ══════════ -->
   <section id="results" class="overlay results hidden">
     <div class="res-wrap">
-      <div class="res-k">OVERHAUL</div>
-      <div class="res-round"><span>ROUND</span><b id="resRound">0</b></div>
-      <div class="res-best hidden" id="resBest">NEW RECORD</div>
-      <div class="res-reward"><i>✦</i><b id="resEchoes">0</b><span>잔향</span></div>
+      <div class="res-k">결산</div>
+      <div class="res-round"><span>도달 라운드</span><b id="resRound">0</b></div>
+      <div class="res-best hidden" id="resBest">최고 기록 갱신!</div>
+      <div class="res-reward"><i>❖</i><b id="resCores">0</b><span>코어</span></div>
       <div class="res-stats">
-        <div><span>DAMAGE</span><b id="resDamage">0</b></div>
-        <div><span>CRITS</span><b id="resCrits">0</b></div>
-        <div><span>TIME</span><b id="resTime">00:00</b></div>
+        <div><span>누적 피해</span><b id="resDamage">0</b></div>
+        <div><span>치명타</span><b id="resCrits">0</b></div>
+        <div><span>버틴 시간</span><b id="resTime">0초</b></div>
+        <div><span>번 골드</span><b id="resGold">0</b></div>
       </div>
       <div class="res-loot" id="resLoot"></div>
       <div class="res-actions">
-        <button id="btnLab" class="ghost-btn"><span>연구소</span><i id="labEchoesRes">✦ 0</i></button>
-        <button id="btnRetry" class="big-btn"><span>다시 도전</span><i>ENTER</i></button>
+        <button id="btnLab" class="ghost-btn"><span>강화</span><i id="labCoresRes">코어 0</i></button>
+        <button id="btnRetry" class="big-btn"><span>다시 도전</span><i>엔터</i></button>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 연구소 ══════════ -->
+  <!-- ══════════ 강화 (별자리 · 유물 · 배선도 · 환생 · 시련) ══════════ -->
   <section id="lab" class="overlay lab hidden">
     <div class="lab-wrap">
       <header class="lab-head">
         <div class="lh-left">
-          <div class="lh-k">RESEARCH</div>
-          <h2>연구소</h2>
+          <div class="lh-k">강화</div>
+          <h2>강화</h2>
         </div>
-        <nav class="lab-tabs" id="labTabs">
-          <button data-tab="stars" class="on"><i>✦</i><span>별자리</span></button>
-          <button data-tab="grid"><i>⌁</i><span>배선도</span></button>
-          <button data-tab="relics"><i>▣</i><span>유물</span></button>
-          <button data-tab="contracts"><i>✧</i><span>시련</span></button>
-        </nav>
-        <div class="lh-right"><i>✦</i><b id="labEchoes">0</b></div>
+        <nav class="lab-tabs" id="labTabs"></nav>
+        <div class="lh-right">
+          <span class="wallet gold"><i>◈</i><b id="labGold">0</b><em>골드</em></span>
+          <span class="wallet core"><i>❖</i><b id="labCores">0</b><em>코어</em></span>
+        </div>
       </header>
+      <div class="lab-guide" id="labGuide">이번 판에서 번 골드로 별을 켠다. 판이 끝나면 별은 다시 꺼진다.</div>
       <div class="lab-body" id="labBody"></div>
       <footer class="lab-foot">
-        <span class="lab-hint" id="labHint">노드를 눌러 영구 강화</span>
-        <button id="btnLabClose" class="ghost-btn"><span>돌아가기</span><i>ESC</i></button>
+        <span class="lab-hint" id="labHint">노드를 누르면 바로 강화된다</span>
+        <button id="btnLabClose" class="ghost-btn"><span>돌아가기</span><i>Esc</i></button>
       </footer>
     </div>
   </section>
@@ -129,20 +129,21 @@
   <!-- ══════════ 일시정지 ══════════ -->
   <section id="pause" class="overlay pause hidden">
     <div class="pause-wrap">
-      <div class="ph-k">PAUSED</div>
-      <h2>멈춤</h2>
+      <div class="ph-k">멈춤</div>
+      <h2>잠시 멈춤</h2>
       <div class="pause-actions">
-        <button id="btnResume" class="big-btn"><span>계속</span><i>ESC</i></button>
-        <button id="btnQuit" class="ghost-btn"><span>포기하고 정산</span><i>Q</i></button>
+        <button id="btnResume" class="big-btn"><span>계속</span><i>Esc</i></button>
+        <button id="btnQuit" class="ghost-btn"><span>포기하고 결산</span><i>Q</i></button>
       </div>
-      <div class="pause-note">포기해도 잔향은 남는다.</div>
+      <div class="pause-note">포기해도 코어는 남는다.</div>
     </div>
   </section>
 
+  <div id="tip" class="tip hidden"></div>
   <div id="banner" class="banner hidden"><b id="bannerMain"></b><span id="bannerSub"></span></div>
   <div id="toast" class="toast hidden"></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261202steam1b"></script>
+<script type="module" src="./src/main.js?v=20261203v2"></script>
 </body>
 </html>

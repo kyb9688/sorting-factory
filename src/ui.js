@@ -1,10 +1,12 @@
-// MONOLITH BREAKER — DOM UI (HUD · 단련 · 정산 · 연구소)
+// MONOLITH BREAKER — DOM UI (HUD · 강화 · 결산 · 일시정지)
+// 모든 문구는 한글. 영문은 게임 제목에만 남긴다.
 
 import {
-  TIERS, WEAPONS, WEAPON_ORDER, ORBITAL, LAB, LAB_BY_ID, RELICS, RELIC_BY_ID,
-  LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID, CONTRACTS_UNLOCK_ROUND,
-  tierForRound, labCost, relicSlots, echoGain, fmt, fmtTime, totalDps,
-} from './config.js?v=20261202steam1b';
+  WEAPONS, WEAPON_ORDER, ORBITAL, STARS, STAR_BY_ID, starCost,
+  RELICS, RELIC_BY_ID, LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
+  CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt,
+  BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost,
+} from './config.js?v=20261203v2';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -14,83 +16,103 @@ const el = (tag, cls, html) => {
   return e;
 };
 
+const TAB_GUIDE = {
+  stars: '이번 판에서 번 <b>골드</b>로 별을 켠다. 판이 끝나면 별은 다시 강하다가 꺼진다 — 매 판 새로 고른다.',
+  relics: '<b>코어</b>로 유물을 뽑는다. 유물은 영구히 남고, 장착한 것만 효과가 적용된다.',
+  grid: '벽 보스가 떨어뜨린 <b>칩셋</b>을 꽂아 두 무기를 서로 강화한다. 최대 6개.',
+  rebirth: '판이 끝나면 <b>자동으로 환생</b>한다 — 코어와 영구 피해를 남기고 다시 태어난다. 여기서 코어로 <b>영구 강화</b>를 산다.',
+  contracts: '<b>시련</b>은 다음 판을 더 위험하게 만들고 코어를 더 준다. 최대 3개.',
+};
+
 export class UI {
   constructor(game, audio) {
     this.game = game;
     this.audio = audio;
     this.labOpen = false;
-    this.labReturn = 'title';
+    this.labFrom = 'title';
     this.tab = 'stars';
     this.bannerT = 0;
     this.toastT = 0;
     this.lastMode = '';
     this.weaponCards = {};
+    this.tipTimer = 0;
+    this.unlockedSeen = {};
     this.dom = {
       hud: $('hud'), roundNum: $('roundNum'), tierTag: $('tierTag'),
       timeText: $('timeText'), timeBar: $('timeBar'), timerCap: $('timerCap'),
-      dpsText: $('dpsText'), echoText: $('echoText'),
+      dpsText: $('dpsText'), goldText: $('goldText'), coreText: $('coreText'),
       feverWrap: $('feverWrap'), feverFill: $('feverFill'), feverLabel: $('feverLabel'),
       weaponBar: $('weaponBar'),
-      title: $('title'), titleEchoes: $('titleEchoes'), titleRecord: $('titleRecord'),
-      forge: $('forge'), forgeCards: $('forgeCards'), forgeRound: $('forgeRound'),
-      results: $('results'), resRound: $('resRound'), resEchoes: $('resEchoes'),
-      resDamage: $('resDamage'), resCrits: $('resCrits'), resTime: $('resTime'),
-      resBest: $('resBest'), resLoot: $('resLoot'), labEchoesRes: $('labEchoesRes'),
-      lab: $('lab'), labBody: $('labBody'), labEchoes: $('labEchoes'),
-      labTabs: $('labTabs'), labHint: $('labHint'),
+      title: $('title'), titleCores: $('titleCores'), titleRecord: $('titleRecord'),
+      results: $('results'), resRound: $('resRound'), resCores: $('resCores'),
+      resDamage: $('resDamage'), resCrits: $('resCrits'), resTime: $('resTime'), resGold: $('resGold'),
+      resBest: $('resBest'), resLoot: $('resLoot'), labCoresRes: $('labCoresRes'),
+      lab: $('lab'), labBody: $('labBody'), labCores: $('labCores'), labGold: $('labGold'),
+      labTabs: $('labTabs'), labHint: $('labHint'), labGuide: $('labGuide'),
       pause: $('pause'), banner: $('banner'), bannerMain: $('bannerMain'), bannerSub: $('bannerSub'),
-      toast: $('toast'),
+      toast: $('toast'), tip: $('tip'),
     };
     this.buildWeaponBar();
+    this.buildTabs();
     this.bind();
   }
 
   bind() {
-    $('btnStart').addEventListener('click', () => { this.audio.ui(); this.startRun(); });
+    $('btnStart').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.startRun(); });
     $('btnRetry').addEventListener('click', () => { this.audio.ui(); this.startRun(); });
     $('btnLabTitle').addEventListener('click', () => { this.audio.ui(); this.openLab('title'); });
     $('btnLab').addEventListener('click', () => { this.audio.ui(); this.openLab('results'); });
     $('btnLabClose').addEventListener('click', () => { this.audio.ui(); this.closeLab(); });
-    $('btnSkip').addEventListener('click', () => { this.audio.ui(); this.game.skipForge(); });
     $('btnResume').addEventListener('click', () => { this.audio.ui(); this.closePause(); });
-    $('btnQuit').addEventListener('click', () => {
-      this.audio.ui();
-      this.closePause();
-      this.game.abandon();
-    });
-    this.dom.forgeCards.addEventListener('click', (e) => {
-      const card = e.target.closest('.card');
-      if (!card) return;
-      if (this.game.pickCard(Number(card.dataset.i))) this.audio.card();
-    });
+    $('btnQuit').addEventListener('click', () => { this.audio.ui(); this.closePause(); this.game.abandon(); });
+
     this.dom.labTabs.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-tab]');
       if (!b) return;
+      if (b.classList.contains('locked')) {
+        this.audio.error();
+        this.toast(b.dataset.need || '아직 열리지 않았다', 1500);
+        return;
+      }
       this.tab = b.dataset.tab;
       this.renderLab();
       this.audio.ui();
     });
+
     this.dom.labBody.addEventListener('click', (e) => {
       const star = e.target.closest('.star-node');
       if (star && this.tab === 'stars') {
+        if (this.game.mode !== 'run' && this.game.mode !== 'break') {
+          this.audio.error();
+          this.toast('출격해야 골드로 별을 켤 수 있다', 1600);
+          return;
+        }
         const id = star.dataset.id;
-        if (this.game.buyLab(id)) { this.audio.buy(); this.renderLab(); this.renderTitleMeta(); }
+        if (this.game.buyStar(id)) { this.audio.buy(); this.renderLab(); this.syncHud(); }
         else { this.audio.error(); this.bump(star); }
-        return;
-      }
-      const chip = e.target.closest('.chip');
-      if (chip && this.tab === 'grid') {
-        const id = chip.dataset.id;
-        if (chip.classList.contains('equipped')) { this.game.unsocketLink(id); this.audio.ui(); this.renderLab(); }
-        else if (this.game.socketLink(id)) { this.audio.buy(); this.renderLab(); }
-        else this.audio.error();
         return;
       }
       const relic = e.target.closest('.relic-card');
       if (relic && this.tab === 'relics') {
         const id = relic.dataset.id;
+        if (!this.game.save.relics.includes(id)) { this.audio.error(); return; }
         if (this.game.toggleRelic(id)) { this.audio.ui(); this.renderLab(); }
         else { this.audio.error(); this.bump(relic); }
+        return;
+      }
+      const draw = e.target.closest('#btnDraw');
+      if (draw && this.tab === 'relics') {
+        const r = this.game.drawRelic();
+        if (r.ok) { this.audio.relic(); this.renderLab(); this.toast(`유물 · ${r.relic.kr}`, 1800); }
+        else { this.audio.error(); this.toast(r.reason === '모두 모았다' ? '모든 유물을 모았다' : '코어가 모자란다', 1500); }
+        return;
+      }
+      const chip = e.target.closest('.chip');
+      if (chip && this.tab === 'grid' && chip.dataset.id) {
+        const id = chip.dataset.id;
+        if (chip.classList.contains('equipped')) { this.game.unsocketLink(id); this.audio.ui(); this.renderLab(); }
+        else if (this.game.socketLink(id)) { this.audio.buy(); this.renderLab(); }
+        else this.audio.error();
         return;
       }
       const cc = e.target.closest('.contract-card');
@@ -98,29 +120,75 @@ export class UI {
         const id = cc.dataset.id;
         if (this.game.toggleContract(id)) { this.audio.ui(); this.renderLab(); }
         else { this.audio.error(); this.bump(cc); }
+        return;
+      }
+      const perma = e.target.closest('.perma-card');
+      if (perma && this.tab === 'rebirth') {
+        const id = perma.dataset.perma;
+        if (this.game.buyPerma(id)) { this.audio.buy(); this.renderLab(); }
+        else { this.audio.error(); this.bump(perma); }
+        return;
+      }
+      const rb = e.target.closest('#btnRebirth');
+      if (rb && this.tab === 'rebirth') {
+        if (!this.game.canRebirth()) { this.audio.error(); return; }
+        const ok = this.game.rebirth();
+        if (ok) {
+          this.closeLab();
+          this.toast(`환생 · ${ok.rebirths}회 · 코어 +${fmt(ok.bonus)}`, 2200);
+        }
+        return;
       }
     });
+
+    // 툴팁
+    this.dom.labBody.addEventListener('mousemove', (e) => {
+      const host = e.target.closest('[data-tip]');
+      if (!host) { this.hideTip(); return; }
+      const html = host.getAttribute('data-tip');
+      if (this.dom.tip.dataset.owner !== (host.dataset.id || '')) {
+        this.dom.tip.innerHTML = html;
+        this.dom.tip.dataset.owner = host.dataset.id || '';
+      }
+      this.dom.tip.classList.remove('hidden');
+      const pad = 18;
+      const r = this.dom.tip.getBoundingClientRect();
+      let x = e.clientX + pad;
+      let y = e.clientY + pad;
+      if (x + r.width > window.innerWidth - 12) x = e.clientX - r.width - pad;
+      if (y + r.height > window.innerHeight - 12) y = e.clientY - r.height - pad;
+      this.dom.tip.style.left = Math.max(8, x) + 'px';
+      this.dom.tip.style.top = Math.max(8, y) + 'px';
+    });
+    this.dom.labBody.addEventListener('mouseleave', () => this.hideTip());
+  }
+
+  hideTip() {
+    this.dom.tip.classList.add('hidden');
+    this.dom.tip.dataset.owner = '';
   }
 
   bump(node) {
-    node.animate([{ transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 180 });
+    node.classList.add('bump');
+    setTimeout(() => node.classList.remove('bump'), 200);
   }
 
   startRun() {
-    this.game.startRun();
     this.hideAll();
+    this.game.startRun();
     this.dom.hud.classList.remove('hidden');
     this.dom.hud.classList.add('show');
-    this.syncWeaponBar(true);
+    this.syncWeaponBar();
     const tier = tierForRound(this.game.round);
-    this.showBanner(`ROUND ${this.game.round}`, tier.tag, 1200);
+    this.showBanner(`${this.game.round}라운드`, tier.kr, 950);
   }
 
   hideAll() {
-    for (const k of ['title', 'forge', 'results', 'lab', 'pause']) this.dom[k].classList.add('hidden');
+    for (const k of ['title', 'results', 'lab', 'pause']) this.dom[k].classList.add('hidden');
     this.dom.hud.classList.add('hidden');
     this.dom.hud.classList.remove('show');
     this.labOpen = false;
+    this.hideTip();
   }
 
   // ───────────────────────────────────────────── HUD
@@ -134,7 +202,7 @@ export class UI {
       card.dataset.id = id;
       card.innerHTML = `
         <div class="wc-top"><span class="key">${w.key || '—'}</span><span class="glyph">${w.glyph}</span><span class="name">${w.kr}</span></div>
-        <span class="en">${w.en}</span>
+        <span class="en">${isOrb ? '주위를 돈다' : w.hint}</span>
         <div class="lvl"></div>`;
       if (!isOrb) {
         card.addEventListener('click', () => {
@@ -157,18 +225,18 @@ export class UI {
       card.classList.toggle('locked', !unlocked);
       card.classList.toggle('sealed', sealed);
       card.classList.toggle('active', g.weapon === id && unlocked && !sealed);
-      const en = card.querySelector('.en');
-      en.textContent = sealed ? 'SEALED' : unlocked ? WEAPONS[id].en : `R${WEAPONS[id].unlockRound}`;
+      const sub = card.querySelector('.en');
+      sub.textContent = sealed ? '봉인됨' : unlocked ? WEAPONS[id].hint : `${WEAPONS[id].unlockRound}라운드에 해금`;
       const lv = card.querySelector('.lvl');
-      const n = (g.owned && g.owned[id]) || 0;
+      const n = (g.stars && g.stars[id]) || 0;
       lv.innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, n) ? 'on' : ''}"></i>`).join('');
     }
     const orb = this.weaponCards.orbital;
     if (orb) {
       const unlocked = g.round >= ORBITAL.unlockRound && g.stats.orbitalBlades > 0;
-      orb.classList.toggle('locked', !unlocked);
+      orb.classList.toggle('locked', !unlocked && g.round < ORBITAL.unlockRound);
       orb.classList.toggle('active', unlocked);
-      orb.querySelector('.en').textContent = unlocked ? `×${g.stats.orbitalBlades}` : `R${ORBITAL.unlockRound}`;
+      orb.querySelector('.en').textContent = unlocked ? `${g.stats.orbitalBlades}기 회전` : `${ORBITAL.unlockRound}라운드에 해금`;
       orb.querySelector('.lvl').innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, g.stats.orbitalBlades) ? 'on' : ''}"></i>`).join('');
     }
   }
@@ -178,18 +246,19 @@ export class UI {
     const tier = g.target ? g.target.tier : tierForRound(g.round);
     this.dom.roundNum.textContent = g.round;
     const wall = g.target && g.target.wall;
-    this.dom.tierTag.textContent = wall ? `WALL · ${tier.tag}` : tier.tag;
+    this.dom.tierTag.textContent = wall ? `${tier.kr} · 벽` : tier.kr;
     this.dom.tierTag.style.color = wall ? '#ff8a5c' : '';
-    this.dom.timeText.textContent = fmtTime(g.timeLeft);
-    const frac = Math.max(0, Math.min(1, g.timeLeft / Math.max(1, g.timeMax)));
+    this.dom.timeText.textContent = g.timeLeft.toFixed(1) + '초';
+    const frac = g.timeFrac;
     this.dom.timeBar.style.width = (frac * 100).toFixed(1) + '%';
-    this.dom.timerCap.classList.toggle('low', g.timeLeft <= 12);
+    this.dom.timerCap.classList.toggle('low', g.timeLeft <= 3.2);
     this.dom.dpsText.textContent = fmt(g.dps);
-    this.dom.echoText.textContent = fmt(g.save.echoes);
+    this.dom.goldText.textContent = fmt(g.gold);
+    this.dom.coreText.textContent = fmt(g.save.cores);
     const f = g.feverOn ? 100 : g.fever;
     this.dom.feverFill.style.width = f.toFixed(1) + '%';
     this.dom.feverWrap.classList.toggle('on', g.feverOn);
-    this.dom.feverLabel.textContent = g.feverOn ? 'OVERDRIVE' : 'RESONANCE';
+    this.dom.feverLabel.textContent = g.feverOn ? '공명 폭주' : '공명';
     this.syncWeaponBar();
     const active = this.weaponCards[g.weapon];
     if (active) {
@@ -197,61 +266,46 @@ export class UI {
       if (w) {
         let bar = active.querySelector('.cd');
         if (!bar) { bar = el('div', 'cd'); active.appendChild(bar); }
-        const max = w.cd / (g.stats.speed || 1);
+        const max = Math.max(0.01, w.cd / (g.stats.speed || 1));
         bar.style.width = Math.max(0, Math.min(1, (g.cd[g.weapon] || 0) / max)) * 100 + '%';
       }
     }
   }
 
-  // ───────────────────────────────────────────── 단련
-  showForge() {
-    const g = this.game;
-    const f = g.forge;
-    if (!f) return;
-    this.dom.forge.classList.remove('hidden');
-    this.dom.forgeRound.textContent = `ROUND ${g.round}`;
-    this.dom.forgeCards.innerHTML = f.options.map((card, i) => {
-      const owned = (g.owned[card.id] || 0);
-      return `
-      <button class="card ${['crit', 'rupture', 'orbit', 'link'].includes(card.id) ? 'rare' : ''}" data-i="${i}">
-        ${owned ? `<span class="c-owned">×${owned}</span>` : ''}
-        <span class="c-glyph">${card.glyph}</span>
-        <div class="c-name">${card.kr}</div>
-        <div class="c-en">${card.en}</div>
-        <div class="c-desc">${card.desc}</div>
-        <span class="c-key">${i + 1}</span>
-      </button>`;
-    }).join('');
-  }
-
-  // ───────────────────────────────────────────── 정산
+  // ───────────────────────────────────────────── 결산
   showResults(r) {
     const res = r || this.game.lastResult;
     if (!res) return;
     this.hideAll();
     this.dom.results.classList.remove('hidden');
-    this.dom.resRound.textContent = res.cleared || res.round;
-    this.dom.resEchoes.textContent = fmt(res.gained);
+    this.dom.resRound.textContent = res.round;
+    this.dom.resCores.textContent = fmt(res.cores);
     this.dom.resDamage.textContent = fmt(res.damage);
     this.dom.resCrits.textContent = fmt(res.crits);
-    this.dom.resTime.textContent = fmtTime(res.time || 0);
+    this.dom.resTime.textContent = res.time.toFixed(1) + '초';
+    this.dom.resGold.textContent = fmt(res.gold);
     this.dom.resBest.classList.toggle('hidden', !res.best);
-    this.dom.labEchoesRes.textContent = `✦ ${fmt(res.echoes)}`;
+    this.dom.labCoresRes.textContent = `코어 ${fmt(res.totalCores)}`;
     const loot = [];
-    if (res.loot) {
-      if (res.loot.relic) loot.push(`<span class="loot"><i>▣</i>${res.loot.relic.kr}</span>`);
-      if (res.loot.chip) loot.push(`<span class="loot"><i>⌁</i>${LINK_BY_ID[res.loot.chip] ? LINK_BY_ID[res.loot.chip].kr : '칩셋'}</span>`);
-    }
-    if (!loot.length) loot.push(`<span class="loot"><i>✦</i>${fmt(res.echoes)} 보유</span>`);
+    loot.push(`<span class="loot"><i>❖</i>보유 코어 ${fmt(res.totalCores)}</span>`);
+    loot.push(`<span class="loot"><i>❂</i>환생 ${res.rebirths}회${res.autoRebirth ? ` (+${fmt(res.autoRebirth)} 코어)` : ''}</span>`);
+    if (this.game.save.relics.length) loot.push(`<span class="loot"><i>▣</i>유물 ${this.game.save.relics.length}종</span>`);
     this.dom.resLoot.innerHTML = loot.join('');
   }
 
-  // ───────────────────────────────────────────── 연구소
+  // ───────────────────────────────────────────── 강화
+  buildTabs() {
+    this.dom.labTabs.innerHTML = TABS.map((t) => `
+      <button data-tab="${t.id}"><i>${t.glyph}</i><span>${t.kr}</span><em>${t.sub}</em></button>`).join('');
+  }
+
   openLab(from = 'title') {
-    this.labReturn = from;
+    this.labFrom = from;
     this.labOpen = true;
+    if (from === 'run' && (this.game.mode === 'run' || this.game.mode === 'break')) this.game.paused = true;
     this.dom.title.classList.add('hidden');
     this.dom.results.classList.add('hidden');
+    this.dom.pause.classList.add('hidden');
     this.dom.lab.classList.remove('hidden');
     this.renderLab();
   }
@@ -259,82 +313,158 @@ export class UI {
   closeLab() {
     this.labOpen = false;
     this.dom.lab.classList.add('hidden');
-    if (this.game.mode === 'results') this.dom.results.classList.remove('hidden');
-    else { this.dom.title.classList.remove('hidden'); this.renderTitleMeta(); }
+    this.hideTip();
+    if (this.game.mode === 'run' || this.game.mode === 'break') {
+      this.game.paused = false;
+      this.dom.hud.classList.remove('hidden');
+      this.dom.hud.classList.add('show');
+    } else if (this.game.mode === 'results') {
+      this.dom.results.classList.remove('hidden');
+    } else {
+      this.dom.title.classList.remove('hidden');
+      this.renderTitleMeta();
+    }
+  }
+
+  tabInfo(id) {
+    const g = this.game;
+    return tabState(id, g.save, Math.max(g.round, g.save.best.round));
   }
 
   renderLab() {
     const g = this.game;
-    this.dom.labEchoes.textContent = fmt(g.save.echoes);
-    [...this.dom.labTabs.querySelectorAll('button')].forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
+    this.dom.labGold.textContent = fmt(g.gold);
+    this.dom.labCores.textContent = fmt(g.save.cores);
+    for (const b of this.dom.labTabs.querySelectorAll('button')) {
+      const st = this.tabInfo(b.dataset.tab);
+      b.classList.toggle('locked', !st.open);
+      b.classList.toggle('on', b.dataset.tab === this.tab && st.open);
+      b.dataset.need = st.need;
+      const em = b.querySelector('em');
+      if (em) { em.textContent = st.open ? (TABS.find((t) => t.id === b.dataset.tab) || {}).sub : '잠김'; em.style.display = 'inline'; }
+      b.title = st.open ? (TABS.find((t) => t.id === b.dataset.tab) || {}).sub : st.need;
+    }
+    const cur = this.tabInfo(this.tab);
+    if (!cur.open) {
+      this.dom.labGuide.innerHTML = TAB_GUIDE[this.tab] || '';
+      this.dom.labHint.textContent = '조건을 채우면 열린다';
+      this.dom.labBody.innerHTML = `
+        <div class="locked-note">
+          <div class="ln-icon">🔒</div>
+          <div class="ln-title">${(TABS.find((t) => t.id === this.tab) || {}).kr} — 아직 잠겨 있다</div>
+          <div class="ln-need">${cur.need}</div>
+        </div>`;
+      return;
+    }
+    this.dom.labGuide.innerHTML = TAB_GUIDE[this.tab] || '';
     if (this.tab === 'stars') this.renderStars();
-    else if (this.tab === 'grid') this.renderGrid();
     else if (this.tab === 'relics') this.renderRelics();
+    else if (this.tab === 'grid') this.renderGrid();
+    else if (this.tab === 'rebirth') this.renderRebirth();
     else this.renderContracts();
   }
 
   renderStars() {
     const g = this.game;
-    this.dom.labHint.textContent = '노드를 눌러 영구 강화 · 잔향은 환생마다 쌓인다';
-    const nodes = LAB.map((n, i) => {
-      const ang = (-90 + (i / LAB.length) * 360) * (Math.PI / 180);
-      const rr = 41 + (i % 2 ? 5 : 0);
-      return { n, x: 50 + Math.cos(ang) * rr, y: 50 + Math.sin(ang) * rr, i };
+    const inRun = g.mode === 'run' || g.mode === 'break';
+    this.dom.labHint.textContent = inRun
+      ? '노드를 누르면 지금 든 골드로 바로 켜진다'
+      : '출격하면 번 골드로 별을 켤 수 있다';
+    const nodes = STARS.map((n, i) => {
+      const ang = (-90 + (i / STARS.length) * 360) * (Math.PI / 180);
+      const rr = 40 + (i % 2 ? 4 : 0);
+      return { n, x: 50 + Math.cos(ang) * rr, y: 50 + Math.sin(ang) * rr };
     });
     const svgLines = nodes.map((a, i) => {
       const b = nodes[(i + 1) % nodes.length];
-      const c = nodes[(i + 3) % nodes.length];
-      const lv = g.labLevel(a.n.id);
+      const lv = g.starLevel(a.n.id);
       const on = lv > 0;
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on ? 'rgba(255,190,100,0.30)' : 'rgba(150,180,210,0.10)'}" stroke-width="0.25"/>`
-        + (i % 2 === 0 ? `<line x1="${a.x}" y1="${a.y}" x2="${c.x}" y2="${c.y}" stroke="rgba(95,230,255,0.08)" stroke-width="0.18"/>` : '');
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on ? 'rgba(255,190,100,0.34)' : 'rgba(150,180,210,0.1)'}" stroke-width="0.3"/>`;
     }).join('');
     const html = `
       <div class="stars-wrap">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">${svgLines}</svg>
         ${nodes.map(({ n, x, y }) => {
-          const lv = g.labLevel(n.id);
+          const lv = g.starLevel(n.id);
           const maxed = lv >= n.max;
-          const cost = g.labNextCost(n.id);
-          const poor = !maxed && g.save.echoes < cost;
-          const pips = Array.from({ length: n.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
-          return `<button class="star-node ${maxed ? 'max' : ''} ${poor ? 'poor' : ''}" data-id="${n.id}" style="left:${x}%;top:${y}%">
+          const cost = starCost(n, lv);
+          const poor = !maxed && g.gold < cost;
+          const pips = Array.from({ length: Math.min(n.max, 10) }, (_, i) => `<i class="${i < Math.min(10, lv) ? 'on' : ''}"></i>`).join('');
+          const nextLv = Math.min(n.max, lv + 1);
+          const tip = `
+            <div class="t-name">${n.kr} <span style="font-size:14px;color:var(--faint)">${lv}/${n.max}</span></div>
+            <div class="t-role">${n.role}</div>
+            <div class="t-now">지금 효과 · ${lv > 0 ? n.effect(lv) : '없음'}</div>
+            ${maxed ? '<div class="t-max">최대 레벨</div>' : `<div class="t-next">다음 레벨 · ${n.effect(nextLv)}</div>
+              <div class="t-cost ${poor ? 'no' : ''}">비용 ${fmt(cost)} 골드${poor ? ' · 골드 부족' : ''}</div>`}`;
+          return `<button class="star-node ${maxed ? 'max' : ''} ${poor ? 'poor' : ''} ${inRun ? '' : 'shut'}" data-id="${n.id}" data-tip="${escapeAttr(tip)}" style="left:${x}%;top:${y}%">
             <span class="sn-glyph">${n.glyph}</span>
             <span class="sn-name">${n.kr}</span>
-            <span class="sn-lv">${lv}/${n.max} · ${n.effect(lv).replace(/^[A-Z]+ /, '')}</span>
+            <span class="sn-lv">${lv}/${n.max}</span>
             <span class="pips">${pips}</span>
-            <span class="sn-cost">${maxed ? 'MAX' : '✦ ' + fmt(cost)}</span>
+            <span class="sn-cost">${maxed ? '최대' : fmt(cost) + ' 골드'}</span>
           </button>`;
         }).join('')}
       </div>`;
     this.dom.labBody.innerHTML = html;
   }
 
+  renderRelics() {
+    const g = this.game;
+    const slots = relicSlots(g.save);
+    const owned = g.save.relics.length;
+    const drawable = g.save.cores >= BASE.relicDraw && owned < RELICS.length;
+    const cards = RELICS.map((r) => {
+      const have = g.save.relics.includes(r.id);
+      const on = g.save.equipped.includes(r.id);
+      const tip = `
+        <div class="t-name">${r.kr}</div>
+        <div class="t-role">${have ? (on ? '장착 중 — 누르면 해제' : '보유 — 누르면 장착') : '아직 뽑지 못한 유물'}</div>
+        <div class="t-now">효과 · ${r.desc}</div>`;
+      return `<button class="relic-card ${have ? '' : 'locked'} ${on ? 'equipped' : ''}" data-id="${r.id}" data-tip="${escapeAttr(tip)}">
+        <span class="rg-glyph">${r.glyph}</span>
+        <span class="rg-name">${have ? r.kr : '???'}</span>
+        <span class="rg-desc">${have ? r.desc : '뽑기로 획득'}</span>
+        ${on ? '<span class="rq">◆</span>' : ''}
+      </button>`;
+    }).join('');
+    this.dom.labHint.textContent = `장착 ${g.save.equipped.length} / ${slots}칸 · 보유 ${owned} / ${RELICS.length}종`;
+    this.dom.labBody.innerHTML = `
+      <div class="relics-wrap">
+        <div class="relic-draw">
+          <button id="btnDraw" ${drawable ? '' : 'disabled'}>유물 뽑기 · 코어 ${BASE.relicDraw}</button>
+          <span>가진 코어 ${fmt(g.save.cores)} · 남은 유물 ${RELICS.length - owned}종</span>
+        </div>
+        <div class="slot-info">장착 <b>${g.save.equipped.length}</b> / ${slots}칸 — 장착한 유물만 효과가 적용된다</div>
+        <div class="relic-grid">${cards}</div>
+      </div>`;
+  }
+
   renderGrid() {
     const g = this.game;
     const links = g.save.links;
-    this.dom.labHint.textContent = '벽 보스의 칩셋을 꽂아 무기를 연결한다 · 최대 6개';
     const nodePos = Object.fromEntries(GRID_NODES.map((n) => [n.id, n]));
     const edges = links.map((id) => {
       const l = LINK_BY_ID[id];
       if (!l) return '';
       const a = nodePos[l.a], b = nodePos[l.b];
       if (!a || !b) return '';
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="rgba(95,230,255,0.75)" stroke-width="0.55" stroke-linecap="round" filter="url(#glow)"/>`;
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="rgba(95,230,255,0.8)" stroke-width="0.6" stroke-linecap="round" filter="url(#glow)"/>`;
     }).join('');
     const activeNodes = new Set();
     for (const id of links) { const l = LINK_BY_ID[id]; if (l) { activeNodes.add(l.a); activeNodes.add(l.b); } }
-    const usedById = Object.fromEntries(links.map((id) => [id, true]));
     const chips = g.save.chips.length
       ? [...new Set(g.save.chips)].map((id) => {
         const l = LINK_BY_ID[id];
-        const on = usedById[id];
-        return `<button class="chip ${on ? 'equipped' : ''}" data-id="${id}">
-          <b>${l.kr}</b><span>${l.desc}</span><span>${on ? '분리' : '연결'}</span>
+        const on = links.includes(id);
+        const tip = `<div class="t-name">${l.kr}</div><div class="t-role">${l.a ? '' : ''}${nodeName(l.a)} ↔ ${nodeName(l.b)}</div><div class="t-now">${l.desc} · 두 무기 피해 +${Math.round(l.boost * 100)}%</div>`;
+        return `<button class="chip ${on ? 'equipped' : ''}" data-id="${id}" data-tip="${escapeAttr(tip)}">
+          <b>${l.kr}</b><span>${nodeName(l.a)} ↔ ${nodeName(l.b)}</span><span>${on ? '분리' : '연결'}</span>
         </button>`;
       }).join('')
-      : '<div class="chip empty"><b>칩셋 없음</b><span>벽 보스(R10 · 20 · 35 · 50)를 부수면 얻는다</span></div>';
-    const html = `
+      : '<div class="chip empty"><b>칩셋 없음</b><span>10라운드 벽 보스를 처음 부수면 칩셋이 떨어진다</span></div>';
+    this.dom.labHint.textContent = `연결 ${links.length} / 6 · 보유 칩셋 ${new Set(g.save.chips).size}개`;
+    this.dom.labBody.innerHTML = `
       <div class="grid-wrap">
         <div class="grid-board">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -349,61 +479,83 @@ export class UI {
         </div>
         <div class="chips">${chips}</div>
       </div>`;
-    this.dom.labBody.innerHTML = html;
   }
 
-  renderRelics() {
+  renderRebirth() {
     const g = this.game;
-    const slots = relicSlots(g.save);
-    const owned = g.save.relics.length;
-    this.dom.labHint.textContent = '유물은 벽과 계약에서 나온다 · 장착한 것만 적용';
-    const cards = RELICS.map((r) => {
-      const have = g.save.relics.includes(r.id);
-      const on = g.save.equipped.includes(r.id);
-      return `<button class="relic-card ${have ? '' : 'locked'} ${on ? 'equipped' : ''}" data-id="${r.id}">
-        <span class="rg-glyph">${r.glyph}</span>
-        <span class="rg-name">${r.kr}</span>
-        <span class="rg-desc">${r.desc}</span>
-        ${on ? '<span class="rq">◆</span>' : ''}
+    const inRun = g.mode === 'run' || g.mode === 'break';
+    const bonus = inRun ? g.rebirthBonus() : 0;
+    const rebirths = g.save.rebirths || 0;
+    const mul = Math.pow(1 + BASE.rebirthMul, rebirths);
+    const cards = PERMA.map((n) => {
+      const lv = g.permaLevel(n.id);
+      const maxed = lv >= n.max;
+      const cost = permaCost(n, lv);
+      const poor = !maxed && g.save.cores < cost;
+      const nextLv = Math.min(n.max, lv + 1);
+      const tip = `
+        <div class="t-name">${n.kr} <span style="font-size:14px;color:var(--faint)">${lv}/${n.max}</span></div>
+        <div class="t-role">${n.role}</div>
+        <div class="t-now">지금 효과 · ${lv > 0 ? n.effect(lv) : '없음'}</div>
+        ${maxed ? '<div class="t-max">최대 레벨</div>' : `<div class="t-next">다음 레벨 · ${n.effect(nextLv)}</div>
+          <div class="t-cost ${poor ? 'no' : ''}">비용 ${fmt(cost)} 코어${poor ? ' · 코어 부족' : ''}</div>`}`;
+      return `<button class="perma-card ${maxed ? 'max' : ''} ${poor ? 'poor' : ''}" data-perma="${n.id}" data-id="p-${n.id}" data-tip="${escapeAttr(tip)}">
+        <span class="pg-glyph">${n.glyph}</span>
+        <span class="pg-name">${n.kr}</span>
+        <span class="pg-lv">${lv} / ${n.max}</span>
+        <span class="pg-eff">${lv > 0 ? n.effect(lv) : n.role}</span>
+        <span class="pg-cost">${maxed ? '최대' : fmt(cost) + ' 코어'}</span>
       </button>`;
     }).join('');
+    this.dom.labHint.textContent = `환생 ${rebirths}회 · 영구 피해 ×${mul.toFixed(2)} · 유물 칸 ${relicSlots(g.save)}`;
     this.dom.labBody.innerHTML = `
-      <div class="relics-wrap">
-        <div class="slot-info">장착 ${g.save.equipped.length} / ${slots} · 수집 ${owned} / ${RELICS.length}</div>
-        <div class="relic-grid">${cards}</div>
+      <div class="rebirth-wrap">
+        <div class="rb-big">영구 피해 <b>×${mul.toFixed(2)}</b> · 환생 <b>${rebirths}회</b><br>
+          <span style="font-size:18px;color:var(--dim);font-weight:600">판이 끝나면 자동으로 환생한다 · 환생마다 영구 피해 +${(BASE.rebirthMul * 100).toFixed(1)}%(복리), 제한시간 +${BASE.timeRebirth}초(최대 20회)</span>
+        </div>
+        <div class="rb-row">
+          <div class="rb-stat"><span>한 판 제한시간</span><b>${runTimeMax(g.stats, g.save).toFixed(1)}초</b></div>
+          <div class="rb-stat"><span>코어</span><b>${fmt(g.save.cores)}</b></div>
+          <div class="rb-stat"><span>이번 판 보너스</span><b>${inRun ? fmt(bonus) : '—'}</b></div>
+        </div>
+        <div class="perma-grid">${cards}</div>
+        <button id="btnRebirth" class="rb-btn" ${inRun && g.canRebirth() ? '' : 'disabled'}>
+          ${inRun ? (g.canRebirth() ? `지금 환생한다 · 코어 +${fmt(bonus)}` : `${BASE.rebirthUnlock}라운드부터 일찍 환생할 수 있다`) : '출격 중에만 일찍 환생할 수 있다'}
+        </button>
       </div>`;
   }
 
   renderContracts() {
     const g = this.game;
     const unlocked = g.save.best.round >= CONTRACTS_UNLOCK_ROUND;
-    this.dom.labHint.textContent = unlocked ? '최대 3개 · 위험할수록 잔향이 커진다' : `R${CONTRACTS_UNLOCK_ROUND} 도달 시 해금`;
+    this.dom.labHint.textContent = unlocked ? '최대 3개 · 위험할수록 코어가 커진다' : `${CONTRACTS_UNLOCK_ROUND}라운드에 닿으면 열린다`;
     const cards = CONTRACTS.map((c) => {
       const on = g.save.contracts.includes(c.id);
-      return `<button class="contract-card ${on ? 'on' : ''} ${unlocked ? '' : 'locked'}" data-id="${c.id}">
+      const tip = `<div class="t-name">${c.kr}</div><div class="t-role">다음 판부터 적용</div><div class="t-now">${c.desc}</div>`;
+      return `<button class="contract-card ${on ? 'on' : ''} ${unlocked ? '' : 'locked'}" data-id="${c.id}" data-tip="${escapeAttr(tip)}">
         <div class="cc-top"><span class="cc-glyph">${c.glyph}</span><span class="cc-name">${c.kr}</span></div>
         <span class="cc-desc">${c.desc}</span>
-        <span class="cc-reward">✦ +${Math.round((c.reward - 1) * 100)}%</span>
+        <span class="cc-reward">코어 ×${c.coreMul.toFixed(2)}</span>
       </button>`;
     }).join('');
-    const mul = g.save.contracts.reduce((a, id) => a * (CONTRACT_BY_ID[id] ? CONTRACT_BY_ID[id].reward : 1), 1);
+    const mul = g.save.contracts.reduce((a, id) => a * (CONTRACT_BY_ID[id] ? CONTRACT_BY_ID[id].coreMul : 1), 1);
     this.dom.labBody.innerHTML = `
       <div class="contracts-wrap">
         <div class="contract-grid">${cards}</div>
-        <div class="contract-note">다음 출격 보상 <b>×${mul.toFixed(1)}</b> · ${g.save.contracts.length}/3</div>
+        <div class="contract-note">다음 판 코어 <b>×${mul.toFixed(2)}</b> · ${g.save.contracts.length}/3 선택</div>
       </div>`;
   }
 
   renderTitleMeta() {
     const s = this.game.save;
     this.dom.titleRecord.textContent = s.best.round > 0
-      ? `최고 기록 · ROUND ${s.best.round} · ${s.runs}회 환생`
+      ? `최고 기록 · ${s.best.round}라운드 · 환생 ${s.rebirths || 0}회`
       : '아직 부순 적이 없다';
-    this.dom.titleEchoes.textContent = `✦ ${fmt(s.echoes)}`;
+    this.dom.titleCores.textContent = `코어 ${fmt(s.cores)}`;
   }
 
   // ───────────────────────────────────────────── 배너/토스트
-  showBanner(main, sub = '', ms = 1300) {
+  showBanner(main, sub = '', ms = 1100) {
     this.dom.bannerMain.textContent = main;
     this.dom.bannerSub.textContent = sub;
     this.dom.banner.classList.remove('hidden');
@@ -413,7 +565,7 @@ export class UI {
     this.bannerT = ms / 1000;
   }
 
-  toast(text, ms = 1600) {
+  toast(text, ms = 1500) {
     this.dom.toast.textContent = text;
     this.dom.toast.classList.remove('hidden');
     this.dom.toast.style.animation = 'none';
@@ -443,7 +595,7 @@ export class UI {
       this.toastT -= dt;
       if (this.toastT <= 0) this.dom.toast.classList.add('hidden');
     }
-    if (g.mode === 'run' || g.mode === 'break' || g.mode === 'forge') {
+    if (g.mode === 'run' || g.mode === 'break') {
       this.dom.hud.classList.remove('hidden');
       this.syncHud();
     }
@@ -456,15 +608,10 @@ export class UI {
   onMode(mode) {
     const g = this.game;
     if (mode === 'run') {
-      this.dom.forge.classList.add('hidden');
       this.dom.results.classList.add('hidden');
       this.dom.hud.classList.remove('hidden');
       this.dom.hud.classList.add('show');
-    } else if (mode === 'forge') {
-      this.showForge();
-      this.audio.forgeOpen();
     } else if (mode === 'results') {
-      this.dom.forge.classList.add('hidden');
       this.dom.hud.classList.remove('show');
       this.showResults(g.lastResult);
       this.audio.endRun();
@@ -479,27 +626,31 @@ export class UI {
     for (const ev of events) {
       switch (ev.type) {
         case 'tier':
-          this.showBanner(ev.tier.kr, ev.tier.en, 1700);
+          this.showBanner(ev.tier.kr, `${ev.tier.from}라운드부터`, 1400);
           this.audio.tierIn();
           break;
         case 'wall':
-          this.showBanner('WALL', `×${ev.mul.toFixed(1)}`, 1100);
+          this.showBanner('벽 보스', `체력 ×${ev.mul.toFixed(1)}`, 900);
           this.audio.wallIn();
           break;
         case 'unlock': {
           const nm = ev.id === 'orbital' ? '위성' : WEAPONS[ev.id] ? WEAPONS[ev.id].kr : ev.id;
-          this.toast(`${nm} 해금`, 1500);
+          this.toast(`${nm} 해금`, 1400);
+          this.audio.unlock();
+          break;
+        }
+        case 'tabUnlock': {
+          this.toast(`강화 · ${ev.kr} 탭이 열렸다 (Tab)`, 2200);
+          const b = this.dom.labTabs.querySelector(`button[data-tab="${ev.id}"]`);
+          if (b) { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 2600); }
           this.audio.unlock();
           break;
         }
         case 'clear':
-          this.showBanner(`ROUND ${ev.round}`, 'BREAK', 900);
-          break;
-        case 'card':
-          this.toast(`${ev.kr} 각인`, 1000);
+          if (ev.round % 10 === 0) this.showBanner(`${ev.round}라운드 돌파`, '', 700);
           break;
         case 'fever':
-          if (ev.on) { this.showBanner('OVERDRIVE', 'RESONANCE', 900); this.audio.fever(); }
+          if (ev.on) { this.showBanner('공명 폭주', '', 700); this.audio.fever(); }
           break;
         case 'sealHit':
           this.audio.seal();
@@ -510,14 +661,20 @@ export class UI {
           break;
         case 'chip':
           this.toast(`칩셋 · ${LINK_BY_ID[ev.id] ? LINK_BY_ID[ev.id].kr : ''}`, 2000);
-          this.audio.relic();
-          break;
-        case 'break':
-          this.audio.shatter();
           break;
         default:
           break;
       }
     }
   }
+}
+
+function nodeName(id) {
+  if (id === 'orbital') return '위성';
+  if (id === 'core') return '심장';
+  return WEAPONS[id] ? WEAPONS[id].kr : id;
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }

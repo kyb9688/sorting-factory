@@ -1,5 +1,6 @@
-// MONOLITH BREAKER — WebAudio 프로시저럴 사운드
+// MONOLITH BREAKER — WebAudio 프로시저럴 사운드 (v2)
 // 외부 음원 없음. 오실레이터와 노이즈만으로 만든다.
+// 첫 클릭/터치에서 확실히 언락되고, 참격 · 파쇄 · 타격 · 골드 · 코어 소리를 크고 찰지게.
 
 export class AudioEngine {
   constructor() {
@@ -12,6 +13,9 @@ export class AudioEngine {
     this.drill = null;
     this.heatRef = 0;
     this.lastSeal = 0;
+    this.lastGold = 0;
+    this.lastHit = 0;
+    this.vol = 1.0;
   }
 
   init() {
@@ -21,13 +25,13 @@ export class AudioEngine {
     try { this.ctx = new AC(); } catch (e) { return; }
     const ctx = this.ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.8;
+    this.master.gain.value = this.muted ? 0 : 0.95;
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -16;
-    comp.knee.value = 18;
-    comp.ratio.value = 5;
-    comp.attack.value = 0.004;
-    comp.release.value = 0.22;
+    comp.threshold.value = -14;
+    comp.knee.value = 14;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.2;
     this.master.connect(comp).connect(ctx.destination);
 
     const len = Math.floor(ctx.sampleRate * 2);
@@ -37,34 +41,47 @@ export class AudioEngine {
     for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
       last = (last + 0.02 * white) / 1.02;
-      data[i] = white * 0.6 + last * 2.2;
+      data[i] = white * 0.55 + last * 2.2;
     }
     this.noiseBuf = buf;
     this.ready = true;
     this.buildAmbient();
+    // 무음 버퍼를 한 번 재생해 모바일 잠금을 확실히 푼다
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const g = ctx.createGain();
+      g.gain.value = 0.0001;
+      src.connect(g).connect(ctx.destination);
+      src.start(ctx.currentTime);
+      src.stop(ctx.currentTime + 0.02);
+    } catch (e) { /* noop */ }
   }
 
   resume() {
     if (!this.ctx) this.init();
-    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx) {
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      this.ready = true;
+    }
   }
 
   setMuted(m) {
     this.muted = !!m;
     if (this.master && this.ctx) {
       this.master.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.master.gain.linearRampToValueAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime + 0.15);
+      this.master.gain.linearRampToValueAtTime(this.muted ? 0 : 0.95, this.ctx.currentTime + 0.12);
     }
     if (this.music && this.ctx) {
       this.music.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.music.gain.linearRampToValueAtTime(this.muted ? 0 : 0.05, this.ctx.currentTime + 0.2);
+      this.music.gain.linearRampToValueAtTime(this.muted ? 0 : 0.045, this.ctx.currentTime + 0.2);
     }
   }
 
   buildAmbient() {
     const ctx = this.ctx;
     const g = ctx.createGain();
-    g.gain.value = this.muted ? 0 : 0.05;
+    g.gain.value = this.muted ? 0 : 0.045;
     g.connect(this.master);
     const freqs = [55, 82.5, 110, 164.81];
     freqs.forEach((f, i) => {
@@ -73,7 +90,7 @@ export class AudioEngine {
       o.frequency.value = f;
       o.detune.value = (i - 1.5) * 6;
       const og = ctx.createGain();
-      og.gain.value = 0.34 / (i + 1);
+      og.gain.value = 0.3 / (i + 1);
       const lfo = ctx.createOscillator();
       lfo.frequency.value = 0.04 + i * 0.017;
       const lg = ctx.createGain();
@@ -89,7 +106,7 @@ export class AudioEngine {
   now() { return this.ctx ? this.ctx.currentTime : 0; }
 
   noise(dur, opts = {}) {
-    if (!this.ready) return null;
+    if (!this.ready || this.muted) return null;
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
@@ -100,9 +117,9 @@ export class AudioEngine {
     f.Q.value = opts.q == null ? 0.9 : opts.q;
     const g = ctx.createGain();
     const t = this.now() + (opts.delay || 0);
-    const peak = opts.gain == null ? 0.25 : opts.gain;
+    const peak = (opts.gain == null ? 0.25 : opts.gain) * this.vol;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + (opts.atk || 0.006));
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + (opts.atk || 0.004));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     if (opts.freqTo) {
       f.frequency.setValueAtTime(opts.freq || 1200, t);
@@ -115,7 +132,7 @@ export class AudioEngine {
   }
 
   tone(type, freq, dur, opts = {}) {
-    if (!this.ready) return null;
+    if (!this.ready || this.muted) return null;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
     o.type = type;
@@ -123,9 +140,9 @@ export class AudioEngine {
     const t = this.now() + (opts.delay || 0);
     o.frequency.setValueAtTime(freq, t);
     if (opts.to) o.frequency.exponentialRampToValueAtTime(Math.max(20, opts.to), t + dur);
-    const peak = opts.gain == null ? 0.13 : opts.gain;
+    const peak = (opts.gain == null ? 0.13 : opts.gain) * this.vol;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + (opts.atk || 0.01));
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + (opts.atk || 0.008));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(this.master);
     o.start(t);
@@ -133,22 +150,50 @@ export class AudioEngine {
     return { o, g };
   }
 
-  // ── 무기
-  slash(power = 1) {
-    const p = Math.min(1.4, 0.6 + power * 0.5);
-    this.noise(0.14, { type: 'bandpass', freq: 4200, freqTo: 900, q: 1.6, gain: 0.15 * p });
-    this.tone('sawtooth', 1800, 0.1, { to: 420, gain: 0.03 * p });
-    this.noise(0.05, { type: 'highpass', freq: 5200, gain: 0.045 * p });
+  // ── 참격
+  cut(quality = 0.6, iai = false) {
+    const q = Math.min(1.3, 0.55 + quality * 0.7);
+    this.noise(iai ? 0.2 : 0.13, { type: 'bandpass', freq: iai ? 5200 : 4200, freqTo: 900, q: 1.7, gain: (iai ? 0.34 : 0.22) * q, atk: 0.002 });
+    this.tone('sawtooth', iai ? 2400 : 1800, iai ? 0.16 : 0.1, { to: 380, gain: (iai ? 0.09 : 0.05) * q });
+    this.noise(0.06, { type: 'highpass', freq: 6200, gain: 0.075 * q });
+    if (iai) {
+      this.tone('triangle', 1760, 0.3, { gain: 0.05, delay: 0.01 });
+      this.tone('triangle', 2640, 0.26, { gain: 0.03, delay: 0.02 });
+    }
   }
-  whiff() { this.noise(0.09, { type: 'bandpass', freq: 2400, freqTo: 700, q: 2, gain: 0.045 }); }
+  whiff() { this.noise(0.1, { type: 'bandpass', freq: 2600, freqTo: 700, q: 2.2, gain: 0.07 }); }
+  hit(heavy = false, crit = false) {
+    const t = this.now();
+    if (t - this.lastHit < 0.035) return;
+    this.lastHit = t;
+    this.tone('sine', heavy ? 150 : 190, heavy ? 0.3 : 0.13, { to: heavy ? 40 : 70, gain: heavy ? 0.5 : 0.24, atk: 0.002 });
+    this.noise(heavy ? 0.22 : 0.07, { type: 'lowpass', freq: heavy ? 1400 : 2200, freqTo: 160, q: 0.7, gain: heavy ? 0.34 : 0.16 });
+    if (crit) {
+      this.tone('square', 1500, 0.09, { to: 700, gain: 0.05 });
+      this.noise(0.1, { type: 'highpass', freq: 6400, gain: 0.09 });
+    }
+  }
+  gold(amount = 1) {
+    const t = this.now();
+    if (t - this.lastGold < 0.09) return;
+    this.lastGold = t;
+    const base = 1250 + Math.min(900, amount * 3);
+    this.tone('sine', base, 0.09, { gain: 0.055 });
+    this.tone('sine', base * 1.5, 0.12, { gain: 0.033, delay: 0.02 });
+  }
+  core() {
+    [784, 1046, 1318, 1568].forEach((f, i) => this.tone('triangle', f, 0.55, { gain: 0.07, delay: i * 0.055 }));
+    this.noise(0.5, { type: 'bandpass', freq: 3800, freqTo: 1200, q: 1.2, gain: 0.08 });
+    this.tone('sine', 196, 0.5, { to: 98, gain: 0.12 });
+  }
   hammer() {
-    this.tone('sine', 118, 0.42, { to: 34, gain: 0.46, atk: 0.004 });
-    this.tone('triangle', 74, 0.3, { to: 30, gain: 0.2, atk: 0.003 });
-    this.noise(0.24, { type: 'lowpass', freq: 900, freqTo: 120, q: 0.6, gain: 0.3 });
-    this.noise(0.04, { type: 'highpass', freq: 3600, gain: 0.08 });
+    this.tone('sine', 118, 0.45, { to: 32, gain: 0.62, atk: 0.003 });
+    this.tone('triangle', 74, 0.3, { to: 28, gain: 0.28, atk: 0.002 });
+    this.noise(0.26, { type: 'lowpass', freq: 1000, freqTo: 110, q: 0.6, gain: 0.38 });
+    this.noise(0.05, { type: 'highpass', freq: 3800, gain: 0.11 });
   }
   startDrill() {
-    if (!this.ready || this.drill) return;
+    if (!this.ready || this.drill || this.muted) return;
     const ctx = this.ctx;
     const t = this.now();
     const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 68;
@@ -156,12 +201,12 @@ export class AudioEngine {
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = 6;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.07, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.1, t + 0.06);
     const n = ctx.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
     const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2600; nf.Q.value = 1.1;
-    const ng = ctx.createGain(); ng.gain.value = 0.055;
+    const ng = ctx.createGain(); ng.gain.value = 0.075;
     const lfo = ctx.createOscillator(); lfo.frequency.value = 15;
-    const lg = ctx.createGain(); lg.gain.value = 0.03;
+    const lg = ctx.createGain(); lg.gain.value = 0.04;
     lfo.connect(lg).connect(ng.gain);
     o.connect(f); o2.connect(f); f.connect(g).connect(this.master);
     n.connect(nf).connect(ng).connect(this.master);
@@ -172,7 +217,7 @@ export class AudioEngine {
     if (!this.drill) return;
     const t = this.now();
     this.drill.f.frequency.setTargetAtTime(700 + heat * 900, t, 0.08);
-    this.drill.ng.gain.setTargetAtTime(0.05 + Math.min(0.06, heat * 0.03), t, 0.1);
+    this.drill.ng.gain.setTargetAtTime(0.06 + Math.min(0.07, heat * 0.04), t, 0.1);
   }
   stopDrill() {
     if (!this.drill) return;
@@ -192,94 +237,91 @@ export class AudioEngine {
     const t = this.now();
     if (t - this.lastSeal < 0.05) return;
     this.lastSeal = t;
-    this.tone('sine', 1046.5, 0.35, { gain: 0.08 });
-    this.tone('sine', 1568, 0.45, { gain: 0.055, delay: 0.05 });
-    this.noise(0.12, { type: 'highpass', freq: 6000, gain: 0.04 });
+    this.tone('sine', 1046.5, 0.35, { gain: 0.1 });
+    this.tone('sine', 1568, 0.45, { gain: 0.07, delay: 0.05 });
+    this.noise(0.14, { type: 'highpass', freq: 6000, gain: 0.05 });
   }
   fever() {
-    this.tone('sawtooth', 110, 0.9, { to: 440, gain: 0.1, atk: 0.02 });
-    this.tone('sine', 220, 1.2, { to: 880, gain: 0.08, atk: 0.02 });
-    this.noise(1.0, { type: 'bandpass', freq: 500, freqTo: 5200, q: 1.2, gain: 0.16 });
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone('triangle', f, 0.6, { gain: 0.05, delay: 0.1 * i }));
+    this.tone('sawtooth', 110, 0.9, { to: 440, gain: 0.14, atk: 0.02 });
+    this.tone('sine', 220, 1.2, { to: 880, gain: 0.1, atk: 0.02 });
+    this.noise(1.0, { type: 'bandpass', freq: 500, freqTo: 5200, q: 1.2, gain: 0.2 });
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone('triangle', f, 0.6, { gain: 0.06, delay: 0.1 * i }));
   }
 
   // ── 파괴
   stageBreak() {
-    this.noise(0.5, { type: 'lowpass', freq: 2400, freqTo: 200, gain: 0.28 });
-    this.tone('triangle', 240, 0.5, { to: 60, gain: 0.12 });
-  }
-  armorShed() {
-    this.tone('square', 320, 0.18, { to: 120, gain: 0.05 });
-    this.noise(0.3, { type: 'bandpass', freq: 3200, freqTo: 900, q: 2, gain: 0.09 });
+    this.noise(0.55, { type: 'lowpass', freq: 2600, freqTo: 180, gain: 0.34 });
+    this.tone('triangle', 240, 0.55, { to: 55, gain: 0.16 });
   }
   shatter() {
-    this.tone('sine', 150, 1.1, { to: 26, gain: 0.42, atk: 0.003 });
-    this.noise(1.2, { type: 'lowpass', freq: 5200, freqTo: 90, q: 0.5, gain: 0.4 });
-    for (let i = 0; i < 5; i++) this.noise(0.35 + i * 0.1, { type: 'highpass', freq: 2400 + i * 900, gain: 0.045, delay: 0.05 * i });
-    this.tone('triangle', 880, 0.7, { to: 220, gain: 0.07, delay: 0.04 });
+    this.tone('sine', 150, 1.2, { to: 24, gain: 0.55, atk: 0.002 });
+    this.noise(1.3, { type: 'lowpass', freq: 6200, freqTo: 80, q: 0.5, gain: 0.5 });
+    for (let i = 0; i < 6; i++) this.noise(0.4 + i * 0.1, { type: 'highpass', freq: 2400 + i * 900, gain: 0.06, delay: 0.05 * i });
+    this.tone('triangle', 880, 0.75, { to: 220, gain: 0.09, delay: 0.04 });
   }
   roundClear() {
-    [392, 523.25, 659.25, 783.99].forEach((f, i) => this.tone('sine', f, 0.9, { gain: 0.06, delay: 0.06 * i, atk: 0.02 }));
-    this.tone('triangle', 98, 0.8, { gain: 0.1, to: 60, delay: 0.02 });
+    [392, 523.25, 659.25, 783.99].forEach((f, i) => this.tone('sine', f, 0.9, { gain: 0.07, delay: 0.06 * i, atk: 0.02 }));
+    this.tone('triangle', 98, 0.7, { gain: 0.12, to: 60, delay: 0.02 });
   }
   wallIn() {
-    this.tone('sine', 55, 1.6, { gain: 0.2, atk: 0.2 });
-    this.tone('sine', 82.4, 1.4, { gain: 0.12, atk: 0.25 });
-    this.noise(1.4, { type: 'lowpass', freq: 300, freqTo: 1600, gain: 0.05, atk: 0.4 });
+    this.tone('sine', 55, 1.6, { gain: 0.26, atk: 0.2 });
+    this.tone('sine', 82.4, 1.4, { gain: 0.16, atk: 0.25 });
+    this.noise(1.4, { type: 'lowpass', freq: 300, freqTo: 1600, gain: 0.06, atk: 0.4 });
   }
   tierIn() {
-    this.tone('sine', 61.7, 1.6, { gain: 0.16, atk: 0.3 });
-    this.tone('sine', 92.5, 1.4, { gain: 0.09, atk: 0.35 });
-    this.noise(1.4, { type: 'lowpass', freq: 400, freqTo: 2200, gain: 0.045, atk: 0.4 });
+    this.tone('sine', 61.7, 1.6, { gain: 0.2, atk: 0.3 });
+    this.tone('sine', 92.5, 1.4, { gain: 0.12, atk: 0.35 });
+    this.noise(1.4, { type: 'lowpass', freq: 400, freqTo: 2200, gain: 0.05, atk: 0.4 });
   }
   relic() {
-    [659.25, 987.77, 1318.5].forEach((f, i) => this.tone('sine', f, 0.7, { gain: 0.05, delay: i * 0.08 }));
-    this.noise(0.4, { type: 'bandpass', freq: 4200, gain: 0.03 });
+    [659.25, 987.77, 1318.5].forEach((f, i) => this.tone('sine', f, 0.8, { gain: 0.07, delay: i * 0.08 }));
+    this.noise(0.45, { type: 'bandpass', freq: 4200, gain: 0.04 });
   }
   card() {
-    this.tone('sine', 659.25, 0.4, { gain: 0.08 });
-    this.tone('sine', 987.77, 0.55, { gain: 0.05, delay: 0.07 });
-    this.noise(0.12, { type: 'highpass', freq: 4200, gain: 0.04 });
+    this.tone('sine', 659.25, 0.4, { gain: 0.1 });
+    this.tone('sine', 987.77, 0.55, { gain: 0.06, delay: 0.07 });
   }
-  forgeOpen() {
-    this.tone('sine', 523.25, 0.6, { gain: 0.045, delay: 0.02 });
-    this.tone('sine', 783.99, 0.7, { gain: 0.035, delay: 0.1 });
-    this.noise(0.3, { type: 'bandpass', freq: 1800, gain: 0.035 });
-  }
-  unlock() { [523.25, 659.25, 880].forEach((f, i) => this.tone('triangle', f, 0.7, { gain: 0.05, delay: i * 0.09 })); }
-  crit() {
-    this.noise(0.09, { type: 'highpass', freq: 5800, gain: 0.08 });
-    this.tone('square', 1240, 0.09, { to: 700, gain: 0.03 });
-  }
-  ui() { this.tone('sine', 620, 0.09, { gain: 0.045 }); this.noise(0.03, { type: 'highpass', freq: 5200, gain: 0.018 }); }
+  unlock() { [523.25, 659.25, 880].forEach((f, i) => this.tone('triangle', f, 0.7, { gain: 0.06, delay: i * 0.09 })); }
+  ui() { this.tone('sine', 620, 0.08, { gain: 0.06 }); this.noise(0.03, { type: 'highpass', freq: 5200, gain: 0.02 }); }
   buy() {
-    this.tone('sine', 440, 0.2, { gain: 0.055 });
-    this.tone('sine', 660, 0.35, { gain: 0.045, delay: 0.08 });
-    this.noise(0.16, { type: 'bandpass', freq: 3200, gain: 0.028 });
+    this.tone('sine', 440, 0.2, { gain: 0.08 });
+    this.tone('sine', 660, 0.35, { gain: 0.06, delay: 0.08 });
+    this.noise(0.16, { type: 'bandpass', freq: 3200, gain: 0.035 });
   }
-  error() { this.tone('square', 150, 0.12, { gain: 0.035 }); }
+  error() { this.tone('square', 150, 0.12, { gain: 0.05 }); }
   endRun() {
-    this.tone('sine', 220, 1.4, { to: 55, gain: 0.18 });
-    this.tone('triangle', 164.81, 1.2, { to: 82, gain: 0.09 });
-    this.noise(1.0, { type: 'lowpass', freq: 1200, freqTo: 120, gain: 0.09 });
+    this.tone('sine', 220, 1.4, { to: 55, gain: 0.22 });
+    this.tone('triangle', 164.81, 1.2, { to: 82, gain: 0.12 });
+    this.noise(1.0, { type: 'lowpass', freq: 1200, freqTo: 120, gain: 0.11 });
+  }
+  rebirth() {
+    [261.6, 392, 523.25, 659.25, 783.99].forEach((f, i) => this.tone('sine', f, 1.2, { gain: 0.08, delay: i * 0.09, atk: 0.02 }));
+    this.noise(1.2, { type: 'bandpass', freq: 600, freqTo: 6000, q: 0.8, gain: 0.12 });
   }
 
   handle(events) {
     if (!this.ready) return;
     for (const ev of events) {
       switch (ev.type) {
-        case 'slash': if (ev.hit) this.slash(1); else this.whiff(); break;
+        case 'slash': if (!ev.hit) this.whiff(); break;
+        case 'cut': this.cut(ev.kind === 'iai' ? 1.2 : ev.kind === 'scratch' ? 0.2 : 0.7, ev.kind === 'iai'); break;
         case 'slam': this.hammer(); break;
-        case 'hit': if (ev.crit) this.crit(); break;
-        case 'stage': this.stageBreak(); this.armorShed(); break;
+        case 'hit':
+          this.hit(!!ev.heavy, !!ev.crit);
+          if (ev.gold > 0.6) this.gold(ev.gold);
+          break;
+        case 'core': this.core(); break;
+        case 'stage': this.stageBreak(); break;
         case 'break': this.shatter(); break;
         case 'clear': this.roundClear(); break;
-        case 'forge': this.forgeOpen(); break;
-        case 'card': this.card(); break;
+        case 'relic': this.relic(); break;
+        case 'starBuy': this.buy(); break;
         case 'unlock': this.unlock(); break;
+        case 'tabUnlock': this.unlock(); break;
         case 'tier': this.tierIn(); break;
         case 'wall': this.wallIn(); break;
         case 'end': this.endRun(); break;
+        case 'rebirth': this.rebirth(); break;
         case 'beamOn': this.startDrill(); break;
         case 'beamOff': this.stopDrill(); break;
         default: break;
