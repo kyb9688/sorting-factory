@@ -432,6 +432,10 @@ export class Renderer {
     this.prepare(game);
 
     const tier = game.target ? game.target.tier : tierForRound(game.round);
+    // 멈춰 있어도 '보스가 나타나는' 연출은 끝까지 재생된다 (멈춤 화면에 빈 자리가 남지 않게)
+    if (game.paused && game.target && game.target.spawnT < 1) {
+      game.target.spawnT = Math.min(1, game.target.spawnT + dt * 3.2);
+    }
     // 멈춤 상태에서는 이펙트도 멈춘다 (연출이 그대로 남는다)
     this.updateFx(game.paused ? 0 : dt, game);
 
