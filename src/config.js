@@ -43,7 +43,7 @@ export const BASE = {
 // 구간마다 '벽(wall)'이 있고, 벽을 넘으면 HP 기준선이 영구히 올라간다.
 // 환생(Overhaul)으로 얻은 영구 배율이 그 벽을 넘는 열쇠다.
 export const HP = {
-  base: 2000,
+  base: 2150,
   growth: 1.24,
   tiers: 1.0,          // (참고용)
   voidGrowth: 1.21,    // R51+ 무한 심연
