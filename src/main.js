@@ -222,6 +222,8 @@ renderer.layout(game);
 audio.setMuted(game.save.muted);
 ui.renderTitleMeta();
 ui.onMode('title');
+// 타이틀 배경 — 게임의 얼굴인 '비석'을 키 아트로 세워 둔다 (첫 화면이 빈 방이 되지 않게)
+if (game.mode === 'title') game.spawnTarget(51);
 
 // 검증용 파라미터 (제품 기능 아님): ?round=12&gold=900&cores=40&cards=…&lab=relics&hp=0.5
 const params = new URLSearchParams(location.search);
