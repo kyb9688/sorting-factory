@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3e';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3e';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3f';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3f';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -192,7 +192,7 @@ export class Renderer {
     const arc = iai ? 0.34 : 0.24;
     this.slashes.push({
       x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2,
-      life: arc, max: arc, w: iai ? 22 : 12, faint: false, iai,
+      life: arc, max: arc, w: iai ? 15 : 10, faint: false, iai,
     });
     if (this.slashes.length > 26) this.slashes.shift();
     // 참격 호 — 칼이 지나간 자리에 휘어진 빛
@@ -550,7 +550,7 @@ export class Renderer {
     if (this.feverFx > 0 || game.feverOn) this.drawFeverTint(game, tier);
     if (this.flash > 0.001) {
       c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      c.fillStyle = `rgba(255,240,214,${this.flash * 0.4 * calm})`;
+      c.fillStyle = `rgba(255,240,214,${this.flash * 0.26 * calm})`;
       c.fillRect(0, 0, this.w, this.h);
       this.flash = Math.max(0, this.flash - dt * 2.6);
     }

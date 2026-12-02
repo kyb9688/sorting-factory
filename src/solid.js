@@ -382,7 +382,7 @@ export function drawMesh(ctx, mesh, o) {
 
   if (o.flash > 0.01) {
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha * Math.min(0.5, o.flash * 0.4);
+    ctx.globalAlpha = alpha * Math.min(0.3, o.flash * 0.28);
     ctx.fillStyle = '#fff6e4';
     for (const item of list) {
       const f = item.f;

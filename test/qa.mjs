@@ -12,8 +12,8 @@ import {
   tierForRound, tierIndex, weaponDps, totalDps, relicSlots, gridBoost,
   createSave, normalizeSave, serializableSave, loadSaveFrom, saveTo,
   fmt, fmtTime, clamp, mulberry32, CONTRACTS_UNLOCK_ROUND,
-} from '../src/config.js?v=20261203v3e';
-import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v3e';
+} from '../src/config.js?v=20261203v3f';
+import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v3f';
 
 let pass = 0;
 const fails = [];
@@ -47,7 +47,7 @@ function iai(g) {
   eq(s.rebirths, 0, 'save: 환생 0');
   eq(s.best.round, 0, 'save: 최고 기록 0');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 ssmonolith.steam.v2');
-  eq(CACHE, '20261203v3e', 'save: 캐시버스터 20261203v3e');
+  eq(CACHE, '20261203v3f', 'save: 캐시버스터 20261203v3f');
 
   const n = normalizeSave(null);
   eq(n.cores, 0, 'save: null 정규화');

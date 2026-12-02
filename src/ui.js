@@ -6,7 +6,7 @@ import {
   RELICS, RELIC_BY_ID, LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
   CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt,
   BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost, TIERS,
-} from './config.js?v=20261203v3e';
+} from './config.js?v=20261203v3f';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -17,7 +17,7 @@ const el = (tag, cls, html) => {
 };
 
 const TAB_GUIDE = {
-  stars: '이번 판에서 번 <b>골드</b>로 별을 켠다. 판이 끝나면 별은 다시 강하다가 꺼진다 — 매 판 새로 고른다.',
+  stars: '이번 판에서 번 <b>골드</b>로 별을 켠다. 판이 끝나면 별은 다시 꺼진다 — 매 판 새로 고른다.',
   relics: '<b>코어</b>로 유물을 뽑는다. 유물은 영구히 남고, 장착한 것만 효과가 적용된다.',
   grid: '벽 보스가 떨어뜨린 <b>칩셋</b>을 꽂아 두 무기를 서로 강화한다. 최대 6개.',
   rebirth: '판이 끝나면 <b>자동으로 환생</b>한다 — 코어와 영구 피해를 남기고 다시 태어난다. 여기서 코어로 <b>영구 강화</b>를 산다.',
@@ -692,8 +692,25 @@ export class UI {
       <div><span>누적 피해</span><b>${fmt(s.totalDamage || 0)}</b></div>
       <div><span>유물</span><b>${s.relics.length} / ${RELICS.length}</b></div>
       <div><span>최장 생존</span><b>${(s.bestTime || 0).toFixed(1)}초</b></div>`;
+    const relicCells = RELICS.map((r) => {
+      const have = s.relics.includes(r.id);
+      const on = s.equipped.includes(r.id);
+      return `<div class="relic-cell ${have ? '' : 'locked'} ${on ? 'on' : ''}" title="${escapeAttr(have ? r.desc : '아직 뽑지 못한 유물')}">
+        <span class="rc-glyph">${r.glyph}</span>
+        <span class="rc-name">${have ? r.kr : '???'}</span>
+        <span class="rc-desc">${have ? r.desc : '미발견'}</span>
+      </div>`;
+    }).join('');
+    const contractCells = CONTRACTS.map((c) => {
+      const seen = !!s.seenContracts[c.id];
+      return `<div class="contract-cell ${seen ? '' : 'locked'}">
+        <span>${c.glyph}</span><b>${seen ? c.kr : '???'}</b><em>${seen ? c.desc : '아직 맺지 않은 계약'}</em>
+      </div>`;
+    }).join('');
     this.dom.codexBody.innerHTML = `
-      <div class="tier-row">${cards}</div>
+      <div class="codex-sec"><h3>모노리스</h3><div class="tier-row">${cards}</div></div>
+      <div class="codex-sec"><h3>유물 <span>${s.relics.length} / ${RELICS.length}</span></h3><div class="relic-cells">${relicCells}</div></div>
+      <div class="codex-sec"><h3>시련 <span>${Object.keys(s.seenContracts || {}).length} / ${CONTRACTS.length}</span></h3><div class="contract-cells">${contractCells}</div></div>
       <div class="codex-note">벽 보스는 <b>10 · 20 · 35 · 50 · 60 라운드</b> — 처음 부수면 칩셋과 코어를 크게 준다.<br>
       50라운드를 넘기면 <b>심연</b>이 이어진다. 5라운드마다 각성 보상이 따라온다.</div>`;
   }

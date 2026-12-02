@@ -556,13 +556,13 @@ html, body {
 
 /* 안내 문구(코치) */
 .coach {
-  position: absolute; left: 50%; bottom: 300px; transform: translateX(-50%);
+  position: absolute; left: 50%; top: 186px; transform: translateX(-50%);
   display: flex; align-items: center; gap: 16px; padding: 11px 12px 11px 20px;
   border: 1px solid rgba(255, 200, 120, 0.5); border-radius: 999px;
   background: rgba(10, 13, 19, 0.94); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
   z-index: 9; animation: coachIn 0.28s ease both;
 }
-@keyframes coachIn { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes coachIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .coach-txt { font-size: 16.5px; font-weight: 700; color: var(--gold2); }
 .coach-txt b { color: #fff3d6; }
 .coach-x {
@@ -585,4 +585,39 @@ html, body {
 @media (max-width: 1280px) {
   .tier-row { grid-template-columns: repeat(3, 1fr); }
   .codex-sum { gap: 16px; }
+}
+
+/* 도감 — 유물·시련 수집 */
+.codex-sec { display: flex; flex-direction: column; gap: 10px; }
+.codex-sec h3 {
+  font-size: 19px; font-weight: 800; color: var(--dim); letter-spacing: 0.04em;
+  padding-left: 2px;
+}
+.codex-sec h3 span { font-size: 15px; color: var(--faint); margin-left: 8px; font-weight: 700; }
+.relic-cells { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.relic-cell {
+  padding: 12px 12px 11px; border: 1px solid var(--line); border-radius: 10px;
+  background: linear-gradient(180deg, rgba(20, 25, 33, 0.9), rgba(9, 11, 15, 0.94));
+  display: flex; flex-direction: column; gap: 3px;
+}
+.relic-cell .rc-glyph { font-size: 20px; color: var(--gold); }
+.relic-cell .rc-name { font-size: 16px; font-weight: 700; color: var(--ink); }
+.relic-cell .rc-desc { font-size: 13.5px; color: var(--cyan); line-height: 1.4; }
+.relic-cell.locked { opacity: 0.34; }
+.relic-cell.locked .rc-glyph { color: var(--faint); }
+.relic-cell.locked .rc-desc { color: var(--faint); }
+.relic-cell.on { border-color: rgba(255, 200, 120, 0.55); }
+.contract-cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.contract-cell {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(18, 23, 31, 0.8);
+}
+.contract-cell span { color: var(--danger); font-size: 17px; }
+.contract-cell b { font-size: 16px; color: var(--ink); font-weight: 700; }
+.contract-cell em { font-style: normal; font-size: 13.5px; color: var(--faint); width: 100%; }
+.contract-cell.locked { opacity: 0.4; }
+@media (max-width: 1280px) {
+  .relic-cells { grid-template-columns: repeat(3, 1fr); }
+  .contract-cells { grid-template-columns: repeat(2, 1fr); }
 }
