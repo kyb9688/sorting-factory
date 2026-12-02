@@ -48,25 +48,39 @@ function mulberry32(a) {
 // 위에서부터 사고 싶어 하는 순서. 앞 노드가 안 열렸으면 뒤 노드는 못 산다(전제 조건).
 // brief의 페이싱 표(0~10 / 10~30 / 30~60 / 60~95 / 95~120분)를 그대로 순서로 옮겼다.
 const BUILD_ORDER = [
-  // 0~10분 — 도입: 손맛 → 핀셋 → 슈트 → 모래시계
-  'gear_tweezers', 'sup_rate1', 'gim_hourglass1',
+  // 0~10분 — 도입: 손맛 → 핀셋 → 슈트 → 모래시계 → 보석 공방
+  'gear_tweezers', 'sup_rate1', 'gim_hourglass1', 'sup_time1', 'stage2', 'gear_grip', 'shock1',
   // 10~30분 — 초중반: 자석 주걱 · 보석 공방 · 충격파 · 분열/자석 콩
-  'sup_time1', 'stage2', 'gear_grip', 'shock1', 'gim_gold1', 'gim_magnet1', 'sup_rate2',
-  'gim_bomb1', 'gear_spatula', 'echo1', 'jackpot1', 'spirit1', 'gim_gold2',
-  // 30~60분 — 중반 전환: 소용돌이 집게(자동 선별) · 연금술 선반 · 자율 정령 · 폭탄 콩
-  'stage3', 'gear_rhythm', 'gear_tongs', 'gim_hourglass2', 'spirit2', 'sup_burst1',
-  'sup_time2', 'gim_split1', 'gim_magnet2', 'echo2', 'shock2',
-  // 60~95분 — 중후반: 보텍스 스위퍼 · 수정 성운 · 반동석 · 피버 · 정령 3~4기
-  'gear_precision', 'stage4', 'fever1', 'gim_split2', 'gim_bomb2', 'spirit3',
-  'beacon1', 'gim_stone1', 'gear_tempo', 'sup_chute1', 'sup_rate3', 'gear_sweeper',
-  'spark1', 'fever2', 'gim_stone2', 'jackpot2', 'beacon2', 'gear_prism',
-  // 95~120분 — 클라이맥스: 프리즘 · 은하수 · 무한 벨트/기믹 코어/비콘 강화
-  'stage5', 'gear_sonic', 'sup_chute2', 'sup_time3', 'spirit4',
-  'sup_belt', 'gim_core', 'gim_resonance', 'spark2'
+  'gim_gold1', 'gim_magnet1', 'sup_rate2', 'gim_bomb1', 'gear_spatula', 'echo1', 'jackpot1',
+  'spirit1', 'gim_gold2', 'stage3', 'gear_rhythm',
+  // 30~60분 — 중반 전환: 소용돌이 집게(자동 선별) · 연금술 선반 · 자율 정령 · 폭탄 콩 · 스파크→피버 준비
+  'gear_tongs', 'gim_hourglass2', 'spirit2', 'sup_burst1', 'sup_time2', 'gim_split1',
+  'gim_magnet2', 'echo2', 'shock2', 'gear_precision', 'spark1', 'spark2',
+  // 60~95분 — 중후반: 피버 · 보텍스 스위퍼 · 수정 성운 · 반동석 · 정령 3~4기
+  'fever1', 'fever2', 'gear_tempo', 'gear_sweeper', 'stage4', 'gim_split2', 'gim_bomb2',
+  'spirit3', 'beacon1', 'gim_stone1', 'gim_stone2', 'sup_chute1', 'sup_rate3', 'jackpot2', 'beacon2',
+  // 95~120분 — 클라이맥스: 프리즘 · 은하수 · 무한 벨트 / 기믹 코어 / 비콘 강화
+  'gear_prism', 'stage5', 'gear_sonic', 'sup_chute2', 'sup_time3', 'spirit4',
+  'sup_belt', 'gim_core', 'gim_resonance'
 ];
 
 // 증강 선호(정산에서 3장 중 하나를 고른다) — 경제에 크게 기여하는 순서
 const AUGMENT_PRIORITY = ['greed', 'rapid', 'supply', 'clock', 'flick', 'wide', 'jackpot', 'gimmick', 'combo', 'spirit', 'shock', 'breaker', 'gold'];
+
+// 빌드 순서가 전제 조건을 지키는지(앞에서 먼저 산다) 검사
+function checkBuildOrder() {
+  const seen = new Set(['core_seed']);
+  const missing = [];
+  for (const id of BUILD_ORDER) {
+    const n = NODE_BY_ID[id];
+    if (!n) { missing.push('없는 노드:' + id); continue; }
+    for (const r of n.req || []) if (!seen.has(r)) missing.push(id + '←' + r);
+    seen.add(id);
+  }
+  const all = NODES.filter((n) => n.id !== 'core_seed').map((n) => n.id);
+  const notListed = all.filter((id) => BUILD_ORDER.indexOf(id) < 0);
+  return { missing, notListed, count: BUILD_ORDER.length };
+}
 
 function pickAugment(game) {
   const offer = game.augmentOffer || [];
@@ -445,6 +459,59 @@ function niceCost(v) {
   return Math.round(x / mag) * mag;
 }
 
+
+// ───────────────────────────────────────────────────────────── 노드 체감 분석
+// 각 노드를 '그 노드가 열리는 시점의 상태'에서 켜고/끄고 1런씩 돌려 수입 변화를 잰다.
+// 2% 미만이면 화면에서 체감하기 어려운 노드로 본다.
+function nodeImpact(opts = {}) {
+  const order = BUILD_ORDER.filter((id) => NODE_BY_ID[id]);
+  for (const n of NODES) if (n.id !== 'core_seed' && order.indexOf(n.id) < 0) order.push(n.id);
+  const rows = [];
+  const withReqs = (id, acc) => {
+    const n = NODE_BY_ID[id];
+    if (!n || acc.indexOf(id) >= 0) return acc;
+    for (const r of n.req || []) withReqs(r, acc);
+    acc.push(id);
+    return acc;
+  };
+  const only = (opts.only || '').split(',').filter(Boolean);
+  for (let k = 0; k < order.length; k++) {
+    const id = order[k];
+    if (only.length && only.indexOf(id) < 0) continue;
+    // 그 노드가 실제로 켜지려면 전제가 함께 있어야 한다
+    const base = order.slice(0, k).filter((x) => x !== id);
+    for (const r of (NODE_BY_ID[id].req || [])) withReqs(r, base);
+    const run = (owned, rep) => {
+      const rng = mulberry32((opts.seedOff || 0) + 9091 + k * 7 + rep * 313);
+      const game = new Game(renderer, audio, { rng: () => rng(), storage: null });
+      game.layout(1280, 720);
+      game.state.owned = ['core_seed', ...owned];
+      game.fx = computeEffects(game.state.owned);
+      game.gear = gearFor(game.fx.gearLevel);
+      let stageId = 'wood';
+      for (const s of STAGES) if (s.idx <= game.fx.stageMax) stageId = s.id;
+      game.state.stage = stageId;
+      const r = playRun(game, rng, { minute: (k / 55) * 120 }, opts);
+      const sm = game.lastSummary || {};
+      return { mana: sm.mana || 0, sec: r.seconds, score: sm.score || 0 };
+    };
+    const reps = opts.reps || 3;
+    let w = 0, t = 0;
+    for (let rep = 0; rep < reps; rep++) { w += run(base, rep).mana; t += run([...base, id], rep).mana; }
+    const without = { mana: w / reps }, withIt = { mana: t / reps };
+    const gain = (withIt.mana - without.mana) / Math.max(1, without.mana);
+    rows.push({ k: k + 1, id, name: NODE_BY_ID[id].name, cost: NODE_BY_ID[id].cost, without: without.mana, with: withIt.mana, gain });
+  }
+  rows.sort((a, b) => a.gain - b.gain);
+  console.log('\n[노드 체감 — 수입 증가율 낮은 순]');
+  for (const r of rows) {
+    console.log(`${String(r.k).padStart(2)}. ${r.name.padEnd(14)} +${(r.gain * 100).toFixed(1)}%  (${Math.round(r.without).toLocaleString()} → ${Math.round(r.with).toLocaleString()})`);
+  }
+  const weak = rows.filter((r) => r.gain < 0.02);
+  console.log(`\n2% 미만 노드 ${weak.length}개: ${weak.map((r) => r.name).join(', ') || '없음'}`);
+  return rows;
+}
+
 // ──────────────────────────────────────────────────────────────────── 리포트
 function report(res, opts = {}) {
   const { checkpoints, runs, buys } = res;
@@ -458,6 +525,10 @@ function report(res, opts = {}) {
     if (!c) { console.log(`${String(m).padStart(4)}분  —`); continue; }
     console.log(`${String(m).padStart(4)}분 ${String(c.runs).padStart(5)} ${c.minute.toFixed(0).padStart(7)} ` +
       `Lv${c.gear}   stage${c.stage}    ${String(c.owned).padStart(2)}/${NODES.length}  ${String(c.mana).padStart(9)}`);
+  }
+  if (opts.showBuys) {
+    console.log('\n[구매 타임라인]');
+    console.log(buys.map((b) => `${b.minute.toFixed(0)}분 ${NODE_BY_ID[b.id].name}(${b.cost})`).join('\n'));
   }
   // 스테이지별 평균 점수 · 등급 비율
   const byStage = {};
@@ -504,9 +575,22 @@ const target = Number(arg('target', 120)) || 120;
 const settle = arg('settle', null);
 const rateArg = Number(arg('rate', 0)) || 0;
 
+{
+  const chk = checkBuildOrder();
+  if (chk.missing.length || chk.notListed.length || chk.count !== NODES.length - 1) {
+    console.error('BUILD_ORDER 문제:', chk.missing, '누락:', chk.notListed, '개수:', chk.count);
+    process.exit(2);
+  }
+}
+
 if (arg('ladder', false)) {
   const ks = String(arg('ks', '')).length ? String(arg('ks')).split(',').map(Number) : undefined;
   ladder({ ks });
+  process.exit(0);
+}
+
+if (arg('nodes', false)) {
+  nodeImpact({ reps: Number(arg('reps', 3)) || 3, only: String(arg('only', '')), seedOff: Number(arg('seedoff', 0)) || 0 });
   process.exit(0);
 }
 
@@ -529,7 +613,7 @@ for (let s = 0; s < seeds; s++) {
   });
   results.push(res);
 }
-report(results[0]);
+report(results[0], { showBuys: !!arg('buys', false) });
 if (seeds > 1) {
   console.log('\n[시드 평균]');
   const tot = results.map((r) => r.clock / 60);

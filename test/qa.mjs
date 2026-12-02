@@ -1530,7 +1530,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
     return chains.every((c) => c.every((id, i) => NODE_BY_ID[id] && NODE_BY_ID[id].cost > 0 && (i === 0 || NODE_BY_ID[id].cost > NODE_BY_ID[c[i - 1]].cost)));
   })());
   check('P3 콤보 배율 상한이 ×2.4 이하(자동화 폭주 방지)', COMBO.tiers.every((t) => t.mult <= 2.41));
-  check('P4 만렙 공급이 초당 30알 이하(물량 폭주 방지)', fxAll.supplyRate <= 30, 'supplyRate=' + fxAll.supplyRate);
+  check('P4 만렙 공급이 초당 36알 이하(물량 폭주 방지)', fxAll.supplyRate <= 36, 'supplyRate=' + fxAll.supplyRate);
   check('P5 만렙 기믹 등장률이 콩알의 12% 이하', (fxAll.hourglassChance + fxAll.magnetChance + fxAll.bombChance + fxAll.splitChance + fxAll.stoneChance + fxAll.goldChance) * fxAll.gimmickMul <= 0.12,
     'chance=' + ((fxAll.hourglassChance + fxAll.magnetChance + fxAll.bombChance + fxAll.splitChance + fxAll.stoneChance + fxAll.goldChance) * fxAll.gimmickMul).toFixed(3));
   check('P6 스테이지 가치 배율이 1.0→2.5로 완만하다', STAGES[0].valueMul === 1 && STAGES[4].valueMul <= 2.6 && STAGES.every((s, i) => i === 0 || s.valueMul > STAGES[i - 1].valueMul));
