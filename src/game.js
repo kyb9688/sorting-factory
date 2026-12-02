@@ -839,11 +839,13 @@ export class Game {
         const ownDist = Math.abs(aim.px - own.x);
         bad = (ownDist - aim.dist) >= SWIPE.ambiguousPx;
       }
+      // 장비 레벨이 오를수록 발사 속도도 빨라진다.
+      const speedMul = 1 + ((this.gear ? this.gear.lvl : 1) - 1) * 0.14;
       if (bad) {
-        this.launchFrom(g, { x: g.x, y: g.y }, { hop: aim.hop, wrong: true, swipe: true });
+        this.launchFrom(g, { x: g.x, y: g.y }, { hop: aim.hop, wrong: true, swipe: true, flick: true, speedMul });
         wrong++;
       } else {
-        this.launchFrom(g, { x: g.x, y: g.y }, { hop: own, swipe: true });
+        this.launchFrom(g, { x: g.x, y: g.y }, { hop: own, swipe: true, flick: true, speedMul });
         correct++;
       }
     }
@@ -1115,7 +1117,8 @@ export class Game {
     const x1 = hop.x + (this.rng() - 0.5) * hop.w * 0.42;
     const y1 = hop.mouthY - 4 * s;
     const dist = Math.hypot(x1 - x0, y1 - y0);
-    let dur = clamp(dist / (opts.flick ? 900 * s : 1050 * s), 0.16, 0.46);
+    const speedMul = opts.speedMul || 1;
+    let dur = clamp(dist / ((opts.flick ? 900 : 1050) * s * speedMul), 0.14, 0.46);
     const crowd = this.flying.length;
     if (crowd > 240) dur *= Math.max(0.32, 1 - (crowd - 240) / 560);
     const mx = (x0 + x1) / 2;

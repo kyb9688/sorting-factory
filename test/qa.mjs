@@ -1458,6 +1458,25 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   g5.fx.stageMax = 5;
   g5.startRun('galaxy');
   check('W25 5색에서도 다섯 그릇 모두 조준된다', g5.hoppers.length === 5 && g5.hoppers.every((h) => { const a = g5.aimBowl(h.x, 300, 0, 900); return a && a.index === h.i; }));
+
+  // 장비가 오를수록 발사 속도가 빨라진다
+  check('W26 장비가 오를수록 스친 알이 더 빨리 날아간다', (() => {
+    const durFor = (lvl) => {
+      const { game: d } = makeGame(84 + lvl);
+      if (lvl > 1) {
+        d.state.mana = 1e6;
+        ['gear_tweezers', 'gear_grip', 'gear_spatula'].forEach((id) => d.purchase(id));
+      }
+      d.startRun('wood');
+      clearTable(d);
+      placeGrain(d, 300, 300, 0);
+      swipeToward(d, 300, 300, d.hoppers[0]);
+      return d.flying[0] && d.flying[0].dur;
+    };
+    const a = durFor(1);
+    const b = durFor(3);
+    return a > 0 && b > 0 && b < a;
+  })());
 }
 
 // ═══════════════════════════════════════════════════ O. 소스 정적 검사
