@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3i';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3i';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3j';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3j';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);

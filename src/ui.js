@@ -6,7 +6,7 @@ import {
   RELICS, RELIC_BY_ID, LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
   CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt,
   BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost, TIERS,
-} from './config.js?v=20261203v3i';
+} from './config.js?v=20261203v3j';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -704,7 +704,7 @@ export class UI {
     const relicCells = RELICS.map((r) => {
       const have = s.relics.includes(r.id);
       const on = s.equipped.includes(r.id);
-      return `<div class="relic-cell ${have ? '' : 'locked'} ${on ? 'on' : ''}" title="${escapeAttr(have ? r.desc : '아직 뽑지 못한 유물')}">
+      return `<div class="relic-cell ${have ? '' : 'locked'} ${on ? 'on' : ''}">
         <span class="rc-glyph">${r.glyph}</span>
         <span class="rc-name">${have ? r.kr : '???'}</span>
         <span class="rc-desc">${have ? r.desc : '미발견'}</span>
