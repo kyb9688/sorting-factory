@@ -12,7 +12,7 @@
 //   · 코어 정수는 보스를 부술 때마다 쌓인다. 유물 뽑기 · 환생에 쓴다.
 //   · UI 문구는 전부 한글. 영문 표기는 내부 식별자로만 남긴다.
 
-export const CACHE = '20261203v4p2';
+export const CACHE = '20261203v4p3';
 export const SAVE_KEY = 'ssmonolith.steam.v2';
 export const VERSION = '4.0.0';
 
@@ -111,35 +111,35 @@ export const TIERS = [
     id: 'rubble', from: 1, to: 10, hpMul: 1.0,
     kr: '잔해 덩어리', tag: '잔해',
     accent: '#cfe0f2', accent2: '#7f93a8', ember: '#eef4fb',
-    body: '#727f8d', body2: '#1a222a', spec: 0.42, shine: 14, ambient: 'rgba(150,175,205,0.11)',
+    body: '#7b8998', body2: '#1c242d', spec: 0.45, shine: 16, ambient: 'rgba(150,175,205,0.11)',
     shape: 'rock', rough: 0.16,
   },
   {
     id: 'vault', from: 11, to: 20, hpMul: 1.35,
     kr: '증기 금고', tag: '금고',
     accent: '#ffc06a', accent2: '#ff8a3c', ember: '#ffe0a6',
-    body: '#7d5a24', body2: '#140c03', spec: 1.05, shine: 52, ambient: 'rgba(255,170,70,0.13)',
+    body: '#8a6528', body2: '#170d03', spec: 1.1, shine: 58, ambient: 'rgba(255,170,70,0.13)',
     shape: 'vault', rough: 0.05,
   },
   {
     id: 'fusor', from: 21, to: 35, hpMul: 1.95,
     kr: '티타늄 융합로', tag: '융합로',
     accent: '#6fe9ff', accent2: '#9d8bff', ember: '#c8f4ff',
-    body: '#3d5a70', body2: '#060d13', spec: 1.2, shine: 76, ambient: 'rgba(70,200,255,0.14)',
+    body: '#45677f', body2: '#070f16', spec: 1.25, shine: 82, ambient: 'rgba(70,200,255,0.14)',
     shape: 'sphere', rough: 0.02,
   },
   {
     id: 'obsidian', from: 36, to: 50, hpMul: 2.95,
     kr: '흑요석 거신', tag: '거신',
     accent: '#ff9a4d', accent2: '#ff4d6d', ember: '#ffc98a',
-    body: '#542934', body2: '#0a050b', spec: 1.15, shine: 88, ambient: 'rgba(255,90,60,0.14)',
+    body: '#6a3441', body2: '#0d070c', spec: 1.3, shine: 104, ambient: 'rgba(255,90,60,0.14)',
     shape: 'crystal', rough: 0.015,
   },
   {
     id: 'void', from: 51, to: 999999, hpMul: 3.6,
     kr: '공허 모노리스', tag: '공허',
     accent: '#e9e3ff', accent2: '#8f7bff', ember: '#ffffff',
-    body: '#382d63', body2: '#04020c', spec: 1.1, shine: 110, ambient: 'rgba(150,130,255,0.16)',
+    body: '#453a73', body2: '#05030f', spec: 1.2, shine: 120, ambient: 'rgba(150,130,255,0.16)',
     shape: 'monolith', rough: 0.01,
   },
 ];

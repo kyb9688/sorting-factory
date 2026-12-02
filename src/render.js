@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p2';
-import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p2';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p3';
+import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p3';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -136,11 +136,12 @@ export class Renderer {
   buildHoles(t) {
     const rng = mulberry32(t.seed ^ 0x77e1);
     this.holes = [];
-    const count = [0, 1, 2, 4, 6][Math.min(4, t.stage | 0)] || 0;
+    // 구멍은 작고 드물게 — 큰 사각형이 뚫린 '문'처럼 보이지 않게
+    const count = [0, 1, 1, 2, 3][Math.min(4, t.stage | 0)] || 0;
     for (let i = 0; i < count; i++) {
-      const a = rng() * TAU, e = (rng() - 0.5) * 1.1;
+      const a = rng() * TAU * 1.7, e = (rng() - 0.5) * 1.0;
       const x = Math.cos(a) * Math.cos(e), y = Math.sin(e), z = Math.sin(a) * Math.cos(e);
-      this.holes.push({ u: x * 0.78, v: y * 0.78, w: z * 0.6, r: 0.2 + rng() * 0.16, hot: rng() > 0.45 });
+      this.holes.push({ u: x * 0.72, v: y * 0.7, w: z * 0.55, r: 0.11 + rng() * 0.1, hot: rng() > 0.5 });
     }
   }
 
