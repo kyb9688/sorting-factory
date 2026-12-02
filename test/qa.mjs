@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const V = '20261202v17b';
+const V = '20261202v17c';
 const mod = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${V}`;
 
 let pass = 0;
@@ -108,7 +108,7 @@ function playRun(game, rng, seconds = 90) {
     check('A5 배포 파일 존재: ' + f, existsSync(join(REPO, f)));
   }
   const bust = [readFileSync(join(REPO, 'index.html'), 'utf8'), readFileSync(join(REPO, 'src/main.js'), 'utf8')].join('\n');
-  check('A6 모든 스크립트/스타일이 ?v=20261202v17b', !/20261202v1[0-6]/.test(bust) && bust.indexOf('20261202v17b') >= 0);
+  check('A6 모든 스크립트/스타일이 ?v=20261202v17c', !/20261202v1[0-6]/.test(bust) && bust.indexOf('20261202v17c') >= 0);
 }
 
 // ═══════════════════════════════════════════════ B. 설정 무결성
@@ -564,7 +564,7 @@ function playRun(game, rng, seconds = 90) {
   let badCache = null;
   for (const f of files) {
     const src = readFileSync(join(REPO, 'src', f), 'utf8');
-    if (/from\s*'\.\/[a-z]+\.js\?v=(?!20261202v17b)/.test(src)) badCache = f;
+    if (/from\s*'\.\/[a-z]+\.js\?v=(?!20261202v17c)/.test(src)) badCache = f;
   }
   check('Q2 모든 내부 import가 v17 캐시버스터', !badCache, badCache || '');
   check('Q3 구현 파일에 v16.1 라벨이 남아 있지 않다',

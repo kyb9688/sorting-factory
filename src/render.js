@@ -4,7 +4,7 @@
 // 장비별 커서(젓가락·핀셋·주걱·집게·스위퍼·프리즘), 기믹 콩알, 포물선 궤적,
 // 파티클, 플로팅 숫자, 충격파, 배너. 규칙은 game.js가 정한다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v17b';
+import { COLORS, STAGES } from './config.js?v=20261202v17c';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -550,8 +550,16 @@ export class Renderer {
     if (!hop) return;
     const col = COLORS[g.color] || COLORS[0];
     const beat = 0.5 + 0.5 * Math.sin(this.time * 9);
-    const R = Math.max(11 * s, g.r * 2.1 + beat * 2);
+    const R = Math.max(9 * s, g.r * 1.62 + beat * 2);
     ctx.save();
+    // 대상 콩알 자체를 밝힌다 — 링 안의 어느 알인지 헷갈리지 않게
+    const halo = ctx.createRadialGradient(g.x, g.y, 1, g.x, g.y, R * 1.5);
+    halo.addColorStop(0, 'rgba(255,250,232,.30)');
+    halo.addColorStop(1, 'rgba(255,250,232,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, R * 1.5, 0, TAU);
+    ctx.fill();
     // 링 하이라이트
     ctx.strokeStyle = 'rgba(255,248,224,.92)';
     ctx.lineWidth = 2 * s;
