@@ -155,7 +155,7 @@ function crystal(rng) {
 }
 
 function monolith(rng) {
-  const nx = 3, ny = 5;
+  const nx = 4, ny = 7;
   const verts = [];
   const faces = [];
   const sides = [
@@ -164,7 +164,8 @@ function monolith(rng) {
     (u, v) => [-u, v, -1],
     (u, v) => [-1, v, u],
   ];
-  const taper = (v) => 0.7 + 0.3 * (1 - (v + 1) / 2);
+  // 위로 갈수록 좁아지는 비석 — 아래는 넓게 박혀 있고 위는 뾰족하다
+  const taper = (v) => 0.56 + 0.44 * Math.pow((1 - (v + 1) / 2), 0.72);
   for (const f of sides) {
     const base = verts.length;
     for (let j = 0; j <= ny; j++) {
@@ -173,10 +174,10 @@ function monolith(rng) {
         const v = (j / ny) * 2 - 1;
         const p = f(u, v);
         const tp = taper(v);
-        const jit = 0.02;
+        const jit = 0.018;
         verts.push([
           p[0] * tp * (1 + (rng() - 0.5) * jit),
-          p[1] * 1.12 * (1 + (rng() - 0.5) * jit * 2),
+          p[1] * 1.04 * (1 + (rng() - 0.5) * jit * 2),
           p[2] * tp * (1 + (rng() - 0.5) * jit),
         ]);
       }
@@ -193,9 +194,9 @@ function monolith(rng) {
     }
   }
   const top = verts.length;
-  verts.push([0, 1.14, 0]);
+  verts.push([0, 1.2, 0]);
   const bot = verts.length;
-  verts.push([0, -1.12, 0]);
+  verts.push([0, -1.04, 0]);
   for (let s = 0; s < 4; s++) {
     const base = s * (nx + 1) * (ny + 1);
     const a = base + ny * (nx + 1);
@@ -207,13 +208,16 @@ function monolith(rng) {
 }
 
 // 부서진 암석 — 80면. 정점을 여러 스케일로 밀어 넣어 큰 균열과 잔 자국을 함께 만든다.
+// 보스마다 시드가 달라 실루엣도 달라진다 (같은 바위가 반복되지 않게).
 function rock(rng) {
   const g = icosphere(1);
+  const ox = rng() * 61.7, oy = rng() * 53.3, oz = rng() * 47.9;
+  const sx = 1.0 + rng() * 0.26, sy = 0.78 + rng() * 0.2, sz = 0.92 + rng() * 0.2;
   const verts = g.verts.map((v) => {
-    const n1 = fbm3(v[0] * 2.1 + 11.3, v[1] * 2.1 + 4.7, v[2] * 2.1 + 7.9, 3) - 0.5;
-    const n2 = fbm3(v[0] * 5.4 + 31.7, v[1] * 5.4 + 13.1, v[2] * 5.4 + 23.3, 2) - 0.5;
+    const n1 = fbm3(v[0] * 2.1 + ox, v[1] * 2.1 + oy, v[2] * 2.1 + oz, 3) - 0.5;
+    const n2 = fbm3(v[0] * 5.4 + ox * 3.1, v[1] * 5.4 + oy * 1.7, v[2] * 5.4 + oz * 2.3, 2) - 0.5;
     const r = 0.86 + n1 * 0.42 + n2 * 0.13;
-    return [v[0] * r * 1.06, v[1] * r * 0.84, v[2] * r];
+    return [v[0] * r * 1.06 * sx, v[1] * r * 0.84 * sy, v[2] * r * sz];
   });
   return { verts, faces: g.faces };
 }
@@ -234,8 +238,9 @@ export function buildMesh(shape, seed, rng) {
     for (const v of p) { c[0] += v[0]; c[1] += v[1]; c[2] += v[2]; }
     c[0] /= p.length; c[1] /= p.length; c[2] /= p.length;
     if (dot(n, c) < 0) { idx = [...idx].reverse(); n = [-n[0], -n[1], -n[2]]; }
-    // 같은 방향을 보는 면끼리는 같은 재질 값을 갖도록 법선 기반으로 톤을 잡는다
-    const key = fbm3(n[0] * 3.3 + 5.1, n[1] * 3.3 + 9.4, n[2] * 3.3 + 1.7, 2);
+    // 같은 방향을 보는 면끼리는 같은 재질 값을 갖도록 법선 기반으로 톤을 잡는다.
+    // 면의 위치도 조금 섞어, 넓은 판금/비석도 판마다 미세하게 다른 결이 보이게 한다.
+    const key = fbm3(n[0] * 3.3 + c[0] * 1.6 + 5.1, n[1] * 3.3 + c[1] * 1.6 + 9.4, n[2] * 3.3 + c[2] * 1.6 + 1.7, 2);
     return { i: idx, n, c, tone: key, jitter: r() };
   });
   return { verts: m.verts, faces, shape, id: seed, proj: m.verts.map(() => ({ x: 0, y: 0, z: 0 })) };
@@ -264,7 +269,20 @@ function tierColors(tier) {
 }
 
 /**
- * 입체를 그린다. o = { cx, cy, rx, ry, yaw, pitch, tier, flash, alpha, tint, dim, holes, rim }
+ * 표면 장식(균열·구멍·인장)을 보스 실루엣 안으로 자른다.
+ * drawMesh 에 buildClip: true 로 그린 프레임의 경로를 쓴다.
+ * 경로가 없으면(구형 브라우저) 자르지 않고 true 를 돌려준다.
+ */
+export function clipToMesh(ctx, mesh) {
+  if (mesh && mesh.clipPath) {
+    ctx.clip(mesh.clipPath);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 입체를 그린다. o = { cx, cy, rx, ry, yaw, pitch, tier, flash, alpha, tint, dim, holes, rim, buildClip }
  * holes: [{u, v, r}] — 메시 로컬 좌표(단위 구)에서 이 원 안의 면은 그리지 않는다(떨어져 나간 자리).
  */
 export function drawMesh(ctx, mesh, o) {
@@ -323,6 +341,26 @@ export function drawMesh(ctx, mesh, o) {
   }
   list.sort((a, b) => a.z - b.z);
 
+  // 화면상 실루엣 = 보이는 앞면들의 합집합. 표면에 붙는 균열·구멍·인장을
+  // 이 경로로 잘라야 형체 밖으로 삐져나오지 않는다 (흑요석 균열 버그의 원인).
+  if (o.buildClip) {
+    mesh.clipPath = null;
+    if (typeof Path2D !== 'undefined') {
+      const path = new Path2D();
+      for (const item of list) {
+        const fi = item.f.i;
+        const first = proj[fi[0]];
+        path.moveTo(first.x, first.y);
+        for (let k = 1; k < fi.length; k++) {
+          const q = proj[fi[k]];
+          path.lineTo(q.x, q.y);
+        }
+        path.closePath();
+      }
+      mesh.clipPath = path;
+    }
+  }
+
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.lineJoin = 'round';
@@ -346,6 +384,10 @@ export function drawMesh(ctx, mesh, o) {
     ];
     if (o.tint) c = mix(c, o.tint, 0.2);
     if (o.dim) c = mix(c, [4, 4, 6], o.dim);
+    if (o.exposure && o.exposure !== 1) {
+      // 타이틀 화면 같은 곳에서 보스를 조금 더 밝혀 '키 아트'로 보이게 한다
+      c = [Math.min(255, c[0] * o.exposure), Math.min(255, c[1] * o.exposure), Math.min(255, c[2] * o.exposure)];
+    }
     ctx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
     ctx.beginPath();
     const first = proj[f.i[0]];
@@ -363,21 +405,48 @@ export function drawMesh(ctx, mesh, o) {
     ctx.stroke();
   }
 
-  // 구멍 가장자리 — 떨어져 나간 자리에서 새어 나오는 열
+  // 구멍 가장자리 — 떨어져 나간 자리는 움푹 파인 어둠 + 안쪽에서 새는 열.
+  // 실루엣 밖으로 번지지 않도록 클립한다 (표면에 붙은 구멍으로 보이게).
   if (holes && holes.length) {
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.save();
+    clipToMesh(ctx, mesh);
+    ctx.globalCompositeOperation = 'source-over';
     for (const h of holes) {
       const px = cx + h.u * rx;
       const py = cy + h.v * ry;
       const rr = Math.max(6, h.r * rx * 1.5);
+      // 파인 자리 — 삐죽삐죽한 어둠
+      ctx.beginPath();
+      const pts = 7;
+      for (let i = 0; i < pts; i++) {
+        const a = (i / pts) * Math.PI * 2 + h.u * 3.1;
+        const k = 0.62 + ((i * 37 + Math.abs(h.v * 100)) % 10) / 22;
+        const gx = px + Math.cos(a) * rr * k;
+        const gy = py + Math.sin(a) * rr * k;
+        if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(3,3,5,${0.86 * alpha})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(0,0,0,${0.7 * alpha})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // 파인 벽의 두께 — 한쪽만 밝게 두면 깊이가 읽힌다
+      ctx.beginPath();
+      ctx.ellipse(px - rr * 0.16, py - rr * 0.18, rr * 0.62, rr * 0.5, h.u, Math.PI * 0.7, Math.PI * 1.9);
+      ctx.strokeStyle = `rgba(210,220,235,${0.16 * alpha})`;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(px, py, 0, px, py, rr);
-      g.addColorStop(0, `rgba(255,${h.hot ? 170 : 90},60,${0.5 * alpha})`);
-      g.addColorStop(0.5, `rgba(255,80,30,${0.2 * alpha})`);
+      g.addColorStop(0, `rgba(255,${h.hot ? 170 : 90},60,${0.42 * alpha})`);
+      g.addColorStop(0.55, `rgba(255,80,30,${0.16 * alpha})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(px, py, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
     }
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
   }
 
   if (o.flash > 0.02) {

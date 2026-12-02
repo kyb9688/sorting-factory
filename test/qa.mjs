@@ -12,8 +12,10 @@ import {
   tierForRound, tierIndex, weaponDps, totalDps, relicSlots, gridBoost,
   createSave, normalizeSave, serializableSave, loadSaveFrom, saveTo,
   fmt, fmtTime, clamp, mulberry32, CONTRACTS_UNLOCK_ROUND,
-} from '../src/config.js?v=20261203v3m';
-import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v3m';
+  MILESTONES, freshMilestones, bossSilhouette, popupScale, contractsUnlocked,
+} from '../src/config.js?v=20261203v4';
+import { buildMesh } from '../src/solid.js';
+import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v4';
 
 let pass = 0;
 const fails = [];
@@ -47,7 +49,7 @@ function iai(g) {
   eq(s.rebirths, 0, 'save: 환생 0');
   eq(s.best.round, 0, 'save: 최고 기록 0');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 ssmonolith.steam.v2');
-  eq(CACHE, '20261203v3m', 'save: 캐시버스터 20261203v3m');
+  eq(CACHE, '20261203v4', 'save: 캐시버스터 20261203v4');
 
   const n = normalizeSave(null);
   eq(n.cores, 0, 'save: null 정규화');
@@ -502,6 +504,140 @@ function iai(g) {
   const legacy = normalizeSave({ v: 2, cores: 5, best: { round: 7 }, links: ['blade-hammer'] });
   eq(legacy.cores, 5, 'v3: v2 세이브 로드');
   eq(legacy.best.round, 7, 'v3: v2 최고 기록 유지');
+}
+
+// ══════════════════════════════════ 16. v4 — 연격 리듬 · 벽 페이즈 · 탭 알림 · 이정표
+{
+  eq(VERSION, '4.0.0', 'v4: 버전 4.0.0');
+
+  // ── 연격은 시간이 지나면 끊긴다
+  const g = mk({ rng: NO_CRIT });
+  g.startRun();
+  g.target.hp = g.target.maxHp;
+  for (let i = 0; i < 3; i++) { g.cd.blade = 0; g.stroke = null; iai(g); }
+  ok(g.combo >= 3, 'v4: 연격이 쌓인다', `combo=${g.combo}`);
+  advance(g, 0.5);
+  ok(g.combo >= 3, 'v4: 짧은 틈으로는 끊기지 않는다');
+  advance(g, 3.0);
+  eq(g.combo, 0, 'v4: 연격 유지 시간이 지나면 0으로 돌아간다');
+
+  // 리듬 상한 — 아무리 쌓여도 comboMax 를 넘지 않는다
+  const g2 = mk({ rng: NO_CRIT });
+  g2.startRun();
+  g2.combo = 999;
+  g2.target.hp = g2.target.maxHp;
+  g2.cd.blade = 0;
+  g2.stroke = null;
+  const dmgCapped = iai(g2);
+  const g3 = mk({ rng: NO_CRIT });
+  g3.startRun();
+  g3.combo = BASE.comboMax;
+  g3.target.hp = g3.target.maxHp;
+  g3.cd.blade = 0;
+  g3.stroke = null;
+  const dmgMax = iai(g3);
+  eq(dmgCapped, dmgMax, 'v4: 연격 보너스는 상한에서 멈춘다');
+
+  // ── 벽 보스 페이즈
+  const w = mk({ rng: NO_CRIT });
+  w.startRun();
+  w.round = 10;
+  w.spawnTarget(10);
+  w.drainEvents();
+  w.target.hp = Math.round(w.target.maxHp * 0.5);
+  w.addDamage(1, { weapon: 'blade' });
+  const ph1 = w.drainEvents().filter((e) => e.type === 'phase');
+  ok(ph1.length === 1 && ph1[0].phase === 1, 'v4: 벽 보스 60%에서 1페이즈');
+  w.target.hp = Math.round(w.target.maxHp * 0.15);
+  w.addDamage(1, { weapon: 'blade' });
+  const ph2 = w.drainEvents().filter((e) => e.type === 'phase');
+  ok(ph2.length === 1 && ph2[0].phase === 2, 'v4: 벽 보스 20%에서 2페이즈');
+  const plain = mk({ rng: NO_CRIT });
+  plain.startRun();
+  plain.spawnTarget(12);
+  plain.drainEvents();
+  plain.target.hp = Math.round(plain.target.maxHp * 0.1);
+  plain.addDamage(1, { weapon: 'blade' });
+  eq(plain.drainEvents().filter((e) => e.type === 'phase').length, 0, 'v4: 일반 보스는 페이즈가 없다');
+
+  // 벽 보스는 파괴 연출이 조금 길다
+  const wb = mk({ rng: NO_CRIT });
+  wb.startRun();
+  wb.round = 10;
+  wb.spawnTarget(10);
+  wb.target.hp = 1;
+  wb.addDamage(10, { weapon: 'blade' });
+  ok(wb.breakHold > BASE.breakHold, 'v4: 벽 보스 파괴 연출이 길다', `${wb.breakHold}`);
+
+  // ── 탭 해금 알림은 이번 판에서 새로 열린 것만
+  const t1 = mk();
+  t1.save.best.round = 45;
+  t1.startRun();
+  t1.drainEvents();
+  eq(t1.drainEvents().filter((e) => e.type === 'tabUnlock').length, 0, 'v4: 이미 열린 탭은 시작할 때 알리지 않는다');
+
+  const t2 = mk();
+  t2.save.best.round = 20;
+  t2.startRun();
+  t2.round = 39;
+  t2.refreshTabs();
+  t2.drainEvents();
+  t2.round = 40;
+  t2.refreshTabs();
+  const unlocked = t2.drainEvents().filter((e) => e.type === 'tabUnlock');
+  ok(unlocked.length === 1 && unlocked[0].id === 'contracts', 'v4: 40라운드에서 시련 탭만 알린다', JSON.stringify(unlocked.map((e) => e.id)));
+
+  // ── 시련 잠금 일치: 탭이 열렸다면 실제로 맺을 수 있어야 한다
+  const c1 = mk();
+  c1.save.best.round = 20;
+  c1.round = 40;
+  eq(contractsUnlocked(c1.save, c1.round), true, 'v4: 이번 판 라운드로도 시련 해금');
+  eq(c1.toggleContract('hurry'), true, 'v4: 탭과 토글 기준이 같다');
+  const c2 = mk();
+  c2.save.best.round = 20;
+  c2.round = 39;
+  eq(c2.toggleContract('hurry'), false, 'v4: 39라운드에서는 여전히 잠김');
+
+  // ── 이정표
+  const msave = createSave();
+  msave.best.round = 11;
+  const first = freshMilestones(msave);
+  ok(first.some((m) => m.id === 'wall10'), 'v4: 11라운드에서 첫 벽 이정표');
+  eq(freshMilestones(msave).length, 0, 'v4: 이정표는 한 번만 알린다');
+  ok(MILESTONES.length >= 10, 'v4: 이정표 10종 이상');
+  const rt = normalizeSave(JSON.parse(serializableSave(msave)));
+  ok(rt.milestones && rt.milestones.wall10, 'v4: 이정표가 세이브에 남는다');
+
+  // ── 실루엣 배율 · 피해 숫자 크기
+  const mono = TIERS.find((t) => t.shape === 'monolith');
+  const sil = bossSilhouette(mono);
+  ok(sil.y <= 1.1, 'v4: 비석 실루엣이 화면을 뚫지 않게 낮아졌다');
+  const g4 = mk();
+  g4.layout(1920, 1080);
+  const tall = g4.shapeFor(mono);
+  ok(g4.cy - tall.ry * 1.2 > 100, 'v4: 비석 꼭대기가 상단 HUD 아래에 온다', `${(g4.cy - tall.ry * 1.2).toFixed(0)}px`);
+  ok(popupScale(10, 1e6) < popupScale(1e5, 1e6), 'v4: 피해 숫자 크기는 피해 비율을 따른다');
+  ok(popupScale(10, 1e6) >= 0.6, 'v4: 작은 피해도 최소 크기 유지');
+
+  // ── 관통에서 무기를 바꾸면 열선이 꺼진다 (소리가 남지 않게)
+  const d = mk();
+  d.startRun();
+  d.round = 8;
+  d.spawnTarget(8);
+  d.switchWeapon('drill');
+  d.setHolding(true);
+  d.drainEvents();
+  d.switchWeapon('blade');
+  const off = d.drainEvents().filter((e) => e.type === 'beamOff');
+  eq(off.length, 1, 'v4: 무기 전환 시 열선이 꺼진다');
+  eq(d.holding, false, 'v4: 전환 후 홀드 해제');
+
+  // ── 암석 실루엣은 보스마다 다르다
+  const m1 = buildMesh('rock', 111, mulberry32(11));
+  const m2 = buildMesh('rock', 222, mulberry32(22));
+  let diff = 0;
+  for (let i = 0; i < m1.verts.length; i++) if (Math.abs(m1.verts[i][1] - m2.verts[i][1]) > 1e-6) diff++;
+  ok(diff > m1.verts.length * 0.5, 'v4: 바위 실루엣이 보스마다 다르다', `${diff}/${m1.verts.length}`);
 }
 
 // ══════════════════════════════════ 결과

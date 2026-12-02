@@ -4,9 +4,9 @@
 import {
   WEAPONS, WEAPON_ORDER, ORBITAL, STARS, STAR_BY_ID, starCost,
   RELICS, RELIC_BY_ID, LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
-  CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt,
+  CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt, contractsUnlocked, MILESTONES, starTotalCost,
   BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost, TIERS,
-} from './config.js?v=20261203v3m';
+} from './config.js?v=20261203v4';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -55,7 +55,10 @@ export class UI {
       codex: $('codex'), codexBody: $('codexBody'), codexSum: $('codexSum'),
       coach: $('coach'), coachTxt: $('coachTxt'),
       btnSound: $('btnSound'), btnReduce: $('btnReduce'),
+      comboBadge: $('comboBadge'), comboNum: $('comboNum'),
+      bigToast: $('bigToast'), bigToastMain: $('bigToastMain'), bigToastSub: $('bigToastSub'),
     };
+    this.bigToastT = 0;
     this.coachKey = '';
     this.buildWeaponBar();
     this.buildTabs();
@@ -210,6 +213,11 @@ export class UI {
   hideAll() {
     for (const k of ['title', 'results', 'lab', 'pause', 'codex']) this.dom[k].classList.add('hidden');
     this.dom.coach.classList.add('hidden');
+    if (this.dom.comboBadge) this.dom.comboBadge.classList.add('hidden');
+    if (this.dom.bigToast) this.dom.bigToast.classList.add('hidden');
+    this.bigToastT = 0;
+    this._combo = -1;
+    this._feverTxt = '';
     this.coachKey = '';
     this.dom.hud.classList.add('hidden');
     this.dom.hud.classList.remove('show');
@@ -259,6 +267,14 @@ export class UI {
         card._pips = n;
         card.querySelector('.lvl').innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, n) ? 'on' : ''}"></i>`).join('');
       }
+      // 관통은 열이 오르는 것이 보여야 한다 — 카드 아래 열 게이지
+      if (id === 'drill') {
+        let heat = card.querySelector('.heat');
+        if (!heat) { heat = el('div', 'heat'); card.appendChild(heat); }
+        const k = Math.max(0, Math.min(1, (g.heat || 0) / 2.2));
+        heat.style.width = (k * 100).toFixed(0) + '%';
+        heat.classList.toggle('hot', k > 0.85);
+      }
     }
     const orb = this.weaponCards.orbital;
     if (orb) {
@@ -299,7 +315,20 @@ export class UI {
     const f = g.feverOn ? 100 : g.fever;
     this.dom.feverFill.style.width = f.toFixed(1) + '%';
     this.dom.feverWrap.classList.toggle('on', g.feverOn);
-    this.dom.feverLabel.textContent = g.feverOn ? '공명 폭주' : '공명';
+    const feverTxt = g.feverOn ? '공명 폭주' : `공명 ${Math.round(f)}%`;
+    if (this._feverTxt !== feverTxt) { this._feverTxt = feverTxt; this.dom.feverLabel.textContent = feverTxt; }
+    // 연격은 5부터 화면에 — 숫자가 커질수록 한 번 튄다
+    if (this.dom.comboBadge) {
+      const show = g.combo >= 5;
+      this.dom.comboBadge.classList.toggle('hidden', !show);
+      if (show && this._combo !== g.combo) {
+        this._combo = g.combo;
+        this.dom.comboNum.textContent = g.combo;
+        this.dom.comboBadge.classList.remove('pop');
+        void this.dom.comboBadge.offsetWidth;
+        this.dom.comboBadge.classList.add('pop');
+      }
+    }
     this.syncWeaponBar();
     const active = this.weaponCards[g.weapon];
     if (active) {
@@ -334,14 +363,17 @@ export class UI {
     }
     if (this.dom.resHint) {
       const relicsLeft = RELICS.length - this.game.save.relics.length;
+      const nextMile = MILESTONES.find((m) => !(this.game.save.milestones || {})[m.id]);
+      const goal = nextMile ? `다음 이정표 · ${nextMile.need}` : '';
       this.dom.resHint.textContent = this.game.save.cores >= BASE.relicDraw && relicsLeft > 0
         ? `코어가 ${fmt(this.game.save.cores)} 있다 — 강화에서 유물을 뽑고 다시 도전한다`
-        : res.best ? '최고 기록이다. 한 라운드 더 깊이 가 본다' : '다시 도전하면 더 깊이 간다';
+        : res.best ? `최고 기록이다. 한 라운드 더 깊이 가 본다${goal ? ` · ${goal}` : ''}` : (goal || '다시 도전하면 더 깊이 간다');
     }
     const loot = [];
     loot.push(`<span class="loot"><i>❖</i>보유 코어 ${fmt(res.totalCores)}</span>`);
     loot.push(`<span class="loot"><i>❂</i>환생 ${res.rebirths}회${res.autoRebirth ? ` (+${fmt(res.autoRebirth)} 코어)` : ''}</span>`);
     if (this.game.save.relics.length) loot.push(`<span class="loot"><i>▣</i>유물 ${this.game.save.relics.length}종</span>`);
+    for (const kr of res.milestones || []) loot.push(`<span class="loot milestone"><i>★</i>${kr}</span>`);
     this.dom.resLoot.innerHTML = loot.join('');
   }
 
@@ -419,31 +451,67 @@ export class UI {
   renderStars() {
     const g = this.game;
     const inRun = g.mode === 'run' || g.mode === 'break';
+    // 별자리는 네 계열로 나뉜다 — 색으로 '무엇을 올리는 별'인지 바로 읽히게
+    const CATS = {
+      attack: { kr: '공격', color: '#ffb347' },
+      speed: { kr: '속도', color: '#5fe6ff' },
+      econ: { kr: '경제', color: '#8fe3a8' },
+      special: { kr: '특수', color: '#b8a6ff' },
+    };
+    const catOf = (id) => (
+      ['power', 'edge', 'weight', 'heat', 'mark'].includes(id) ? 'attack'
+        : ['haste', 'crit', 'fury', 'fever'].includes(id) ? 'speed'
+          : ['greed', 'core', 'time', 'head'].includes(id) ? 'econ' : 'special'
+    );
+    // 추천 — 지금 살 수 있는 별 중 '골드당 상승'이 가장 큰 것 하나
+    const weightOf = (id) => ({ time: 0.62, greed: 0.5, core: 0.3, head: 0.8, fever: 0.2, orbit: 0.7 }[id] || 0.42);
+    let pick = null;
+    let pickV = 0;
+    for (const n of STARS) {
+      const lv = g.starLevel(n.id);
+      if (lv >= n.max) continue;
+      const cost = starCost(n, lv);
+      if (g.gold < cost) continue;
+      const v = weightOf(n.id) / Math.max(1, cost);
+      if (v > pickV) { pickV = v; pick = n.id; }
+    }
     this.dom.labHint.textContent = inRun
-      ? '노드를 누르면 지금 든 골드로 바로 켜진다'
+      ? (pick
+        ? `추천 · ${STAR_BY_ID[pick].kr} (${fmt(g.starNextCost(pick))} 골드) · 노드를 누르면 바로 강화된다`
+        : '더 켤 별이 없다 — 보스를 부수면 골드가 쌓인다')
       : '출격하면 번 골드로 별을 켤 수 있다';
-    // 안쪽 고리 5개 · 바깥 고리 나머지. 노드가 서로 겹치지 않게 두 겹으로 나눈다.
+    // 안쪽 고리 5개(핵심) · 바깥 고리 9개. 노드가 서로 겹치지 않게 두 겹으로 나눈다.
     const INNER = 5;
     const nodes = STARS.map((n, i) => {
       const inner = i < INNER;
       const k = inner ? i : i - INNER;
       const count = inner ? INNER : STARS.length - INNER;
-      const rr = inner ? 22 : 43;
-      const ang = ((-90 + (k / count) * 360 + (inner ? 18 : 0)) * Math.PI) / 180;
+      const rr = inner ? 21 : 42;
+      const ang = ((-90 + (k / count) * 360 + (inner ? 26 : 0)) * Math.PI) / 180;
       return { n, inner, x: 50 + Math.cos(ang) * rr, y: 50 + Math.sin(ang) * rr, k, count };
     });
-    const ring = (r) => `<circle class="ring-line" cx="50" cy="50" r="${r}" stroke-dasharray="1.2 2.4"/>`;
+    const ring = (r) => `<circle class="ring-line" cx="50" cy="50" r="${r}" stroke-dasharray="1.4 2.8"/>`;
+    const spokes = nodes.map(({ x, y }) => {
+      const dx = x - 50, dy = y - 50;
+      const len = Math.hypot(dx, dy) || 1;
+      const x0 = 50 + (dx / len) * 14, y0 = 50 + (dy / len) * 14;
+      return `<line x1="${x0.toFixed(2)}" y1="${y0.toFixed(2)}" x2="${x.toFixed(2)}" y2="${y.toFixed(2)}" stroke="rgba(150,180,210,0.07)" stroke-width="0.25"/>`;
+    }).join('');
     const svgLines = nodes.map((a, i) => {
       const same = nodes.filter((b) => b.inner === a.inner);
       const j = same.indexOf(a);
       const b = same[(j + 1) % same.length];
-      const on = g.starLevel(a.n.id) > 0 || g.starLevel(b.n.id) > 0;
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on ? 'rgba(255,190,100,0.32)' : 'rgba(150,180,210,0.09)'}" stroke-width="0.28"/>`;
+      const on = g.starLevel(a.n.id) > 0 && g.starLevel(b.n.id) > 0;
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on ? 'rgba(255,190,100,0.34)' : 'rgba(150,180,210,0.1)'}" stroke-width="0.26"/>`;
     }).join('');
     const html = `
+      <div class="stars-legend">
+        ${Object.entries(CATS).map(([k, c]) => `<span style="--cat:${c.color}"><i></i>${c.kr}</span>`).join('')}
+        <em>${inRun ? `이번 판 골드 <b>${fmt(g.gold)}</b>` : '판이 끝나면 별은 다시 꺼진다'}</em>
+      </div>
       <div class="stars-wrap">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-          ${ring(43)}${ring(22)}
+          ${ring(42)}${ring(21)}${spokes}
           ${svgLines}
         </svg>
         ${nodes.map(({ n, x, y }) => {
@@ -451,20 +519,22 @@ export class UI {
           const maxed = lv >= n.max;
           const cost = starCost(n, lv);
           const poor = !maxed && g.gold < cost;
-          const pips = Array.from({ length: Math.min(n.max, 10) }, (_, i) => `<i class="${i < Math.min(10, lv) ? 'on' : ''}"></i>`).join('');
+          const cat = CATS[catOf(n.id)];
+          const pips = Array.from({ length: Math.min(n.max, 5) }, (_, i) => `<i class="${i < Math.min(5, Math.ceil(lv / Math.ceil(n.max / 5))) ? 'on' : ''}"></i>`).join('');
           const nextLv = Math.min(n.max, lv + 1);
           const tip = `
             <div class="t-name">${n.kr} <span style="font-size:14px;color:var(--faint)">${lv}/${n.max}</span></div>
-            <div class="t-role">${n.role}</div>
+            <div class="t-role">${cat.kr} · ${n.role}</div>
             <div class="t-now">지금 효과 · ${lv > 0 ? n.effect(lv) : '없음'}</div>
             ${maxed ? '<div class="t-max">최대 레벨</div>' : `<div class="t-next">다음 레벨 · ${n.effect(nextLv)}</div>
               <div class="t-cost ${poor ? 'no' : ''}">비용 ${fmt(cost)} 골드${poor ? ' · 골드 부족' : ''}</div>`}`;
-          return `<button class="star-node ${maxed ? 'max' : ''} ${poor ? 'poor' : ''} ${inRun ? '' : 'shut'}" data-id="${n.id}" data-tip="${escapeAttr(tip)}" style="left:${x}%;top:${y}%">
+          return `<button class="star-node ${maxed ? 'max' : ''} ${poor ? 'poor' : ''} ${inRun ? '' : 'shut'} ${pick === n.id ? 'pick' : ''}"
+            data-id="${n.id}" data-tip="${escapeAttr(tip)}" style="left:${x}%;top:${y}%;--cat:${cat.color}">
             <span class="sn-glyph">${n.glyph}</span>
             <span class="sn-name">${n.kr}</span>
             <span class="sn-lv">${lv}/${n.max}</span>
             <span class="pips">${pips}</span>
-            <span class="sn-cost">${maxed ? '최대' : fmt(cost) + ' 골드'}</span>
+            <span class="sn-cost">${maxed ? '최대' : fmt(cost)}</span>
           </button>`;
         }).join('')}
       </div>`;
@@ -589,7 +659,7 @@ export class UI {
 
   renderContracts() {
     const g = this.game;
-    const unlocked = g.save.best.round >= CONTRACTS_UNLOCK_ROUND;
+    const unlocked = contractsUnlocked(g.save, g.round);
     this.dom.labHint.textContent = unlocked ? '최대 3개 · 위험할수록 코어가 커진다' : `${CONTRACTS_UNLOCK_ROUND}라운드에 닿으면 열린다`;
     const cards = CONTRACTS.map((c) => {
       const on = g.save.contracts.includes(c.id);
@@ -634,6 +704,18 @@ export class UI {
     void this.dom.toast.offsetWidth;
     this.dom.toast.style.animation = '';
     this.toastT = ms / 1000;
+  }
+
+  // 이정표·탭 해금처럼 한 번만 나오는 큰 알림 — 토스트보다 눈에 띄게
+  bigToast(main, sub = '', ms = 2600) {
+    if (!this.dom.bigToast) return;
+    this.dom.bigToastMain.textContent = main;
+    this.dom.bigToastSub.textContent = sub;
+    this.dom.bigToast.classList.remove('hidden');
+    this.dom.bigToast.style.animation = 'none';
+    void this.dom.bigToast.offsetWidth;
+    this.dom.bigToast.style.animation = '';
+    this.bigToastT = ms / 1000;
   }
 
   // ───────────────────────────────────────────── 일시정지
@@ -720,6 +802,11 @@ export class UI {
       <div class="codex-sec"><h3>모노리스</h3><div class="tier-row">${cards}</div></div>
       <div class="codex-sec"><h3>유물 <span>${s.relics.length} / ${RELICS.length}</span></h3><div class="relic-cells">${relicCells}</div></div>
       <div class="codex-sec"><h3>시련 <span>${Object.keys(s.seenContracts || {}).length} / ${CONTRACTS.length}</span></h3><div class="contract-cells">${contractCells}</div></div>
+      <div class="codex-sec"><h3>이정표 <span>${MILESTONES.filter((m) => (s.milestones || {})[m.id]).length} / ${MILESTONES.length}</span></h3>
+        <div class="mile-cells">${MILESTONES.map((m) => {
+          const got = !!(s.milestones || {})[m.id];
+          return `<div class="mile-cell ${got ? 'got' : ''}"><span>${got ? '★' : '☆'}</span><b>${m.kr}</b><em>${m.need}</em></div>`;
+        }).join('')}</div></div>
       <div class="codex-note">벽 보스는 <b>10 · 20 · 35 · 50 · 60 라운드</b> — 처음 부수면 칩셋과 코어를 크게 준다.<br>
       50라운드를 넘기면 <b>심연</b>이 이어진다. 5라운드마다 각성 보상이 따라온다.</div>`;
   }
@@ -763,6 +850,10 @@ export class UI {
     if (this.toastT > 0) {
       this.toastT -= dt;
       if (this.toastT <= 0) this.dom.toast.classList.add('hidden');
+    }
+    if (this.bigToastT > 0) {
+      this.bigToastT -= dt;
+      if (this.bigToastT <= 0) this.dom.bigToast.classList.add('hidden');
     }
     if (g.mode === 'run' || g.mode === 'break') {
       this.dom.hud.classList.remove('hidden');
@@ -810,12 +901,19 @@ export class UI {
           break;
         }
         case 'tabUnlock': {
-          this.toast(`강화 · ${ev.kr} 탭이 열렸다 (Tab)`, 2200);
+          this.bigToast(`강화 · ${ev.kr} 탭이 열렸다`, 'Tab 을 눌러 확인한다', 2400);
           const b = this.dom.labTabs.querySelector(`button[data-tab="${ev.id}"]`);
           if (b) { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 2600); }
           this.audio.unlock();
           break;
         }
+        case 'phase':
+          this.showBanner('격노', ev.phase === 2 ? '장갑이 모두 부서졌다 · 약점이 몰려온다' : '표면이 갈라졌다 · 약점이 잦아진다', 1100);
+          this.audio.phase();
+          break;
+        case 'milestone':
+          this.bigToast(`이정표 · ${ev.kr}`, ev.need, 3000);
+          break;
         case 'clear':
           if (ev.round % 10 === 0) this.showBanner(`${ev.round}라운드 돌파`, '', 700);
           break;

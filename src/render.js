@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3m';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3m';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4';
+import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -156,6 +156,7 @@ export class Renderer {
         case 'break': this.addBreak(ev, game); break;
         case 'core': this.addCore(ev); break;
         case 'seal': break;
+        case 'phase': this.addPhase(ev, game); break;
         case 'sealHit': this.addSealHit(ev); break;
         case 'sealMiss': this.addSealMiss(ev); break;
         case 'fever': this.addFever(ev, game); break;
@@ -267,15 +268,18 @@ export class Renderer {
     });
 
     // 데미지 숫자 — 보스 최대 체력의 1% 미만은 띄우지 않는다 (화면이 숫자로 덮이지 않게)
-    const minPop = (game.target ? game.target.maxHp : 1000) * 0.012;
+    const maxHp = game.target ? game.target.maxHp : 1000;
+    const minPop = maxHp * BASE.popupMinFrac;
     if (this.popups.length < 20 && (ev.dmg >= minPop || ev.crit || ev.heavy)) {
+      // 피해 크기를 보스 체력 대비로 정규화 — 잔피해가 화면을 덮지 않는다
+      const scale = popupScale(ev.dmg, maxHp);
       this.popups.push({
         x: x + (Math.random() - 0.5) * 30, y: y - 10,
         vx: (Math.random() - 0.5) * 170, vy: -330 - Math.random() * 130,
         g: 980, life: 0.85, max: 0.85,
         text: (ev.crit ? '치명 ' : '') + fmt(ev.dmg) + (ev.crit ? '!' : ''),
-        crit: !!ev.crit, big: !!ev.heavy, seal: !!ev.seal,
-        scale: ev.crit ? 1.35 : ev.heavy ? 1.2 : 1,
+        crit: !!ev.crit && scale > 1.02, big: !!ev.heavy && scale > 1.02, seal: !!ev.seal,
+        scale: scale * (ev.crit ? 1.06 : 1),
       });
     }
     if (ev.gold > 0.6) {
@@ -353,6 +357,27 @@ export class Renderer {
       poly, floor, life: 1.2 + Math.random() * 0.6, maxLife: 1.8,
       color: tier.body, edge: tier.accent, hot: 1,
     });
+  }
+
+  // 벽 보스가 장갑을 벗겨내는 순간 — 몸에서 파편이 떨어지고 고리가 끊긴다
+  addPhase(ev, game) {
+    const t = game.target;
+    const tier = t ? t.tier : tierForRound(game.round);
+    this.shake = Math.min(3.2, this.shake + 1.6);
+    this.flash = Math.min(0.8, this.flash + 0.32);
+    this.zoom = Math.min(0.07, this.zoom + 0.03);
+    this.rings.push({ x: this.cx, y: this.cy, r: this.baseR * 0.5, max: this.baseR * 2.4, life: 0.7, maxLife: 0.7, w: 12, hot: true });
+    for (let i = 0; i < 30; i++) {
+      const a = Math.random() * TAU, sp = 200 + Math.random() * 640;
+      this.addParticle({
+        type: 'chunk', x: this.cx + Math.cos(a) * this.baseR * 0.7, y: this.cy + Math.sin(a) * this.baseR * 0.5,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, g: 900,
+        life: 0.7 + Math.random() * 0.8, size: 2 + Math.random() * 5,
+        rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 14,
+        color: tier.body, edge: '#ff8a5c',
+      });
+    }
+    for (let i = 0; i < 8; i++) this.addShell(this.cx + (Math.random() - 0.5) * this.baseR * 1.4, this.cy + (Math.random() - 0.5) * this.baseR, game, tier, 1.4);
   }
 
   addStage(ev, game) {
@@ -873,14 +898,18 @@ export class Renderer {
     const R = this.baseR;
     const floorY = this.cy + this.shape.ry * 0.92;
 
-    // 뒤 후광
+    const frac = clamp(t.hp / t.maxHp, 0, 1);
+    // 뒤 후광 — 체력이 줄수록 기운이 빠지고, 대신 틈에서 새는 빛이 강해진다
+    const glowK = 0.55 + frac * 0.45;
     const glow = c.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.85);
     glow.addColorStop(0, tier.ambient || 'rgba(160,190,230,0.12)');
     glow.addColorStop(0.55, 'rgba(0,0,0,0)');
     glow.addColorStop(1, 'rgba(0,0,0,0)');
+    c.globalAlpha = glowK;
     c.fillStyle = glow;
-    // 원형 대신 사각 채움 — 어두운 화면에서 그라디언트 끝 원이 띠처럼 보이지 않게
+    // 원형 대신 사각 채움 — 어두운 화면에서 그라디언트 끝 원이 띠로 보이지 않게
     c.fillRect(cx - R * 1.85, cy - R * 1.85, R * 3.7, R * 3.7);
+    c.globalAlpha = 1;
 
     // 바닥 반사 — 같은 메시를 뒤집어 비춘다 (성능이 떨어지면 생략)
     if (this.quality > 0.62) {
@@ -897,12 +926,18 @@ export class Renderer {
     });
     c.restore();
     }
-    // 반사 위를 덮으며 사라지는 그라디언트
-    const fade = c.createLinearGradient(0, floorY, 0, floorY + R * 0.9);
-    fade.addColorStop(0, 'rgba(4,5,8,0.25)');
-    fade.addColorStop(1, 'rgba(4,5,8,0.96)');
+    // 반사 위를 덮으며 사라지는 안개 — 사각 경계가 보이지 않게 타원으로 퍼진다
+    c.save();
+    c.translate(cx, floorY + R * 0.12);
+    c.scale(1, 0.42);
+    const fade = c.createRadialGradient(0, 0, R * 0.1, 0, 0, R * 2.3);
+    fade.addColorStop(0, 'rgba(4,5,8,0.88)');
+    fade.addColorStop(0.55, 'rgba(4,5,8,0.6)');
+    fade.addColorStop(1, 'rgba(4,5,8,0)');
     c.fillStyle = fade;
-    c.fillRect(cx - R * 2, floorY, R * 4, R * 1.1);
+    // 거대한 원 대신 사각 채움 — 그라디언트가 0으로 떨어지므로 경계가 보이지 않는다
+    c.fillRect(-R * 2.3, -R * 2.3, R * 4.6, R * 4.6);
+    c.restore();
 
     // 본체 — 방금 일섬으로 갈라졌다면 두 동강으로 나눠 그린다
     const split = this.splits.length ? this.splits[this.splits.length - 1] : null;
@@ -915,28 +950,34 @@ export class Renderer {
       drawMesh(c, this.mesh, {
         cx, cy, rx: this.shape.rx * off.scale, ry: this.shape.ry * off.scale,
         yaw, pitch, tier, alpha: 1, flash: off.flash, holes: this.holes,
+        buildClip: true, exposure: game.mode === 'title' ? 1.5 : 1,
+        rim: game.mode === 'title' ? 1.35 : 0.85,
       });
     }
     this.drawTierDeco(c, game, tier, cx, cy, effR, t);
 
-    // 표면 하이라이트 — 스펙큘러가 지나가는 자리
+    // 표면 하이라이트 — 회전에 따라 스페큘러가 미끄러진다 (고정된 얼룩이 아니라 광택으로 보이게)
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const sg = c.createRadialGradient(cx - this.shape.rx * 0.42, cy - this.shape.ry * 0.5, 0, cx - this.shape.rx * 0.42, cy - this.shape.ry * 0.5, this.shape.rx * 0.85);
-    sg.addColorStop(0, `rgba(255,250,240,${0.1 + Math.sin(this.t * 1.7) * 0.03})`);
+    clipToMesh(c, this.mesh);
+    const spx = cx + Math.cos(yaw * 1.4 + 0.7) * this.shape.rx * 0.42;
+    const spy = cy - this.shape.ry * 0.46 + Math.sin(this.t * 0.5) * this.shape.ry * 0.05;
+    const sg = c.createRadialGradient(spx, spy, 0, spx, spy, this.shape.rx * 0.8);
+    sg.addColorStop(0, `rgba(255,250,240,${0.13 + Math.sin(this.t * 1.7) * 0.03})`);
+    sg.addColorStop(0.5, 'rgba(255,245,230,0.04)');
     sg.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = sg;
     c.beginPath();
-    c.ellipse(cx - this.shape.rx * 0.4, cy - this.shape.ry * 0.48, this.shape.rx * 0.9, this.shape.ry * 0.75, -0.3, 0, TAU);
+    c.ellipse(spx, spy, this.shape.rx * 0.58, this.shape.ry * 0.4, -0.3 + yaw * 0.4, 0, TAU);
     c.fill();
     c.restore();
 
     // 파괴 임계 — 틈에서 새는 빛
-    const frac = clamp(t.hp / t.maxHp, 0, 1);
     if (frac < 0.55) {
       const leak = (0.55 - frac) / 0.55;
       c.save();
       c.globalCompositeOperation = 'lighter';
+      clipToMesh(c, this.mesh);
       const lk = c.createRadialGradient(cx, cy, 0, cx, cy, this.shape.rx * 1.1);
       lk.addColorStop(0, `rgba(255,150,70,${leak * 0.16})`);
       lk.addColorStop(0.6, `rgba(255,90,40,${leak * 0.1})`);
@@ -977,6 +1018,30 @@ export class Renderer {
         rx: this.shape.rx * o.off.scale, ry: this.shape.ry * o.off.scale,
         yaw: o.yaw, pitch: o.pitch, tier, alpha: 1, flash: o.off.flash, holes: o.holes,
       });
+      c.restore();
+    }
+    // 벌어진 틈 — 절단면의 속살(밝은 재질)이 드러난다
+    const gap = open;
+    const slen = Math.hypot(split.x2 - split.x1, split.y2 - split.y1) || 1;
+    const ux = (split.x2 - split.x1) / slen, uy = (split.y2 - split.y1) / slen;
+    if (gap > 0.6) {
+      c.save();
+      c.beginPath();
+      c.moveTo(split.x1 - ux * slen * 0.12 + split.nx * gap, split.y1 - uy * slen * 0.12 + split.ny * gap);
+      c.lineTo(split.x2 + ux * slen * 0.12 + split.nx * gap, split.y2 + uy * slen * 0.12 + split.ny * gap);
+      c.lineTo(split.x2 + ux * slen * 0.12 - split.nx * gap, split.y2 + uy * slen * 0.12 - split.ny * gap);
+      c.lineTo(split.x1 - ux * slen * 0.12 - split.nx * gap, split.y1 - uy * slen * 0.12 - split.ny * gap);
+      c.closePath();
+      const cg = c.createLinearGradient(split.x1, split.y1, split.x2, split.y2);
+      cg.addColorStop(0, `rgba(255,236,205,${0.35 * k})`);
+      cg.addColorStop(0.45, `rgba(255,178,96,${0.85 * k})`);
+      cg.addColorStop(1, `rgba(255,120,50,${0.35 * k})`);
+      c.fillStyle = cg;
+      c.fill();
+      // 절단면의 두께 — 안쪽 모서리
+      c.strokeStyle = `rgba(30,14,8,${0.5 * k})`;
+      c.lineWidth = 1.4;
+      c.stroke();
       c.restore();
     }
     // 벌어진 틈에서 새는 빛
@@ -1042,9 +1107,11 @@ export class Renderer {
     } else if (kind === 'crystal') {
       c.save();
       // 표면 균열이 몸통 밖으로 나가지 않게 실루엣으로 자른다
-      c.beginPath();
-      c.ellipse(cx, cy, this.shape.rx * 0.99, this.shape.ry * 0.99, 0, 0, TAU);
-      c.clip();
+      if (!clipToMesh(c, this.mesh)) {
+        c.beginPath();
+        c.ellipse(cx, cy, this.shape.rx * 0.99, this.shape.ry * 0.99, 0, 0, TAU);
+        c.clip();
+      }
       c.globalCompositeOperation = 'lighter';
       c.strokeStyle = `rgba(255,120,50,${0.22 + (1 - frac) * 0.34})`;
       c.lineWidth = 2;
@@ -1073,6 +1140,27 @@ export class Renderer {
         const ey = cy + R * 0.2 + Math.sin(a) * R * 0.32;
         c.beginPath();
         c.moveTo(ex, ey - 6); c.lineTo(ex, ey + 6);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // 벽 보스의 장갑 고리 — 체력 단계마다 한 조각씩 떨어져 나간다.
+    // 같은 보스라도 '벽'이라는 것이 실루엣만으로 읽힌다.
+    if (t && t.wall) {
+      const segs = 8;
+      const gone = Math.max(0, Math.min(segs, st));
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < segs; i++) {
+        if (i < gone) continue;
+        const a0 = (i / segs) * TAU + this.t * 0.1;
+        const a1 = a0 + (TAU / segs) * 0.6;
+        const ph = (t.phase || 0) * 0.18;
+        c.strokeStyle = `rgba(255,${118 + (i % 3) * 26},78,${0.28 + ph})`;
+        c.lineWidth = 4 + ph * 6;
+        c.beginPath();
+        c.ellipse(cx, cy + this.shape.ry * 0.04, this.shape.rx * 1.18, this.shape.ry * 1.16, 0, a0, a1);
         c.stroke();
       }
       c.restore();
@@ -1129,13 +1217,15 @@ export class Renderer {
     const rx = this.shape.rx * off.scale;
     const ry = this.shape.ry * off.scale;
     c.save();
+    // 균열은 보스 표면 위에만 붙는다 — 실루엣 밖으로 삐져나오지 않게 자른다
+    clipToMesh(c, this.mesh);
     for (const cr of this.cracks) {
       const heat = cr.heat;
       const grow = Math.min(1, cr.t * 6);
       // 녹아 내린 상처 자리 — 식어 가며 검게 남는다
       if (heat > 0.03 && this.quality > 0.7) {
         c.globalCompositeOperation = 'lighter';
-        const hr = (cr.heavy ? 30 : 18) * (0.6 + heat * 0.9);
+        const hr = (cr.heavy ? 22 : 14) * (0.6 + heat * 0.9);
         const g = c.createRadialGradient(cx + cr.u * rx, cy + cr.v * ry, 0, cx + cr.u * rx, cy + cr.v * ry, hr);
         g.addColorStop(0, `rgba(255,252,235,${0.75 * heat})`);
         g.addColorStop(0.25, `rgba(255,170,70,${0.55 * heat})`);
@@ -1255,6 +1345,9 @@ export class Renderer {
   drawSeals(game, tier) {
     if (!game.seals || !game.seals.length) return;
     const c = this.c;
+    c.save();
+    // 인장도 표면 위에만 그린다
+    clipToMesh(c, this.mesh);
     for (const s of game.seals) {
       if (s.hit || s.dead) continue;
       const p = game.sealWorld(s);
@@ -1282,6 +1375,7 @@ export class Renderer {
       // 남은 시간은 별의 밝기로만 알린다 (테두리 링은 그리지 않는다)
       c.restore();
     }
+    c.restore();
   }
 
   drawHints(game) {
@@ -1558,8 +1652,8 @@ export class Renderer {
     c.textAlign = 'center';
     for (const p of this.popups) {
       const a = clamp(p.life / p.max, 0, 1);
-      const punch = 1 + Math.max(0, (a - 0.82)) * 2.2;
-      const size = (p.core ? 40 : p.crit ? 40 : p.big ? 32 : p.gold ? 22 : 26) * (p.scale || 1) * punch;
+      const punch = 1 + Math.max(0, (a - 0.82)) * 1.8;
+      const size = (p.core ? 30 : p.crit ? 30 : p.big ? 26 : p.gold ? 18 : 21) * (p.scale || 1) * punch;
       c.globalAlpha = Math.min(1, a * 1.7);
       c.font = `900 ${size.toFixed(1)}px "IBM Plex Sans KR", "Cinzel", sans-serif`;
       const col = p.core ? '#c8b4ff' : p.gold ? '#ffd98a' : p.crit ? '#ffffff' : p.seal ? '#fff2cf' : '#ffe6bd';

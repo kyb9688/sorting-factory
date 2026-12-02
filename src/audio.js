@@ -174,11 +174,13 @@ export class AudioEngine {
   }
 
   // ── 참격
-  cut(quality = 0.6, iai = false) {
+  // combo: 연격 수 — 높을수록 음이 조금씩 올라가 손맛이 리듬으로 들린다
+  cut(quality = 0.6, iai = false, combo = 0) {
     const q = Math.min(1.3, 0.55 + quality * 0.7);
-    this.noise(iai ? 0.2 : 0.13, { type: 'bandpass', freq: iai ? 5200 : 4200, freqTo: 900, q: 1.7, gain: (iai ? 0.34 : 0.22) * q, atk: 0.002 });
-    this.tone('sawtooth', iai ? 2400 : 1800, iai ? 0.16 : 0.1, { to: 380, gain: (iai ? 0.09 : 0.05) * q });
-    this.noise(0.06, { type: 'highpass', freq: 6200, gain: 0.075 * q });
+    const rise = Math.min(8, combo | 0) * 46;
+    this.noise(iai ? 0.2 : 0.13, { type: 'bandpass', freq: (iai ? 5200 : 4200) + rise, freqTo: 900 + rise * 0.2, q: 1.7, gain: (iai ? 0.34 : 0.22) * q, atk: 0.002 });
+    this.tone('sawtooth', (iai ? 2400 : 1800) + rise, iai ? 0.16 : 0.1, { to: 380 + rise * 0.3, gain: (iai ? 0.09 : 0.05) * q });
+    this.noise(0.06, { type: 'highpass', freq: 6200 + rise, gain: 0.075 * q });
     // 베는 재질의 결
     if (this.material === 'vault') this.tone('triangle', 760, 0.09, { to: 520, gain: 0.05 * q });
     else if (this.material === 'crystal') this.noise(0.13, { type: 'highpass', freq: 7200, gain: 0.06 * q });
@@ -351,6 +353,12 @@ export class AudioEngine {
     this.tone('sine', 82.4, 1.4, { gain: 0.16, atk: 0.25 });
     this.noise(1.4, { type: 'lowpass', freq: 300, freqTo: 1600, gain: 0.06, atk: 0.4 });
   }
+  // 벽 보스가 장갑을 벗겨내고 격노하는 순간
+  phase() {
+    this.tone('sawtooth', 92, 0.7, { to: 46, gain: 0.16, atk: 0.01 });
+    this.noise(0.7, { type: 'bandpass', freq: 900, freqTo: 240, q: 1.1, gain: 0.16 });
+    this.tone('triangle', 220, 0.5, { to: 98, gain: 0.08, delay: 0.05 });
+  }
   tierIn() {
     this.tone('sine', 61.7, 1.6, { gain: 0.2, atk: 0.3 });
     this.tone('sine', 92.5, 1.4, { gain: 0.12, atk: 0.35 });
@@ -387,7 +395,7 @@ export class AudioEngine {
     for (const ev of events) {
       switch (ev.type) {
         case 'slash': if (!ev.hit) this.whiff(); break;
-        case 'cut': this.cut(ev.kind === 'iai' ? 1.2 : ev.kind === 'scratch' ? 0.2 : 0.7, ev.kind === 'iai'); break;
+        case 'cut': this.cut(ev.kind === 'iai' ? 1.2 : ev.kind === 'scratch' ? 0.2 : 0.7, ev.kind === 'iai', ev.combo || 0); break;
         case 'slam': this.hammer(); break;
         case 'hit':
           this.hit(!!ev.heavy, !!ev.crit);
@@ -406,6 +414,8 @@ export class AudioEngine {
         case 'tabUnlock': this.unlock(); break;
         case 'tier': this.tierIn(); break;
         case 'wall': this.wallIn(); break;
+        case 'phase': this.phase(); break;
+        case 'milestone': this.relic(); break;
         case 'end': this.endRun(); break;
         case 'feverOff': this.feverEnd(); break;
         case 'rebirth': this.rebirth(); break;

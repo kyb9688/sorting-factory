@@ -3,11 +3,11 @@
 // 마우스 하나로 전부 한다. 길게 긋기=참격, 클릭=타격, 누르고 있기=관통.
 // 1·2·3 무기, Tab 강화, Esc 멈춤, M 소리.
 
-import { Renderer } from './render.js?v=20261203v3m';
-import { AudioEngine } from './audio.js?v=20261203v3m';
-import { MonolithBreaker } from './game.js?v=20261203v3m';
-import { UI } from './ui.js?v=20261203v3m';
-import { clamp, tierForRound, STARS, BASE } from './config.js?v=20261203v3m';
+import { Renderer } from './render.js?v=20261203v4';
+import { AudioEngine } from './audio.js?v=20261203v4';
+import { MonolithBreaker } from './game.js?v=20261203v4';
+import { UI } from './ui.js?v=20261203v4';
+import { clamp, tierForRound, STARS, BASE, WEAPONS } from './config.js?v=20261203v4';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -70,6 +70,8 @@ canvas.addEventListener('pointerdown', (e) => {
   game.setPointer(p.x, p.y);
   lastPt = p;
   dragging = true;
+  // 창 밖으로 나가도 획이 끊기지 않게 포인터를 붙잡는다
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
   game.stroke = { x1: p.x, y1: p.y, x2: p.x, y2: p.y, len: 0 };
   if (game.mode !== 'run') return;
   if (game.weapon === 'hammer') game.strike(p.x, p.y);
@@ -82,8 +84,9 @@ canvas.addEventListener('pointermove', (e) => {
   if (!dragging || game.mode !== 'run') return;
   if (game.weapon === 'blade') {
     const d = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
-    if (d > 4) {
-      const steps = Math.max(1, Math.ceil(d / 14));
+    if (d > 3) {
+      // 선분을 잘게 나눠야 빠른 획도 몸통을 '관통'으로 판정한다
+      const steps = Math.max(1, Math.ceil(d / 9));
       for (let i = 1; i <= steps; i++) {
         const t0 = (i - 1) / steps, t1 = i / steps;
         game.slash(
@@ -120,7 +123,11 @@ canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const before = game.weapon;
   game.cycleWeapon(e.deltaY > 0 ? 1 : -1);
-  if (game.weapon !== before) audio.ui();
+  if (game.weapon !== before) {
+    audio.ui();
+    const w = WEAPONS[game.weapon];
+    if (w) ui.toast(`${w.key} · ${w.kr}`, 700);
+  }
 }, { passive: false });
 // 다른 창으로 넘어가면 자동으로 멈춘다 — 돌아왔을 때 판이 끝나 있으면 안 된다
 window.addEventListener('blur', () => {

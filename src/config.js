@@ -12,9 +12,9 @@
 //   · 코어 정수는 보스를 부술 때마다 쌓인다. 유물 뽑기 · 환생에 쓴다.
 //   · UI 문구는 전부 한글. 영문 표기는 내부 식별자로만 남긴다.
 
-export const CACHE = '20261203v3m';
+export const CACHE = '20261203v4';
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const VERSION = '3.1.0';
+export const VERSION = '4.0.0';
 
 // ───────────────────────────────────────────────────────────── 기본 상수
 export const BASE = {
@@ -53,10 +53,22 @@ export const BASE = {
   cutMax: 1.75,         // 온전한 관통의 피해 배율
   penetrateBonus: 1.6,  // 경계를 완전히 관통했을 때
   rhythmWindow: 0.34,   // 리듬 스윙 보너스 기준 간격
+  comboLife: 2.6,       // 이 시간 동안 새 획이 없으면 연격이 끊긴다
+  comboStep: 0.035,     // 연격 1당 참격 피해
+  comboMax: 10,         // 연격 보너스 상한
+
+  // 벽 보스 페이즈 — 체력 60%·20%에서 표면이 깨지고 약점이 잦아진다
+  wallPhaseAt: [0.6, 0.2],
+  wallPhaseSeal: 0.72,  // 페이즈 2에서 약점 등장 간격 배율
+
+  // 파괴 연출
+  breakHoldWall: 0.5,   // 벽 보스는 파괴 연출이 조금 길다
+  popupMinFrac: 0.012,  // 보스 최대 체력의 이 비율보다 작은 피해는 숫자를 띄우지 않는다
+  popupScaleFrac: 0.085, // 이 비율의 피해를 1.0 기준 크기로 본다
 
   // 경제
   goldBase: 100,        // R1 보스의 총 가치(골드)
-  goldGrowth: 1.06,
+  goldGrowth: 1.06,     // 라운드당 보스 가치 성장
   coreBase: 1,
   corePerRound: 0.22,   // 라운드가 깊을수록 코어가 늘어난다
   relicDraw: 8,         // 유물 1회 뽑기 비용(코어)
@@ -323,6 +335,61 @@ export const CONTRACTS = [
 export const CONTRACT_BY_ID = Object.fromEntries(CONTRACTS.map((c) => [c.id, c]));
 export const CONTRACTS_UNLOCK_ROUND = 40;
 
+// 시련 해금 판정 — 탭 화면과 실제 토글이 같은 기준을 쓴다.
+// (예전에는 탭은 '이번 판 라운드'까지 보고 토글은 '최고 기록'만 봐서,
+//  깊게 들어간 판에서 탭이 열린 것처럼 보이지만 누를 수 없는 불일치가 있었다)
+export function contractsUnlocked(save, round = 1) {
+  const best = Math.max((save && save.best && save.best.round) || 0, round | 0);
+  return best >= CONTRACTS_UNLOCK_ROUND;
+}
+
+// ───────────────────────────────────────────────────────────── 이정표 (스팀 도전과제)
+// 판이 끝날 때마다 달성 여부를 검사한다. 도감에 전부 보이고, 처음 달성하면 배너로 알린다.
+export const MILESTONES = [
+  { id: 'wall10', kr: '첫 벽', need: '10라운드 벽 보스 돌파', test: (s) => (s.best.round || 0) >= 11 },
+  { id: 'wall20', kr: '금고 사냥꾼', need: '20라운드 벽 보스 돌파', test: (s) => (s.best.round || 0) >= 21 },
+  { id: 'wall35', kr: '거신 사냥꾼', need: '35라운드 벽 보스 돌파', test: (s) => (s.best.round || 0) >= 36 },
+  { id: 'wall50', kr: '심연의 문', need: '50라운드 돌파', test: (s) => (s.best.round || 0) >= 51 },
+  { id: 'wall60', kr: '공허 정복', need: '60라운드 돌파', test: (s) => (s.best.round || 0) >= 61 },
+  { id: 'awaken', kr: '각성자', need: '55라운드 각성 코어 획득', test: (s) => (s.voidBest || 0) >= 55 },
+  { id: 'rebirth10', kr: '열 번의 환생', need: '환생 10회', test: (s) => (s.rebirths || 0) >= 10 },
+  { id: 'rebirth100', kr: '백 번의 환생', need: '환생 100회', test: (s) => (s.rebirths || 0) >= 100 },
+  { id: 'relics', kr: '유물 수집가', need: '유물 15종 수집', test: (s) => (s.relics || []).length >= RELICS.length },
+  { id: 'links', kr: '배선 완성', need: '배선 6개 연결', test: (s) => (s.links || []).length >= 6 },
+  { id: 'contract', kr: '시련의 맹세', need: '시련 3개 동시 선택', test: (s) => (s.contracts || []).length >= 3 },
+  { id: 'cores', kr: '코어 수집가', need: '누적 코어 1만', test: (s) => (s.totalCores || 0) >= 10000 },
+];
+
+/** 새로 달성한 이정표만 돌려준다. save.milestones 에 기록해 한 번만 알린다. */
+export function freshMilestones(save) {
+  const got = save.milestones || (save.milestones = {});
+  const out = [];
+  for (const m of MILESTONES) {
+    if (got[m.id]) continue;
+    let ok = false;
+    try { ok = !!m.test(save); } catch (e) { ok = false; }
+    if (ok) { got[m.id] = true; out.push(m); }
+  }
+  return out;
+}
+
+// 보스의 화면상 실루엣 배율 — 키 큰 형체는 화면 위쪽 HUD와 부딪히지 않게 줄인다.
+export function bossSilhouette(tier) {
+  const kind = tier && tier.shape;
+  if (kind === 'monolith') return { x: 0.84, y: 1.06 };
+  if (kind === 'crystal') return { x: 0.94, y: 1.1 };
+  if (kind === 'sphere') return { x: 1.0, y: 1.0 };
+  if (kind === 'vault') return { x: 1.12, y: 0.98 };
+  return { x: 1.04, y: 0.94 };
+}
+
+// 피해 숫자의 크기 — 보스 최대 체력 대비 비율로 정한다 (작은 피해가 화면을 덮지 않게)
+export function popupScale(dmg, maxHp) {
+  const rel = maxHp > 0 ? dmg / maxHp : 0;
+  const k = Math.sqrt(Math.max(0, rel) / BASE.popupScaleFrac);
+  return clamp(0.62 + k * 0.5, 0.62, 1.7);
+}
+
 // ───────────────────────────────────────────────────────────── 연구소 탭 해금
 // 진행 가능한 수준이 되기 전에는 탭을 잠그고, 조건을 한 줄로 보여준다.
 export const TABS = [
@@ -351,7 +418,7 @@ export function tabState(tab, save, round = 1) {
         ? { open: true, need: '' }
         : { open: false, need: `${BASE.rebirthUnlock}라운드에 닿으면 열린다` };
     case 'contracts':
-      return best >= CONTRACTS_UNLOCK_ROUND
+      return contractsUnlocked(save, best)
         ? { open: true, need: '' }
         : { open: false, need: `${CONTRACTS_UNLOCK_ROUND}라운드에 닿으면 열린다` };
     default:
@@ -404,6 +471,7 @@ export function createSave() {
     bestTime: 0,
     tutorialStep: 0,
     seenRelics: {},
+    milestones: {},
   };
 }
 
@@ -444,6 +512,7 @@ export function normalizeSave(raw) {
   if (isNum(raw.bestTime)) s.bestTime = raw.bestTime;
   if (isNum(raw.tutorialStep)) s.tutorialStep = Math.min(9, Math.floor(raw.tutorialStep));
   if (raw.seenRelics && typeof raw.seenRelics === 'object') s.seenRelics = { ...raw.seenRelics };
+  if (raw.milestones && typeof raw.milestones === 'object') s.milestones = { ...raw.milestones };
   return s;
 }
 
@@ -458,6 +527,7 @@ export function serializableSave(s) {
     muted: s.muted, reduced: s.reduced, tutorial: s.tutorial, since: s.since, voidBest: s.voidBest,
     totalDamage: Math.round(s.totalDamage || 0), totalCores: Math.round(s.totalCores || 0),
     bestTime: s.bestTime || 0, tutorialStep: s.tutorialStep || 0, seenRelics: s.seenRelics || {},
+    milestones: s.milestones || {},
   });
 }
 
