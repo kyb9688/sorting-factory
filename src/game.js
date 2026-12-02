@@ -18,7 +18,7 @@ import {
   RELICS, RELIC_BY_ID, RELIC_SLOTS_BASE, RELIC_SLOTS_MAX, RELIC_OFFER_BASE, relicEffects,
   RELIC_UNLOCK_RUNS, PINBALL, GATE, ROULETTE, HYBRID, SAVE_KEY, SAVE_VERSION, TABLE, BOWL_SLOTS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact, nodeCost
-} from './config.js?v=20261202v17';
+} from './config.js?v=20261202v17b';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

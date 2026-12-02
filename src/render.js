@@ -4,7 +4,7 @@
 // 장비별 커서(젓가락·핀셋·주걱·집게·스위퍼·프리즘), 기믹 콩알, 포물선 궤적,
 // 파티클, 플로팅 숫자, 충격파, 배너. 규칙은 game.js가 정한다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v17';
+import { COLORS, STAGES } from './config.js?v=20261202v17b';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

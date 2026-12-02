@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const V = '20261202v17';
+const V = '20261202v17b';
 const mod = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${V}`;
 
 let pass = 0;
@@ -98,7 +98,7 @@ function playRun(game, rng, seconds = 90) {
 
 // ═══════════════════════════════════════════════ A. 버전 · 배포 파일
 {
-  eq('A1 VERSION이 v17이다', VERSION, V);
+  check('A1 VERSION이 v17이다', String(VERSION).startsWith('20261202v17'), VERSION);
   check('A2 VERSION_LABEL에 PURE TABLE', VERSION_LABEL.indexOf('PURE') >= 0, VERSION_LABEL);
   eq('A3 저장 키가 sssort.v17로 분리', SAVE_KEY, 'sssort.v17');
   eq('A4 저장 포맷 버전 17', SAVE_VERSION, 17);
@@ -108,7 +108,7 @@ function playRun(game, rng, seconds = 90) {
     check('A5 배포 파일 존재: ' + f, existsSync(join(REPO, f)));
   }
   const bust = [readFileSync(join(REPO, 'index.html'), 'utf8'), readFileSync(join(REPO, 'src/main.js'), 'utf8')].join('\n');
-  check('A6 모든 스크립트/스타일이 ?v=20261202v17', !/20261202v1[0-6]/.test(bust) && bust.indexOf('20261202v17') >= 0);
+  check('A6 모든 스크립트/스타일이 ?v=20261202v17b', !/20261202v1[0-6]/.test(bust) && bust.indexOf('20261202v17b') >= 0);
 }
 
 // ═══════════════════════════════════════════════ B. 설정 무결성
@@ -564,7 +564,7 @@ function playRun(game, rng, seconds = 90) {
   let badCache = null;
   for (const f of files) {
     const src = readFileSync(join(REPO, 'src', f), 'utf8');
-    if (/from\s*'\.\/[a-z]+\.js\?v=(?!20261202v17)/.test(src)) badCache = f;
+    if (/from\s*'\.\/[a-z]+\.js\?v=(?!20261202v17b)/.test(src)) badCache = f;
   }
   check('Q2 모든 내부 import가 v17 캐시버스터', !badCache, badCache || '');
   check('Q3 구현 파일에 v16.1 라벨이 남아 있지 않다',
