@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "com.kyb9688.monolithcrusher",
-    "productName": "Monolith Crusher",
+    "productName": "Monolith Breaker",
     "asar": true,
     "directories": {
       "output": "dist",
