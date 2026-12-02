@@ -19,7 +19,7 @@ import {
   TABS, tabState, gridBoost, relicSlots, weaponDps, totalDps,
   createSave, normalizeSave, loadSaveFrom, saveTo,
   clamp, hashSeed, mulberry32,
-} from './config.js?v=20261203v4p3';
+} from './config.js?v=20261203v4p4';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.045;
@@ -190,8 +190,9 @@ export class MonolithBreaker {
     this.viewW = Math.max(320, w);
     this.viewH = Math.max(260, h);
     this.cx = this.viewW * 0.5;
-    this.cy = this.viewH * 0.455;
-    this.baseR = Math.min(this.viewW * 0.17, this.viewH * 0.26);
+    // 작은 창(720p)에서도 키 큰 보스가 상단 HUD를 뚫지 않게 높이 예산을 함께 본다
+    this.cy = this.viewH * 0.455 + (this.viewH < 800 ? 12 : 0);
+    this.baseR = Math.min(this.viewW * 0.17, this.viewH * 0.26, Math.max(132, (this.viewH - 330) * 0.44));
     this.shape = this.shapeFor(this.target ? this.target.tier : tierForRound(this.round));
   }
 

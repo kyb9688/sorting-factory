@@ -13,9 +13,9 @@ import {
   createSave, normalizeSave, serializableSave, loadSaveFrom, saveTo,
   fmt, fmtTime, clamp, mulberry32, CONTRACTS_UNLOCK_ROUND,
   MILESTONES, freshMilestones, bossSilhouette, popupScale, contractsUnlocked,
-} from '../src/config.js?v=20261203v4p3';
+} from '../src/config.js?v=20261203v4p4';
 import { buildMesh } from '../src/solid.js';
-import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v4p3';
+import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v4p4';
 
 let pass = 0;
 const fails = [];
@@ -49,7 +49,7 @@ function iai(g) {
   eq(s.rebirths, 0, 'save: 환생 0');
   eq(s.best.round, 0, 'save: 최고 기록 0');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 ssmonolith.steam.v2');
-  eq(CACHE, '20261203v4p3', 'save: 캐시버스터 20261203v4p3');
+  eq(CACHE, '20261203v4p4', 'save: 캐시버스터 20261203v4p4');
 
   const n = normalizeSave(null);
   eq(n.cores, 0, 'save: null 정규화');
@@ -616,6 +616,14 @@ function iai(g) {
   g4.layout(1920, 1080);
   const tall = g4.shapeFor(mono);
   ok(g4.cy - tall.ry * 1.2 > 100, 'v4: 비석 꼭대기가 상단 HUD 아래에 온다', `${(g4.cy - tall.ry * 1.2).toFixed(0)}px`);
+  const sc = mk();
+  sc.layout(1280, 720);
+  const tall720 = sc.shapeFor(mono);
+  ok(sc.cy - tall720.ry * 1.2 > 100, 'v4: 1280x720 에서도 비석이 HUD 아래', `${(sc.cy - tall720.ry * 1.2).toFixed(0)}px`);
+  ok(sc.baseR >= 130, 'v4: 작은 창에서도 보스가 너무 작아지지 않는다', `${sc.baseR.toFixed(0)}px`);
+  const big = mk();
+  big.layout(2560, 1440);
+  ok(big.baseR <= 2560 * 0.17 + 0.01, 'v4: 큰 화면에서 보스가 과도하게 커지지 않는다');
   ok(popupScale(10, 1e6) < popupScale(1e5, 1e6), 'v4: 피해 숫자 크기는 피해 비율을 따른다');
   ok(popupScale(10, 1e6) >= 0.6, 'v4: 작은 피해도 최소 크기 유지');
 

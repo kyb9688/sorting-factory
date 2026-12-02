@@ -415,27 +415,21 @@ export function drawMesh(ctx, mesh, o) {
       const px = cx + h.u * rx;
       const py = cy + h.v * ry;
       const rr = Math.max(6, h.r * rx * 1.5);
-      // 파인 자리 — 삐죽삐죽한 어둠
+      // 파인 자리 — 깊게 꺼진 어둠. 테두리만 살짝 타오른다 (혹처럼 보이지 않게)
       ctx.beginPath();
-      const pts = 7;
+      const pts = 9;
       for (let i = 0; i < pts; i++) {
         const a = (i / pts) * Math.PI * 2 + h.u * 3.1;
-        const k = 0.62 + ((i * 37 + Math.abs(h.v * 100)) % 10) / 22;
+        const k = 0.5 + ((i * 37 + Math.abs(h.v * 100)) % 10) / 26;
         const gx = px + Math.cos(a) * rr * k;
         const gy = py + Math.sin(a) * rr * k;
         if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
       }
       ctx.closePath();
-      ctx.fillStyle = `rgba(3,3,5,${0.86 * alpha})`;
+      ctx.fillStyle = `rgba(2,2,4,${0.96 * alpha})`;
       ctx.fill();
-      ctx.strokeStyle = `rgba(0,0,0,${0.7 * alpha})`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      // 파인 벽의 두께 — 한쪽만 밝게 두면 깊이가 읽힌다
-      ctx.beginPath();
-      ctx.ellipse(px - rr * 0.16, py - rr * 0.18, rr * 0.62, rr * 0.5, h.u, Math.PI * 0.7, Math.PI * 1.9);
-      ctx.strokeStyle = `rgba(210,220,235,${0.16 * alpha})`;
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = `rgba(255,${h.hot ? 130 : 80},50,${0.16 * alpha})`;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(px, py, 0, px, py, rr);
