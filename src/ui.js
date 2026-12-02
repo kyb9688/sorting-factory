@@ -9,8 +9,8 @@
 import {
   STAGES, STAGE_BY_ID, NODES, BRANCHES, EQUIPMENT, RELICS, RELIC_BY_ID,
   RUN, fmt, fmtCompact, gradeFor, nodeCost
-} from './config.js?v=20261202v17d';
-import { NodeTreeView } from './tree.js?v=20261202v17d';
+} from './config.js?v=20261202v17e';
+import { NodeTreeView } from './tree.js?v=20261202v17e';
 
 const $id = (id) => document.getElementById(id);
 const FALLBACK = { textContent: '', classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} }, addEventListener() {}, getBoundingClientRect() { return { width: 0, height: 0, left: 0, top: 0 }; }, style: {} };
@@ -375,7 +375,7 @@ export class UI {
       this.dom.comboText.textContent = cStr;
       this.dom.comboText.classList.toggle('hidden', !cStr);
     }
-    const mStr = fmt(g.state.mana);
+    const mStr = fmtCompact(g.state.mana);
     if (this.lastHud.m !== mStr) {
       this.lastHud.m = mStr;
       this.dom.manaText.textContent = mStr;

@@ -4,7 +4,7 @@
 // 장비별 커서(젓가락·핀셋·주걱·집게·스위퍼·프리즘), 기믹 콩알, 포물선 궤적,
 // 파티클, 플로팅 숫자, 충격파, 배너. 규칙은 game.js가 정한다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v17d';
+import { COLORS, STAGES } from './config.js?v=20261202v17e';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1765,7 +1765,7 @@ export class Renderer {
       const outK = k > 0.78 ? (1 - k) / 0.22 : 1;
       const alpha = Math.min(inK, outK) * (n > 2 && bi < n - 2 ? 0.35 : 1);
       // v17 — 위쪽 벽 그릇을 가리지 않도록 배너를 테이블 가운데 위로 내렸다
-      const cy = this.h * 0.30 - k * 16 * s + (bi - (n - 1)) * 58 * s;
+      const cy = this.h * 0.385 - k * 16 * s + (bi - (n - 1)) * 58 * s;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';

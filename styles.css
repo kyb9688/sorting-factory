@@ -1,4 +1,4 @@
-/* 쓱싹 분류대 v17 · PURE TABLE (?v=20261202v17d)
+/* 쓱싹 분류대 v17 · PURE TABLE (?v=20261202v17e)
    원칙: 화면은 게임이다. 웹 문서 같은 띠·카드·표를 두지 않는다.
    플레이 중 떠 있는 것은 둥근 캡슐 3개와 아이콘 4개뿐이다. */
 
@@ -450,7 +450,7 @@ html, body {
 /* ───────────────────────────────────────────── 유물 도감 */
 .overlay.relics {
   flex-direction: column;
-  align-items: stretch;
+  align-items: center;
   justify-content: flex-start;
   background: rgba(6, 4, 3, .9);
   padding: 18px 22px 30px;
@@ -462,8 +462,11 @@ html, body {
 .rh-title b { font-family: "IBM Plex Sans KR", sans-serif; font-size: 12px; color: rgba(244, 234, 214, .4); margin-left: 8px; letter-spacing: .06em; }
 .relic-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 14px;
+  width: 100%;
+  max-width: 940px;
+  margin: 8px auto 0;
 }
 .relic-grid .relic-card { width: 100%; }
 .relic-grid .relic-card .rc-name { font-size: 11px; color: rgba(244, 234, 214, .5); }
