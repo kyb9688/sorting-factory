@@ -469,13 +469,13 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   })());
   check('C15 손상된 저장은 무시한다', (() => {
     const st = memStorage();
-    st.setItem('sssort.v15', '{broken json');
+    st.setItem('sssort.v152', '{broken json');
     const { game: g5 } = makeGame(5, { storage: st });
     return g5.load() === false && g5.state.owned.length === 1;
   })());
   check('C16 모르는 노드 id는 저장에서 걸러진다', (() => {
     const st = memStorage();
-    st.setItem('sssort.v15', JSON.stringify({ v: 15, mana: 10, owned: ['core_seed', 'ghost_node', 'radius1'], stage: 'wood' }));
+    st.setItem('sssort.v152', JSON.stringify({ v: 152, mana: 10, owned: ['core_seed', 'ghost_node', 'radius1'], stage: 'wood' }));
     const { game: g6 } = makeGame(6, { storage: st });
     g6.load();
     return g6.state.owned.indexOf('ghost_node') < 0 && g6.state.owned.indexOf('radius1') < 0 && g6.state.owned.indexOf('core_seed') >= 0;
@@ -495,15 +495,16 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   check('C19 잠금 판정이 전제 충족을 따른다',
     isUnlocked(NODE_BY_ID.gear_tweezers, ['core_seed']) === true &&
     isUnlocked(NODE_BY_ID.gear_prism, ['core_seed']) === false);
-  check('C20 v14 저장을 이어받되 사라진 노드는 버린다', (() => {
+  check('C20 v15.1 이전 저장은 이어받지 않는다(새 경제로 새 출발)', (() => {
     const st = memStorage();
-    st.setItem('sssort.v14', JSON.stringify({ v: 14, mana: 4321, owned: ['core_seed', 'radius1', 'gear_tweezers'], stage: 'wood' }));
+    st.setItem('sssort.v15', JSON.stringify({ v: 15, mana: 4321, owned: ['core_seed', 'gear_tweezers'], stage: 'wood' }));
     const { game: g8 } = makeGame(8, { storage: st });
-    return g8.load() === true && g8.state.mana === 4321 && g8.state.owned.indexOf('radius1') < 0 && g8.state.owned.indexOf('gear_tweezers') >= 0;
+    const loaded = g8.load();
+    return loaded === false && g8.state.mana === 0 && g8.state.owned.length === 1;
   })());
   check('C21 잠긴 스테이지가 저장돼 있으면 열린 테이블로 되돌린다', (() => {
     const st = memStorage();
-    st.setItem('sssort.v15', JSON.stringify({ v: 15, mana: 10, owned: ['core_seed'], stage: 'galaxy', runs: 0 }));
+    st.setItem('sssort.v152', JSON.stringify({ v: 152, mana: 10, owned: ['core_seed'], stage: 'galaxy', runs: 0 }));
     const { game: g9 } = makeGame(9, { storage: st });
     return g9.load() === true && g9.state.stage === 'wood';
   })());

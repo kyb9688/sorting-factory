@@ -2014,8 +2014,8 @@ export class Game {
   save() {
     if (!this.storage) return false;
     try {
-      this.storage.setItem('sssort.v15', JSON.stringify({
-        v: 15,
+      this.storage.setItem('sssort.v152', JSON.stringify({
+        v: 152,
         mana: this.state.mana,
         owned: this.state.owned,
         stage: this.state.stage,
@@ -2040,12 +2040,12 @@ export class Game {
   load() {
     if (!this.storage) return false;
     try {
-      let raw = this.storage.getItem('sssort.v15');
-      if (!raw) raw = this.storage.getItem('sssort.v14');
-      if (!raw) raw = this.storage.getItem('sssort.v13');
+      // v15.2 — 경제(비용·배율·공급)를 전면 재조정해 v15.1 이전 저장과 호환되지 않는다.
+      // 예전 키(sssort.v15/v14/v13)는 건드리지 않고 남겨 두되, 새 저장으로 시작한다.
+      let raw = this.storage.getItem('sssort.v152');
       if (!raw) return false;
       const data = JSON.parse(raw);
-      if (!data || (data.v !== 13 && data.v !== 14 && data.v !== 15)) return false;
+      if (!data || data.v !== 152) return false;
       this.state.mana = Math.max(0, Number(data.mana) || 0);
       const owned = Array.isArray(data.owned) ? data.owned.filter((id) => NODE_BY_ID[id]) : [];
       if (owned.indexOf('core_seed') < 0) owned.unshift('core_seed');
