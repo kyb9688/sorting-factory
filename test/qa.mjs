@@ -1,4 +1,4 @@
-// 쓱싹 분류대 v15 QA — 융합(장비 진화 · 지속 공급 · 기믹 콩알) 검증
+// 쓱싹 분류대 v15.2 QA — 융합(장비 진화 · 지속 공급 · 기믹 콩알) + 2시간 밸런스 검증
 //
 //   node test/qa.mjs
 //
@@ -20,6 +20,7 @@
 //   M. UI · 별자리 화면 스모크 · 정산 컴팩트
 //   N. v14 계승(잭팟 · 대왕 결정체 · 증강)
 //   O. 소스 정적 검사(720p 정산 CSS 포함)
+//   P. v15.2 2시간 밸런스 계약(비용 곡선·성장 상한·웨이브·등급)
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -27,7 +28,7 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v15.1';
+const VER = process.env.SF_VER || '20261202v15.2';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
@@ -308,12 +309,12 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
 
 // ═══════════════════════════════════════════════════════ A. 버전/화면 골격
 {
-  eq('A1 VERSION이 v15.1이다', VERSION, '20261202v15.1');
+  eq('A1 VERSION이 v15.2다', VERSION, '20261202v15.2');
   const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js'];
-  check('A2 모든 배포 파일에 ?v=20261202v15.1 캐시버스터', files.every((f) => {
+  check('A2 모든 배포 파일에 ?v=20261202v15.2 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
-    return src.indexOf('20261202v15.1') >= 0;
-  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15.1') < 0).join(','));
+    return src.indexOf('20261202v15.2') >= 0;
+  }), files.filter((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v15.2') < 0).join(','));
   check('A3 옛 태그(20261202v14.9)가 남지 않았다', files.every((f) => readFileSync(join(REPO, f), 'utf8').indexOf('20261202v14.9') < 0));
   const html = readFileSync(join(REPO, 'index.html'), 'utf8');
   check('A4 index.html이 scene·treeCanvas 캔버스를 가진다', html.indexOf('id="scene"') >= 0 && html.indexOf('id="treeCanvas"') >= 0);
@@ -409,8 +410,8 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
     computeEffects(withReqs('jackpot2')).jackpotMax > computeEffects(withReqs('jackpot1')).jackpotMax &&
     computeEffects(withReqs('jackpot2')).jackpotChain > 0);
   check('B24 전제가 깨진 저장값은 효력이 없다', computeEffects(['core_seed', 'gear_prism']).gearLevel === 1);
-  check('B25 콤보 상한은 기본 ×5, 콤보 연금 증강이 창을 늘린다',
-    comboTier(300, computeEffects(['core_seed']).comboCap).mult === 5 &&
+  check('B25 콤보 상한은 기본 ' + COMBO.tiers[5].mult + ', 콤보 연금 증강이 창을 늘린다',
+    comboTier(300, computeEffects(['core_seed']).comboCap).mult === COMBO.tiers[5].mult &&
     applyAugment(computeEffects(['core_seed']), 'combo').comboWindow > COMBO.window);
   check('B26 장비 6종 정의가 완전하다', EQUIPMENT.length === 6 && EQUIPMENT.every((e) => e.name && e.mode && e.radius > 0 && e.rate > 0));
 }
@@ -418,17 +419,19 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
 // ══════════════════════════════════════════════════ C. 구매/효과/장비 진화
 {
   const { game } = makeGame(1);
-  game.state.mana = 100;
+  game.state.mana = 5000;
   const r1 = game.purchase('gear_tweezers');
   check('C1 해금 가능한 장비 노드를 살 수 있다', r1.ok && game.state.owned.indexOf('gear_tweezers') >= 0);
-  eq('C2 구매하면 마력이 차감된다', game.state.mana, 100 - NODE_BY_ID.gear_tweezers.cost);
+  eq('C2 구매하면 마력이 차감된다', game.state.mana, 5000 - NODE_BY_ID.gear_tweezers.cost);
   check('C3 구매 즉시 장비가 진화한다', game.fx.gearLevel === 2 && game.gear.name === '정밀 핀셋');
   const again = game.purchase('gear_tweezers');
   check('C4 같은 노드를 두 번 살 수 없다', !again.ok && again.reason === 'owned');
   const locked = game.purchase('gear_prism');
   check('C5 전제 없는 노드는 살 수 없다', !locked.ok && locked.reason === 'locked');
+  game.state.mana = 0;
   const poor = game.purchase('gear_grip');
   check('C6 마력이 모자라면 살 수 없다', !poor.ok && poor.reason === 'mana');
+  game.state.mana = 5000;
   check('C7 없는 노드는 거부된다', !game.purchase('nope').ok);
   check('C8 마력은 음수가 되지 않는다', game.state.mana >= 0);
 
@@ -442,10 +445,10 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   })());
   g2.purchase('gear_spatula');
   eq('C10 자석 주걱으로 모드가 바뀐다', g2.gear.mode, 'sweep');
-  check('C11 시간 노드가 +11초', (() => {
+  check('C11 시간 노드가 +9초', (() => {
     g2.state.mana = 1e6;
     g2.purchase('sup_rate1'); g2.purchase('sup_time1'); g2.purchase('sup_time2');
-    return Math.abs(g2.fx.time - (RUN.baseTime + 5 + 6)) < 1e-9;
+    return Math.abs(g2.fx.time - (RUN.baseTime + 4 + 5)) < 1e-9;
   })());
   check('C12 스테이지 노드가 startRun을 연다', (() => {
     const before = g2.startRun('jewel');
@@ -488,7 +491,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
     canBuy(NODE_BY_ID.core_seed, ['core_seed'], 0).reason === 'owned' &&
     canBuy(NODE_BY_ID.gear_prism, ['core_seed'], 999999).reason === 'locked' &&
     canBuy(NODE_BY_ID.gear_tweezers, ['core_seed'], 0).reason === 'mana' &&
-    canBuy(NODE_BY_ID.gear_tweezers, ['core_seed'], 90).ok === true);
+    canBuy(NODE_BY_ID.gear_tweezers, ['core_seed'], NODE_BY_ID.gear_tweezers.cost).ok === true);
   check('C19 잠금 판정이 전제 충족을 따른다',
     isUnlocked(NODE_BY_ID.gear_tweezers, ['core_seed']) === true &&
     isUnlocked(NODE_BY_ID.gear_prism, ['core_seed']) === false);
@@ -617,14 +620,14 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
     vg.land({ color: 0, kind: 'grain', x1: 0, y1: 0, hop: vg.hoppers[0], origin: { x: 0, y: 0 } });
     return vg.score;
   })(), COLORS[0].value);
-  eq('E10 콤보 45는 ×1.6', (() => {
+  eq('E10 콤보 45는 ×' + COMBO.tiers[1].mult, (() => {
     const { game: vg } = makeGame(23);
     vg.startRun('wood');
     vg.rng = () => 0.999;
     vg.combo = 45;
     vg.land({ color: 0, kind: 'grain', x1: 0, y1: 0, hop: vg.hoppers[0], origin: { x: 0, y: 0 } });
     return vg.score;
-  })(), Math.round(COLORS[0].value * 1.6));
+  })(), Math.round(COLORS[0].value * COMBO.tiers[1].mult));
   check('E11 콤보 배율표가 단조 증가', COMBO.tiers.every((t, i) => i === 0 || t.mult > COMBO.tiers[i - 1].mult));
   check('E12 콤보가 시간이 지나면 끊긴다', (() => {
     const { game: cg } = makeGame(24);
@@ -1330,8 +1333,10 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   check('N21 런이 끝나면 증강은 소멸한다', ag.state.augment === null);
   check('N22 알 수 없는 증강은 거부된다', ag.chooseAugment('nope').ok === false);
 
-  const gr = gradeFor(7000, STAGES[0]);
-  check('N23 등급 컷이 초반에 엄격하다', gr.ratio < 0.4 && gr.rank !== 'S' && gr.rank !== 'SS', gr.rank + ' ' + gr.ratio.toFixed(2));
+  const gr = gradeFor(4000, STAGES[0]);
+  check('N23 등급 컷이 초반에 엄격하다(첫 런 4천점은 B 이하)', gr.ratio < 0.4 && gr.rank !== 'S' && gr.rank !== 'SS', gr.rank + ' ' + gr.ratio.toFixed(2));
+  const gr2 = gradeFor(stagePar(STAGES[0]) * 0.9, STAGES[0]);
+  check('N23b par의 90%면 S', gr2.rank === 'S', gr2.rank);
   eq('N24 par 1.3배면 SS', gradeFor(stagePar(STAGES[0]) * 1.3, STAGES[0]).rank, 'SS');
   check('N25 applyAugment가 방어적이다', applyAugment(null, 'greed') === null && applyAugment(computeEffects(['core_seed']), 'nope').gearLevel === 1);
 }
@@ -1504,20 +1509,50 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   check('O6 정산 720p 컴팩트 CSS가 있다', /@media \(max-height: 780px\)/.test(css) && /\.st-body\s*\{[^}]*grid-template-columns/.test(css));
   check('O7 정산 카드가 넘치지 않게 고정된다', /\.settle-card\s*\{[^}]*max-height: calc\(100vh - 28px\)/.test(css) && /overflow: hidden/.test(css));
   check('O8 증강 카드가 2단 오른쪽에서 세로로 쌓인다', /\.st-right \.sa-cards\s*\{\s*grid-template-columns: 1fr/.test(css));
-  check('O9 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v15.1') >= 0 && html.indexOf('20261202v15.1') >= 0);
+  check('O9 캐시버스터가 소스 간 일치', readFileSync(join(REPO, 'src/main.js'), 'utf8').indexOf('20261202v15.2') >= 0 && html.indexOf('20261202v15.2') >= 0);
   check('O10 game.js가 config 외 모듈에 의존하지 않는다', !/from '\.\/(render|ui|tree|audio)/.test(src));
   check('O11 옛 v14 잭팟/보스 코드가 살아 있다', /overflowBowl/.test(src) && /spawnBoss/.test(src) && /rollAugments/.test(src));
   check('O12 노드 55개가 데이터에 있다', (cfg.match(/id: '/g) || []).length >= 55, 'ids=' + (cfg.match(/id: '/g) || []).length);
   check('O13 장비 6종이 데이터에 있다', (cfg.match(/mode: 'flick'/g) || []).length === 2 && (cfg.match(/mode: 'sweep'/g) || []).length === 1 && (cfg.match(/mode: 'vortex'/g) || []).length === 2 && (cfg.match(/mode: 'sonic'/g) || []).length === 1);
 }
 
+
+// ══════════════════════════════════════════ P. v15.2 2시간 밸런스 계약
+// 2시간 볼륨을 만든 수치가 실수로 되돌아가지 않게 핵심 상한을 고정한다.
+{
+  const all = NODES.map((n) => n.id);
+  const fxAll = computeEffects(all);
+  const sumTree = totalTreeCost();
+  check('P1 트리 전체 비용이 2시간 규모(200만~900만 마력)', sumTree >= 2_000_000 && sumTree <= 9_000_000, 'total=' + sumTree);
+  check('P2 노드 비용은 모두 양수이고 순서 사슬이 단조 증가한다', (() => {
+    const chains = [['gear_tweezers', 'gear_grip', 'gear_spatula', 'gear_rhythm', 'gear_tongs', 'gear_precision', 'gear_tempo', 'gear_sweeper', 'gear_prism', 'gear_sonic'],
+      ['stage2', 'stage3', 'stage4', 'stage5']];
+    return chains.every((c) => c.every((id, i) => NODE_BY_ID[id] && NODE_BY_ID[id].cost > 0 && (i === 0 || NODE_BY_ID[id].cost > NODE_BY_ID[c[i - 1]].cost)));
+  })());
+  check('P3 콤보 배율 상한이 ×2.4 이하(자동화 폭주 방지)', COMBO.tiers.every((t) => t.mult <= 2.41));
+  check('P4 만렙 공급이 초당 30알 이하(물량 폭주 방지)', fxAll.supplyRate <= 30, 'supplyRate=' + fxAll.supplyRate);
+  check('P5 만렙 기믹 등장률이 콩알의 12% 이하', (fxAll.hourglassChance + fxAll.magnetChance + fxAll.bombChance + fxAll.splitChance + fxAll.stoneChance + fxAll.goldChance) * fxAll.gimmickMul <= 0.12,
+    'chance=' + ((fxAll.hourglassChance + fxAll.magnetChance + fxAll.bombChance + fxAll.splitChance + fxAll.stoneChance + fxAll.goldChance) * fxAll.gimmickMul).toFixed(3));
+  check('P6 스테이지 가치 배율이 1.0→2.5로 완만하다', STAGES[0].valueMul === 1 && STAGES[4].valueMul <= 2.6 && STAGES.every((s, i) => i === 0 || s.valueMul > STAGES[i - 1].valueMul));
+  check('P7 잭팟 배율 상한이 ×2.6 이하', BOWL.jackpotMax <= 2.6 && fxAll.jackpotMax <= 2.6);
+  check('P8 잭팟 연쇄가 22알 이하', BOWL.chainCap <= 12 && BOWL.chainCap + fxAll.jackpotChain <= 22);
+  check('P9 웨이브 목표가 10~15초 분량이다', waveGoal(1, STAGES[0]) >= 90 && waveGoal(1, STAGES[4]) <= 480,
+    'wood=' + waveGoal(1, STAGES[0]) + ' galaxy=' + waveGoal(1, STAGES[4]));
+  check('P10 등급 par이 스테이지마다 커진다', STAGES.every((s, i) => i === 0 || stagePar(s) > stagePar(STAGES[i - 1])));
+  check('P11 평균 런(par×0.62)이 A, par의 90%가 S', gradeFor(stagePar(STAGES[0]) * 0.62, STAGES[0]).rank === 'A' && gradeFor(stagePar(STAGES[0]) * 0.9, STAGES[0]).rank === 'S');
+  check('P12 런 최대 시간이 3분 이하', RUN.maxRunTime <= 180 && fxAll.time <= 44, 'time=' + fxAll.time);
+  check('P13 장비 6단계 연사가 초당 26회 이하', EQUIPMENT.every((e) => e.rate <= 26));
+  check('P14 기믹 콩알 반경/개수가 상한 안', GIMMICKS.magnet.cap <= 12 && GIMMICKS.bomb.cap <= 16 && GIMMICKS.split.countMax <= 4);
+  check('P15 보스가 2분 안에 잡히도록 HP 상한', BOSS.hpBase <= 120 && BOSS.hpPerWave <= 45);
+}
+
 // ───────────────────────────────────────────────────────────────── summary
-console.log('\n── 쓱싹 분류대 v15.1 QA · SWIPE & SORT ─────────────────────');
+console.log('\n── 쓱싹 분류대 v15.2 QA · 2H BALANCE ─────────────────────');
 console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
 if (failures.length) {
   console.log('\n실패:');
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('방향 스치기 정/오분류 · Lv.4 자동 선별 · 장비 6단계 · 기믹 콩알 · 55노드 별자리 — 전부 통과');
+  console.log('방향 스치기 정/오분류 · Lv.4 자동 선별 · 장비 6단계 · 기믹 콩알 · 55노드 별자리 · 2시간 경제 — 전부 통과');
 }

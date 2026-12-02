@@ -16,7 +16,7 @@ import {
   AUGMENTS, AUGMENT_BY_ID, applyAugment,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
-} from './config.js?v=20261202v15.1';
+} from './config.js?v=20261202v15.2';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -406,13 +406,15 @@ export class Game {
   pickKind() {
     const st = this.stage();
     const fx = this.fx;
+    // v15.2 — '기믹 공명·기믹 코어'의 gimmickMul이 실제 등장률에도 적용된다.
+    const gm = fx.gimmickMul || 1;
     const table = [
-      ['stone', fx.stoneChance],
-      ['bomb', fx.bombChance],
-      ['magnet', fx.magnetChance],
-      ['split', fx.splitChance],
-      ['hourglass', fx.hourglassChance],
-      ['gold', fx.goldChance + (st.special.gold || 0)],
+      ['stone', fx.stoneChance * gm],
+      ['bomb', fx.bombChance * gm],
+      ['magnet', fx.magnetChance * gm],
+      ['split', fx.splitChance * gm],
+      ['hourglass', fx.hourglassChance * gm],
+      ['gold', fx.goldChance * gm + (st.special.gold || 0)],
       ['giant', st.idx >= 2 ? fx.giantChance + (st.special.giant || 0) : 0],
       ['resonance', fx.resonance && st.idx >= 3 ? (st.special.resonance || 0) + SPECIAL.resonanceChance : 0]
     ];
@@ -682,7 +684,7 @@ export class Game {
     const live = this.grains.length + this.orbiting.length + this.flying.length;
     let rate = fx.supplyRate * (1 + (stage.idx - 1) * SUPPLY.ratePerStage);
     const floor = this.tableFloor();
-    if (live < floor) rate *= 2.2;
+    if (live < floor) rate *= 1.25;
     if (live > SUPPLY.maxTable) rate = 0;
     this.supplyAcc += dt * rate;
     let guard = 0;
@@ -1372,8 +1374,8 @@ export class Game {
   // ─────────────────────────────────────────────────────────── v15 기믹 콩알
   hourglassBonus() {
     const add = Math.max(0.6, this.fx.hourglassTime);
-    // 한 런에서 모래시계로 늘릴 수 있는 시간은 22초까지 — 시간이 무한히 늘어나지 않게.
-    const left = Math.max(0, 22 - (this.hourglassTotal || 0));
+    // 한 런에서 모래시계로 늘릴 수 있는 시간은 14초까지 — 시간이 무한히 늘어나지 않게.
+    const left = Math.max(0, 14 - (this.hourglassTotal || 0));
     const gain = Math.min(add, left);
     if (gain > 0) {
       this.time = Math.min(this.time + gain, this.timeMax + 20);

@@ -4,7 +4,7 @@ A top-down tabletop **sweeper** game for **desktop 16:9 / Steam**. Your cursor *
 vortex: sweep it across the table and the grains spiral in, then fire out along glowing parabolic
 trails into their color-coded bowls — *papapapak*. Every run is a **time attack**; the score becomes
 **마력 (mana)**, which you spend on a **55-node constellation skill tree**, and the next run plays
-visibly differently. **v15.1** makes sorting itself the hand-feel: **swipe a bean toward the bowl of its color**
+visibly differently. **v15.2** tunes the whole thing to a **~2-hour play-through** (55/55 in 118 minutes), and **v15.1** makes sorting itself the hand-feel: **swipe a bean toward the bowl of its color**
 and it flies there — swipe at the wrong bowl and it bounces off the rim (MISS, combo reset). From **Lv.4**
 auto-select kicks in and every swiped bean finds its own bowl. Under that sit **6 evolving tools**
 (chopsticks → tweezers → magnet spatula → vortex tongs → vortex sweeper → prism sonic aligner), a
@@ -15,11 +15,26 @@ bomb, split, gold, rebound stone), and the v14 **JACKPOT / Great Crystal / augme
 **Steam build:** see [`desktop/README.md`](desktop/README.md) — `npm install && npm run dist` wraps this exact build into a Windows `.exe`.
 
 ```bash
-node test/qa.mjs      # PASS 296 / FAIL 0
+node test/qa.mjs           # PASS 312 / FAIL 0
+node test/balance-sim.mjs # 2시간 볼륨 시뮬레이션 (118분 · 98런 · 55/55)
 npm run serve         # http://localhost:8080
 ```
 
 ---
+
+## v15.2 — 총 플레이 2시간 볼륨 (2H BALANCE)
+
+v15.1은 경제가 폭주해 **5런(약 6분)이면 55/55**가 됐다(물량 29배 · 알당 배율 300배).
+v15.2는 `test/balance-sim.mjs`(사람 스치기 3~6회/초 · 오분류 5% · 정산 10초)로 측정·역산해
+성장을 약 200배로 눌렀다.
+
+- 콤보 상한 ×7 → **×2.4**(기본 ×2.0), 피버 ×3 → ×2.0, 잭팟 상한 ×3 → ×1.6,
+  스테이지 가치배율 1/1.7/2.7/4.6/8 → **1/1.3/1.65/2.05/2.5**.
+- 공급 기본 12 → 10알/초, 테이블 최소량 0.72 → 0.5, 잭팟 연쇄 30 → 12알, 자석 28 → 12알,
+  폭탄 34 → 16알, 분열 2~4알, 기믹 등장률 합 40% → **5.7%**(만렙 ×1.95).
+- 웨이브 목표 = 스테이지 물량 × 0.55 × 1.28^n (한 웨이브 10~15초), 런 35초 → 75초.
+- 55노드 비용 총 **496만 마력**(950 ~ 45만), 빌드 순서대로 단조 증가. 등급 par은 스테이지 상수.
+- 결과: **118분 · 98런 · 55/55**, 가장 긴 노드 간격 3런(벽 없음). 느린 손(3회/초) 130.7분, 빠른 손 123.7분.
 
 ## v15.1 — 방향 스치기 분류 · Lv.4 자동 선별 (SWIPE & SORT)
 
@@ -152,13 +167,14 @@ src/audio.js        WebAudio 합성: 착지 아르페지오·바람·충격파·
 src/tree.js         별자리 팬/줌/히트테스트/그리기
 src/ui.js           HUD·정산·별자리 패널·설정, DOM 스텁으로 테스트 가능
 src/main.js         부트·입력·메인 루프
-test/qa.mjs         210 checks (Node에서 실제 모듈 실행, 캔버스/DOM만 스텁)
+test/qa.mjs         312 checks (Node에서 실제 모듈 실행, 캔버스/DOM만 스텁)
+test/balance-sim.mjs 2시간 볼륨 시뮬레이터 — 진행 전체·파워 사다리·비용 역산
 ```
 
 ## 배포
-`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v15.1`을
+`main`에 푸시하면 GitHub Pages가 그대로 서빙한다. 캐시버스터는 `?v=20261202v15.2`을
 `index.html`·`src/*.js`·`test/qa.mjs`에서 일괄 갱신한다.
 
 ## AI 루프
 `AI_LOOP.md` 참고 — Pickle ↔ Antigravity가 라운드마다 실플레이 검증·수정을 주고받는다.
-이번 라운드는 **ROUND 3 / TURN: AGY_FEEDBACK**.
+이번 라운드는 **ROUND 5.2 / TURN: AGY_FEEDBACK**.

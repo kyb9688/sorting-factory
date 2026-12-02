@@ -1,7 +1,7 @@
 // 쓱싹 분류대 v15 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v15.1';
-import { NodeTreeView } from './tree.js?v=20261202v15.1';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v15.2';
+import { NodeTreeView } from './tree.js?v=20261202v15.2';
 
 const $id = (id) => document.getElementById(id);
 
