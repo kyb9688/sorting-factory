@@ -237,6 +237,18 @@ if (params.get('dev') === '1') {
   game.resetStats();
   ui.renderTitleMeta();
 }
+const hpFracParam = Number(params.get('hp'));
+if (jump >= 1 && Number.isFinite(hpFracParam) && hpFracParam > 0 && hpFracParam < 1 && game.target) {
+  // 검증용: 손상된 상태의 균열·장갑 탈락을 확인한다
+  const f = clamp(hpFracParam, 0.02, 0.99);
+  game.target.hp = Math.max(1, Math.round(game.target.maxHp * f));
+  game.target.stage = f <= 0.2 ? 4 : f <= 0.4 ? 3 : f <= 0.6 ? 2 : 1;
+  game.target.crack = 1 - f;
+  if (game.target.tier.id === 'fusor') {
+    const alive = 4 - Math.min(4, game.target.stage);
+    for (let i = 0; i < 4; i++) if (renderer.deco && renderer.deco.plates) renderer.deco.plates[i].gone = i >= alive;
+  }
+}
 const labTab = params.get('lab');
 if (labTab) {
   ui.openLab('title');

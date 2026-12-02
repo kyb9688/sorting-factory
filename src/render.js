@@ -199,7 +199,7 @@ export class Renderer {
       const rings = [];
       for (let i = 0; i < 3; i++) rings.push({ r: R * (1.12 + i * 0.14), tilt: -0.5 + i * 0.4, speed: 0.5 - i * 0.1, ph: rng() * TAU });
       const hex = [];
-      for (let i = 0; i < 18; i++) hex.push({ a: (i / 18) * TAU, r: R * 1.3, s: R * (0.028 + rng() * 0.012), ph: rng() * TAU });
+      for (let i = 0; i < 10; i++) hex.push({ a: (i / 10) * TAU, r: R * 1.2, s: R * 0.05, ph: 0 });
       this.deco = { id, plates, melts, rings, hex };
     } else if (id === 'obsidian') {
       const w = R * 1.62, h = R * 2.34;
@@ -1050,21 +1050,27 @@ export class Renderer {
     // 육각 쉴드 파편
     c.save();
     c.globalCompositeOperation = 'lighter';
-    for (const hx of d.hex) {
-      const a = hx.a + this.t * 0.15;
-      const tw = 0.35 + Math.sin(this.t * 2.2 + hx.ph) * 0.35;
-      c.globalAlpha = Math.max(0, tw) * (0.25 + dmg * 0.3);
+    for (let k = 0; k < d.hex.length; k++) {
+      const hx = d.hex[k];
+      const a = hx.a + this.t * 0.18;
+      const tw = 0.5 + Math.sin(this.t * 2.2 + k) * 0.3;
+      c.save();
+      c.translate(Math.cos(a) * hx.r, Math.sin(a) * hx.r * 0.94);
+      c.rotate(a);
+      c.globalAlpha = Math.max(0, tw) * (0.3 + dmg * 0.35);
       c.strokeStyle = '#8fe9ff';
-      c.lineWidth = 1;
+      c.lineWidth = 1.2;
       c.beginPath();
       for (let i = 0; i < 6; i++) {
-        const aa = a + (i / 6) * TAU;
-        const px = Math.cos(aa) * hx.r, py = Math.sin(aa) * hx.r;
+        const aa = (i / 6) * TAU;
+        const px = Math.cos(aa) * hx.s, py = Math.sin(aa) * hx.s;
         if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
       }
       c.closePath();
       c.stroke();
+      c.restore();
     }
+    c.globalAlpha = 1;
     c.globalAlpha = 1;
     c.restore();
 
