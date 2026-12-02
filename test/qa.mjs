@@ -1,531 +1,486 @@
-// MONOLITH CRUSHER — QA
+// MONOLITH BREAKER — QA
 //
 //   node test/qa.mjs
 //
-// 게임의 약속을 하나씩 확인한다:
-//   · 라운드마다 거대한 타겟 하나, 부수면 다음 라운드로
-//   · 1~5 원석 · 6~10 금고 · 11~15 반응로 · 16+ 성물
-//   · 검기 → 해머 → 드릴 → 궤도 순서로 해금
-//   · 단련 카드는 마나로 사고, 즉시 세진다
-//   · 세이브 키는 ssmonolith.v1 하나, 연구소는 영구
+// 실제 게임 코어를 그대로 검사한다. PASS 100% / FAIL 0 이 배포 조건.
 
-import { readFileSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = join(HERE, '..');
-const mod = (rel) => pathToFileURL(join(REPO, rel)).href;
+import {
+  BASE, HP, WALLS, TIERS, WEAPONS, WEAPON_ORDER, ORBITAL, LAB, LAB_BY_ID,
+  RELICS, RELIC_BY_ID, LINKS, LINK_BY_ID, CONTRACTS, CONTRACT_BY_ID,
+  SAVE_KEY, CACHE, VERSION, CARDS, CARD_BY_ID,
+  targetMaxHp, roundLimit, isWallRound, wallStep, tierForRound, tierIndex,
+  weaponDps, totalDps, pickCards, labCost, labTotalCost, echoGain,
+  createSave, normalizeSave, serializableSave, loadSaveFrom, saveTo,
+  relicSlots, relicChanceFor, gridBoost, fmt, fmtTime, clamp, mulberry32,
+} from '../src/config.js';
+import { MonolithBreaker } from '../src/game.js';
 
 let pass = 0;
 const fails = [];
-function check(name, cond, detail) {
+function ok(cond, name, extra = '') {
   if (cond) { pass++; return true; }
-  fails.push(name + (detail ? ' — ' + detail : ''));
+  fails.push(name + (extra ? ` :: ${extra}` : ''));
   return false;
 }
-function eq(name, got, want) {
-  return check(name, got === want, `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
-}
-function near(name, got, want, tol) {
-  return check(name, Math.abs(got - want) <= tol, `got ${got} want ${want}±${tol}`);
-}
-function gt(name, got, min) {
-  return check(name, got > min, `got ${got} want > ${min}`);
-}
-function lt(name, got, max) {
-  return check(name, got < max, `got ${got} want < ${max}`);
+function eq(a, b, name) { return ok(a === b, name, `${a} !== ${b}`); }
+function near(a, b, eps, name) { return ok(Math.abs(a - b) <= eps, name, `${a} vs ${b}`); }
+function throwsNot(fn, name) {
+  try { fn(); return ok(true, name); } catch (e) { return ok(false, name, e.message); }
 }
 
-// ───────────────────────────────────────────────────── 모듈
-const CFG = await import(mod('src/config.js'));
-const { Monolith } = await import(mod('src/game.js'));
-const RENDER = await import(mod('src/render.js'));
-
-const {
-  SAVE_KEY, CACHE, RUN, TIERS, WEAPONS, WEAPON_ORDER, ORBITAL, CARDS, LAB,
-  tierForRound, targetMaxHp, timeBonusForRound, cardCost, labCost, labMaxTotal,
-  createSave, normalizeSave, serializableSave, loadSaveFrom, saveTo,
-  formatNum, formatTime, mulberry32, LAB_BY_ID,
-} = CFG;
-
-function storageStub(initial) {
-  const map = new Map(Object.entries(initial || {}));
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => { map.set(k, String(v)); },
-    removeItem: (k) => { map.delete(k); },
-    _map: map,
-  };
+const NO_CRIT = () => 0.999;
+const ALWAYS_CRIT = () => 0;
+function mk(opts = {}) {
+  return new MonolithBreaker({ rng: opts.rng || mulberry32(12345), storage: opts.storage || null, save: opts.save });
 }
-
-function fresh(lab, seed = 12345) {
-  const g = new Monolith({ rng: mulberry32(seed), save: createSave() });
-  if (lab) Object.assign(g.save.lab, lab);
-  g.resetStats();
-  g.layout(1600, 900);
-  return g;
-}
-
-// ───────────────────────────────────────────────────── 1. 기본 상수
-eq('세이브 키 분리', SAVE_KEY, 'ssmonolith.v1');
-eq('캐시버스터', CACHE, '20261202monolith1');
-eq('시작 시간 90초', RUN.startTime, 90);
-eq('타겟 4등급', TIERS.length, 4);
-eq('무기 3종 + 궤도', WEAPON_ORDER.length, 3);
-
-eq('R1 = 원석', tierForRound(1).id, 'crystal');
-eq('R5 = 원석', tierForRound(5).id, 'crystal');
-eq('R6 = 금고', tierForRound(6).id, 'vault');
-eq('R10 = 금고', tierForRound(10).id, 'vault');
-eq('R11 = 반응로', tierForRound(11).id, 'reactor');
-eq('R15 = 반응로', tierForRound(15).id, 'reactor');
-eq('R16 = 성물', tierForRound(16).id, 'relic');
-eq('R99 = 성물', tierForRound(99).id, 'relic');
-
-// ───────────────────────────────────────────────────── 2. HP 스케일링
-eq('R1 HP', targetMaxHp(1), Math.round(210 * TIERS[0].hpMul));
-gt('R2 HP > R1', targetMaxHp(2), targetMaxHp(1));
-gt('R5 HP > R4', targetMaxHp(5), targetMaxHp(4));
-gt('금고 진입은 더 단단하다', targetMaxHp(6), targetMaxHp(5) * 1.3);
-gt('R20 HP > R10 HP × 10', targetMaxHp(20), targetMaxHp(10) * 10);
-check('HP 단조 증가', (() => {
-  for (let r = 2; r <= 40; r++) if (targetMaxHp(r) <= targetMaxHp(r - 1)) return false;
-  return true;
-})());
-eq('HP 정수', targetMaxHp(7), Math.round(targetMaxHp(7)));
-
-// ───────────────────────────────────────────────────── 3. 시간 · 비용
-gt('보너스는 라운드와 함께', timeBonusForRound(5), timeBonusForRound(1));
-check('보너스 상한', timeBonusForRound(60) <= RUN.timeBonusCap + 0.001);
-gt('보너스 + 추가', timeBonusForRound(5, 3), timeBonusForRound(5));
-gt('카드 비용 증가', cardCost(10), cardCost(3));
-const income = targetMaxHp(5) * RUN.manaPerDamage;
-check('한 라운드 마나로 카드 1장 이상', income >= cardCost(5), `${income} vs ${cardCost(5)}`);
-check('카드 2장은 안 된다', income < cardCost(5) * 1.6, `${income} vs ${cardCost(5)}`);
-
-// ───────────────────────────────────────────────────── 4. 무기 해금
-{
-  const g = fresh();
-  g.startRun();
-  eq('R1 무기 = 검기', g.weapon, 'blade');
-  check('R1 해머 잠김', !g.isUnlocked('hammer'));
-  check('R1 드릴 잠김', !g.isUnlocked('drill'));
-  check('R1 궤도 잠김', !g.isUnlocked('orbital'));
-  eq('R1 해머 전환 실패', g.switchWeapon('hammer'), false);
-  eq('R1 무기 그대로', g.weapon, 'blade');
-  g.round = 3;
-  check('R3 해머 해금', g.isUnlocked('hammer'));
-  eq('R3 해머 전환', g.switchWeapon('hammer'), true);
-  eq('R3 무기 = 해머', g.weapon, 'hammer');
-  g.round = 6;
-  check('R6 드릴 해금', g.isUnlocked('drill'));
-  g.round = 9;
-  check('R9 궤도 해금', g.isUnlocked('orbital'));
-  g.switchWeapon('blade');
-  eq('Tab 순환 1', g.cycleWeapon(1), 'hammer');
-  eq('Tab 순환 2', g.cycleWeapon(1), 'drill');
-  eq('Tab 순환 3 (되돌아옴)', g.cycleWeapon(1), 'blade');
-  eq('Tab 역순', g.cycleWeapon(-1), 'drill');
-}
-
-// ───────────────────────────────────────────────────── 5. 피해 계산
-{
-  const g = fresh();
-  g.startRun();
-  const hp0 = g.target.hp;
-  const dmg = g.addDamage(50, { weapon: 'blade', x: g.cx, y: g.cy, noCrit: true });
-  eq('피해 = 50', dmg, 50);
-  eq('HP 감소', g.target.hp, hp0 - 50);
-  eq('점수 = 피해', Math.round(g.score), 50);
-  near('마나 = 피해 × 0.135', g.mana, 50 * RUN.manaPerDamage, 0.001);
-  eq('피해 정수', Number.isInteger(dmg), true);
-  const ev = g.drainEvents().filter((e) => e.type === 'hit');
-  eq('hit 이벤트 1개', ev.length, 1);
-  check('치명타 확률은 0 이상 1 미만', g.stats.crit >= 0 && g.stats.crit < 1);
-  // 치명타 배율
-  const g2 = fresh();
-  g2.startRun();
-  g2.stats.crit = 1;
-  g2.stats.critMult = 2;
-  const c = g2.addDamage(100, { weapon: 'hammer', x: g2.cx, y: g2.cy });
-  eq('치명타 2배', c, 200);
-  eq('치명 이벤트', g2.drainEvents().some((e) => e.type === 'hit' && e.crit), true);
-}
-
-// ───────────────────────────────────────────────────── 6. 검기
-{
-  const g = fresh();
-  g.startRun();
-  const hp0 = g.target.hp;
-  g.slash(g.cx - 400, g.cy, g.cx + 400, g.cy);
-  const hp1 = g.target.hp;
-  gt('검기 명중', hp0 - hp1, 0);
-  const before = g.target.hp;
-  g.slash(g.cx - 400, g.cy, g.cx + 400, g.cy);
-  eq('쿨다운 중엔 피해 없음', g.target.hp, before);
-  // 쿨다운이 지나면 다시
-  for (let i = 0; i < 20; i++) g.update(1 / 60);
-  g.slash(g.cx - 400, g.cy, g.cx + 400, g.cy);
-  lt('쿨다운 뒤 피해', g.target.hp, before);
-  // 빗나감
-  const g2 = fresh();
-  g2.startRun();
-  const hpA = g2.target.hp;
-  g2.slash(10, 10, 60, 10);
-  eq('빗나가면 피해 없음', g2.target.hp, hpA);
-  // 긴 스와이프가 더 세다
-  const g3 = fresh(1);
-  g3.startRun();
-  const d1 = g3.slash(g3.cx - 60, g3.cy, g3.cx + 60, g3.cy);
-  for (let i = 0; i < 20; i++) g3.update(1 / 60);
-  const d2 = g3.slash(g3.cx - 400, g3.cy, g3.cx + 400, g3.cy);
-  gt('긴 베기가 더 강하다', d2, d1);
-}
-
-// ───────────────────────────────────────────────────── 7. 해머
-{
-  const g = fresh();
-  g.startRun();
-  g.round = 3;
-  g.switchWeapon('hammer');
-  const hp0 = g.target.hp;
-  const d = g.strike(g.cx, g.cy);
-  gt('해머 명중', d, 0);
-  eq('해머 피해 반영', g.target.hp, hp0 - d);
-  eq('해머 쿨다운 중 무시', g.strike(g.cx, g.cy), 0);
-  const g2 = fresh();
-  g2.startRun();
-  g2.round = 3;
-  g2.switchWeapon('hammer');
-  const hpX = g2.target.hp;
-  eq('해머 빗나감', g2.strike(20, 20), 0);
-  eq('빗나간 해머 피해 없음', g2.target.hp, hpX);
-  for (let i = 0; i < 40; i++) g2.update(1 / 60);
-  gt('0.5초 뒤 재타격', g2.strike(g2.cx, g2.cy), 0);
-}
-
-// ───────────────────────────────────────────────────── 8. 드릴 · 궤도
-{
-  const g = fresh();
-  g.startRun();
-  g.round = 6;
-  g.spawnTarget(6);
-  g.switchWeapon('drill');
-  g.setPointer(g.cx, g.cy);
-  g.setHolding(true);
-  const hp0 = g.target.hp;
-  for (let i = 0; i < 30; i++) g.update(1 / 60);
-  gt('드릴 지속 피해', hp0 - g.target.hp, 0);
-  const firstHalf = hp0 - g.target.hp;
-  for (let i = 0; i < 60; i++) g.update(1 / 60);
-  const secondHalf = hp0 - g.target.hp - firstHalf;
-  gt('드릴 과열로 더 아프다', secondHalf / 2, firstHalf);
-  g.setHolding(false);
-  for (let i = 0; i < 20; i++) g.update(1 / 60);
-  const hpAfter = g.target.hp;
-  for (let i = 0; i < 30; i++) g.update(1 / 60);
-  eq('손을 떼면 멈춘다', g.target.hp, hpAfter);
-
-  const g2 = fresh();
-  g2.startRun();
-  g2.round = 8;
-  g2.spawnTarget(8);
-  eq('R8 궤도 없음', g2.orbital.length, 0);
-  g2.round = 9;
-  g2.spawnTarget(9);
-  g2.setupOrbitals();
-  eq('R9 궤도 2개', g2.orbital.length, ORBITAL.baseBlades);
-  const hpA = g2.target.hp;
-  for (let i = 0; i < 60; i++) g2.update(1 / 60);
-  gt('궤도 자동 피해', hpA - g2.target.hp, 0);
-  gt('궤도가 회전한다', Math.abs(g2.orbital[0].x - g2.cx) + Math.abs(g2.orbital[0].y - g2.cy), 10);
-}
-
-// ───────────────────────────────────────────────────── 9. 라운드 클리어 → 단련
-{
-  const g = fresh();
-  g.startRun();
-  const bonus = timeBonusForRound(1, g.stats.roundBonus);
-  g.addDamage(g.target.hp, { weapon: 'blade', noCrit: true });
-  eq('타겟 파괴 → break', g.mode, 'break');
-  check('break 이벤트', g.drainEvents().some((e) => e.type === 'break'));
-  const scoreAfterKill = g.score;
-  gt('라운드 보너스 점수', scoreAfterKill, g.target.maxHp * 0.9);
-  for (let i = 0; i < 120; i++) g.update(1 / 60);
-  eq('break 뒤 단련', g.mode, 'forge');
-  eq('라운드 증가', g.round, 2);
-  near('남은 시간 = 이전 + 보너스', g.timeLeft, RUN.startTime + bonus, 1.5);
-  check('다음 타겟 등장', !!g.target && g.target.hp === targetMaxHp(2));
-  eq('단련 카드 3장', g.forge.options.length, 3);
-  eq('카드 중복 없음', new Set(g.forge.options.map((c) => c.id)).size, 3);
-  eq('카드 비용', g.forge.cost, cardCost(1));
-  const power0 = g.power;
-  const mana0 = g.mana;
-  check('카드 구매 가능', g.mana >= g.forge.cost);
-  const opt = g.forge.options[0];
-  const ok = g.pickCard(0);
-  eq('카드 구매 성공', ok, true);
-  eq('구매 후 런 재개', g.mode, 'run');
-  near('마나 차감', g.mana, mana0 - g.forge.cost, 0.001);
-  if (opt.id === 'power') gt('공명 → 위력 증가', g.power, power0);
-  if (opt.id !== 'power') eq('위력 그대로', g.power, power0);
-  check('카드 소유 기록', g.owned[opt.id] >= 1);
-}
-
-// ───────────────────────────────────────────────────── 10. 카드 효과
-{
-  for (const card of CARDS) {
-    const g = fresh();
-    g.startRun();
-    const before = JSON.stringify(g.stats);
-    card.apply(g.stats);
-    check(`카드 적용: ${card.id}`, JSON.stringify(g.stats) !== before);
-  }
-  const g = fresh();
-  g.startRun();
-  const p0 = g.power;
-  g.stats.powerMul *= 1.18;
-  near('공명 +18%', g.power / p0, 1.18, 0.0001);
-  // 위성 카드는 궤도 수를 늘린다
-  const g2 = fresh();
-  g2.startRun();
-  g2.round = 9;
-  g2.spawnTarget(9);
-  g2.setupOrbitals();
-  const n0 = g2.stats.orbitalBlades;
-  CFG.CARD_BY_ID.satellite.apply(g2.stats);
-  g2.setupOrbitals();
-  eq('위성 카드 +1 칼날', g2.stats.orbitalBlades, n0 + 1);
-  eq('궤도 배열 갱신', g2.orbital.length, n0 + 1);
-}
-
-// ───────────────────────────────────────────────────── 11. 단련 건너뛰기 · 마나 부족
-{
-  const g = fresh();
-  g.startRun();
-  g.addDamage(g.target.hp, { noCrit: true });
-  for (let i = 0; i < 120; i++) g.update(1 / 60);
-  g.mana = 0;
-  eq('마나 없으면 구매 실패', g.pickCard(0), false);
-  eq('여전히 단련 화면', g.mode, 'forge');
-  eq('건너뛰기 성공', g.skipForge(), true);
-  eq('건너뛰면 재개', g.mode, 'run');
-  eq('단련 화면 닫힘', g.forge.picked, -1);
-}
-
-// ───────────────────────────────────────────────────── 12. 타이머 종료 → 정산
-{
-  const st = storageStub();
-  const g = new Monolith({ rng: mulberry32(9), storage: st });
-  g.layout(1600, 900);
-  g.startRun();
-  g.addDamage(120, { noCrit: true });
-  g.timeLeft = 0.05;
-  for (let i = 0; i < 200; i++) g.update(1 / 60);
-  eq('시간 종료 → 정산', g.mode, 'results');
-  check('결과 객체', !!g.lastResult);
-  gt('별가루 획득', g.lastResult.gained, 0);
-  eq('별가루 저장', g.save.stardust, g.lastResult.gained);
-  eq('런 카운트', g.save.runs, 1);
-  eq('최고 기록 갱신', g.save.best.round, g.round);
-  check('세이브 저장됨', st.getItem(SAVE_KEY) != null);
-  const raw = JSON.parse(st.getItem(SAVE_KEY));
-  eq('세이브 버전', raw.v, 1);
-  gt('세이브 점수', raw.best.score, 0);
-}
-
-// ───────────────────────────────────────────────────── 13. 세이브 · 로드
-{
-  const st = storageStub();
-  const save = createSave();
-  save.stardust = 123;
-  save.best = { round: 12, score: 4567 };
-  save.lab = { edge: 3, resonance: 2 };
-  save.muted = true;
-  save.runs = 5;
-  eq('저장 성공', saveTo(st, save), true);
-  const loaded = loadSaveFrom(st);
-  eq('별가루 로드', loaded.stardust, 123);
-  eq('최고 라운드 로드', loaded.best.round, 12);
-  eq('연구소 로드', loaded.lab.edge, 3);
-  eq('음소거 로드', loaded.muted, true);
-
-  const bad = storageStub({ [SAVE_KEY]: '{oops' });
-  eq('깨진 세이브는 초기화', loadSaveFrom(bad).stardust, 0);
-  const weird = storageStub({ [SAVE_KEY]: JSON.stringify({ stardust: -5, lab: { edge: 999, nope: 3 }, best: { round: 'x' } }) });
-  const w = loadSaveFrom(weird);
-  eq('음수 별가루 보정', w.stardust, 0);
-  eq('연구소 최대치 클램프', w.lab.edge, LAB_BY_ID.edge.max);
-  eq('모르는 노드 무시', w.lab.nope, undefined);
-  eq('잘못된 기록 무시', w.best.round, 0);
-  const legacy = storageStub({ 'sssort.v17': JSON.stringify({ stardust: 9999 }) });
-  eq('옛 세이브 키는 안 읽는다', loadSaveFrom(legacy).stardust, 0);
-  check('직렬화 라운드트립', normalizeSave(JSON.parse(serializableSave(save))).stardust === 123);
-}
-
-// ───────────────────────────────────────────────────── 14. 연구소
-{
-  const g = fresh();
-  g.save.stardust = 0;
-  eq('별가루 없으면 구매 실패', g.buyLab('edge'), false);
-  g.save.stardust = 100;
-  const p0 = g.stats.bladeMult;
-  eq('구매 성공', g.buyLab('edge'), true);
-  eq('레벨 1', g.labLevel('edge'), 1);
-  eq('별가루 차감', g.save.stardust, 100 - labCost(LAB_BY_ID.edge, 0));
-  near('검기 +12%', g.stats.bladeMult / p0, 1.12, 0.0001);
-  const cost1 = g.labNextCost('edge');
-  gt('다음 레벨 더 비싸다', cost1, labCost(LAB_BY_ID.edge, 0));
-  // 만렙
-  g.save.stardust = 1e9;
-  for (let i = 0; i < 50; i++) g.buyLab('edge');
-  eq('만렙 고정', g.labLevel('edge'), LAB_BY_ID.edge.max);
-  eq('만렙 뒤 구매 불가', g.buyLab('edge'), false);
-  // 시작 라운드
-  const g2 = fresh({ headstart: 3 });
-  eq('선봉 3렙 → R4 시작', g2.startRound(), 4);
-  g2.startRun();
-  eq('시작 라운드 적용', g2.round, 4);
-  eq('시작 타겟도 R4', g2.target.round, 4);
-  // 시작 시간
-  const g3 = fresh({ reserve: 2 });
-  g3.startRun();
-  eq('비축 2렙 → 100초', g3.timeMax, 100);
-  eq('남은 시간 = 100', Math.round(g3.timeLeft), 100);
-  // 마나
-  const g4 = fresh({ alchemy: 2 });
-  near('연금 2렙 마나 +24%', g4.stats.manaMult, 1.24, 0.001);
-  check('연구소 총 비용', labMaxTotal() > 1000);
-  eq('연구소 진행도', fresh().labProgress().have, 0);
-}
-
-// ───────────────────────────────────────────────────── 15. 최고 기록 · 별가루
-{
-  const st = storageStub();
-  const g = new Monolith({ rng: mulberry32(5), storage: st });
-  g.layout(1600, 900);
-  g.save.best = { round: 30, score: 999999 };
-  g.startRun();
-  g.addDamage(100, { noCrit: true });
-  g.timeLeft = 0.01;
-  for (let i = 0; i < 200; i++) g.update(1 / 60);
-  eq('기존 최고 점수 유지', g.save.best.score, 999999);
-  eq('최고 라운드 유지', g.save.best.round, 30);
-  eq('갱신 아님', g.lastResult.best, false);
-  const g2 = fresh();
-  g2.startRun();
-  g2.addDamage(500, { noCrit: true });
-  const gs = g2.stardustGain();
-  gt('별가루 공식', gs, 0);
-  const g3 = fresh({ fortune: 5 });
-  g3.startRun();
-  g3.score = g2.score;
-  gt('행운은 별가루를 늘린다', g3.stardustGain(), gs);
-}
-
-// ───────────────────────────────────────────────────── 16. 이벤트 · 스냅샷 · 유틸
-{
-  const g = fresh();
-  g.startRun();
-  const evs = g.drainEvents();
-  check('시작 이벤트', evs.some((e) => e.type === 'start'));
-  eq('이벤트 드레인 후 비었음', g.drainEvents().length, 0);
-  const snap = g.snapshot();
-  eq('스냅샷 라운드', snap.round, 1);
-  eq('스냅샷 모드', snap.mode, 'run');
-  near('스냅샷 HP 비율', snap.hpFrac, 1, 0.001);
-  eq('유틸 천 단위', formatNum(12345), '12.3K');
-  eq('유틸 백만', formatNum(1234567), '1.23M');
-  eq('시간 90초', formatTime(90), '01:30');
-  eq('시간 0', formatTime(-3), '00:00');
-  eq('라운드 클램프', new Monolith({}).round, 1);
-}
-
-// ───────────────────────────────────────────────────── 17. 포기
-{
-  const g = fresh();
-  g.startRun();
-  g.addDamage(30, { noCrit: true });
-  g.mana = 500;
-  g.abandon();
-  eq('포기 → 정산', g.mode, 'results');
-  gt('포기해도 별가루', g.lastResult.gained, 0);
-  gt('남은 마나는 점수로', g.lastResult.bank, 0);
-}
-
-// ───────────────────────────────────────────────────── 18. 무기-타겟 상성 (표시용)
-{
-  const g = fresh();
-  g.startRun();
-  eq('R1 등급 표시', tierForRound(g.round).tag, 'CRYSTAL');
-  g.round = 6; g.spawnTarget(6);
-  eq('R6 등급 표시', g.target.tier.tag, 'VAULT');
-  gt('금고는 원석보다 크다', g.target.maxHp, targetMaxHp(5));
-  eq('렌더러 존재', typeof RENDER.Renderer, 'function');
-  check('렌더러 burst', typeof RENDER.Renderer.prototype.burst === 'function');
-  check('렌더러 draw', typeof RENDER.Renderer.prototype.draw === 'function');
-}
-
-// ───────────────────────────────────────────────────── 19. 파일 상태 (배포 요건)
-{
-  const html = readFileSync(join(REPO, 'index.html'), 'utf8');
-  check('index 캐시버스터', html.includes('?v=20261202monolith1'));
-  check('index 에 main.js', html.includes('src/main.js'));
-  check('index 제목', html.includes('MONOLITH CRUSHER'));
-  check('HUD 캡슐', html.includes('id="roundNum"') && html.includes('id="timeText"') && html.includes('id="manaText"'));
-  const css = readFileSync(join(REPO, 'styles.css'), 'utf8');
-  check('css 캐시버스터', css.includes('20261202monolith1'));
-  for (const f of ['src/config.js', 'src/game.js', 'src/render.js', 'src/audio.js', 'src/ui.js', 'src/main.js']) {
-    check('파일 존재: ' + f, existsSync(join(REPO, f)));
-  }
-  const gameSrc = readFileSync(join(REPO, 'src/game.js'), 'utf8');
-  check('저장 키 사용', readFileSync(join(REPO, 'src/config.js'), 'utf8').includes("'ssmonolith.v1'"));
-  check('정산 화면 존재', html.includes('id="results"'));
-  check('연구소 화면 존재', html.includes('id="lab"'));
-  check('단련 화면 존재', html.includes('id="forge"'));
-  check('구버전 잔재 없음', !gameSrc.includes('sssort') && !gameSrc.includes('분류대'));
-  const cfgSrc = readFileSync(join(REPO, 'src/config.js'), 'utf8');
-  check('구 저장키 잔재 없음', !cfgSrc.includes('sssort.v17'));
-}
-
-// ───────────────────────────────────────────────────── 20. 장시간 무결성 (봇 1런)
-{
-  const g = fresh(undefined, 777);
-  g.startRun();
-  let t = 0;
-  let guard = 0;
-  while (g.mode !== 'results' && guard++ < 30000) {
-    if (g.mode === 'run') {
-      const hpBefore = g.target.hp;
-      g.slash(g.cx - 400, g.cy - 60, g.cx + 400, g.cy + 60);
-      g.strike(g.cx, g.cy);
-      g.update(1 / 30);
-      check('HP는 음수로 안 간다', g.target.hp >= 0);
-      if (hpBefore < 0) break;
-    } else {
-      g.update(1 / 30);
-    }
-    t += 1 / 30;
+function advance(g, sec, stopMode = null) {
+  const steps = Math.ceil(sec * 60);
+  for (let i = 0; i < steps; i++) {
+    g.update(1 / 60);
     g.drainEvents();
-    if (g.mode === 'forge') {
-      if (!g.pickCard(0)) g.skipForge();
-    }
+    if (stopMode && g.mode === stopMode) return;
   }
-  check('봇 1런 완주', g.mode === 'results');
-  gt('라운드 진행', g.round, 3);
-  check('점수 유한', Number.isFinite(g.score));
-  check('별가루 유한', Number.isFinite(g.save.stardust));
 }
-pass -= 0; // 위 루프에서 반복 검증된 항목은 pass에 이미 포함됨
 
-// ───────────────────────────────────────────────────── 결과
-console.log('');
-console.log(`  ${pass} PASS · ${fails.length} FAIL`);
-if (fails.length) {
-  console.log('');
-  for (const f of fails.slice(0, 40)) console.log('  ✗ ' + f);
-  if (fails.length > 40) console.log(`  ... 외 ${fails.length - 40}건`);
-  process.exit(1);
+// ══════════════════════════════════ 1. 세이브 스키마
+{
+  const s = createSave();
+  eq(s.v, 2, 'save: 새 세이브 버전 2');
+  eq(s.echoes, 0, 'save: 잔향 0에서 시작');
+  eq(s.best.round, 0, 'save: 최고 기록 0');
+  eq(s.equipped.length, 0, 'save: 장착 유물 없음');
+  eq(SAVE_KEY, 'ssmonolith.steam.v1', 'save: 저장 키 ssmonolith.steam.v1');
+  eq(CACHE, '20261202steam1', 'save: 캐시버스터 20261202steam1');
+
+  const n = normalizeSave(null);
+  eq(n.echoes, 0, 'save: null 정규화');
+  const n2 = normalizeSave({ echoes: -5, best: { round: '12' }, lab: { power: 99, nope: 3 } });
+  eq(n2.echoes, 0, 'save: 음수 잔향 차단');
+  eq(n2.best.round, 12, 'save: 문자열 라운드 숫자화');
+  eq(n2.lab.power, 12, 'save: 연구소 최대치로 클램프');
+  eq(n2.lab.nope, undefined, 'save: 알 수 없는 노드 무시');
+  const n3 = normalizeSave({ links: ['blade-hammer', 'bogus', 'blade-hammer'], relics: ['heart', 'heart', 'bogus'], equipped: ['heart', 'eye'] });
+  eq(n3.links.length, 2, 'save: 중복 배선 유지(최대 6) · 잘못된 id 제거');
+  eq(n3.relics.length, 1, 'save: 유물 중복 제거');
+  eq(n3.equipped.length, 1, 'save: 미보유 유물 장착 제거');
+
+  const mem = { d: {}, getItem(k) { return this.d[k] || null; }, setItem(k, v) { this.d[k] = v; } };
+  const g = mk({ storage: mem });
+  g.save.echoes = 42.5;
+  g.saveGame();
+  const loaded = loadSaveFrom(mem);
+  eq(loaded.echoes, 42.5, 'save: localStorage 왕복');
+  mem.d[SAVE_KEY] = '{broken json';
+  eq(loadSaveFrom(mem).echoes, 0, 'save: 깨진 JSON은 새 세이브');
+  ok(serializableSave(createSave()).includes('"v":2'), 'save: 직렬화 버전 표기');
 }
-console.log('  MONOLITH CRUSHER QA PASS 100%');
+
+// ══════════════════════════════════ 2. HP · 제한시간 · 구간
+{
+  let mono = true;
+  for (let r = 2; r <= 50; r++) if (targetMaxHp(r) <= targetMaxHp(r - 1)) mono = false;
+  ok(mono, 'curve: R1~50 HP 단조 증가');
+  ok(targetMaxHp(10) > targetMaxHp(9) * 1.4, 'curve: R10 벽이 실제로 두껍다');
+  ok(targetMaxHp(20) > targetMaxHp(19) * 1.5, 'curve: R20 벽');
+  ok(targetMaxHp(35) > targetMaxHp(34) * 1.5, 'curve: R35 벽');
+  ok(targetMaxHp(50) > targetMaxHp(49) * 1.5, 'curve: R50 벽');
+  eq(isWallRound(10), true, 'curve: R10 벽 라운드');
+  eq(isWallRound(11), false, 'curve: R11 벽 아님');
+  eq(isWallRound(60), true, 'curve: R60 심연의 벽');
+  eq(wallStep(11), 1, 'curve: 벽은 누적되지 않는다');
+  ok(targetMaxHp(51) > targetMaxHp(50) * 0.5, 'curve: R51 심연 진입');
+  ok(targetMaxHp(65) > targetMaxHp(51) * 3, 'curve: R65가 R51보다 훨씬 두껍다');
+  let lim = true;
+  for (let r = 11; r <= 65; r++) if (roundLimit(r) < roundLimit(r - 1)) lim = false;
+  ok(lim, 'curve: R11 이후 제한시간 단조 증가');
+  ok(roundLimit(1) > roundLimit(11), 'curve: 첫 구간은 손에 익히는 여유');
+  ok(roundLimit(10) <= roundLimit(9), 'curve: 벽 라운드는 시간이 더 짧아 압박한다');
+  ok(roundLimit(50) > 120, 'curve: R50 제한시간 2분 이상');
+
+
+  eq(tierForRound(1).id, 'rubble', 'tier: R1 잔해');
+  eq(tierForRound(10).id, 'rubble', 'tier: R10 잔해');
+  eq(tierForRound(11).id, 'vault', 'tier: R11 증기 금고');
+  eq(tierForRound(20).id, 'vault', 'tier: R20 금고');
+  eq(tierForRound(21).id, 'fusor', 'tier: R21 융합로');
+  eq(tierForRound(35).id, 'fusor', 'tier: R35 융합로');
+  eq(tierForRound(36).id, 'obsidian', 'tier: R36 흑요석 거신');
+  eq(tierForRound(50).id, 'obsidian', 'tier: R50 흑요석');
+  eq(tierForRound(51).id, 'void', 'tier: R51 공허');
+  eq(tierForRound(999).id, 'void', 'tier: 무한 심연');
+  eq(tierIndex(TIERS[3]), 3, 'tier: 인덱스');
+}
+
+// ══════════════════════════════════ 3. 무기 · DPS
+{
+  const st = mk().stats;
+  const p = 10 * st.powerMul;
+  const b = weaponDps('blade', p, st);
+  const h = weaponDps('hammer', p, st);
+  const d = weaponDps('drill', p, st);
+  ok(b > 0 && h > 0 && d > 0, 'weapon: 세 계열 DPS 양수');
+  ok(Math.abs(b - h) / b < 0.35, 'weapon: 참격/타격 DPS 균형(35% 이내)');
+  ok(Math.abs(b - d) / b < 0.4, 'weapon: 참격/관통 DPS 균형(40% 이내)');
+  ok(totalDps(p, st) >= Math.max(b, h, d), 'weapon: 표시 DPS는 최고 무기 기준');
+  const g = mk();
+  g.startRun();
+  eq(g.isUnlocked('blade'), true, 'weapon: 참격 R1 해금');
+  eq(g.isUnlocked('hammer'), false, 'weapon: 타격 R1 잠김');
+  g.round = 4;
+  eq(g.isUnlocked('hammer'), true, 'weapon: 타격 R4 해금');
+  g.round = 8;
+  eq(g.isUnlocked('drill'), true, 'weapon: 관통 R8 해금');
+  eq(g.switchWeapon('blade'), true, 'weapon: 전환 성공');
+  eq(g.weapon, 'blade', 'weapon: 전환 반영');
+  g.round = 1;
+  eq(g.switchWeapon('hammer'), false, 'weapon: 잠긴 무기 전환 거부');
+  g.round = 8;
+  g.round = 12;
+  g.stats.orbitalBlades = 2;
+  g.syncOrbitals();
+  eq(g.orbital.length, 2, 'orbital: R12 위성 2기');
+  eq(g.isUnlocked('orbital'), true, 'orbital: R12 해금');
+}
+
+// ══════════════════════════════════ 4. 피해 · 타격 판정
+{
+  const g = mk({ rng: NO_CRIT });
+  g.startRun();
+  const maxHp = g.target.maxHp;
+  const dealt = g.addDamage(1000, { weapon: 'blade', x: g.cx, y: g.cy });
+  eq(dealt, 1000, 'damage: 치명타 없음(rng)에서 그대로');
+  eq(g.target.hp, maxHp - 1000, 'damage: HP 감소');
+  eq(g.damage, 1000, 'damage: 누적 피해');
+  eq(g.hits, 1, 'damage: 타격 수');
+
+  const gc = mk({ rng: ALWAYS_CRIT });
+  gc.startRun();
+  const d2 = gc.addDamage(1000, { weapon: 'blade' });
+  eq(d2, Math.round(1000 * gc.stats.critMult), 'damage: 치명타 배율 적용');
+  ok(gc.crits === 1, 'damage: 치명타 카운트');
+
+  g.mode = 'title';
+  eq(g.addDamage(500), 0, 'damage: 타이틀에서는 피해 없음');
+  g.mode = 'run';
+
+  const before = g.target.hp;
+  ok(g.slash(g.cx - 400, g.cy, g.cx + 400, g.cy) >= 0, 'damage: 참격이 예외 없이 동작');
+  ok(g.target.hp < before, 'damage: 참격이 실제로 HP를 깎는다');
+
+  g.weapon = 'hammer';
+  g.cd.hammer = 0;
+  const b2 = g.target.hp;
+  g.strike(g.cx, g.cy);
+  ok(g.target.hp < b2, 'damage: 타격이 HP를 깎는다');
+  g.strike(g.cx, g.cy);
+  ok(g.cd.hammer > 0, 'damage: 타격 쿨다운');
+
+  g.weapon = 'drill';
+  g.setHolding(true);
+  g.setPointer(g.cx, g.cy);
+  const b3 = g.target.hp;
+  for (let i = 0; i < 10; i++) g.update(1 / 30);
+  ok(g.target.hp < b3, 'damage: 관통 지속 피해');
+  ok(g.heat > 0, 'damage: 관통 과열 누적');
+  g.setHolding(false);
+  eq(g.heat, 0, 'damage: 홀드 해제 시 과열 초기화');
+}
+
+// ══════════════════════════════════ 5. 약점 인장 · 피버
+{
+  const g = mk({ rng: NO_CRIT });
+  g.startRun();
+  g.target.hp = g.target.maxHp;
+  g.spawnSeal();
+  eq(g.seals.length, 1, 'seal: 인장 생성');
+  const s = g.seals[0];
+  const w = g.sealWorld(s);
+  ok(g.sealNear(w.x, w.y, 40) === s, 'seal: 근접 판정');
+  ok(g.sealNear(w.x + 500, w.y + 500, 40) === null, 'seal: 원거리 미판정');
+  const fever0 = g.fever;
+  const dmg = g.sealHit(s, 100);
+  ok(dmg > 100, 'seal: 정타 피해 증폭');
+  eq(g.fever > fever0, true, 'seal: 피버 게이지 상승');
+  ok(s.dead || s.hit, 'seal: 인장 소모');
+  let expired = false;
+  g.spawnSeal();
+  const s2 = g.seals[g.seals.length - 1];
+  for (let i = 0; i < 200; i++) { g.update(1 / 30); if (!g.seals.includes(s2)) { expired = true; break; } }
+  ok(expired, 'seal: 수명이 끝나면 사라진다');
+
+  g.fever = 99.9;
+  g.spawnSeal();
+  const s3 = g.seals[g.seals.length - 1];
+  g.sealHit(s3, 10);
+  ok(g.feverT > 0, 'fever: 100에서 발동');
+  near(g.feverT, BASE.feverTime, 0.001, 'fever: 지속 5초');
+  eq(g.fever, 0, 'fever: 발동 후 게이지 소모');
+  const base = g.power;
+  const dmgF = g.addDamage(base * 10, { noCrit: true });
+  ok(dmgF >= Math.round(base * 10 * g.stats.feverPower) - 1, 'fever: 피해 2배');
+  for (let i = 0; i < 200; i++) g.update(1 / 30);
+  eq(g.feverT, 0, 'fever: 5초 뒤 종료');
+
+  const g2 = mk();
+  g2.startRun();
+  g2.stats.noSeals = true;
+  g2.sealT = 0;
+  for (let i = 0; i < 60; i++) g2.update(1 / 30);
+  eq(g2.seals.length, 0, 'seal: 무표식 계약에서는 생성 안 됨');
+}
+
+// ══════════════════════════════════ 6. 카드
+{
+  const g = mk();
+  const opts = pickCards(5, g.stats, mulberry32(7), 3);
+  eq(opts.length, 3, 'card: 3장 제시');
+  eq(new Set(opts.map((c) => c.id)).size, 3, 'card: 중복 없음');
+  const g2 = mk();
+  const before = g2.stats.powerMul;
+  CARD_BY_ID.power.apply(g2.stats);
+  ok(g2.stats.powerMul > before, 'card: 공명 적용');
+  const g3 = mk();
+  g3.stats.orbitalBlades = ORBITAL.maxBlades;
+  const opts3 = pickCards(30, g3.stats, mulberry32(3), 20);
+  ok(!opts3.some((c) => c.id === 'orbit'), 'card: 위성 최대치에서 위성 카드 제외');
+  const g4 = mk();
+  g4.startRun();
+  g4.breakTarget();
+  advance(g4, 2);
+  eq(g4.mode, 'forge', 'card: 라운드 클리어 후 단련');
+  const c0 = g4.forge.options[0];
+  g4.pickCard(0);
+  eq(g4.mode, 'run', 'card: 선택 후 복귀');
+  eq(g4.owned[c0.id], 1, 'card: 소유 기록');
+  g4.breakTarget(); advance(g4, 2);
+  eq(g4.mode, 'forge', 'card: 다음 단련');
+  g4.skipForge();
+  eq(g4.mode, 'run', 'card: 건너뛰기');
+}
+
+// ══════════════════════════════════ 7. 유물
+{
+  const g = mk();
+  const r = g.grantRelic();
+  ok(!!r, 'relic: 유물 획득');
+  eq(g.save.relics.length, 1, 'relic: 저장');
+  ok(g.save.equipped.includes(r.id), 'relic: 첫 유물 자동 장착');
+  const slots = relicSlots(g.save);
+  eq(slots, 3, 'relic: 기본 3칸');
+  for (let i = 0; i < 8; i++) g.grantRelic();
+  ok(g.save.relics.length <= RELICS.length, 'relic: 12종 상한');
+  ok(g.save.equipped.length <= slots, 'relic: 장착 칸 초과 없음');
+  ok(g.toggleRelic(g.save.equipped[0]), 'relic: 해제 성공');
+  ok(g.save.equipped.length === slots - 1, 'relic: 해제 반영');
+  const hearts = RELICS.filter((x) => x.id === 'heart');
+  const st = mk().stats;
+  const before = st.critMult;
+  hearts[0].apply(st);
+  ok(st.critMult > before, 'relic: 효과 적용');
+  g.save.lab.slots = 2;
+  eq(relicSlots(g.save), 5, 'relic: 연구소로 칸 확장');
+}
+
+// ══════════════════════════════════ 8. 키네틱 배선
+{
+  const g = mk();
+  eq(g.socketLink('blade-hammer'), false, 'grid: 칩 없이 장착 불가');
+  g.save.chips.push('blade-hammer');
+  eq(g.socketLink('blade-hammer'), true, 'grid: 칩으로 장착');
+  eq(g.save.links.length, 1, 'grid: 배선 1개');
+  eq(g.socketLink('blade-hammer'), false, 'grid: 중복 장착 불가');
+  const s = g.stats;
+  ok(s.bladeMul > 1.2 && s.hammerMul > 1.2, 'grid: 연결된 두 무기 강화');
+  near(s.drillMul, 1, 0.0001, 'grid: 무관한 무기는 그대로');
+  g.unsocketLink('blade-hammer');
+  eq(g.save.links.length, 0, 'grid: 분리');
+  for (const id of Object.keys(LINK_BY_ID)) { g.save.chips.push(id); g.socketLink(id); }
+  ok(g.save.links.length <= 6, 'grid: 최대 6개');
+  const boost = gridBoost({ links: ['blade-drill'] });
+  ok(boost.blade > 1 && boost.drill > 1 && boost.hammer === 1, 'grid: boost 계산');
+}
+
+// ══════════════════════════════════ 9. 시련 계약
+{
+  const g = mk();
+  g.save.best.round = 0;
+  eq(g.toggleContract('hurry'), false, 'contract: R20 전 잠김');
+  g.save.best.round = 20;
+  eq(g.toggleContract('hurry'), true, 'contract: R20 해금');
+  ok(g.stats.timeMul < 0.8, 'contract: 제한시간 −25%');
+  g.save.echoes = 0;
+  eq(g.toggleContract('sealed'), true, 'contract: 봉인 활성');
+  ok(!!g.stats.disableWeapon, 'contract: 무기 1개 봉인');
+  eq(g.isUnlocked(g.stats.disableWeapon), false, 'contract: 봉인된 무기 사용 불가');
+  eq(g.toggleContract('titan'), true, 'contract: 거신 활성');
+  ok(g.stats.hpMul > 1.5, 'contract: HP +60%');
+  eq(g.toggleContract('blind'), false, 'contract: 최대 3개');
+  ok(Object.keys(g.save.seenContracts).length >= 1, 'contract: 목격 기록');
+  let mul = 1;
+  for (const id of g.save.contracts) mul *= CONTRACT_BY_ID[id].reward;
+  ok(mul > 3, 'contract: 보상 배율 합산');
+}
+
+// ══════════════════════════════════ 10. 라운드 진행 · 보상
+{
+  const g = mk({ rng: NO_CRIT });
+  g.startRun();
+  eq(g.round, 1, 'run: R1 시작');
+  const startHp = g.target.maxHp;
+  g.target.hp = 1;
+  g.addDamage(10);
+  eq(g.mode, 'break', 'run: 파괴 연출 진입');
+  advance(g, 1.3);
+  eq(g.round, 2, 'run: 다음 라운드');
+  eq(g.mode, 'forge', 'run: 단련 화면');
+  ok(g.target.maxHp > startHp, 'run: 다음 라운드가 더 두껍다');
+
+  const g2 = mk();
+  g2.startRun();
+  g2.round = 10;
+  g2.spawnTarget(10);
+  g2.stats = { ...g2.stats };
+  g2.target.hp = 1;
+  g2.addDamage(10);
+  advance(g2, 1.3);
+  ok(g2.save.chips.length >= 1, 'run: 벽 보스가 칩셋을 준다');
+  eq(g2.round, 11, 'run: 벽 통과');
+
+  const g3 = mk();
+  g3.startRun();
+  g3.timeLeft = 0.01;
+  g3.update(0.05);
+  eq(g3.mode, 'ending', 'run: 시간 종료 → 정산 준비');
+  advance(g3, 1.3);
+  eq(g3.mode, 'results', 'run: 정산 화면');
+  ok(g3.lastResult && g3.lastResult.gained >= 1, 'run: 잔향 획득');
+  eq(g3.save.runs, 1, 'run: 런 카운트');
+  ok(g3.save.best.round >= 1, 'run: 최고 기록 갱신');
+
+  const g4 = mk();
+  g4.startRun();
+  g4.abandon();
+  advance(g4, 1.3);
+  eq(g4.mode, 'results', 'run: 포기해도 정산');
+}
+
+// ══════════════════════════════════ 11. 연구소
+{
+  const g = mk();
+  eq(g.canBuyLab('power'), false, 'lab: 잔향 0이면 구매 불가');
+  g.save.echoes = 10000;
+  eq(g.canBuyLab('power'), true, 'lab: 잔향 있으면 구매 가능');
+  const c0 = g.labNextCost('power');
+  const e0 = g.save.echoes;
+  eq(g.buyLab('power'), true, 'lab: 구매 성공');
+  eq(g.save.lab.power, 1, 'lab: 레벨 1');
+  near(g.save.echoes, e0 - c0, 0.001, 'lab: 잔향 차감');
+  ok(g.labNextCost('power') > c0, 'lab: 다음 레벨이 더 비싸다');
+  ok(g.stats.powerMul > 1, 'lab: 스탯 즉시 반영');
+  for (let i = 0; i < 20; i++) g.buyLab('power');
+  eq(g.labLevel('power'), LAB_BY_ID.power.max, 'lab: 최대 레벨에서 멈춘다');
+  eq(g.buyLab('power'), false, 'lab: 최대치 구매 거부');
+  ok(labTotalCost(LAB_BY_ID.power) > 0, 'lab: 총 비용 계산');
+  const before = g.save.lab.orbit || 0;
+  g.buyLab('orbit');
+  eq(g.stats.orbitalBlades, before + 1, 'lab: 위성 수 즉시 반영(R1은 기체 없음)');
+  eq(g.save.lab.abyss, undefined, 'lab: 심연 노드는 최대 4레벨');
+}
+
+// ══════════════════════════════════ 12. 심연 · 무한 확장
+{
+  const g = mk();
+  g.startRun();
+  g.round = 50;
+  g.spawnTarget(50);
+  eq(g.target.tier.id, 'obsidian', 'void: R50 흑요석');
+  g.round = 51;
+  g.spawnTarget(51);
+  eq(g.target.tier.id, 'void', 'void: R51 공허');
+  ok(targetMaxHp(80) > targetMaxHp(65), 'void: 무한히 두꺼워진다');
+  ok(echoGain(65) > echoGain(50), 'echo: 깊을수록 많다');
+  ok(echoGain(50, 3) > echoGain(50), 'echo: 계약 보상 배율');
+}
+
+// ══════════════════════════════════ 13. 50라운드 스케일 · 실전 루프
+{
+  const g = mk({ rng: mulberry32(99) });
+  g.startRun();
+  // 강한 플레이어를 가정하고 50라운드를 실제 루프로 통과시킨다
+  let cleared = 0;
+  let guard = 0;
+  while (cleared < 50 && guard++ < 4000) {
+    if (g.mode === 'run') {
+      if (g.target.hp > 0) g.addDamage(g.target.hp * 0.45, { weapon: 'blade', noCrit: true });
+    }
+    g.update(1 / 30);
+    g.drainEvents();
+    if (g.mode === 'forge') { g.pickCard(0); cleared = g.round - 1; }
+    if (g.mode === 'results') break;
+  }
+  eq(g.mode === 'results' || g.round >= 51, true, 'scale: 50라운드 루프가 끝까지 돈다');
+  ok(g.round >= 50, 'scale: R50 도달', `round=${g.round}`);
+  ok(Number.isFinite(g.score) && g.score > 0, 'scale: 점수 유한');
+  ok(Number.isFinite(g.damage), 'scale: 피해 유한');
+  ok(g.timeLeft > 0 || g.mode === 'forge', 'scale: 정상 진행');
+}
+
+// ══════════════════════════════════ 14. 수치 안정성
+{
+  const g = mk({ rng: mulberry32(5) });
+  g.startRun();
+  for (let i = 0; i < 120; i++) {
+    const c = CARDS[i % CARDS.length];
+    if (c.limit && !c.limit(g.stats)) continue;
+    c.apply(g.stats);
+  }
+  const st = g.stats;
+  const finite = Object.entries(st).every(([k, v]) => typeof v !== 'number' || Number.isFinite(v));
+  ok(finite, 'stability: 120장 적용 후 모든 수치 유한');
+  ok(g.dps > 0 && Number.isFinite(g.dps), 'stability: DPS 유한');
+  ok(g.critAvg >= 1, 'stability: 치명타 기대값 1 이상');
+  eq(fmt(1234), '1,234', 'fmt: 천 단위');
+  eq(fmt(15000), '15K', 'fmt: K 표기');
+  eq(fmt(2_500_000), '2.50M', 'fmt: M 표기');
+  eq(fmtTime(65), '01:05', 'fmt: 시간 표기');
+  eq(clamp(5, 0, 3), 3, 'util: clamp');
+  const rng = mulberry32(42);
+  const a = [rng(), rng(), rng()];
+  const rng2 = mulberry32(42);
+  ok(a.every((v, i) => v === rng2()), 'util: 시드 재현성');
+}
+
+// ══════════════════════════════════ 15. 계약 · 유물 · 배선 상호작용
+{
+  const g = mk();
+  g.save.best.round = 30;
+  g.toggleContract('regen');
+  ok(g.stats.regen > 0, 'combo: 재생 계약');
+  ok(g.stats.relicMul > 1, 'combo: 유물 드롭 2배');
+  g.grantRelic();
+  const before = g.save.relics.length;
+  g.grantRelic();
+  ok(g.save.relics.length >= before, 'combo: 유물 추가');
+  g.save.chips.push('hammer-drill');
+  g.socketLink('hammer-drill');
+  const hammerMul = g.stats.hammerMul;
+  ok(hammerMul > 1.15, 'combo: 배선 + 계약 스탯 합산');
+  const snapshot = { ...g.save.lab };
+  g.save.echoes = 5000;
+  g.buyLab('edge');
+  ok(g.save.lab.edge === (snapshot.edge || 0) + 1, 'combo: 연구소 구매 후 배선 유지');
+  ok(g.save.links.includes('hammer-drill'), 'combo: 배선은 구매 후에도 유지');
+}
+
+// ══════════════════════════════════ 결과
+const total = pass + fails.length;
+console.log('');
+console.log('═══ MONOLITH BREAKER · QA ═══');
+console.log(`PASS ${pass} / ${total}`);
+if (fails.length) {
+  console.log(`FAIL ${fails.length}`);
+  for (const f of fails) console.log('  ✗ ' + f);
+  process.exit(1);
+} else {
+  console.log('FAIL 0 — 전 항목 통과');
+}

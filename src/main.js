@@ -1,13 +1,13 @@
-// MONOLITH CRUSHER — 부트 · 입력 · 메인 루프
+// MONOLITH BREAKER — 부트 · 입력 · 메인 루프
 //
-// 마우스 하나로 전부 한다. 드래그=베기, 클릭=타격, 홀드=드릴.
-// 1·2·3 무기, Tab 전환, Esc 멈춤.
+// 마우스 하나로 전부 한다. 드래그=참격, 클릭=타격, 홀드=관통.
+// 1·2·3 무기, Tab 전환, Esc 멈춤, M 소리.
 
-import { Renderer } from './render.js?v=20261202monolith1b';
-import { AudioEngine } from './audio.js?v=20261202monolith1b';
-import { Monolith } from './game.js?v=20261202monolith1b';
-import { UI } from './ui.js?v=20261202monolith1b';
-import { clamp, tierForRound, RUN } from './config.js?v=20261202monolith1b';
+import { Renderer } from './render.js?v=20261202steam1';
+import { AudioEngine } from './audio.js?v=20261202steam1';
+import { MonolithBreaker } from './game.js?v=20261202steam1';
+import { UI } from './ui.js?v=20261202steam1';
+import { clamp, tierForRound, CARDS, pickCards, roundLimit } from './config.js?v=20261202steam1';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -24,14 +24,14 @@ const canvas = document.getElementById('scene');
 const renderer = new Renderer(canvas);
 const audio = new AudioEngine();
 const storage = (() => { try { return window.localStorage; } catch (e) { return null; } })();
-const game = new Monolith({ storage });
+const game = new MonolithBreaker({ storage });
 const ui = new UI(game, audio);
 window.__game = game;
 window.__ui = ui;
 window.__renderer = renderer;
 window.__audio = audio;
 
-// ─────────────────────────────────────────────────────────── 사이징
+// ────────────────────────────────────────────── 사이징
 let lastW = 0, lastH = 0, lastDpr = 0, queued = false;
 function measure() {
   queued = false;
@@ -54,7 +54,7 @@ if (window.ResizeObserver) new ResizeObserver(queue).observe(stage);
 window.addEventListener('resize', queue);
 window.addEventListener('orientationchange', () => setTimeout(queue, 240));
 
-// ─────────────────────────────────────────────────────────── 입력
+// ────────────────────────────────────────────── 입력
 function pos(e) {
   const r = canvas.getBoundingClientRect();
   return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -79,8 +79,20 @@ canvas.addEventListener('pointermove', (e) => {
   const p = pos(e);
   game.setPointer(p.x, p.y);
   if (!dragging || game.mode !== 'run') return;
-  if (game.weapon === 'blade') game.slash(lastPt.x, lastPt.y, p.x, p.y);
-  lastPt = p;
+  if (game.weapon === 'blade') {
+    const d = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
+    if (d > 6) {
+      const steps = Math.ceil(d / 18);
+      for (let i = 1; i <= steps; i++) {
+        const t0 = (i - 1) / steps, t1 = i / steps;
+        game.slash(lastPt.x + (p.x - lastPt.x) * t0, lastPt.y + (p.y - lastPt.y) * t0,
+          lastPt.x + (p.x - lastPt.x) * t1, lastPt.y + (p.y - lastPt.y) * t1);
+      }
+      lastPt = p;
+    }
+  } else {
+    lastPt = p;
+  }
 });
 
 function release() {
@@ -111,8 +123,8 @@ window.addEventListener('keydown', (e) => {
   if (k === 'Escape') {
     e.preventDefault();
     if (ui.labOpen) { ui.closeLab(); return; }
-    if (g.mode === 'run') { ui.openPause(); return; }
     if (g.paused) { ui.closePause(); return; }
+    if (g.mode === 'run') { ui.openPause(); return; }
     return;
   }
   if (k === 'Tab') {
@@ -120,7 +132,12 @@ window.addEventListener('keydown', (e) => {
     if (g.mode === 'run') g.cycleWeapon(1);
     return;
   }
-  if (k === '1' || k === '2' || k === '3') {
+  if (k >= '1' && k <= '3') {
+    if (g.mode === 'forge') {
+      const i = Number(k) - 1;
+      if (g.pickCard(i)) audio.card();
+      return;
+    }
     if (g.mode !== 'run') return;
     const id = { 1: 'blade', 2: 'hammer', 3: 'drill' }[k];
     if (g.switchWeapon(id)) audio.ui(); else audio.error();
@@ -145,14 +162,14 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────── 메인 루프
+// ────────────────────────────────────────────── 메인 루프
 let prev = performance.now();
 function loop(now) {
   const raw = (now - prev) / 1000;
   prev = now;
   const dt = clamp(raw, 0.0005, 0.05);
 
-  if (!game.paused) game.update(dt);
+  if (!game.paused && game.mode !== 'title') game.update(dt);
 
   const events = game.drainEvents();
   renderer.burst(events, game);
@@ -160,7 +177,7 @@ function loop(now) {
   audio.handle(events);
   ui.handleEvents(events);
 
-  const rdt = game.mode === 'break' ? dt * 0.45 : dt;
+  const rdt = game.mode === 'break' ? dt * 0.55 : dt;
   renderer.draw(game, rdt);
   ui.update(dt);
   if (audio.drill) audio.setDrillHeat(game.heat);
@@ -169,7 +186,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-// ─────────────────────────────────────────────────────────── 시작
+// ────────────────────────────────────────────── 시작
 measure();
 renderer.layout(game);
 game.layout(lastW || 1600, lastH || 900);
@@ -178,17 +195,53 @@ audio.setMuted(game.save.muted);
 ui.renderTitleMeta();
 ui.onMode('title');
 
-// 검증용: ?round=6 으로 특정 라운드부터 확인할 수 있다(제품 기능 아님).
+// 검증용 파라미터 (제품 기능 아님): ?round=12&time=90&cards=10&lab=grid&echoes=800
 const params = new URLSearchParams(location.search);
 const jump = Number(params.get('round'));
 const jumpTime = Number(params.get('time'));
-if (jump > 1) {
+const cards = Number(params.get('cards'));
+const echoes = Number(params.get('echoes'));
+if (Number.isFinite(echoes) && echoes > 0) { game.save.echoes = echoes; ui.renderTitleMeta(); }
+if (jump >= 1) {
+  const r = clamp(Math.floor(jump), 1, 999);
+  const rtier = tierForRound(r);
+  // 시작 라운드부터 지금까지의 카드 성장을 대충 재현한다 (검증용)
   ui.startRun();
-  game.round = clamp(Math.floor(jump), 1, 999);
-  game.spawnTarget(game.round);
-  game.setupOrbitals();
-  game.timeLeft = Number.isFinite(jumpTime) && jumpTime > 0 ? jumpTime : game.timeMax;
-  game.timeMax = Math.max(game.timeMax, game.timeLeft);
+  game.round = r;
+  game.timeMax = Number.isFinite(jumpTime) && jumpTime > 0 ? jumpTime : roundLimit(r, game.stats.timeMul);
+  game.timeLeft = game.timeMax;
+  if (Number.isFinite(cards) && cards > 0) {
+    const rng = Math.random;
+    for (let i = 0; i < cards; i++) {
+      const opts = pickCards(Math.max(2, r), game.stats, rng, 1);
+      if (opts[0]) { opts[0].apply(game.stats); game.owned[opts[0].id] = (game.owned[opts[0].id] || 0) + 1; }
+    }
+  }
+  game.spawnTarget(r);
+  game.timeLeft = game.timeMax;
+  ui.showBanner(`ROUND ${r}`, rtier.tag, 1200);
+}
+if (params.get('dev') === '1') {
+  // 검증용 샘플 상태 (제품 기능 아님)
+  game.save.echoes = Math.max(game.save.echoes, 900);
+  game.save.best.round = 40;
+  game.save.chips = ['blade-hammer', 'hammer-drill', 'blade-drill', 'hammer-orbital'];
+  game.save.links = ['blade-hammer', 'hammer-drill'];
+  game.save.relics = ['heart', 'smith', 'eye', 'hourglass', 'shard', 'coil'];
+  game.save.equipped = ['heart', 'smith', 'eye'];
+  game.save.lab.power = 3;
+  game.save.lab.edge = 2;
+  game.save.lab.orbit = 1;
+  game.save.seenContracts = { hurry: true, titan: true };
+  game.save.contracts = ['hurry'];
+  game.resetStats();
+  ui.renderTitleMeta();
+}
+const labTab = params.get('lab');
+if (labTab) {
+  ui.openLab('title');
+  ui.tab = ['stars', 'grid', 'relics', 'contracts'].includes(labTab) ? labTab : 'stars';
+  ui.renderLab();
 }
 
 requestAnimationFrame(loop);
