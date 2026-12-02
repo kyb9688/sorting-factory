@@ -1,7 +1,7 @@
-// 쓱싹 분류대 v16 — HUD · 정산 · 별자리 화면 컨트롤러
+// 쓱싹 분류대 v16.1 — HUD · 정산 · 별자리 화면 컨트롤러
 
-import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, RELICS, RELIC_BY_ID, ROULETTE, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v16b';
-import { NodeTreeView } from './tree.js?v=20261202v16b';
+import { STAGES, STAGE_BY_ID, NODES, BRANCHES, AUGMENT_BY_ID, EQUIPMENT, RELICS, RELIC_BY_ID, ROULETTE, fmt, fmtTime, RUN, gradeFor } from './config.js?v=20261202v16.1';
+import { NodeTreeView } from './tree.js?v=20261202v16.1';
 
 const $id = (id) => document.getElementById(id);
 
@@ -490,9 +490,9 @@ export class UI {
     this.dom.srLabels.innerHTML = table.map((o, i) => {
       const a = (i + 0.5) * (360 / table.length) - 90;
       const rad = (a * Math.PI) / 180;
-      const x = 50 + Math.cos(rad) * 34;
-      const y = 50 + Math.sin(rad) * 34;
-      return `<span style="left:${x}%;top:${y}%;color:${o.color}">${o.label}<b>×${o.mult}</b></span>`;
+      const x = 50 + Math.cos(rad) * 36;
+      const y = 50 + Math.sin(rad) * 36;
+      return `<span style="left:${x}%;top:${y}%;color:${o.ink || o.color}" title="${o.label} ×${o.mult}"><b>×${o.mult}</b></span>`;
     }).join('');
     if (this.dom.srOdds) {
       this.dom.srOdds.textContent = this.game.fx.rouletteLuck

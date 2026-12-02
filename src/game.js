@@ -18,7 +18,7 @@ import {
   RELICS, RELIC_BY_ID, RELIC_SLOTS_BASE, RELIC_SLOTS_MAX, RELIC_OFFER_BASE, relicEffects,
   PINBALL, GATE, ROULETTE, HYBRID, SAVE_KEY, SAVE_VERSION,
   computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
-} from './config.js?v=20261202v16b';
+} from './config.js?v=20261202v16.1';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1058,7 +1058,7 @@ export class Game {
     const col = this.hoppers[best] ? this.hoppers[best].color : COLORS[0];
     if (this.renderer) {
       this.renderer.addRing && this.renderer.addRing(c.x, c.y, col.glow || col.fill, { r0: 20, r1: R, life: 0.55, width: 6 });
-      this.renderer.addRing && this.renderer.addRing(c.x, c.y, 'rgba(255,220,255,.7)', { r0: 10, r1: R * 0.72, life: 0.4, width: 2 });
+      this.renderer.addRing && this.renderer.addRing(c.x, c.y, 'rgba(255,240,215,.7)', { r0: 10, r1: R * 0.72, life: 0.4, width: 2 });
       this.renderer.addText && this.renderer.addText(c.x, c.y - 46 * this.scale, '음파 정렬 · ' + col.name + ' ' + n + '알', { color: '#ffd7f4', size: 15 });
     }
     this.audio && this.audio.sonic && this.audio.sonic();
@@ -1304,7 +1304,7 @@ export class Game {
       hits++;
       this.pulseRelic('bumper', '×' + b.mult.toFixed(2));
       if (this.renderer) {
-        this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(150,230,255,.9)', { r0: b.r * 0.4, r1: b.r * 3.2, life: PINBALL.ringLife, width: 3 });
+        this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(255,200,130,.85)', { r0: b.r * 0.4, r1: b.r * 3.2, life: PINBALL.ringLife, width: 3 });
         this.renderer.addText && this.renderer.addText(b.x, b.y - b.r - 10 * this.scale, '×' + f.bumpMult.toFixed(2), { color: '#bfeaff', size: 13, crit: true });
       }
       this.audio && this.audio.bumper && this.audio.bumper(b.i);
@@ -1609,8 +1609,8 @@ export class Game {
   triggerResonance() {
     this.resonanceTime = SPECIAL.resonanceTime;
     if (this.renderer) {
-      this.renderer.banner && this.renderer.banner('공명', '모든 가치 ×' + SPECIAL.resonanceMult + ' · 6초', '#9fe7ff');
-      this.renderer.addRing && this.renderer.addRing(this.cursor.x, this.cursor.y, 'rgba(159,231,255,.9)', { r0: 12, r1: 300, life: 0.9, width: 6 });
+      this.renderer.banner && this.renderer.banner('공명', '모든 가치 ×' + SPECIAL.resonanceMult + ' · 6초', '#e6c896');
+      this.renderer.addRing && this.renderer.addRing(this.cursor.x, this.cursor.y, 'rgba(240,205,150,.9)', { r0: 12, r1: 300, life: 0.9, width: 6 });
     }
     this.audio && this.audio.resonance && this.audio.resonance();
   }
@@ -1653,8 +1653,8 @@ export class Game {
     this.gimmickCount.hourglass++;
     this.state.gimmicks = (this.state.gimmicks || 0) + 1;
     if (this.renderer) {
-      if (gain > 0) this.renderer.addText && this.renderer.addText(this.cursor.x, this.cursor.y - 66 * this.scale, '+' + gain.toFixed(1) + '초', { color: '#c9a7ff', size: 17, crit: true });
-      this.renderer.addRing && this.renderer.addRing(this.cursor.x, this.cursor.y, 'rgba(180,139,255,.85)', { r0: 8, r1: 96, life: 0.5, width: 4 });
+      if (gain > 0) this.renderer.addText && this.renderer.addText(this.cursor.x, this.cursor.y - 66 * this.scale, '+' + gain.toFixed(1) + '초', { color: '#f0d8ac', size: 17, crit: true });
+      this.renderer.addRing && this.renderer.addRing(this.cursor.x, this.cursor.y, 'rgba(196,176,210,.85)', { r0: 8, r1: 96, life: 0.5, width: 4 });
     }
     this.audio && this.audio.hourglass && this.audio.hourglass();
   }
@@ -1883,7 +1883,7 @@ export class Game {
       angle: this.rng() * TAU
     };
     if (this.renderer) {
-      this.renderer.banner && this.renderer.banner('대왕 결정체 강림', BOSS.life + '초 안에 부숴라!', '#9fe7ff');
+      this.renderer.banner && this.renderer.banner('대왕 결정체 강림', BOSS.life + '초 안에 부숴라!', '#f2c98a');
       this.renderer.flash && this.renderer.flash(0.14);
       this.renderer.shake && this.renderer.shake(7);
     }
@@ -1955,7 +1955,7 @@ export class Game {
     if (this.renderer) {
       this.renderer.flash && this.renderer.flash(0.24);
       this.renderer.banner && this.renderer.banner('대왕 결정체 파쇄!', '+' + BOSS.timeAdd + '초 · 결정 파편 폭우 · +' + fmt(bonus), '#ffe27a');
-      this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(220,250,255,.95)', { r0: 20, r1: 420, life: 0.9, width: 10 });
+      this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(255,240,210,.95)', { r0: 20, r1: 420, life: 0.9, width: 10 });
       this.renderer.addPop && this.renderer.addPop(b.x, b.y, '#dff8ff', 34, 420);
       this.renderer.shake && this.renderer.shake(16);
       this.renderer.addText && this.renderer.addText(b.x, b.y - 54, 'BOSS BREAK +' + fmt(bonus), { color: '#ffe27a', size: 22, crit: true });
@@ -2139,8 +2139,8 @@ export class Game {
           }
         }
         if (this.renderer) {
-          this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(120,220,255,.9)', { r0: 20, r1: b.radius, life: 0.6, width: 5 });
-          this.renderer.addPop && this.renderer.addPop(b.x, b.y, '#9fe7ff', 20, 220);
+          this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(255,205,130,.9)', { r0: 20, r1: b.radius, life: 0.6, width: 5 });
+          this.renderer.addPop && this.renderer.addPop(b.x, b.y, '#f0d8ac', 20, 220);
         }
         this.audio && this.audio.beaconBurst && this.audio.beaconBurst();
       }

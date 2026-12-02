@@ -3,7 +3,7 @@
 // 리스트형 상점이 아니라, 드래그로 옮기고 휠로 확대되는 별자리 판.
 // 노드는 전제 조건과 연결선으로 이어져 있고, 해금하면 빛이 흐른다.
 
-import { NODES, NODE_BY_ID, LINKS, BRANCHES, EQUIPMENT_BY_LEVEL, canBuy, isUnlocked, fmt } from './config.js?v=20261202v16b';
+import { NODES, NODE_BY_ID, LINKS, BRANCHES, EQUIPMENT_BY_LEVEL, canBuy, isUnlocked, fmt } from './config.js?v=20261202v16.1';
 
 const BW = 2200;
 const BH = 1120;
@@ -268,15 +268,15 @@ export class NodeTreeView {
 
     // 우주 배경
     const bg = ctx.createRadialGradient(this.w * 0.5, this.h * 0.45, 40, this.w * 0.5, this.h * 0.45, Math.max(this.w, this.h) * 0.8);
-    bg.addColorStop(0, 'rgba(48,36,86,.55)');
-    bg.addColorStop(0.6, 'rgba(20,15,38,.35)');
-    bg.addColorStop(1, 'rgba(8,6,16,0)');
+    bg.addColorStop(0, 'rgba(72,52,34,.45)');
+    bg.addColorStop(0.6, 'rgba(30,22,16,.35)');
+    bg.addColorStop(1, 'rgba(12,9,7,0)');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, this.w, this.h);
     for (const st of this.stars) {
       const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.time * 1.4 + st.p));
       ctx.globalAlpha = tw * 0.55;
-      ctx.fillStyle = '#dfe9ff';
+      ctx.fillStyle = '#f6e7c8';
       ctx.beginPath();
       ctx.arc(st.x * this.w, st.y * this.h, st.r, 0, Math.PI * 2);
       ctx.fill();
@@ -335,7 +335,7 @@ export class NodeTreeView {
         ctx.stroke();
         ctx.setLineDash([]);
       } else {
-        ctx.strokeStyle = 'rgba(255,255,255,.10)';
+        ctx.strokeStyle = 'rgba(217,180,121,.10)';
         ctx.lineWidth = 1.1;
         ctx.setLineDash([3, 7]);
         ctx.stroke();
@@ -401,7 +401,7 @@ export class NodeTreeView {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `${isOwned ? 15 : 14}px "Apple Symbols", "Segoe UI Symbol", system-ui, sans-serif`;
-      ctx.fillStyle = isOwned ? '#1b1428' : unlocked ? hexA(branch.color, 0.95) : 'rgba(255,255,255,.35)';
+      ctx.fillStyle = isOwned ? '#2a1e14' : unlocked ? hexA(branch.color, 0.95) : 'rgba(255,255,255,.35)';
       ctx.fillText(n.icon || '✦', p.x, p.y + 0.5);
 
       // 이름 — 두 줄 레인은 위/아래로 번갈아 붙여 라벨 겹침을 없앤다.

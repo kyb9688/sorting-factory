@@ -310,7 +310,7 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
 
 // ═══════════════════════════════════════════════════════ A. 버전/화면 골격
 {
-  eq('A1 VERSION이 v16이다', VERSION, '20261202v16b');
+  eq('A1 VERSION이 v16.1이다', VERSION, '20261202v16.1');
   const files = ['index.html', 'styles.css', 'src/main.js', 'src/game.js', 'src/ui.js', 'src/render.js', 'src/config.js', 'src/tree.js', 'src/audio.js'];
   check('A2 모든 배포 파일에 ?v=20261202v16b 캐시버스터', files.every((f) => {
     const src = readFileSync(join(REPO, f), 'utf8');
@@ -1785,13 +1785,55 @@ function swipeDir(game, x, y, ax, ay, opts = {}) {
   })());
 }
 
+
+// ══════════════════════════════════ Q. v16.1 디자인 통일 계약(ATELIER)
+// 화면마다 따로 놀던 재질/색을 하나로 묶고, 유물 바가 테이블을 가리지 않게 고정한다.
+{
+  const html = readFileSync(join(REPO, 'index.html'), 'utf8');
+  const css = readFileSync(join(REPO, 'styles.css'), 'utf8');
+  const render = readFileSync(join(REPO, 'src/render.js'), 'utf8');
+
+  const iShelf = html.indexOf('id="shelf"');
+  const iRelic = html.indexOf('id="relicBar"');
+  const iStage = html.indexOf('<main id="stage">');
+  check('Q1 유물 바가 테이블(stage) 밖 선반(shelf) 안에 있다', iShelf >= 0 && iRelic > iShelf && iStage > iRelic,
+    `shelf=${iShelf} relic=${iRelic} stage=${iStage}`);
+  check('Q2 장비·잭팟·증강 태그도 선반 안에 있다', (() => {
+    const shelfEnd = html.indexOf('</section>', iShelf);
+    return ['id="gearTag"', 'id="jackpotTag"', 'id="augmentTag"', 'id="waveTag"'].every((k) => {
+      const i = html.indexOf(k);
+      return i > iShelf && i < shelfEnd;
+    });
+  })());
+  check('Q3 단일 팔레트 토큰(황동/월넛)이 정의됐다', /--brass:\s*#d9b479/.test(css) && /--panel-grad:/.test(css) && /--bg-0:\s*#0f0b09/.test(css));
+  check('Q4 옛 보라 패널색(#171226·#b48bff)이 스타일에 남지 않았다', css.indexOf('#171226') < 0 && css.indexOf('#b48bff') < 0);
+  check('Q5 상단 HUD·하단 바·정산·타이틀이 같은 패널 재질을 쓴다',
+    (css.match(/var\(--panel-grad\)/g) || []).length >= 4 && /#topbar\s*\{[^}]*rgba\(38, 30, 24/.test(css) && /#bottombar\s*\{[^}]*rgba\(32, 25, 20/.test(css));
+  const bumperBody = render.slice(render.indexOf('drawBumpers(ctx, game, s) {'), render.indexOf('drawGates(ctx, game, s) {'));
+  const gateBody = render.slice(render.indexOf('drawGates(ctx, game, s) {'), render.indexOf('drawBoss(ctx, game, s) {'));
+  check('Q6 범퍼가 황동 링으로 그려진다', bumperBody.indexOf('rgba(217,180,121') >= 0 && bumperBody.indexOf('#fffaf0') >= 0);
+  check('Q7 게이트가 황동 기둥 + 배율 명판을 그린다', gateBody.indexOf('roundRect') >= 0 && gateBody.indexOf('160,203,176') >= 0 && gateBody.indexOf('post') >= 0);
+  check('Q8 룰렛 4칸이 크림·골드·앰버·버건디 팔레트다', (() => {
+    const colors = ROULETTE.outcomes.map((o) => o.color.toLowerCase());
+    return colors.length === 4 && colors.indexOf('#e0b25f') >= 0 && colors.indexOf('#f0e4c8') >= 0
+      && colors.indexOf('#c08a56') >= 0 && colors.indexOf('#7e3f3b') >= 0
+      && ROULETTE.outcomes.every((o) => !!o.ink);
+  })());
+  check('Q9 모든 스테이지 테이블이 어두운 월넛/슬레이트 계열이다', STAGES.every((st) => {
+    const hex = st.palette.table.replace('#', '');
+    const r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+    return (r + g + b) / 3 < 80 && st.palette.sky.replace('#', '') !== 'f7ecd9';
+  }));
+  check('Q10 토스트가 테이블 위가 아니라 좌하단에 붙는다', /#toasts\s*\{[^}]*left: 20px[^}]*bottom: calc\(var\(--footer-h\)/.test(css));
+}
+
 // ───────────────────────────────────────────────────────────────── summary
-console.log('\n── 쓱싹 분류대 v16 QA · CHAOS & SYNERGY ─────────────────────');
+console.log('\n── 쓱싹 분류대 v16.1 QA · ATELIER UNIFIED ───────────────────');
 console.log('PASS ' + pass + '   FAIL ' + fail + (fail ? '' : '   ✅ ALL GREEN'));
 if (failures.length) {
   console.log('\n실패:');
   for (const f of failures) console.log('  ✗ ' + f);
   process.exitCode = 1;
 } else {
-  console.log('초반 2.8알/1알/46px/0.22초 · 후반 폭포 · 유물 16종 덱빌딩 · 핀볼 범퍼 · 배율 게이트 · 더블 룰렛 — 전부 통과');
+  console.log('초반 2.8알/1알/46px/0.22초 · 후반 폭포 · 유물 16종 · 핀볼 범퍼 · 배율 게이트 · 더블 룰렛 · 단일 황동 팔레트 — 전부 통과');
 }

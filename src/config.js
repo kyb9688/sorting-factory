@@ -1,4 +1,4 @@
-// 쓱싹 분류대 v16 — CHAOS & SYNERGY 설정
+// 쓱싹 분류대 v16.1 — ATELIER UNIFIED 설정 (시스템은 v16 CHAOS & SYNERGY 그대로)
 //
 // v16에서 바뀐 것(사용자가 고른 4대 하이브리드):
 //   0) 극단적 낙차 — 1런차 Lv.1은 공급 2.8알/초 · 1스치기 1알 · 반경 46px · 쿨다운 0.22초.
@@ -20,8 +20,8 @@
 // 이 파일은 게임의 모든 '숫자와 데이터'를 담는다. game.js(시뮬레이션),
 // render.js(그리기), ui.js(화면), tree.js(노드 별자리)가 여기서만 값을 읽는다.
 
-export const VERSION = '20261202v16b';
-export const VERSION_LABEL = 'v16 · CHAOS & SYNERGY';
+export const VERSION = '20261202v16.1';
+export const VERSION_LABEL = 'v16.1 · ATELIER UNIFIED';
 export const SAVE_KEY = 'sssort.v16';
 export const SAVE_VERSION = 16;
 
@@ -67,7 +67,7 @@ export const EQUIPMENT = [
   {
     lvl: 1, id: 'chopsticks', name: '나무 젓가락', en: 'WOODEN CHOPSTICKS', icon: '〃',
     mode: 'flick', radius: 46, rate: 5.2, flickCount: 1, swipeCount: 1, auto: false,
-    color: '#e8c48a', glow: 'rgba(232,196,138,.55)',
+    color: '#c9a06a', glow: 'rgba(201,160,106,.55)',
     tagline: '한 알씩, 손으로',
     desc: '반경 46px, 한 번 스치면 딱 한 알. 손이 아프고 답답하다 — 빨리 업그레이드하고 싶어지는 시작점.',
     tip: '한 번 스치면 딱 1알 — 맞는 색 그릇 방향으로'
@@ -75,7 +75,7 @@ export const EQUIPMENT = [
   {
     lvl: 2, id: 'tweezers', name: '정밀 핀셋', en: 'PRECISION TWEEZERS', icon: '✂',
     mode: 'flick', radius: 62, rate: 7.4, flickCount: 1, swipeCount: 3, auto: false,
-    color: '#bfe6ee', glow: 'rgba(191,230,238,.55)',
+    color: '#b8c2c2', glow: 'rgba(184,194,194,.5)',
     tagline: '더 넓게, 한 번에 세 알',
     desc: '스치는 범위가 넓어져 멀리 있는 알갱이까지 걸린다. 한 번 스칠 때 세 알을 보낸다.',
     tip: '넓게 스치면 한 번에 3알'
@@ -83,7 +83,7 @@ export const EQUIPMENT = [
   {
     lvl: 3, id: 'spatula', name: '자석 주걱', en: 'MAGNET SPATULA', icon: '⌒',
     mode: 'sweep', radius: 104, rate: 12, flickCount: 0, swipeCount: 6, auto: false,
-    color: '#8fe3ff', glow: 'rgba(143,227,255,.5)',
+    color: '#a9bcc4', glow: 'rgba(169,188,196,.5)',
     tagline: '주걱이 알갱이를 끌어당긴다',
     desc: '주걱이 지나간 부채꼴이 자석이 되어 알갱이를 끌어당긴다. 스친 방향의 그릇으로 한 번에 여섯 알.',
     tip: '끌어당겨 스치면 한 번에 6알'
@@ -91,7 +91,7 @@ export const EQUIPMENT = [
   {
     lvl: 4, id: 'tongs', name: '소용돌이 집게', en: 'VORTEX TONGS', icon: '⋈',
     mode: 'vortex', radius: 132, rate: 16, flickCount: 0, swipeCount: 9, auto: true,
-    color: '#b48bff', glow: 'rgba(180,139,255,.55)',
+    color: '#c68f60', glow: 'rgba(198,143,96,.5)',
     tagline: '이 단계부터 자동 선별 해금!',
     desc: '스치기만 하면 알갱이들이 각자 자기 색 그릇을 알아서 찾아간다. 틀린 방향으로 쳐도 튕기지 않는다.',
     tip: '자동 선별 · 스치기만 하면 알아서 분류'
@@ -99,7 +99,7 @@ export const EQUIPMENT = [
   {
     lvl: 5, id: 'sweeper', name: '보텍스 스위퍼', en: 'VORTEX SWEEPER', icon: '✺',
     mode: 'vortex', radius: 160, rate: 21, flickCount: 0, swipeCount: 12, auto: true,
-    color: '#ffd75e', glow: 'rgba(255,215,94,.55)',
+    color: '#e3bd74', glow: 'rgba(227,189,116,.55)',
     tagline: '자동 선별 · 회오리가 테이블을 쓸어 담는다',
     desc: '거대한 회오리가 지나간 자리를 통째로 삼키고, 스친 알갱이는 각자 자기 그릇으로 날아간다.',
     tip: '자동 선별 · 거대 회오리로 쓸어 담으세요'
@@ -107,7 +107,7 @@ export const EQUIPMENT = [
   {
     lvl: 6, id: 'prism', name: '프리즘 음파 정렬기', en: 'PRISM SONIC ALIGNER', icon: '◭',
     mode: 'sonic', radius: 190, rate: 26, flickCount: 0, swipeCount: 14, auto: true,
-    color: '#ff9ddb', glow: 'rgba(255,157,219,.55)',
+    color: '#e6d7b2', glow: 'rgba(230,215,178,.55)',
     tagline: '자동 선별 · 빛과 음파가 색을 가른다',
     desc: '프리즘이 색파를 뿜어 한 색을 통째로 정렬한다. 스친 알갱이는 자동 선별로 각자 자기 그릇으로.',
     tip: '자동 선별 · 음파가 한 색을 통째로 정렬'
@@ -239,7 +239,7 @@ export const BOSS = {
 // chance는 기본 0 — 별자리 '기믹 콩알' 가지에서 해금해야 등장한다.
 export const GIMMICKS = {
   hourglass: { time: 1.2, timeMax: 2.5, valueMul: 1.4, color: '#b48bff' },
-  magnet: { radius: 130, radiusMax: 200, cap: 12, valueMul: 1.2, color: '#8fe3ff' },
+  magnet: { radius: 130, radiusMax: 200, cap: 12, valueMul: 1.2, color: '#a9c3cc' },
   bomb: { radius: 120, radiusMax: 170, cap: 16, bossDamage: 8, valueMul: 1.3, color: '#ff8a5c' },
   split: { count: 2, countMax: 4, jackpotFill: 0.18, valueMul: 1.1, color: '#ffd75e' },
   gold: { valueMul: 3, color: '#ffd45e' },
@@ -248,19 +248,19 @@ export const GIMMICKS = {
 
 // ──────────────────────────────────────────────────────── 런 증강 카드
 export const AUGMENTS = [
-  { id: 'greed', name: '탐욕의 손', icon: '✦', tone: '#ffd45e', desc: '모든 알갱이 가치 +45%', effects: { valueMul: 0.6 } },
-  { id: 'wide', name: '넓은 손아귀', icon: '◎', tone: '#8fe3ff', desc: '장비 반경 +35%', effects: { gearRadiusMul: 0.35 } },
-  { id: 'rapid', name: '연사 폭주', icon: '⇉', tone: '#ff9d5c', desc: '초당 액션 +6회', effects: { rateAdd: 6 } },
-  { id: 'jackpot', name: '잭팟 세공', icon: '◈', tone: '#c6a6ff', desc: '그릇 목표 −30% · 잭팟이 더 자주', effects: { bowlGoalMul: 0.7 } },
-  { id: 'shock', name: '충격 전하', icon: 'ϟ', tone: '#ffe27a', desc: '충격파 쿨다운 −45% · 반경 +20%', effects: { shockCdMul: 0.55, shockRadiusMul: 1.2 } },
-  { id: 'breaker', name: '결정 파괴자', icon: '⬢', tone: '#7cd4ea', desc: '대왕 결정체 HP −35%', effects: { bossHpMul: 0.65 } },
-  { id: 'gold', name: '금가루 폭풍', icon: '✧', tone: '#ffd75e', desc: '황금 콩 +8% · 황금 가치 ×10', effects: { goldChance: 0.08, goldMult: 10 } },
-  { id: 'clock', name: '시간 도둑', icon: '⌛', tone: '#b48bff', desc: '런 제한 시간 +7초 · 가치 −10%', effects: { timeAdd: 7, valueMul: -0.1 } },
-  { id: 'spirit', name: '정령 계약', icon: '❋', tone: '#6fd6a4', desc: '자율 정령 +1기', effects: { spirits: 1 } },
-  { id: 'combo', name: '콤보 연금', icon: '∞', tone: '#ffb85c', desc: '콤보 유지 시간 +60%', effects: { comboWindowMul: 0.6 } },
-  { id: 'flick', name: '손맛 폭주', icon: '〃', tone: '#e8c48a', desc: '한 번 스치는 알 +2 · 결정타 +6%', effects: { flickCount: 2, gearCrit: 0.06 } },
-  { id: 'supply', name: '공급 과부하', icon: '⇊', tone: '#8fe3ff', desc: '콩알 공급 +45%', effects: { supplyRateMul: 0.45 } },
-  { id: 'gimmick', name: '기믹 수확', icon: '✹', tone: '#ff9ddb', desc: '기믹 콩알 등장 +60% · 효과 +20%', effects: { gimmickMul: 0.6 } }
+  { id: 'greed', name: '탐욕의 손', icon: '✦', tone: '#e6c074', desc: '모든 알갱이 가치 +45%', effects: { valueMul: 0.6 } },
+  { id: 'wide', name: '넓은 손아귀', icon: '◎', tone: '#a8c3cc', desc: '장비 반경 +35%', effects: { gearRadiusMul: 0.35 } },
+  { id: 'rapid', name: '연사 폭주', icon: '⇉', tone: '#d9985f', desc: '초당 액션 +6회', effects: { rateAdd: 6 } },
+  { id: 'jackpot', name: '잭팟 세공', icon: '◈', tone: '#bcabce', desc: '그릇 목표 −30% · 잭팟이 더 자주', effects: { bowlGoalMul: 0.7 } },
+  { id: 'shock', name: '충격 전하', icon: 'ϟ', tone: '#f2dba2', desc: '충격파 쿨다운 −45% · 반경 +20%', effects: { shockCdMul: 0.55, shockRadiusMul: 1.2 } },
+  { id: 'breaker', name: '결정 파괴자', icon: '⬢', tone: '#93b4bd', desc: '대왕 결정체 HP −35%', effects: { bossHpMul: 0.65 } },
+  { id: 'gold', name: '금가루 폭풍', icon: '✧', tone: '#e8c078', desc: '황금 콩 +8% · 황금 가치 ×10', effects: { goldChance: 0.08, goldMult: 10 } },
+  { id: 'clock', name: '시간 도둑', icon: '⌛', tone: '#b3a1c6', desc: '런 제한 시간 +7초 · 가치 −10%', effects: { timeAdd: 7, valueMul: -0.1 } },
+  { id: 'spirit', name: '정령 계약', icon: '❋', tone: '#96c0a4', desc: '자율 정령 +1기', effects: { spirits: 1 } },
+  { id: 'combo', name: '콤보 연금', icon: '∞', tone: '#dda765', desc: '콤보 유지 시간 +60%', effects: { comboWindowMul: 0.6 } },
+  { id: 'flick', name: '손맛 폭주', icon: '〃', tone: '#dcbb86', desc: '한 번 스치는 알 +2 · 결정타 +6%', effects: { flickCount: 2, gearCrit: 0.06 } },
+  { id: 'supply', name: '공급 과부하', icon: '⇊', tone: '#a8c3cc', desc: '콩알 공급 +45%', effects: { supplyRateMul: 0.45 } },
+  { id: 'gimmick', name: '기믹 수확', icon: '✹', tone: '#d7a2b4', desc: '기믹 콩알 등장 +60% · 효과 +20%', effects: { gimmickMul: 0.6 } }
 ];
 export const AUGMENT_BY_ID = Object.fromEntries(AUGMENTS.map((a) => [a.id, a]));
 
@@ -270,82 +270,82 @@ export const AUGMENT_BY_ID = Object.fromEntries(AUGMENTS.map((a) => [a.id, a]));
 // 수치는 모두 '곱'으로 누적된다 — 유물이 쌓일수록 판이 뒤집히는 게 v16의 맛이다.
 export const RELICS = [
   {
-    id: 'pinball_king', name: '핀볼 광신도', icon: '◇', tone: '#8fe3ff', kind: 'bumper', rarity: 'RARE',
+    id: 'pinball_king', name: '핀볼 광신도', icon: '◇', tone: '#a8c3cc', kind: 'bumper', rarity: 'RARE',
     desc: '범퍼에 튕길 때마다 그 알의 점수 ×1.35 (최대 ×4)',
     fx: { bumpMul: 1.35, bumpCap: 4 }
   },
   {
-    id: 'perfect_rhythm', name: '무결점 리듬', icon: '∞', tone: '#6fd6a4', kind: 'combo', rarity: 'RARE',
+    id: 'perfect_rhythm', name: '무결점 리듬', icon: '∞', tone: '#96c0a4', kind: 'combo', rarity: 'RARE',
     desc: 'MISS 0인 동안 콤보 10당 +0.08× (최대 +1.6×)',
     fx: { comboPer: 0.08, comboCap: 1.6 }
   },
   {
-    id: 'left_bias', name: '왼쪽 그릇 선도', icon: '◀', tone: '#e8c48a', kind: 'bowl', rarity: 'COMMON',
+    id: 'left_bias', name: '왼쪽 그릇 선도', icon: '◀', tone: '#dcbb86', kind: 'bowl', rarity: 'COMMON',
     desc: '왼쪽 그릇 비중이 40%를 넘으면 그 색 점수 ×1.8',
     fx: { leftShare: 0.4, leftMul: 1.8 }
   },
   {
-    id: 'crit_spark', name: '별빛 결정', icon: '✸', tone: '#ffd75e', kind: 'crit', rarity: 'RARE',
+    id: 'crit_spark', name: '별빛 결정', icon: '✸', tone: '#e8c078', kind: 'crit', rarity: 'RARE',
     desc: '매 알 15% 확률로 ×4 결정타',
     fx: { critChance: 0.15, critMult: 4 }
   },
   {
-    id: 'flood', name: '홍수', icon: '≈', tone: '#7cd4ea', kind: 'table', rarity: 'UNCOMMON',
+    id: 'flood', name: '홍수', icon: '≈', tone: '#93b4bd', kind: 'table', rarity: 'UNCOMMON',
     desc: '테이블에 35알 이상이면 공급·점수 ×1.6',
     fx: { tableAt: 35, floodMul: 1.6 }
   },
   {
-    id: 'gold_split', name: '황금 분열', icon: '✦', tone: '#ffd45e', kind: 'gold', rarity: 'UNCOMMON',
+    id: 'gold_split', name: '황금 분열', icon: '✦', tone: '#e6c074', kind: 'gold', rarity: 'UNCOMMON',
     desc: '황금 콩이 떨어질 때 3알로 분열 (각 60% 가치)',
     fx: { goldSplit: 3, goldSplitValue: 0.6 }
   },
   {
-    id: 'combo_bank', name: '콤보 금고', icon: '▣', tone: '#b48bff', kind: 'combo', rarity: 'COMMON',
+    id: 'combo_bank', name: '콤보 금고', icon: '▣', tone: '#b3a1c6', kind: 'combo', rarity: 'COMMON',
     desc: '콤보 100마다 그릇 잭팟 게이지 +8%',
     fx: { comboStep: 100, jackpotFill: 0.08 }
   },
   {
-    id: 'gatekeeper', name: '게이트 수호자', icon: '▤', tone: '#ff9ddb', kind: 'gate', rarity: 'RARE',
+    id: 'gatekeeper', name: '게이트 수호자', icon: '▤', tone: '#d7a2b4', kind: 'gate', rarity: 'RARE',
     desc: '배율 게이트를 통과하면 ×1.5를 더 곱한다',
     fx: { gateMul: 1.5 }
   },
   {
-    id: 'chain_relic', name: '연쇄 유물', icon: '⛓', tone: '#ffb85c', kind: 'jackpot', rarity: 'UNCOMMON',
+    id: 'chain_relic', name: '연쇄 유물', icon: '⛓', tone: '#dda765', kind: 'jackpot', rarity: 'UNCOMMON',
     desc: '잭팟 연쇄 +6알 · 잭팟 배율 +0.15',
     fx: { chainAdd: 6, jackpotAdd: 0.15 }
   },
   {
-    id: 'tempo', name: '박자 장인', icon: '⇉', tone: '#ff9d5c', kind: 'swipe', rarity: 'COMMON',
+    id: 'tempo', name: '박자 장인', icon: '⇉', tone: '#d9985f', kind: 'swipe', rarity: 'COMMON',
     desc: '스치기 쿨다운 −18% · 한 번 스칠 때 +2알',
     fx: { cdMul: 0.82, swipeAdd: 2 }
   },
   {
-    id: 'stone_alchemy', name: '돌의 연금술', icon: '⬢', tone: '#9aa6b4', kind: 'stone', rarity: 'COMMON',
+    id: 'stone_alchemy', name: '돌의 연금술', icon: '⬢', tone: '#9ba1a6', kind: 'stone', rarity: 'COMMON',
     desc: '반동석이 깨질 때 황금 +2알',
     fx: { stoneAdd: 2 }
   },
   {
-    id: 'fever_core', name: '피버 심장', icon: '♨', tone: '#ff7a5c', kind: 'fever', rarity: 'UNCOMMON',
+    id: 'fever_core', name: '피버 심장', icon: '♨', tone: '#d47b5f', kind: 'fever', rarity: 'UNCOMMON',
     desc: '피버 지속 +2초 · 피버 배율 +0.6',
     fx: { feverTime: 2, feverMul: 0.6 }
   },
   {
-    id: 'hoard', name: '수집가의 손', icon: '▦', tone: '#c6a6ff', kind: 'meta', rarity: 'COMMON',
+    id: 'hoard', name: '수집가의 손', icon: '▦', tone: '#bcabce', kind: 'meta', rarity: 'COMMON',
     desc: '다른 유물의 모든 수치 +10%',
     fx: { hoard: 0.1 }
   },
   {
-    id: 'lucky_gate', name: '행운의 문', icon: '☘', tone: '#6fd6a4', kind: 'gate', rarity: 'UNCOMMON',
+    id: 'lucky_gate', name: '행운의 문', icon: '☘', tone: '#96c0a4', kind: 'gate', rarity: 'UNCOMMON',
     desc: '게이트 배율 +1 · 25% 확률로 통과가 한 번 더',
     fx: { gateAdd: 1, doubleChance: 0.25 }
   },
   {
-    id: 'quiet_table', name: '고요한 작업대', icon: '○', tone: '#bfe6ee', kind: 'single', rarity: 'COMMON',
+    id: 'quiet_table', name: '고요한 작업대', icon: '○', tone: '#c4d2d2', kind: 'single', rarity: 'COMMON',
     desc: '한 번에 1알만 보냈을 때 그 알 ×2.2 (초반형)',
     fx: { singleMul: 2.2 }
   },
   {
-    id: 'master', name: '달인의 경지', icon: '◎', tone: '#ffe27a', kind: 'time', rarity: 'LEGEND',
+    id: 'master', name: '달인의 경지', icon: '◎', tone: '#f2dba2', kind: 'time', rarity: 'LEGEND',
     desc: '런 60초마다 점수 ×1.1 누적 (최대 ×2.6)',
     fx: { masterStep: 1.1, masterCap: 2.6 }
   }
@@ -429,10 +429,10 @@ export const GATE = {
 // 기본 기대값 1.038(살짝 이득). '타짜의 손' 노드를 열면 1.25로 올라간다.
 export const ROULETTE = {
   outcomes: [
-    { id: 'jackpot', label: '잭팟', mult: 2.5, color: '#ffd75e', p: 0.06, luckP: 0.12 },
-    { id: 'double', label: '더블', mult: 1.8, color: '#8fe3ff', p: 0.16, luckP: 0.24 },
-    { id: 'even', label: '본전', mult: 1.0, color: '#c8cede', p: 0.48, luckP: 0.44 },
-    { id: 'bust', label: '꽝', mult: 0.4, color: '#ff8a5c', p: 0.30, luckP: 0.20 }
+    { id: 'jackpot', label: '잭팟', mult: 2.5, color: '#e0b25f', ink: '#241703', p: 0.06, luckP: 0.12 },
+    { id: 'double', label: '더블', mult: 1.8, color: '#f0e4c8', ink: '#2a2011', p: 0.16, luckP: 0.24 },
+    { id: 'even', label: '본전', mult: 1.0, color: '#c08a56', ink: '#1e1305', p: 0.48, luckP: 0.44 },
+    { id: 'bust', label: '꽝', mult: 0.4, color: '#7e3f3b', ink: '#f6e6cd', p: 0.30, luckP: 0.20 }
   ]
 };
 
@@ -577,8 +577,8 @@ export const STAGES = [
     tagline: '처음 쏟아진 렌틸콩과 쌀알',
     drop: 18, valueMul: 1.0, timeAdd: 0, par: 6200, mix: [0.58, 0.42],
     palette: {
-      table: '#b98b58', table2: '#a67a49', grain1: '#c79a67', grain2: '#8f6539',
-      rim: '#e7cfa8', ink: '#4b3220', glow: 'rgba(255,205,130,.5)', sky: '#f7ecd9'
+      table: '#443224', table2: '#33251b', grain1: '#523c2c', grain2: '#241912',
+      rim: '#221812', ink: '#f0e2c8', glow: 'rgba(226,183,112,.32)', sky: '#15100c'
     },
     special: { gold: 0.025, giant: 0, resonance: 0 }
   },
@@ -587,8 +587,8 @@ export const STAGES = [
     tagline: '청보리가 섞이고 원석이 굴러다닌다',
     drop: 26, valueMul: 1.35, timeAdd: 0, par: 35000, mix: [0.42, 0.3, 0.28],
     palette: {
-      table: '#4d6a74', table2: '#3d5860', grain1: '#5f7f89', grain2: '#2f464e',
-      rim: '#bfe6ee', ink: '#10262c', glow: 'rgba(140,235,255,.5)', sky: '#dfeef2'
+      table: '#24383c', table2: '#1b2b2f', grain1: '#2f474c', grain2: '#122024',
+      rim: '#182526', ink: '#e6efec', glow: 'rgba(150,196,186,.32)', sky: '#0d1618'
     },
     special: { gold: 0.028, giant: 0.012, resonance: 0 }
   },
@@ -597,8 +597,8 @@ export const STAGES = [
     tagline: '보라밀이 피어오르는 마법의 선반',
     drop: 40, valueMul: 1.75, timeAdd: 0, par: 470000, mix: [0.3, 0.26, 0.24, 0.2],
     palette: {
-      table: '#5b4a78', table2: '#463862', grain1: '#6f5c8e', grain2: '#382b52',
-      rim: '#d9c6ff', ink: '#1d1430', glow: 'rgba(196,150,255,.55)', sky: '#ece4fa'
+      table: '#33283f', table2: '#281f33', grain1: '#413350', grain2: '#1e1727',
+      rim: '#1e1726', ink: '#f1e7f6', glow: 'rgba(180,150,200,.32)', sky: '#120e17'
     },
     special: { gold: 0.03, giant: 0.016, resonance: 0.006 }
   },
@@ -607,8 +607,8 @@ export const STAGES = [
     tagline: '별가루가 흐르는 결정 성운',
     drop: 52, valueMul: 2.25, timeAdd: 0, par: 3100000, mix: [0.22, 0.2, 0.2, 0.2, 0.18],
     palette: {
-      table: '#243357', table2: '#1a2744', grain1: '#33467a', grain2: '#131d35',
-      rim: '#9fd7ff', ink: '#e8f3ff', glow: 'rgba(130,200,255,.6)', sky: '#dce9fb'
+      table: '#1e2a42', table2: '#172034', grain1: '#293752', grain2: '#101827',
+      rim: '#141b28', ink: '#eaf1fa', glow: 'rgba(150,180,215,.32)', sky: '#0a0f17'
     },
     special: { gold: 0.032, giant: 0.02, resonance: 0.009 }
   },
@@ -617,8 +617,8 @@ export const STAGES = [
     tagline: '다섯 빛이 뒤섞인 은하수의 대혼돈',
     drop: 66, valueMul: 3.4, timeAdd: 0, par: 168000000, mix: [0.18, 0.18, 0.2, 0.22, 0.22],
     palette: {
-      table: '#0f1330', table2: '#080b1e', grain1: '#1c2450', grain2: '#05070f',
-      rim: '#8ee6ff', ink: '#f2f8ff', glow: 'rgba(160,220,255,.7)', sky: '#cfe6ff'
+      table: '#181c26', table2: '#11141c', grain1: '#242a38', grain2: '#0a0c12',
+      rim: '#111318', ink: '#f2f4f8', glow: 'rgba(190,190,200,.3)', sky: '#08090d'
     },
     special: { gold: 0.034, giant: 0.024, resonance: 0.012 }
   }
@@ -629,20 +629,20 @@ export const STAGE_BY_INDEX = Object.fromEntries(STAGES.map((s) => [s.idx, s]));
 // ─────────────────────────────────────────────────────────────────── 등급
 export const GRADE_RANKS = [
   { rank: 'C', at: 0.0, label: '정돈', color: '#9aa6b4' },
-  { rank: 'B', at: 0.3, label: '쓱싹', color: '#6bb38a' },
+  { rank: 'B', at: 0.3, label: '쓱싹', color: '#8fb79c' },
   { rank: 'A', at: 0.55, label: '파파팍', color: '#e0a73f' },
-  { rank: 'S', at: 0.8, label: '소용돌이', color: '#ff7a5c' },
-  { rank: 'SS', at: 1.2, label: '특이점', color: '#b07cff' }
+  { rank: 'S', at: 0.8, label: '소용돌이', color: '#d97a55' },
+  { rank: 'SS', at: 1.2, label: '특이점', color: '#efd9a6' }
 ];
 
 // ─────────────────────────────────────────────────────────────── 별자리(노드)
 export const BRANCHES = {
-  gear: { name: '장비', label: '장비 진화', color: '#ffd75e', icon: '〃' },
-  supply: { name: '공급', label: '공급 · 시간', color: '#8fe3ff', icon: '⇊' },
-  gimmick: { name: '기믹', label: '기믹 콩알', color: '#ff9ddb', icon: '✹' },
-  magic: { name: '마법', label: '마법 · 잭팟', color: '#b48bff', icon: '✧' },
-  relic: { name: '유물', label: '유물 덱', color: '#ffb85c', icon: '▣' },
-  hybrid: { name: '핀볼', label: '핀볼 · 게이트', color: '#7cd4ea', icon: '◇' }
+  gear: { name: '장비', label: '장비 진화', color: '#e3bd74', icon: '〃' },
+  supply: { name: '공급', label: '공급 · 시간', color: '#9fb8bd', icon: '⇊' },
+  gimmick: { name: '기믹', label: '기믹 콩알', color: '#cf9f89', icon: '✹' },
+  magic: { name: '마법', label: '마법 · 잭팟', color: '#ab93a3', icon: '✧' },
+  relic: { name: '유물', label: '유물 덱', color: '#dda765', icon: '▣' },
+  hybrid: { name: '핀볼', label: '핀볼 · 게이트', color: '#9dbfa6', icon: '◇' }
 };
 
 // 노드 배치 — 6개 레인. (col, row)을 픽셀 보드 좌표로 바꾼다.
