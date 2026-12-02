@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p7';
-import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p7';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p8';
+import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p8';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -299,6 +299,9 @@ export class Renderer {
     }
     this.flash = Math.min(0.45, this.flash + (ev.crit ? 0.16 : 0.05));
     if (ev.crit) this.shake = Math.min(1.6, this.shake + 0.22);
+    // 타격 지점이 중심에서 벗어난 만큼 화면이 그쪽으로 밀린다
+    this.shakeDirX = clamp((x - this.cx) / Math.max(1, this.shape.rx), -1, 1);
+    this.shakeDirY = clamp((y - this.cy) / Math.max(1, this.shape.ry), -1, 1);
   }
 
   addCrack(x, y, game, ev) {
@@ -533,8 +536,10 @@ export class Renderer {
     const calm = game.save && game.save.reduced ? 0.32 : 1;
     const shake = this.shake * calm;
     this.shake = Math.max(0, this.shake - dt * 3.4);
-    const sx = (Math.random() - 0.5) * shake * 17;
-    const sy = (Math.random() - 0.5) * shake * 14;
+    // 맞은 방향으로 화면이 밀린다 — 무작위 흔들림보다 타격 위치가 몸으로 느껴진다
+    const dirX = this.shakeDirX || 0, dirY = this.shakeDirY || 0;
+    const sx = (Math.random() - 0.5) * shake * 17 + dirX * shake * 8;
+    const sy = (Math.random() - 0.5) * shake * 14 + dirY * shake * 6;
 
     c.save();
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

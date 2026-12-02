@@ -728,3 +728,9 @@ html, body {
   .mile-cells { grid-template-columns: repeat(2, 1fr); }
   .stars-legend { flex-wrap: wrap; }
 }
+
+/* 키보드 포커스가 보이게 (접근성) */
+button:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid rgba(255, 210, 140, 0.85);
+  outline-offset: 3px;
+}

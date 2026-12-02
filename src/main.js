@@ -3,11 +3,11 @@
 // 마우스 하나로 전부 한다. 길게 긋기=참격, 클릭=타격, 누르고 있기=관통.
 // 1·2·3 무기, Tab 강화, Esc 멈춤, M 소리.
 
-import { Renderer } from './render.js?v=20261203v4p7';
-import { AudioEngine } from './audio.js?v=20261203v4p7';
-import { MonolithBreaker } from './game.js?v=20261203v4p7';
-import { UI } from './ui.js?v=20261203v4p7';
-import { clamp, tierForRound, STARS, BASE, WEAPONS } from './config.js?v=20261203v4p7';
+import { Renderer } from './render.js?v=20261203v4p8';
+import { AudioEngine } from './audio.js?v=20261203v4p8';
+import { MonolithBreaker } from './game.js?v=20261203v4p8';
+import { UI } from './ui.js?v=20261203v4p8';
+import { clamp, tierForRound, STARS, BASE, WEAPONS } from './config.js?v=20261203v4p8';
 
 const ERRORS = [];
 window.__errs = ERRORS;

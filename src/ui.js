@@ -6,7 +6,7 @@ import {
   RELICS, RELIC_BY_ID, LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
   CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt, contractsUnlocked, MILESTONES, starTotalCost,
   BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost, TIERS,
-} from './config.js?v=20261203v4p7';
+} from './config.js?v=20261203v4p8';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -373,6 +373,8 @@ export class UI {
     loot.push(`<span class="loot"><i>❖</i>보유 코어 ${fmt(res.totalCores)}</span>`);
     loot.push(`<span class="loot"><i>❂</i>환생 ${res.rebirths}회${res.autoRebirth ? ` (+${fmt(res.autoRebirth)} 코어)` : ''}</span>`);
     if (this.game.save.relics.length) loot.push(`<span class="loot"><i>▣</i>유물 ${this.game.save.relics.length}종</span>`);
+    const cs = this.game.save.contracts || [];
+    if (cs.length) loot.push(`<span class="loot"><i>✧</i>시련 ${cs.length}개 (코어 ×${cs.reduce((a, id) => a * (CONTRACT_BY_ID[id] ? CONTRACT_BY_ID[id].coreMul : 1), 1).toFixed(2)})</span>`);
     for (const kr of res.milestones || []) loot.push(`<span class="loot milestone"><i>★</i>${kr}</span>`);
     this.dom.resLoot.innerHTML = loot.join('');
   }
