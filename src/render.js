@@ -1304,9 +1304,9 @@ export class Renderer {
     // 타격 범위
     ctx.beginPath();
     ctx.arc(0, 0, R, 0, TAU);
-    ctx.strokeStyle = held ? 'rgba(255,240,200,.5)' : 'rgba(255,240,200,.22)';
-    ctx.lineWidth = (1 + pulse) * s;
-    ctx.setLineDash([4 * s, 6 * s]);
+    ctx.strokeStyle = held ? 'rgba(255,240,200,.34)' : 'rgba(255,240,200,.11)';
+    ctx.lineWidth = (0.8 + pulse * 0.6) * s;
+    ctx.setLineDash([3 * s, 9 * s]);
     ctx.stroke();
     ctx.setLineDash([]);
     const ang = Math.atan2(c.vy, c.vx) || -Math.PI / 2;

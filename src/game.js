@@ -584,7 +584,7 @@ export class Game {
     const color = opts.color != null ? opts.color : stageMix(st, this.rng);
     const kind = opts.kind || (opts.kindless ? 'grain' : this.pickKind());
     const col = COLORS[color] || COLORS[0];
-    let r = col.radius * s * (0.94 + this.rng() * 0.24);
+    let r = col.radius * s * (1.05 + this.rng() * 0.24);   // v17 — 한 알이 또렷하게 보이도록 살짝 키웠다
     if (kind === 'giant') r = SPECIAL.giantRadius * s;
     if (kind === 'resonance') r = 9.2 * s;
     if (kind === 'gold') r *= 0.92;
