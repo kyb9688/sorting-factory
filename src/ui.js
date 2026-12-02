@@ -4,7 +4,7 @@ import {
   TIERS, WEAPONS, WEAPON_ORDER, ORBITAL, LAB, LAB_BY_ID, RELICS, RELIC_BY_ID,
   LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID, CONTRACTS_UNLOCK_ROUND,
   tierForRound, labCost, relicSlots, echoGain, fmt, fmtTime, totalDps,
-} from './config.js?v=20261202steam1';
+} from './config.js?v=20261202steam1b';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {

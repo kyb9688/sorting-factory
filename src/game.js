@@ -11,7 +11,7 @@ import {
   gridBoost, echoGain, relicSlots, relicChanceFor, weaponDps, totalDps,
   createSave, normalizeSave, loadSaveFrom, saveTo,
   clamp, hashSeed, mulberry32,
-} from './config.js?v=20261202steam1';
+} from './config.js?v=20261202steam1b';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.055;

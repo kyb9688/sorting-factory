@@ -3,7 +3,7 @@
 // 화면의 95%는 이 캔버스다. 티어마다 다른 거대한 하나, 실시간 균열,
 // 장갑 탈락, 약점 인장, 피버 색변화, 최후의 산산조각을 그린다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261202steam1';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261202steam1b';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);

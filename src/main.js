@@ -3,11 +3,11 @@
 // 마우스 하나로 전부 한다. 드래그=참격, 클릭=타격, 홀드=관통.
 // 1·2·3 무기, Tab 전환, Esc 멈춤, M 소리.
 
-import { Renderer } from './render.js?v=20261202steam1';
-import { AudioEngine } from './audio.js?v=20261202steam1';
-import { MonolithBreaker } from './game.js?v=20261202steam1';
-import { UI } from './ui.js?v=20261202steam1';
-import { clamp, tierForRound, CARDS, pickCards, roundLimit } from './config.js?v=20261202steam1';
+import { Renderer } from './render.js?v=20261202steam1b';
+import { AudioEngine } from './audio.js?v=20261202steam1b';
+import { MonolithBreaker } from './game.js?v=20261202steam1b';
+import { UI } from './ui.js?v=20261202steam1b';
+import { clamp, tierForRound, CARDS, pickCards, roundLimit } from './config.js?v=20261202steam1b';
 
 const ERRORS = [];
 window.__errs = ERRORS;
