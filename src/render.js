@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3j';
-import { buildMesh, drawMesh } from './solid.js?v=20261203v3j';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt } from './config.js?v=20261203v3k';
+import { buildMesh, drawMesh } from './solid.js?v=20261203v3k';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -773,11 +773,11 @@ export class Renderer {
         c.fillStyle = `rgba(255,${120 + (i % 4) * 20},70,${a})`;
         c.fillRect(x, y, 2, 2 + (i % 3));
       }
-      const g = c.createRadialGradient(this.cx, h, 0, this.cx, h, h * 0.9);
-      g.addColorStop(0, 'rgba(255,80,30,0.09)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
+      const g = c.createLinearGradient(0, h * 0.35, 0, h);
+      g.addColorStop(0, 'rgba(255,80,30,0)');
+      g.addColorStop(1, 'rgba(255,80,30,0.1)');
       c.fillStyle = g;
-      c.fillRect(0, h * 0.3, w, h * 0.7);
+      c.fillRect(0, h * 0.35, w, h * 0.65);
     } else if (kind === 'monolith') {
       // 공허 — 흐르는 성운과 멀리서 내려오는 빛기둥
       const g = c.createRadialGradient(this.cx + R * 0.4, this.cy - R * 0.5, 0, this.cx, this.cy, R * 3.2);
@@ -812,12 +812,12 @@ export class Renderer {
         c.fill();
       }
       c.globalAlpha = 1;
-      // 바닥에 쌓인 자갈 그림자
-      const g = c.createRadialGradient(this.cx, this.cy + R, 0, this.cx, this.cy + R, R * 2);
-      g.addColorStop(0, 'rgba(0,0,0,0.5)');
+      // 바닥에 쌓인 자갈 그림자 (선형 — 원 경계가 보이지 않게)
+      const g = c.createLinearGradient(0, this.cy, 0, h);
+      g.addColorStop(0, 'rgba(0,0,0,0.42)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g;
-      c.fillRect(0, this.cy, w, h * 0.5);
+      c.fillRect(0, this.cy, w, h - this.cy);
     }
     c.restore();
   }
@@ -1079,7 +1079,7 @@ export class Renderer {
     }
 
     // 보스 주위를 도는 잔해 — 타이틀에서는 숨긴다
-    if (this.debris.length && game.mode !== 'title') {
+    if (false && this.debris.length && game.mode !== 'title') {
       const R2 = this.baseR;
       for (const d of this.debris) {
         const a = d.a + this.t * d.sp;
