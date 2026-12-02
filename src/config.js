@@ -12,7 +12,7 @@
 //   · 코어 정수는 보스를 부술 때마다 쌓인다. 유물 뽑기 · 환생에 쓴다.
 //   · UI 문구는 전부 한글. 영문 표기는 내부 식별자로만 남긴다.
 
-export const CACHE = '20261203v4p4';
+export const CACHE = '20261203v4p5';
 export const SAVE_KEY = 'ssmonolith.steam.v2';
 export const VERSION = '4.0.0';
 
@@ -118,7 +118,7 @@ export const TIERS = [
     id: 'vault', from: 11, to: 20, hpMul: 1.35,
     kr: '증기 금고', tag: '금고',
     accent: '#ffc06a', accent2: '#ff8a3c', ember: '#ffe0a6',
-    body: '#8a6528', body2: '#170d03', spec: 1.1, shine: 58, ambient: 'rgba(255,170,70,0.13)',
+    body: '#6b4a1c', body2: '#140b02', spec: 1.15, shine: 64, ambient: 'rgba(255,170,70,0.13)',
     shape: 'vault', rough: 0.05,
   },
   {
@@ -376,11 +376,13 @@ export function freshMilestones(save) {
 // 보스의 화면상 실루엣 배율 — 키 큰 형체는 화면 위쪽 HUD와 부딪히지 않게 줄인다.
 export function bossSilhouette(tier) {
   const kind = tier && tier.shape;
-  if (kind === 'monolith') return { x: 0.84, y: 1.06 };
-  if (kind === 'crystal') return { x: 0.94, y: 1.1 };
-  if (kind === 'sphere') return { x: 1.0, y: 1.0 };
-  if (kind === 'vault') return { x: 1.12, y: 0.98 };
-  return { x: 1.04, y: 0.94 };
+  // 원근 투영(CAM 3.6)이 앞면을 최대 1.38배까지 키우므로, 형체별로 그만큼 되돌린다.
+  // 이렇게 해야 다섯 보스가 '같은 크기'로 보이고 클릭 판정과도 어긋나지 않는다.
+  if (kind === 'monolith') return { x: 0.8, y: 1.0 };
+  if (kind === 'crystal') return { x: 0.9, y: 1.06 };
+  if (kind === 'sphere') return { x: 0.9, y: 0.9 };
+  if (kind === 'vault') return { x: 0.9, y: 0.8 };
+  return { x: 1.0, y: 0.92 };
 }
 
 // 피해 숫자의 크기 — 보스 최대 체력 대비 비율로 정한다 (작은 피해가 화면을 덮지 않게)

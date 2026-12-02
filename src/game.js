@@ -19,7 +19,7 @@ import {
   TABS, tabState, gridBoost, relicSlots, weaponDps, totalDps,
   createSave, normalizeSave, loadSaveFrom, saveTo,
   clamp, hashSeed, mulberry32,
-} from './config.js?v=20261203v4p4';
+} from './config.js?v=20261203v4p5';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.045;
@@ -203,7 +203,9 @@ export class MonolithBreaker {
     return { rx: R * s.x, ry: R * s.y };
   }
 
-  hitTest(x, y, pad = 1) {
+  // 원근 때문에 몸통 가장자리가 판정보다 조금 크게 보인다. 판정을 살짝 넓혀
+  // '보이는 곳을 눌렀는데 빗나가는' 느낌을 없앤다.
+  hitTest(x, y, pad = 1.08) {
     if (!this.target) return false;
     const s = this.shape;
     const dx = (x - this.cx) / (s.rx * pad);
@@ -214,7 +216,8 @@ export class MonolithBreaker {
   segmentHits(x1, y1, x2, y2) { return this.chord(x1, y1, x2, y2).hit; }
 
   chord(x1, y1, x2, y2) {
-    return chordInfo(this.cx, this.cy, this.shape.rx, this.shape.ry, x1, y1, x2, y2);
+    // 판정용 타원은 몸통보다 6% 넓다 (가장자리 스치는 획도 베이게)
+    return chordInfo(this.cx, this.cy, this.shape.rx * 1.06, this.shape.ry * 1.06, x1, y1, x2, y2);
   }
 
   // ─────────────────────────────────────────────────────────── 타겟

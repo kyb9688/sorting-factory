@@ -4,8 +4,8 @@
 // 때린 자리에서 표면이 녹아 갈라지고, 껍질 조각이 중력에 튕겨 흩어진다.
 // 히트스톱 · 화면 흔들림 · 충격파 링 · 스파크 · 데미지 숫자로 보는 맛을 만든다.
 
-import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p4';
-import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p4';
+import { TIERS, tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4p5';
+import { buildMesh, drawMesh, clipToMesh } from './solid.js?v=20261203v4p5';
 
 const TAU = Math.PI * 2;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
@@ -1075,24 +1075,24 @@ export class Renderer {
     if (kind === 'vault') {
       c.save();
       c.globalCompositeOperation = 'lighter';
-      const dw = R * 0.46;
-      const glow = 0.5 + Math.sin(this.t * 1.6) * 0.12 + (1 - frac) * 0.3;
-      const g = c.createRadialGradient(cx, cy, 0, cx, cy, dw * 1.35);
-      g.addColorStop(0, `rgba(255,206,120,${0.3 * glow})`);
-      g.addColorStop(0.55, `rgba(255,140,50,${0.12 * glow})`);
+      const dw = R * 0.3;
+      const glow = 0.42 + Math.sin(this.t * 1.6) * 0.1 + (1 - frac) * 0.28;
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, dw * 1.3);
+      g.addColorStop(0, `rgba(255,206,120,${0.22 * glow})`);
+      g.addColorStop(0.55, `rgba(255,140,50,${0.08 * glow})`);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g;
-      c.fillRect(cx - dw * 1.35, cy - dw * 1.35, dw * 2.7, dw * 2.7);
-      c.strokeStyle = `rgba(255,220,160,${0.45 + glow * 0.3})`;
-      c.lineWidth = 2.2;
-      c.beginPath(); c.arc(cx, cy, dw * 0.72, 0, TAU); c.stroke();
-      c.strokeStyle = 'rgba(255,190,110,0.38)';
-      c.lineWidth = 1.2;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU + this.t * 0.06;
+      c.fillRect(cx - dw * 1.3, cy - dw * 1.3, dw * 2.6, dw * 2.6);
+      c.strokeStyle = `rgba(255,220,160,${0.32 + glow * 0.25})`;
+      c.lineWidth = 1.8;
+      c.beginPath(); c.arc(cx, cy, dw * 0.86, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(255,190,110,0.26)';
+      c.lineWidth = 1.1;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + this.t * 0.06;
         c.beginPath();
-        c.moveTo(cx + Math.cos(a) * dw * 0.74, cy + Math.sin(a) * dw * 0.74);
-        c.lineTo(cx + Math.cos(a) * dw * 0.95, cy + Math.sin(a) * dw * 0.95);
+        c.moveTo(cx + Math.cos(a) * dw * 0.9, cy + Math.sin(a) * dw * 0.9);
+        c.lineTo(cx + Math.cos(a) * dw * 1.02, cy + Math.sin(a) * dw * 1.02);
         c.stroke();
       }
       c.restore();
