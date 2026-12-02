@@ -3,311 +3,139 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>쓱싹 분류대 · ATELIER — v16.1</title>
-<meta name="description" content="맞는 색 그릇 방향으로 쓱 스치는 분류에 덱빌딩 유물 · 물리 핀볼 범퍼 · 배율 게이트 · 정산 더블 룰렛을 얹은 타임어택 ASMR 분류 게임. 초반 1알의 답답함에서 후반 100알 폭포까지." />
-<meta name="theme-color" content="#15100c" />
+<title>쓱싹 분류대 · PURE TABLE — v17</title>
+<meta name="description" content="돌판 위에 흩뿌려진 곡물을 좌우 벽의 색 그릇으로 쓱 밀어 보내는 타임어택 ASMR 분류 게임." />
+<meta name="theme-color" content="#120e0a" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261202v16.1" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23231913'/%3E%3Cpath d='M32 32c0-8 6-13 13-13' stroke='%23d9b479' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 32c0 8-6 13-13 13' stroke='%23e8c078' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23fff4dd'/%3E%3Ccircle cx='49' cy='16' r='3' fill='%23e8c078'/%3E%3Ccircle cx='15' cy='48' r='3' fill='%23d9b479'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./styles.css?v=20261202v17" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23231913'/%3E%3Cpath d='M32 32c0-8 6-13 13-13' stroke='%23d9b479' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 32c0 8-6 13-13 13' stroke='%23e8c078' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23fff4dd'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app">
-  <!-- ============================================================= HUD -->
-  <header id="topbar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 40 40">
-          <path d="M20 20c0-7 5-11 11-11" stroke="#d9b479" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-          <path d="M20 20c0 7-5 11-11 11" stroke="#e8c078" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-          <circle cx="20" cy="20" r="3.4" fill="#fff4dd"/>
-          <circle cx="33" cy="8" r="2" fill="#e8c078"/>
-          <circle cx="7" cy="32" r="2" fill="#d9b479"/>
-        </svg>
-      </div>
-      <div class="brand-text">
-        <div class="brand-title">쓱싹 분류대</div>
-        <div class="brand-sub">SWIPE &amp; SORT · v16.1</div>
-      </div>
-    </div>
 
-    <button id="stageChip" class="stage-chip" title="테이블 바꾸기 (별자리에서 해금)">
-      <span class="stage-num" id="stageNum">01</span>
-      <span class="stage-meta">
-        <b id="stageName">원목 작업대</b>
-        <i id="stageGoal">25초 · 공급 10/s</i>
-      </span>
-      <svg class="chip-caret" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-
-    <div id="timerBlock" class="hud-timer">
-      <div class="ht-top">
-        <span class="ht-label">남은 시간</span>
-        <b id="timeValue">25.0</b>
-      </div>
-      <div class="ht-bar"><i id="timeFill"></i></div>
-    </div>
-
-    <div id="comboBlock" class="hud-combo">
-      <div class="hc-top">
-        <b id="comboMult">×1.0</b>
-        <span id="comboName">정돈</span>
-        <em id="comboCount">0</em>
-      </div>
-      <div class="hc-bar"><i id="comboFill"></i></div>
-      <div class="hc-fever"><i id="feverFill"></i><span id="feverTag">FEVER</span></div>
-    </div>
-
-    <div class="hud-score">
-      <span class="hs-label">런 점수</span>
-      <b id="scoreValue">0</b>
-      <small id="bestValue"></small>
-    </div>
-
-    <div class="hud-mana">
-      <span class="hm-label">마력</span>
-      <b id="manaValue">0</b>
-    </div>
-
-    <div class="top-actions">
-      <button id="btnTree" class="tree-btn" title="장비 융합 별자리 (Tab)">
-        <span class="tb-ico">✧</span><span class="tb-text">별자리</span><kbd>Tab</kbd>
-      </button>
-      <button id="btnSound" class="icon-btn" aria-label="소리" title="소리 (M)">
-        <svg class="ico-on" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor"/><path d="M15.4 8.6a4.6 4.6 0 0 1 0 6.8M18 6a8 8 0 0 1 0 12" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
-        <svg class="ico-off" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      </button>
-      <button id="btnSettings" class="icon-btn" aria-label="설정" title="설정 (Esc)">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M12 3.4v2.2M12 18.4v2.2M4.9 7.3l1.9 1.1M17.2 15.6l1.9 1.1M4.9 16.7l1.9-1.1M17.2 8.4l1.9-1.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <!-- =============================================== v16.1 작업대 선반(셸프) -->
-  <!-- 플레이 영역(테이블)과 UI 영역을 완전히 분리한다. 장비 · 유물 · 잭팟 · 증강이
-       모두 이 선반 안에서만 움직이므로 테이블의 SUPPLY 슈트를 가리지 않는다. -->
-  <section id="shelf" class="shelf" aria-label="작업대 선반">
-    <div id="gearTag" class="gear-tag">
-      <span id="gearIcon" class="gt-ico">🥢</span>
-      <div class="gt-body">
-        <b id="gearName">나무 젓가락</b>
-        <i id="gearMode">Lv.1 · 손맛</i>
-      </div>
-    </div>
-    <div id="waveTag" class="wave-tag"></div>
-    <!-- v16 유물 슬롯 — 조건이 터지면 카드가 번쩍 빛난다 -->
-    <div id="relicBar" class="relic-bar hidden" aria-label="유물 슬롯">
-      <div class="rb-head"><b>유물</b><span id="rbCount">0 / 3</span></div>
-      <div class="rb-slots" id="rbSlots"></div>
-    </div>
-    <div class="shelf-right">
-      <div id="augmentTag" class="augment-tag hidden"></div>
-      <div id="jackpotTag" class="jackpot-tag hidden">JACKPOT <b>×1.0</b></div>
-    </div>
-  </section>
-
-  <!-- =========================================================== table -->
+  <!-- ═══════════════════════════════════ 플레이 캔버스 (화면 100%) -->
   <main id="stage">
     <canvas id="scene" aria-label="분류 작업대"></canvas>
-    <div id="feverTint"></div>
-    <div id="startHint" class="start-hint">
-      <span class="sh-ico">🥢</span>
-      <b id="startHintTitle">맞는 색 그릇 방향으로 쓱 스치세요</b>
-      <i id="startHintSub">스친 방향의 그릇으로 콩알이 날아갑니다 · 틀리면 튕겨 돌아옵니다</i>
-    </div>
-    <div id="fps" class="fps hidden">60 FPS</div>
   </main>
 
-  <!-- ========================================================== bottom -->
-  <footer id="bottombar">
-    <div class="wave-wrap">
-      <span class="ww-title">WAVE <b id="waveNum">1</b></span>
-      <div class="ww-bar"><i id="waveFill"></i></div>
-      <span class="ww-need" id="waveNeed">0 / 38</span>
-    </div>
-    <div class="supply-wrap" title="제한 시간이 남아 있는 한 상단 슈트가 콩알을 계속 공급합니다">
-      <span class="sw-label">공급</span>
-      <div class="sw-bar"><i id="supplyFill"></i></div>
-      <b id="supplyRate">10/s</b>
-      <small id="supplyChutes">슈트 1</small>
-    </div>
-    <div id="hopperChips" class="hopper-chips" aria-label="그릇별 담긴 수"></div>
-    <div id="shockHint" class="shock-hint hidden">클릭 · <kbd>Space</kbd> 충격파</div>
-    <div class="key-hints">
-      <span><kbd>스치기</kbd> 방향 분류</span>
-      <span><kbd>Space</kbd> 충격파</span>
-      <span><kbd>Tab</kbd> 별자리</span>
-    </div>
-  </footer>
-
-  <div id="toasts" aria-live="polite"></div>
-
-  <!-- ============================================================ title -->
-  <div id="titleScreen" class="overlay title">
-    <div class="title-glow"></div>
-    <div class="title-layout">
-      <div class="title-inner">
-        <div class="title-eyebrow"><span></span>SWIPE &amp; SORT · TIME ATTACK<span></span></div>
-        <h1 class="title-main">쓱싹 분류대</h1>
-        <div class="title-en">SWIPE &amp; SORT</div>
-        <p class="title-desc">콩알을 맞는 색 그릇 방향으로 쓱 스쳐 보내는 분류에서 시작해<br/>자석 주걱 · 소용돌이 집게 · 프리즘 음파 정렬기로 진화한다.<br/>유물을 모아 곱하고, 범퍼에 튕기고, 게이트를 통과시켜라.</p>
-        <div class="title-feats">
-          <span><b>RELIC</b> 유물 16종 덱빌딩 — 3장 중 1장, 슬롯 5칸</span>
-          <span><b>PINBALL</b> 범퍼 1→6개 · 튕길 때마다 배율 누적</span>
-          <span><b>GATE</b> ×2/×3/×5 배율 게이트 통과</span>
-          <span><b>ROULETTE</b> 정산 더블 룰렛 — 잭팟 ×2.5</span>
-        </div>
-        <div class="title-actions">
-          <button id="btnStart" class="primary-btn big">
-            <span class="pb-main">런 시작</span>
-            <span class="pb-sub" id="startSub">STAGE 01 · 25초 · 나무 젓가락</span>
-          </button>
-          <button id="btnTitleTree" class="ghost-btn big">장비 융합 별자리</button>
-          <button id="btnTitleReset" class="text-btn">기록 지우기</button>
-        </div>
-        <div class="title-footer">
-          <span id="titleRecord">아직 기록이 없습니다</span>
-          <span id="titleVersion">v16.1 · ATELIER UNIFIED</span>
-        </div>
+  <!-- ═══════════════════════════════════ 초미니멀 HUD — 캔버스 위 둥근 캡슐만 -->
+  <div id="hud" class="hud hidden" aria-live="polite">
+    <div class="hud-left">
+      <div id="timerCapsule" class="capsule timer">
+        <svg class="cap-ring" viewBox="0 0 44 44" aria-hidden="true">
+          <circle class="cap-track" cx="22" cy="22" r="19" />
+          <circle id="timeArc" class="cap-arc" cx="22" cy="22" r="19" />
+        </svg>
+        <b id="timeText">25</b>
       </div>
-      <div class="title-keys">
-        <div class="tk-head">한 판의 흐름 <span>CHAOS &amp; SYNERGY</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>스치기</kbd></span><span class="tk-v">맞는 색 그릇 방향으로 마우스를 쓱 — 초반엔 한 번에 1알</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>유물</kbd></span><span class="tk-v">런이 끝나면 3장 중 1장 — 곱연산 시너지가 쌓인다</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>범퍼</kbd></span><span class="tk-v">날아가는 콩알이 범퍼에 통! 통! 튕기면 배율 누적</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>게이트</kbd></span><span class="tk-v">그릇 줄 위 ×2/×3/×5 게이트를 통과시키면 배율</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>룰렛</kbd></span><span class="tk-v">정산에서 판돈을 걸면 최대 ×2.5</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>자석 주걱</kbd></span><span class="tk-v">지나간 부채꼴이 알갱이를 끌어당긴다</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>자동 선별</kbd></span><span class="tk-v">Lv.4 소용돌이 집게부터 — 스치면 각자 자기 그릇으로</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>프리즘</kbd></span><span class="tk-v">음파가 한 색을 통째로 정렬한다</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>공급</kbd></span><span class="tk-v">빠르게 치울수록 슈트가 더 쏟아진다</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>기믹 콩</kbd></span><span class="tk-v">시간·자석·폭탄·분열·황금·반동석</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>잭팟</kbd></span><span class="tk-v">그릇을 채우면 그 색이 연쇄 폭발</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>보스</kbd></span><span class="tk-v">결정체를 부수면 파편 폭우 + 시간</span></div>
-        <div class="tk-row"><span class="tk-k"><kbd>별자리</kbd></span><span class="tk-v">장비·공급·기믹·마법·유물·핀볼 여섯 갈래 성장 (70노드)</span></div>
-        <div class="tk-foot">PC · 16:9 · STEAM EDITION</div>
+      <div id="scoreCapsule" class="capsule score">
+        <b id="scoreText">0</b>
+        <span id="comboText" class="combo hidden">×1.0</span>
+      </div>
+      <div id="manaCapsule" class="capsule mana">
+        <i>✦</i><b id="manaText">0</b>
+      </div>
+    </div>
+    <div class="hud-right">
+      <button id="btnTree" class="ico-btn" title="별자리 (Tab)" aria-label="별자리">✧<i class="badge hidden" id="treeBadge"></i></button>
+      <button id="btnRelics" class="ico-btn" title="유물 도감 (C)" aria-label="유물 도감">▦</button>
+      <button id="btnSound" class="ico-btn" title="소리 (M)" aria-label="소리">♪</button>
+      <button id="btnSettings" class="ico-btn" title="설정 (Esc)" aria-label="설정">⚙</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════ 타이틀 -->
+  <div id="titleScreen" class="overlay title">
+    <div class="title-core">
+      <div class="title-mark">쓱싹 분류대</div>
+      <div class="title-en">PURE TABLE</div>
+      <div class="title-bowls" aria-hidden="true">
+        <span class="tb-dot a"></span><span class="tb-dot b"></span><span class="tb-dot c"></span>
+      </div>
+      <button id="btnStart" class="big-btn">
+        <span class="bb-main">런 시작</span>
+        <span class="bb-sub" id="startSub">25초</span>
+      </button>
+      <div class="title-mini">
+        <button id="btnTitleTree" class="mini-btn">✧ 별자리</button>
+        <button id="btnTitleRelics" class="mini-btn">▦ 도감</button>
+      </div>
+      <div class="title-foot">
+        <span id="titleRecord"></span>
+        <span id="titleVersion">v17</span>
       </div>
     </div>
   </div>
 
-  <!-- ========================================================= settlement -->
+  <!-- ═══════════════════════════════════ 정산 — 큰 숫자 하나 -->
   <div id="settleScreen" class="overlay settle hidden">
-    <div class="settle-card" id="settleCard">
-      <div class="st-head">
-        <div class="st-stage"><span id="stStageNum">01</span><b id="stStageName">원목 작업대</b><i id="stRunTime">25초 런</i></div>
-        <div class="st-gearline"><em>분류 장비</em><b id="stGear">나무 젓가락</b></div>
-        <div class="st-rank" id="stRank">A</div>
-      </div>
-      <div class="st-body">
-        <div class="st-left">
-          <div class="st-score">
-            <span>이번 런 점수</span>
-            <b id="stScore">0</b>
-            <em id="stBest" class="hidden">최고 기록!</em>
-          </div>
-          <div class="st-gain">
-            <span>마력 획득</span>
-            <b id="stMana">+0</b>
-            <i>보유 <b id="stManaTotal">0</b></i>
-          </div>
-          <div class="st-grid" id="stGrid"></div>
-          <div class="st-colors" id="stColors"></div>
-        </div>
-        <div class="st-right">
-          <!-- v16 덱빌딩 유물 — 런이 끝나면 3장 중 1장 -->
-          <div class="st-relics" id="stRelics">
-            <div class="sa-head"><b>유물 덱</b><span id="stRelicMeta">3칸 · 0장</span></div>
-            <div class="rb-equipped" id="stRelicEquipped"></div>
-            <div class="sa-cards" id="stRelicCards"></div>
-          </div>
-          <!-- v16 정산 더블 룰렛 -->
-          <div class="st-roulette" id="stRoulette">
-            <div class="sr-head"><b>🎰 더블 룰렛</b><span id="srOdds">한 번뿐 · 판돈은 이번 런</span></div>
-            <div class="sr-body">
-              <div class="sr-wheel" id="srWheel">
-                <i class="sr-needle" id="srNeedle"></i>
-                <div class="sr-labels" id="srLabels"></div>
-              </div>
-              <div class="sr-side">
-                <div class="sr-actions">
-                  <button id="btnRoulette" class="primary-btn small"><span class="pb-main">🎰 더블 룰렛 도전</span><span class="pb-sub">잭팟 ×2.5 · 더블 ×1.8 · 본전 ×1.0 · 꽝 ×0.4</span></button>
-                  <button id="btnSettleKeep" class="ghost-btn small">그대로 정산</button>
-                </div>
-                <div class="sr-result" id="srResult"></div>
-              </div>
-            </div>
-          </div>
-          <div class="st-augment hidden" id="stAugment">
-            <div class="sa-head"><b>다음 런 증강</b><span>1장 선택 · 그 런에만</span></div>
-            <div class="sa-cards" id="stAugCards"></div>
-          </div>
-        </div>
+    <div class="settle-core">
+      <div class="st-rank" id="stRank">A</div>
+      <div class="st-score"><b id="stScore">0</b></div>
+      <div class="st-mana"><i>✦</i><b id="stMana">+0</b></div>
+      <div class="st-strip" id="stStrip"></div>
+      <div class="st-relic hidden" id="stRelicWrap">
+        <div class="st-relic-title">유물 한 장</div>
+        <div class="st-relic-row" id="stRelicRow"></div>
       </div>
       <div class="st-actions">
-        <button id="btnSettleTree" class="primary-btn"><span class="pb-main">별자리 정비</span><span class="pb-sub">장비 진화 · 공급 · 기믹</span></button>
-        <button id="btnSettleAgain" class="ghost-btn">한 번 더</button>
-        <button id="btnSettleTitle" class="text-btn">타이틀</button>
+        <button id="btnSettleTree" class="big-btn">
+          <span class="bb-main">별자리</span>
+          <span class="bb-sub" id="stTreeSub">강화하기</span>
+        </button>
+        <button id="btnSettleAgain" class="ghost-btn">다시 하기</button>
       </div>
     </div>
   </div>
 
-  <!-- ============================================================ node tree -->
+  <!-- ═══════════════════════════════════ 별자리 -->
   <div id="treeScreen" class="overlay tree hidden">
-    <div class="tree-top">
-      <div class="tt-title">
-        <span class="tt-ico">✧</span>
-        <div><b>장비 융합 별자리</b><i id="treeProgress">0 / 55 노드</i></div>
-      </div>
-      <div class="tt-mana"><span>보유 마력</span><b id="treeMana">0</b></div>
-      <div class="tt-actions">
-        <button id="btnTreeClose" class="icon-btn" aria-label="닫기" title="닫기 (Esc)">
-          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </button>
-      </div>
+    <div class="tree-head">
+      <div class="th-mana"><i>✦</i><b id="treeMana">0</b></div>
+      <div class="th-progress" id="treeProgress">0 / 70</div>
+      <button id="btnTreeClose" class="ico-btn" aria-label="닫기">✕</button>
     </div>
     <div class="tree-body">
       <canvas id="treeCanvas"></canvas>
-      <div class="tree-legend" id="treeLegend"></div>
-      <aside class="tree-panel" id="treePanel">
-        <div class="tp-empty" id="tpEmpty">
-          <b>노드를 골라 보세요</b>
-          <p>별자리를 드래그해 옮기고, 휠로 확대할 수 있습니다.<br/>장비를 진화시키면 조작과 손맛이 완전히 바뀝니다.</p>
+      <aside class="tree-panel hidden" id="treePanel">
+        <div class="tp-head">
+          <span class="tp-ico" id="tpIcon">✦</span>
+          <div class="tp-name" id="tpName"></div>
         </div>
-        <div class="tp-body hidden" id="tpBody">
-          <div class="tp-branch" id="tpBranch">장비</div>
-          <h3 id="tpName">노드</h3>
-          <p class="tp-desc" id="tpDesc"></p>
-          <div class="tp-effect" id="tpEffect"></div>
-          <div class="tp-cost"><span>비용</span><b id="tpCost">0</b></div>
-          <button id="btnBuyNode" class="primary-btn small"><span class="pb-main">해금</span></button>
-          <div class="tp-state" id="tpState"></div>
-        </div>
+        <div class="tp-key" id="tpKey"></div>
+        <div class="tp-cost"><i>✦</i><b id="tpCost">0</b></div>
+        <button id="btnBuyNode" class="big-btn small"><span class="bb-main">해금</span></button>
+        <div class="tp-state" id="tpState"></div>
       </aside>
     </div>
-    <div class="tree-bottom">
-      <div class="stage-picker" id="stagePicker"></div>
-      <button id="btnTreeRun" class="primary-btn run"><span class="pb-main">이 테이블로 런 시작</span><span class="pb-sub" id="treeRunSub">25초</span></button>
+    <div class="tree-foot">
+      <button id="btnTreeRun" class="big-btn"><span class="bb-main">이 테이블로</span><span class="bb-sub" id="treeRunSub">25초</span></button>
     </div>
   </div>
 
-  <!-- ============================================================ settings -->
+  <!-- ═══════════════════════════════════ 유물 도감 -->
+  <div id="relicScreen" class="overlay relics hidden">
+    <div class="relic-head">
+      <div class="rh-title">유물 진열장 <b id="relicCount">0 / 16</b></div>
+      <button id="btnRelicClose" class="ico-btn" aria-label="닫기">✕</button>
+    </div>
+    <div class="relic-grid" id="relicGrid"></div>
+  </div>
+
+  <!-- ═══════════════════════════════════ 설정 -->
   <div id="settingsModal" class="overlay modal hidden">
-    <div class="modal-card">
-      <div class="mc-head"><b>설정</b><button id="btnSettingsClose" class="icon-btn" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
-      <label class="set-row"><span>소리</span><input type="checkbox" id="setSound" /></label>
-      <label class="set-row"><span>화면 흔들림</span><input type="checkbox" id="setShake" /></label>
-      <label class="set-row"><span>FPS 표시</span><input type="checkbox" id="setFps" /></label>
-      <div class="set-row danger">
-        <span>진행 초기화<small>마력·노드를 모두 지웁니다</small></span>
-        <button id="btnReset" class="ghost-btn small">초기화</button>
-      </div>
-      <div class="mc-foot">쓱싹 분류대 v16.1 · ATELIER UNIFIED</div>
+    <div class="modal-core">
+      <div class="mc-row"><span>소리</span><button id="setSound" class="switch on"></button></div>
+      <div class="mc-row"><span>화면 흔들림</span><button id="setShake" class="switch on"></button></div>
+      <div class="mc-row"><span>진행 초기화</span><button id="btnReset" class="ghost-btn tiny">초기화</button></div>
+      <button id="btnSettingsClose" class="ghost-btn">닫기</button>
     </div>
   </div>
 
   <div id="fatal" class="hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261202v16.1"></script>
+<script type="module" src="./src/main.js?v=20261202v17"></script>
 </body>
 </html>

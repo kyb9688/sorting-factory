@@ -18,14 +18,14 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..');
-const VER = process.env.SF_VER || '20261202v16';
+const VER = process.env.SF_VER || '20261202v17';
 const modUrl = (rel) => `${pathToFileURL(join(REPO, rel)).href}?v=${VER}`;
 
 const CFG = await import(modUrl('src/config.js'));
 const { Game } = await import(modUrl('src/game.js'));
 const {
   NODES, NODE_BY_ID, RUN, STAGES, STAGE_BY_ID, SWIPE, computeEffects, gearFor,
-  RELICS, RELIC_BY_ID, relicEffects, HYBRID, PINBALL, GATE
+  RELICS, RELIC_BY_ID, relicEffects, HYBRID, PINBALL, GATE, nodeCost
 } = CFG;
 
 // ──────────────────────────────────────────────────────────── 렌더러/오디오 스텁
@@ -128,13 +128,9 @@ class Player {
       if (!g.alive || (g.cool || 0) > 0) continue;
       const d = Math.hypot(g.x - c.x, g.y - c.y);
       if (d < fallbackD) { fallbackD = d; fallback = g; }
-      // 그릇 방향이 아래 ±65° 안에 들어와야 스치기가 인정된다 — 사람은 그런 알만 노린다
+      // 그릇이 좌·우 벽에 있으므로 방향 제한은 없다 — 가까운 알을 노린다
       const hop = this.g.hoppers[Math.min(g.color, this.g.hoppers.length - 1)];
-      if (hop) {
-        const dx = hop.x - g.x, dy = hop.mouthY - g.y;
-        const off = Math.atan2(Math.abs(dx), Math.max(1, dy)) * 180 / Math.PI;
-        if (off <= 60 && d < bestD) { bestD = d; best = g; }
-      }
+      if (hop && d < bestD) { bestD = d; best = g; }
     }
     return best || fallback;
   }
@@ -165,7 +161,7 @@ class Player {
       const others = g.hoppers.filter((h) => h !== own);
       hop = others[Math.floor(this.rng() * others.length)] || own;
     }
-    const dx = hop.x - grain.x;
+    const dx = hop.mouthX - grain.x;
     const dy = hop.mouthY - grain.y;
     const d = Math.hypot(dx, dy) || 1;
     const ux = dx / d, uy = dy / d;
@@ -370,7 +366,7 @@ function ladder(opts = {}) {
 // 2) 목표 타임라인(분 → 보유 노드 수)에서 노드별 목표 간격을 정한다.
 // 3) 그 간격 동안 그 레벨로 벌 수입만큼이 곧 다음 노드의 값이다: cost(k+1) = n_k × I(k).
 // 이렇게 하면 '노드 하나 = n_k런'이 정확히 성립한다.
-const TARGET_NODES_AT = [[1.5, 1], [3, 2], [4.5, 3], [6, 4], [8, 5], [10, 7], [30, 22], [60, 40], [95, 57], [120, 69]];
+const TARGET_NODES_AT = [[0.6, 3], [3, 4], [6, 6], [10, 9], [20, 15], [30, 21], [60, 38], [95, 55], [120, 69]];
 
 function targetMinuteOf(i) {
   const pts = TARGET_NODES_AT;
@@ -522,10 +518,30 @@ function nodeImpact(opts = {}) {
   return rows;
 }
 
+// ─────────────────────────────────────── v17 첫 런 점검 — 3개를 살 수 있는가
+function firstRunCheck(opts = {}) {
+  const rng = mulberry32(20261202);
+  const game = new Game(renderer, audio, { rng: () => rng(), storage: null });
+  game.layout(1280, 720);
+  const r = playRun(game, rng, { minute: 0 }, opts);
+  const sm = game.lastSummary || {};
+  const mana = game.state.mana;
+  const can = NODES
+    .filter((n) => n.id !== 'core_seed' && (n.req || []).every((x) => game.state.owned.indexOf(x) >= 0))
+    .map((n) => ({ id: n.id, name: n.name, cost: nodeCost(n) }))
+    .sort((a, b) => a.cost - b.cost);
+  let left = mana;
+  const bought = [];
+  for (const n of can) {
+    if (n.cost <= left) { left -= n.cost; bought.push(n); }
+  }
+  return { score: sm.score || 0, mana, seconds: r.seconds, bought, next: can.find((n) => bought.indexOf(n) < 0), left };
+}
+
 // ──────────────────────────────────────────────────────────────────── 리포트
 function report(res, opts = {}) {
   const { checkpoints, runs, buys } = res;
-  console.log('\n══════════ 쓱싹 분류대 v16 — CHAOS & SYNERGY 2시간 볼륨 시뮬레이션 ══════════');
+  console.log('\n══════════ 쓱싹 분류대 v17 — PURE TABLE 2시간 볼륨 시뮬레이션 ══════════');
   console.log(`총 런 ${runs.length} · 누적 ${(res.clock / 60).toFixed(1)}분 · 노드 ${res.game.state.owned.length}/${NODES.length}`);
   const avgDur = runs.reduce((s, r) => s + r.dur, 0) / Math.max(1, runs.length);
   console.log(`평균 런 길이 ${avgDur.toFixed(1)}초 (첫 20런 ${(runs.slice(0, 20).reduce((s, r) => s + r.dur, 0) / Math.max(1, Math.min(20, runs.length))).toFixed(1)}초)`);
@@ -572,7 +588,14 @@ function report(res, opts = {}) {
   console.log('\n[2시간 시점 미해금]', left.length ? left.map((n) => `${n.name}(${n.cost})`).join(', ') : '없음 — ' + NODES.length + '/' + NODES.length + ' 완성');
   const rl = res.game.state.relics || [];
   console.log('[유물] ' + rl.length + '/' + res.game.relicSlots() + ' — ' + (rl.map((id) => (RELIC_BY_ID[id] || {}).name).join(', ') || '없음'));
-  return { walls, left };
+
+  // v17 — 첫 판에서 바로 강화가 되는가
+  const f = firstRunCheck(opts);
+  console.log('\n[첫 런 — 25초 뒤 바로 강화]');
+  console.log(`  점수 ${f.score.toLocaleString()} · ${f.seconds.toFixed(0)}초 · 마력 ${f.mana}`);
+  console.log(`  산 노드 ${f.bought.length}개: ${f.bought.map((b) => b.name + '(' + b.cost + ')').join(', ') || '없음'}`);
+  if (f.next) console.log(`  다음 노드 ${f.next.name}(${f.next.cost}) — 남은 마력 ${f.left}`);
+  return { walls, left, first: f };
 }
 
 // ─────────────────────────────────────────────────────────────────────── CLI

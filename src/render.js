@@ -4,7 +4,7 @@
 // 장비별 커서(젓가락·핀셋·주걱·집게·스위퍼·프리즘), 기믹 콩알, 포물선 궤적,
 // 파티클, 플로팅 숫자, 충격파, 배너. 규칙은 game.js가 정한다.
 
-import { COLORS, STAGES } from './config.js?v=20261202v16.1';
+import { COLORS, STAGES } from './config.js?v=20261202v17';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -287,7 +287,7 @@ export class Renderer {
     g.fillStyle = sky;
     g.fillRect(0, 0, w, h);
 
-    const t = game.table;
+    const t = game.frame || game.table;
     const rad = 26 * s;
     g.save();
     g.shadowColor = 'rgba(20,12,6,.35)';
@@ -353,18 +353,20 @@ export class Renderer {
     g.stroke();
     g.restore();
 
-    // 그릇 받침대
-    const hy = t.y + t.h + 6 * s;
-    const hh = this.h - hy;
-    const tray = g.createLinearGradient(0, hy, 0, this.h);
-    tray.addColorStop(0, shade(pal.rim, 0.08));
-    tray.addColorStop(1, shade(pal.rim, -0.24));
-    g.fillStyle = tray;
-    g.fillRect(0, hy, this.w, hh);
-    g.fillStyle = 'rgba(217,180,121,.16)';
-    g.fillRect(0, hy, this.w, 1);
-    g.fillStyle = 'rgba(0,0,0,.22)';
-    g.fillRect(0, hy + 1, this.w, 2 * s);
+    // v17 — 벽 그릇이 앉는 좌·우 벽면을 살짝 들어가게 음영 처리
+    g.save();
+    roundRect(g, t.x, t.y, t.w, t.h, rad - 4);
+    g.clip();
+    const wallW = 96 * s;
+    for (const side of [0, 1]) {
+      const wx = side ? t.x + t.w - wallW : t.x;
+      const wg = g.createLinearGradient(side ? t.x + t.w : t.x, 0, side ? t.x + t.w - wallW : t.x + wallW, 0);
+      wg.addColorStop(0, 'rgba(0,0,0,.34)');
+      wg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = wg;
+      g.fillRect(wx, t.y, wallW, t.h);
+    }
+    g.restore();
   }
 
   // ───────────────────────────────────────────────────────────── 메인 프레임
@@ -395,6 +397,7 @@ export class Renderer {
     this.drawHoppers(ctx, game, s);
     this.drawBeacons(ctx, game, s);
     this.drawGrains(ctx, game, s);
+    this.drawTarget(ctx, game, s);
     this.drawBoss(ctx, game, s);
     this.drawBumpers(ctx, game, s);
     this.drawGates(ctx, game, s);
@@ -420,165 +423,185 @@ export class Renderer {
     ctx.restore();
   }
 
+  // ───────────────────────────── v17 벽 그릇 — 좌/우(위) 벽에 매달린 통
+  // 바닥에 나란히 붙어 있던 그릇을 벽으로 옮겼다. 색을 알려주는 글자 없이
+  // 콩알 색과 통 색만으로 읽힌다. 입구는 테이블 안쪽을 향한다.
   drawHoppers(ctx, game, s) {
     for (const h of game.hoppers) {
       const col = h.color;
       const pulse = h.pulse || 0;
-      const w = h.w, x = h.x - w / 2, y = h.y;
+      const ripple = h.ripple || 0;
+      const vert = h.side !== 'top';
+      const w = h.w;
       const hh = h.h;
+      const goal = h.goal || 0;
+      const prog = goal ? Math.min(1, (h.count || 0) / goal) : 0;
+      const fill = goal ? Math.min(0.92, (h.count || 0) / goal) : 0;
+
       ctx.save();
-      // 그릇 몸통
-      const grad = ctx.createLinearGradient(0, y, 0, y + hh);
-      grad.addColorStop(0, mixHex(col.fill, '#3a2c20', 0.30));
-      grad.addColorStop(0.45, mixHex(col.fill, '#241a12', 0.46));
-      grad.addColorStop(1, mixHex(col.fill, '#100b07', 0.62));
+      // 통 몸통 — 안쪽 면이 열린 황동 테두리 도기
+      const bx = vert ? h.x - w / 2 : h.x - w / 2;
+      const by = vert ? h.y - hh / 2 : h.y - hh / 2;
+      const grad = ctx.createLinearGradient(bx, by, bx + (vert ? w : 0) + (vert ? 0 : w), by + (vert ? hh : 0));
+      grad.addColorStop(0, mixHex(col.fill, '#2a1d13', 0.72));
+      grad.addColorStop(0.55, mixHex(col.fill, '#1a120c', 0.80));
+      grad.addColorStop(1, mixHex(col.fill, '#0d0906', 0.88));
       ctx.beginPath();
-      ctx.moveTo(x + w * 0.08, y);
-      ctx.lineTo(x + w * 0.92, y);
-      ctx.quadraticCurveTo(x + w * 0.98, y + hh * 0.55, x + w * 0.78, y + hh * 0.95);
-      ctx.quadraticCurveTo(x + w * 0.5, y + hh * 1.12, x + w * 0.22, y + hh * 0.95);
-      ctx.quadraticCurveTo(x + w * 0.02, y + hh * 0.55, x + w * 0.08, y);
-      ctx.closePath();
+      roundRect(ctx, bx, by, w, hh, Math.min(w, hh) * 0.34);
       ctx.fillStyle = grad;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(240,216,172,.42)';
-      ctx.lineWidth = 1.4 * s;
-      ctx.stroke();
-
-      // 그릇 입구(빛나는 테)
-      ctx.beginPath();
-      ctx.ellipse(h.x, y + hh * 0.1, w * 0.44, hh * 0.2, 0, 0, TAU);
-      ctx.fillStyle = shade(col.fill, -0.3);
-      ctx.fill();
-      // 황동 입구 테 — 모든 그릇이 같은 재질로 보이게
-      ctx.beginPath();
-      ctx.ellipse(h.x, y + hh * 0.1, w * 0.455, hh * 0.215, 0, 0, TAU);
-      ctx.strokeStyle = 'rgba(217,180,121,.5)';
+      ctx.strokeStyle = 'rgba(232,200,148,.30)';
       ctx.lineWidth = 1.2 * s;
       ctx.stroke();
-      ctx.strokeStyle = col.glow;
-      ctx.lineWidth = (2 + pulse * 4) * s;
-      ctx.globalAlpha = 0.6 + pulse * 0.4;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
 
-      // v15.1 방향 조준 — 지금 스치는 방향의 그릇을 은은하게 밝힌다.
-      const aim = game.swipeAim;
-      if (aim && aim.index === h.i) {
-        const beat = 0.5 + 0.5 * Math.sin(this.time * 11);
-        const on = aim.ok ? 1 : 0.4;
+      // 담긴 양 — 통 바닥부터 차오르는 색
+      if (fill > 0.01) {
         ctx.save();
-        const beam = ctx.createLinearGradient(0, y - 46 * s, 0, y + hh * 0.12);
-        beam.addColorStop(0, 'rgba(255,255,255,0)');
-        beam.addColorStop(1, aim.ok ? 'rgba(255,242,196,.20)' : 'rgba(200,206,218,.08)');
-        ctx.fillStyle = beam;
-        ctx.fillRect(h.x - w * 0.4, y - 46 * s, w * 0.8, 46 * s + hh * 0.12);
-        ctx.globalAlpha = (0.35 + beat * 0.45) * on;
-        ctx.strokeStyle = aim.ok ? (col.light || col.fill) : 'rgba(198,204,214,.8)';
-        ctx.lineWidth = (2 + beat * 1.8) * s;
         ctx.beginPath();
-        ctx.ellipse(h.x, y + hh * 0.1, w * 0.47, hh * 0.26, 0, 0, TAU);
-        ctx.stroke();
+        roundRect(ctx, bx, by, w, hh, Math.min(w, hh) * 0.34);
+        ctx.clip();
+        const fh = hh * fill;
+        const fg = ctx.createLinearGradient(0, by + hh - fh, 0, by + hh);
+        fg.addColorStop(0, col.light);
+        fg.addColorStop(1, col.fill);
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = fg;
+        if (vert) ctx.fillRect(bx, by + hh - fh, w, fh);
+        else ctx.fillRect(bx, by + hh - fh, w, fh);
         ctx.globalAlpha = 1;
-        if (aim.ok) {
-          ctx.font = `700 ${9 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.fillStyle = col.light || '#fff3c4';
-          ctx.globalAlpha = 0.5 + beat * 0.4;
-          ctx.fillText(aim.auto ? 'AUTO' : '이쪽', h.x, y - 12 * s);
-          ctx.globalAlpha = 1;
-        }
         ctx.restore();
       }
 
-      // 황동 밴드 — 모든 그릇이 같은 공방 도기처럼 보이게
+      // 입구 — 테이블을 향한 빛나는 틈
+      const mx = h.mouthX;
+      const my = h.mouthY;
+      const magenta = col.glow || col.fill;
+      ctx.save();
+      ctx.shadowColor = magenta;
+      ctx.shadowBlur = (10 + pulse * 16 + ripple * 12) * s;
       ctx.beginPath();
-      ctx.ellipse(h.x, y + hh * 0.26, w * 0.405, hh * 0.085, 0, 0, Math.PI);
-      ctx.strokeStyle = 'rgba(217,180,121,.30)';
-      ctx.lineWidth = 1.1 * s;
-      ctx.stroke();
+      if (vert) ctx.ellipse(mx, my, w * 0.13, hh * 0.30, 0, 0, TAU);
+      else ctx.ellipse(mx, my, w * 0.30, hh * 0.13, 0, 0, TAU);
+      const mg = ctx.createRadialGradient(mx, my, 1, mx, my, Math.max(w, hh) * 0.3);
+      mg.addColorStop(0, 'rgba(255,252,240,.92)');
+      mg.addColorStop(0.45, col.light);
+      mg.addColorStop(1, col.fill);
+      ctx.fillStyle = mg;
+      ctx.globalAlpha = 0.55 + pulse * 0.35 + ripple * 0.25;
+      ctx.fill();
+      ctx.restore();
 
-      // 담긴 양
-      const fill = clamp((h.count || 0) / 180, 0, 0.92);
-      if (fill > 0.01) {
+      // 목표 진행 — 입구를 따라 흐르는 빛의 길이
+      if (prog > 0.001) {
+        ctx.save();
+        ctx.strokeStyle = prog > 0.82 ? '#fff3c4' : col.light;
+        ctx.lineWidth = (2.4 + (h.jackpotPulse || 0) * 3) * s;
+        ctx.shadowColor = magenta;
+        ctx.shadowBlur = prog > 0.82 ? 14 : 6;
         ctx.beginPath();
-        ctx.ellipse(h.x, y + hh * 0.5, w * 0.36, hh * 0.12 + hh * 0.34 * fill, 0, 0, TAU);
-        const fg = ctx.createLinearGradient(0, y + hh * 0.2, 0, y + hh * 0.95);
-        fg.addColorStop(0, col.light);
-        fg.addColorStop(1, col.fill);
-        ctx.fillStyle = fg;
-        ctx.globalAlpha = 0.95;
-        ctx.fill();
-        ctx.globalAlpha = 0.5;
-        ctx.strokeStyle = 'rgba(255,255,255,.6)';
-        ctx.lineWidth = 1.2;
+        if (vert) ctx.ellipse(mx, my, w * 0.18, hh * 0.33, 0, -Math.PI / 2, -Math.PI / 2 + TAU * prog);
+        else ctx.ellipse(mx, my, w * 0.33, hh * 0.18, 0, -Math.PI / 2, -Math.PI / 2 + TAU * prog);
         ctx.stroke();
-        ctx.globalAlpha = 1;
-        // 담긴 알갱이 질감
-        const heap = Math.min(10, 2 + Math.round(fill * 10));
-        for (let k = 0; k < heap; k++) {
-          const a = (k / heap) * Math.PI;
-          const rx = Math.cos(a) * w * 0.26;
-          const ry = -Math.sin(a) * (hh * 0.06 + hh * 0.12 * fill);
-          ctx.beginPath();
-          ctx.ellipse(h.x + rx, y + hh * 0.42 + ry, 2.6 * s, 1.8 * s, k, 0, TAU);
-          ctx.fillStyle = k % 2 ? col.light : col.fill;
-          ctx.globalAlpha = 0.9;
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
+        ctx.restore();
       }
 
-      // 잭팟 목표 진행 링 — 그릇 입구를 한 바퀴 도는 빛
-      const goal = h.goal || 0;
-      const prog = goal ? Math.min(1, (h.count || 0) / goal) : 0;
-      const ringR = w * 0.4;
-      ctx.beginPath();
-      ctx.ellipse(h.x, y + hh * 0.1, ringR, hh * 0.26, 0, 0, TAU);
-      ctx.strokeStyle = 'rgba(10,8,6,.35)';
-      ctx.lineWidth = 3.4 * s;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(h.x, y + hh * 0.1, ringR, hh * 0.26, 0, -Math.PI / 2, -Math.PI / 2 + TAU * prog);
-      ctx.strokeStyle = prog > 0.82 ? '#fff3c4' : col.light;
-      ctx.lineWidth = (3.4 + (h.jackpotPulse || 0) * 3) * s;
-      ctx.shadowColor = col.glow;
-      ctx.shadowBlur = prog > 0.82 ? 12 : 6;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-
-      // 라벨 — 그릇 색 밝기에 따라 잉크를 바꾼다
-      const lum = luminance(col.fill);
-      const ink = lum > 0.6 ? 'rgba(28,20,12,.82)' : 'rgba(255,252,244,.92)';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = ink;
-      ctx.font = `600 ${11 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
-      ctx.fillText(col.name, h.x, y + hh * 0.66);
-      ctx.font = `700 ${13 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
-      ctx.fillStyle = ink;
-      ctx.shadowColor = 'rgba(0,0,0,.5)';
-      ctx.shadowBlur = 4;
-      const countTxt = (h.count || 0) + (h.goal ? ' / ' + h.goal : '');
-      ctx.fillText(countTxt, h.x, y + hh * 0.86);
-      ctx.shadowBlur = 0;
-      // 잭팟 레벨 배지
-      if (h.level) {
-        const bx = x + w * 0.86;
-        const by = y - 2 * s;
+      // 조준 중인 통 — 살짝 밝아진다(글자 없이)
+      const aim = game.swipeAim;
+      if (aim && aim.index === h.i && aim.ok) {
+        const beat = 0.5 + 0.5 * Math.sin(this.time * 10);
         ctx.beginPath();
-        ctx.arc(bx, by, 9 * s, 0, TAU);
-        ctx.fillStyle = 'rgba(20,12,6,.72)';
-        ctx.fill();
+        roundRect(ctx, bx - 2 * s, by - 2 * s, w + 4 * s, hh + 4 * s, Math.min(w, hh) * 0.34);
         ctx.strokeStyle = col.light;
-        ctx.lineWidth = 1.2 * s;
+        ctx.globalAlpha = 0.25 + beat * 0.35;
+        ctx.lineWidth = (2 + beat * 2) * s;
         ctx.stroke();
-        ctx.font = `700 ${8.5 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
-        ctx.fillStyle = col.light;
-        ctx.textAlign = 'center';
-        ctx.fillText('L' + h.level, bx, by + 3 * s);
+        ctx.globalAlpha = 1;
       }
+
+      // 담긴 수 — 숫자만
+      const lum = luminance(col.fill);
+      const ink = lum > 0.62 ? 'rgba(28,20,12,.85)' : 'rgba(255,250,238,.92)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${12 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+      ctx.fillStyle = ink;
+      ctx.shadowColor = 'rgba(0,0,0,.55)';
+      ctx.shadowBlur = 4;
+      const tx = vert ? h.x : h.x;
+      const ty = vert ? by + hh - 14 * s : by + hh - 15 * s;
+      ctx.fillText(String(h.count || 0), tx, ty);
+      ctx.shadowBlur = 0;
+      if (h.level) {
+        ctx.font = `700 ${9 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
+        ctx.fillStyle = col.light;
+        ctx.fillText('+' + h.level, tx, ty - 15 * s);
+      }
+      ctx.textBaseline = 'alphabetic';
       ctx.restore();
     }
+  }
+
+  // ───────────────────── v17 타겟팅 — 커서 아래 첫 콩알 링 + 목표 통 화살표
+  drawTarget(ctx, game, s) {
+    const t = game.target;
+    if (!t || !t.g || !t.g.alive) return;
+    const g = t.g;
+    const hop = t.hop;
+    if (!hop) return;
+    const col = COLORS[g.color] || COLORS[0];
+    const beat = 0.5 + 0.5 * Math.sin(this.time * 9);
+    const R = Math.max(11 * s, g.r * 2.1 + beat * 2);
+    ctx.save();
+    // 링 하이라이트
+    ctx.strokeStyle = 'rgba(255,248,224,.92)';
+    ctx.lineWidth = 2 * s;
+    ctx.shadowColor = col.light || '#fff';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, R, 0, TAU);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // 네 귀퉁이 틱
+    ctx.strokeStyle = col.light || '#fff';
+    ctx.lineWidth = 2.2 * s;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU + Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(g.x + Math.cos(a) * (R + 2 * s), g.y + Math.sin(a) * (R + 2 * s));
+      ctx.lineTo(g.x + Math.cos(a) * (R + 7 * s), g.y + Math.sin(a) * (R + 7 * s));
+      ctx.stroke();
+    }
+    // 목표 통 방향 미니 화살표 — 콩알에서 통 입구를 향해
+    const dx = hop.mouthX - g.x;
+    const dy = hop.mouthY - g.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d;
+    const uy = dy / d;
+    const start = R + 10 * s;
+    const len = Math.min(d * 0.55, 78 * s);
+    const x0 = g.x + ux * start;
+    const y0 = g.y + uy * start;
+    const x1 = g.x + ux * (start + len);
+    const y1 = g.y + uy * (start + len);
+    ctx.strokeStyle = col.glow || col.fill;
+    ctx.globalAlpha = 0.5 + beat * 0.35;
+    ctx.lineWidth = 2.4 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+    // 화살촉
+    const a = Math.atan2(uy, ux);
+    const ah = 8 * s;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - Math.cos(a - 0.5) * ah, y1 - Math.sin(a - 0.5) * ah);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - Math.cos(a + 0.5) * ah, y1 - Math.sin(a + 0.5) * ah);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   drawGrains(ctx, game, s) {
@@ -821,20 +844,21 @@ export class Renderer {
         ctx.globalAlpha = 1;
       }
 
-      // 배율 명판
-      const label = '×' + (b.mult || 1.25).toFixed(2);
-      ctx.font = `700 ${8.5 * s}px "IBM Plex Sans KR", system-ui, sans-serif`;
-      const tw = ctx.measureText(label).width;
-      const px = b.x, py = b.y + r + 12 * s;
-      ctx.fillStyle = 'rgba(20,14,9,.78)';
-      roundRect(ctx, px - tw / 2 - 6 * s, py - 9 * s, tw + 12 * s, 14 * s, 4 * s);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(217,180,121,.42)';
-      ctx.lineWidth = 0.8 * s;
-      ctx.stroke();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#f0d8ac';
-      ctx.fillText(label, px, py + 2 * s);
+      // v17 — 분열 범퍼:배율 명판 없이 '쪼개지는 톡니'만 보여준다.
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(t * 0.5 * (b.spin || 1));
+      ctx.strokeStyle = `rgba(255,236,190,${0.30 + hit * 0.5})`;
+      ctx.lineWidth = 2 * s;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU + Math.PI / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2);
+        ctx.lineTo(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72);
+        ctx.stroke();
+      }
+      ctx.restore();
       ctx.restore();
     }
   }
@@ -1227,22 +1251,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.restore();
 
-    // 대상 그릇까지 아주 옅은 점선 — "이쪽으로 간다"
-    if (ok) {
-      const hop = game.hoppers[aim.index];
-      if (hop) {
-        ctx.save();
-        ctx.setLineDash([2.5 * s, 8 * s]);
-        ctx.globalAlpha = 0.14 + 0.07 * Math.sin(t * 7);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.2 * s;
-        ctx.beginPath();
-        ctx.moveTo(c.x + Math.cos(aim.angle) * r * 0.6, c.y + Math.sin(aim.angle) * r * 0.6);
-        ctx.lineTo(hop.x, hop.mouthY - 2 * s);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
+    // 대상 그릇 방향은 타겟 화살표(drawTarget)가 이미 보여준다 — 여기서는 방향만.
   }
 
   // 첫 판 얇은 안내 띠 — 테이블 위쪽 중앙

@@ -16,9 +16,9 @@ import {
   AUGMENTS, AUGMENT_BY_ID, applyAugment,
   COLORS, STAGES, STAGE_BY_ID, NODE_BY_ID, GRADE_RANKS,
   RELICS, RELIC_BY_ID, RELIC_SLOTS_BASE, RELIC_SLOTS_MAX, RELIC_OFFER_BASE, relicEffects,
-  PINBALL, GATE, ROULETTE, HYBRID, SAVE_KEY, SAVE_VERSION,
-  computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact
-} from './config.js?v=20261202v16.1';
+  RELIC_UNLOCK_RUNS, PINBALL, GATE, ROULETTE, HYBRID, SAVE_KEY, SAVE_VERSION, TABLE, BOWL_SLOTS,
+  computeEffects, canBuy, isUnlocked, comboTier, waveGoal, stageMix, gradeFor, fmt, fmtCompact, nodeCost
+} from './config.js?v=20261202v17';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -132,25 +132,35 @@ export class Game {
   tool() { return gearFor(this.fx ? this.fx.gearLevel : 1); }
 
   // ───────────────────────────────────────────────────────────────── 레이아웃
+  // v17 — 화면의 92% 이상이 그대로 플레이 영역이다. 테두리 UI 띠가 없으므로
+  // 캔버스 전체가 테이블이고, 그릇은 좌·우(5색이면 위) 벽에 매달린다.
   layout(w, h) {
     this.viewW = Math.max(360, w);
     this.viewH = Math.max(320, h);
     const s = clamp(Math.min(this.viewW / 1280, this.viewH / 720), 0.66, 1.5);
     this.scale = s;
-    const pad = 22 * s;
-    const bottom = 108 * s;
-    this.table = {
-      x: pad,
-      y: pad,
-      w: this.viewW - pad * 2,
-      h: this.viewH - pad - bottom
-    };
+    const pad = TABLE.pad * s;
+    this.frame = { x: pad, y: pad, w: this.viewW - pad * 2, h: this.viewH - pad * 2 };
     this.layoutHoppers();
+    this.layoutField();
     this.layoutChutes();
     this.layoutPinball();
     this.layoutGates();
     this.layoutCursorBounds();
     if (this.renderer && this.renderer.layout) this.renderer.layout(this);
+  }
+
+  // 벽 그릇을 뺀 실제 플레이 영역 — 콩알·커서는 이 안에서만 움직인다.
+  layoutField() {
+    const f = this.frame;
+    const s = this.scale;
+    const bw = TABLE.bowlW * s;
+    const hasTop = (this.hoppers || []).some((h) => h.side === 'top');
+    const left = f.x + bw * 1.02;
+    const right = f.x + f.w - bw * 1.02;
+    const top = f.y + (hasTop ? TABLE.bowlH * s * 0.92 : 10 * s);
+    const bottom = f.y + f.h - 10 * s;
+    this.table = { x: left, y: top, w: Math.max(120, right - left), h: Math.max(120, bottom - top) };
   }
 
   // ────────────────────────────── v16 물리 핀볼 범퍼 — 테이블 중하단 경로
@@ -166,9 +176,9 @@ export class Game {
       this.bumpers.push({
         i,
         x: t.x + t.w * ((i + 0.5) / n),
-        y: y0 + (n > 1 ? (i % 2 ? 20 : -10) * s : 0),
+        y: y0 + (n > 1 ? (i % 2 ? 34 : -26) * s : 0),
         r: PINBALL.radius * s,
-        mult: this.fx ? (this.fx.pinballMult || PINBALL.multBase) : PINBALL.multBase,
+        split: (this.fx ? this.fx.pinballSplit : PINBALL.splitBase) + (this.rx ? this.rx.splitAdd : 0),
         hit: prev[i] ? prev[i].hit || 0 : 0,
         phase: prev[i] ? prev[i].phase : this.rng() * TAU,
         spin: prev[i] ? prev[i].spin : (this.rng() < 0.5 ? -1 : 1)
@@ -183,13 +193,13 @@ export class Game {
     const n = Math.max(0, Math.min(GATE.maxCount, Math.round(this.fx ? this.fx.gateCount : 0)));
     const prev = this.gates || [];
     this.gates = [];
-    if (!n || !this.hoppers || !this.hoppers.length) return;
-    const y = this.hoppers[0].mouthY - GATE.rowGap * s;
+    if (!n) return;
+    const y = t.y + 54 * s;
     for (let i = 0; i < n; i++) {
       const span = t.w * (0.30 - i * 0.045);
       this.gates.push({
         i,
-        y: y - i * 15 * s,
+        y: y + i * 26 * s,
         mult: (GATE.mults[i] || 2) + (this.fx ? this.fx.gateMultAdd || 0 : 0) + (this.rx ? this.rx.gateAdd : 0),
         w: GATE.width * s,
         center: t.x + t.w / 2,
@@ -210,39 +220,55 @@ export class Game {
 
   layoutHoppers() {
     const colors = this.stageColors();
-    const t = this.table;
+    const f = this.frame || this.table;
     const s = this.scale;
-    const gap = 14 * s;
-    const total = t.w - 28 * s;
-    const each = Math.min(168 * s, (total - gap * (colors.length - 1)) / colors.length);
-    const rowW = each * colors.length + gap * (colors.length - 1);
-    const x0 = t.x + (t.w - rowW) / 2;
-    const y = t.y + t.h + 16 * s;
+    const slots = BOWL_SLOTS[colors.length] || BOWL_SLOTS[2];
+    const bw = TABLE.bowlW * s;
+    const bh = TABLE.bowlH * s;
+    const prevAll = this.hoppers || [];
     this.hoppers = colors.map((c, i) => {
-      const prev = (this.hoppers || [])[i];
+      const prev = prevAll[i];
+      const slot = slots[Math.min(i, slots.length - 1)];
+      let x, y, mouthX, mouthY;
+      if (slot.side === 'left') {
+        x = f.x + bw * 0.50;
+        y = f.y + f.h * slot.at;
+        mouthX = x + bw * 0.44;
+        mouthY = y;
+      } else if (slot.side === 'right') {
+        x = f.x + f.w - bw * 0.50;
+        y = f.y + f.h * slot.at;
+        mouthX = x - bw * 0.44;
+        mouthY = y;
+      } else {
+        x = f.x + f.w * 0.5;
+        y = f.y + bh * 0.34;
+        mouthX = x;
+        mouthY = y + bh * 0.40;
+      }
       return {
-        i, color: c,
-        x: x0 + i * (each + gap) + each / 2,
-        y,
-        w: each,
-        h: 62 * s,
-        mouthY: y + 8 * s,
+        i, color: c, side: slot.side,
+        x, y,
+        w: slot.side === 'top' ? bw * 1.45 : bw,
+        h: bh,
+        mouthX, mouthY,
         count: prev ? prev.count : 0,
         total: prev ? prev.total || 0 : 0,
         level: prev ? prev.level : 0,
         goal: this.bowlGoal ? this.bowlGoal() : BOWL.baseGoal,
         pulse: 0,
         jackpotPulse: 0,
+        ripple: prev ? prev.ripple || 0 : 0,
         fill: 0
       };
     });
   }
 
-  // 상단 공급 슈트 — 별자리 '공급' 가지에서 슈트가 늘어난다.
+  // 상단 자동 슈트 — 후반 별자리에서만 열린다(기본 0개).
   layoutChutes() {
     const t = this.table;
     const s = this.scale;
-    const n = Math.max(1, Math.min(5, Math.round(this.fx ? this.fx.supplyChutes : 1)));
+    const n = Math.max(0, Math.min(4, Math.round(this.fx ? this.fx.supplyChutes : 0)));
     const colors = Math.max(1, this.stageColors().length);
     const prev = this.chutes || [];
     this.chutes = [];
@@ -326,10 +352,6 @@ export class Game {
     this.applyStageGrainMix();
     this.syncSpirits();
     this.mode = 'run';
-    // 첫 판 온보딩 — 1단계 첫 런에서만 2.5초짜리 얇은 배너
-    if (stage.idx === 1 && this.state.runs === 0 && this.renderer && this.renderer.setHint) {
-      this.renderer.setHint('콩알을 맞는 색 그릇 방향으로 쓱 스쳐 보내세요!', 2.5);
-    }
     this.timeMax = this.fx.time + (stage.timeAdd || 0);
     this.time = this.timeMax;
     this.wave = 1;
@@ -341,8 +363,9 @@ export class Game {
     this.pointerStep = 0;
     this.swipeTravel = 0;
     this.swipeCd = 0;
-    // 첫 물량은 슈트에서 '푸웅' — 이후로는 지속 공급이 이어받는다.
-    this.pour(stage.drop);
+    // v17 — 위 슈트 대신 테이블 전체에 콩알 무더기를 흩뿌린다.
+    this.pourRun();
+    this.batchTimer = SUPPLY.batchDelay;
     this.supplyAcc = 0;
     this.supplyBurstTimer = SUPPLY.burstEvery * 0.5;
     this.audio && this.audio.start && this.audio.start();
@@ -436,6 +459,12 @@ export class Game {
     this.masterBonus = 1;
     this.relicStreak = {};
     this.singleSwipeHits = 0;
+    // ── v17: 히트스톱 · 타겟팅 · 무더기 공급 · 분열 범퍼
+    this.hitstop = 0;
+    this.target = null;
+    this.batchTimer = SUPPLY.batchDelay;
+    this.splitEvents = 0;
+    this.ripples = [];
     this.syncRelics();
   }
 
@@ -469,22 +498,29 @@ export class Game {
     };
   }
 
-  // ─────────────────────────────────────────────────────────────── 붓기(스폰)
+  // ─────────────────────────────────────────────────────── v17 붓기(무더기)
+  // 테이블 전체에 무더기를 고르게 흐트러뜨린다 — 한구석에 몰리지 않는다.
   pour(n, opts = {}) {
-    const stage = this.stage();
     const t = this.table;
     const s = this.scale;
     const margin = 44 * s;
-    const hopperClear = 54 * s;
     const left = n || 0;
     if (left <= 0) return 0;
+    const piles = Math.max(2, Math.min(7, Math.round(left / 6)));
+    const order = [];
+    for (let i = 0; i < piles; i++) order.push(i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      const swap = order[i]; order[i] = order[j]; order[j] = swap;
+    }
     let poured = 0;
-    let guard = 0;
-    while (poured < left && guard++ < 400) {
-      const cx = t.x + margin + this.rng() * Math.max(20, t.w - margin * 2);
-      const cy = t.y + margin + this.rng() * Math.max(20, t.h - margin * 2 - hopperClear);
-      const pileN = Math.min(left - poured, 8 + Math.floor(this.rng() * 12));
-      const spread = (15 + this.rng() * 28) * s;
+    for (let p = 0; p < piles && poured < left; p++) {
+      const slot = order[p];
+      const fxp = (slot + 0.5 + (this.rng() - 0.5) * 0.55) / piles;
+      const cx = t.x + margin + clamp(fxp, 0.02, 0.98) * Math.max(20, t.w - margin * 2);
+      const cy = t.y + margin + (0.12 + this.rng() * 0.74) * Math.max(20, t.h - margin * 2);
+      const pileN = Math.min(left - poured, Math.max(2, Math.round(left / piles) + Math.floor(this.rng() * 4) - 1));
+      const spread = (16 + this.rng() * 26) * s;
       for (let k = 0; k < pileN; k++) {
         if (this.grains.length >= RUN.maxGrains) break;
         const a = this.rng() * TAU;
@@ -496,6 +532,23 @@ export class Game {
     this.dropped += poured;
     this.audio && this.audio.pour && this.audio.pour(poured);
     return poured;
+  }
+
+  // v17 — 위 슈트 대신 테이블 전체에 콩알 무더기를 흩뿌린다.
+  pourRun() {
+    const stage = this.stage();
+    const n = Math.max(8, Math.round(stage.drop * 0.9));
+    this.pour(n, { fresh: false });
+    this.scatterFlash = 1;
+    if (this.renderer && this.renderer.shake) this.renderer.shake(3);
+    return n;
+  }
+
+  // 다음 무더기 크기 — 별자리 공급 노드가 키운다.
+  batchSize() {
+    const st = this.stage();
+    const mul = (this.fx.supplyMul || 1) * (1 + (st.idx - 1) * SUPPLY.ratePerStage);
+    return Math.max(5, Math.round(st.drop * SUPPLY.batchRatio * mul));
   }
 
   // 기믹 확률표 — 앞에서부터 누적해서 뽑는다. 모두 0이면 일반 콩알.
@@ -606,8 +659,16 @@ export class Game {
 
   // ────────────────────────────────────────────────────────────────── 업데이트
   update(dt) {
-    const d = clamp(dt || 0.016, 0.001, 0.05);
-    this.t += d;
+    const real = clamp(dt || 0.016, 0.001, 0.05);
+    let d = real;
+    // v17 — 착지·발사 순간의 미세 히트스톱. 움직임만 잠깐 늦추고 시계는 정확히 간다.
+    if (this.hitstop > 0) {
+      const used = Math.min(this.hitstop, real);
+      this.hitstop -= used;
+      d = Math.max(0.0012, real - used * 0.82);
+    }
+    this.realDt = real;
+    this.t += real;
     this.updateCursor(d);
     if (this.mode === 'run') this.updateRun(d);
     else this.updateIdle(d);
@@ -648,20 +709,21 @@ export class Game {
   }
 
   updateRun(dt) {
-    this.runTime += dt;
+    const tdt = this.realDt || dt;
+    this.runTime += tdt;
     const fx = this.fx;
     const tool = this.gear || this.tool();
     if (this.runTime > RUN.maxRunTime && !this.ended) { this.ended = true; this.finishRun(); return; }
 
     // ── 시간
     if (this.feverTime > 0) {
-      this.feverTime = Math.max(0, this.feverTime - dt);
+      this.feverTime = Math.max(0, this.feverTime - tdt);
       if (this.feverTime === 0) this.endFever();
     } else if (!this.ended) {
-      this.time -= dt;
+      this.time -= tdt;
       if (!this.warned && this.time <= RUN.warnTime) {
         this.warned = true;
-        this.renderer && this.renderer.banner && this.renderer.banner('남은 5초!', '여기가 승부처', '#ff6b57');
+        this.renderer && this.renderer.banner && this.renderer.banner('5', '', '#ff6b57');
         this.audio && this.audio.warn && this.audio.warn();
       }
       if (this.time <= 0) {
@@ -671,7 +733,7 @@ export class Game {
     }
 
     if (this.ending > 0 && !this.ended) {
-      this.ending -= dt;
+      this.ending -= tdt;
       if (this.flying.length === 0 || this.ending <= 0) {
         this.ended = true;
         this.finishRun();
@@ -753,6 +815,7 @@ export class Game {
     this.shockCd = Math.max(0, this.shockCd - dt);
     for (const h of this.hoppers) {
       h.pulse = Math.max(0, h.pulse - dt * 3.2);
+      h.ripple = Math.max(0, (h.ripple || 0) - dt * 4.2);
       h.jackpotPulse = Math.max(0, (h.jackpotPulse || 0) - dt * 1.6);
       h.fill = h.goal ? Math.min(1, h.count / h.goal) : 0;
     }
@@ -780,29 +843,38 @@ export class Game {
     return Math.max(RUN.minTable, Math.round(stage.drop * SUPPLY.floorRatio * (1 + (this.fx.supplyFloor || 0))));
   }
 
+  // v17 무더기 공급 — 테이블이 비면 '준비된 무더기'를 뿌린다.
+  // 무더기는 공급 속도만큼 저금되었다가 한 번에 깔리기 때문에,
+  // 빨리 치우는 만큼 테이블이 마르고, 느리면 테이블이 쌓인다.
+  // (자동 슈트는 후반 별자리 해금 시 위에서 보조로만 흐른다.)
   updateSupply(dt) {
-    const live = this.grains.length + this.orbiting.length + this.flying.length;
-    let rate = this.supplyRateNow();
-    const floor = this.tableFloor();
-    if (live > SUPPLY.maxTable) rate = 0;
-    this.supplyAcc += dt * rate;
-    let guard = 0;
-    while (this.supplyAcc >= 1 && guard++ < 80) {
-      this.supplyAcc -= 1;
-      this.spawnFromChute();
-    }
-    this.supplyBurstTimer -= dt;
-    if (this.supplyBurstTimer <= 0) {
-      this.supplyBurstTimer = SUPPLY.burstEvery;
-      if (live < floor) {
-        const n = Math.min(SUPPLY.burst + (this.fx.supplyBurst || 0), Math.max(0, floor - live));
-        for (let i = 0; i < n; i++) this.spawnFromChute();
-        if (n > 0) {
-          for (const ch of this.chutes) ch.kick = 1;
-          this.audio && this.audio.supply && this.audio.supply();
-        }
+    if (this.chutes && this.chutes.length) {
+      let rate = this.supplyRateNow() * 0.32;
+      if (this.grains.length > SUPPLY.maxTable) rate = 0;
+      this.supplyAcc += dt * rate;
+      let guard = 0;
+      while (this.supplyAcc >= 1 && guard++ < 12) {
+        this.supplyAcc -= 1;
+        this.spawnFromChute();
       }
     }
+    const size = this.batchSize();
+    this.refillAcc = Math.min(size, (this.refillAcc || 0) + dt * this.refillRate());
+    const live = this.grains.length;
+    if (live > this.tableFloor()) return;
+    if (this.refillAcc < size) return;
+    if (live + size > RUN.maxGrains) return;
+    this.refillAcc -= size;
+    this.pour(size, { fresh: true });
+    for (const ch of this.chutes) ch.kick = 1;
+  }
+
+  // 초당 몇 알이 '저금'되는가 — 스테이지·별자리·유물이 키운다.
+  refillRate() {
+    const st = this.stage();
+    const fx = this.fx || {};
+    const base = (fx.supplyRate || SUPPLY.baseRate) / SUPPLY.baseRate;
+    return Math.max(1.5, SUPPLY.baseRate * base * (0.62 + (st.idx - 1) * 0.22));
   }
 
   // ────────────────────────────────────── v15.1 방향 스치기(스와이프) 분류
@@ -821,25 +893,56 @@ export class Game {
     return Math.max(1, Math.min(SWIPE.maxPerSwipe, Math.round(base + bonus + relic)));
   }
 
-  // 스치기 방향을 그릇 줄(mouthY)까지 연장해 어느 그릇 앞으로 꽂히는지 본다.
-  // 그릇은 모두 아래 한 줄에 있으므로, 방향 벡터는 사실상 그릇 줄 위의 x 한 점으로 결정된다.
+  // 스치기 방향(각도)을 그릇의 입구까지 연장해 '어느 벽 그릇으로 보내는가'를 본다.
+  // v17 — 그릇이 좌·우·위 벽에 떨어져 있으므로 아래로만 긋는 제한이 없다.
   aimBowl(x, y, vx, vy) {
     if (!this.hoppers || !this.hoppers.length) return null;
-    if (!(vy > 0.5)) return null; // 위/수평으로 긋는 스치는 보내기가 아니다
-    const lineY = this.hoppers[0].mouthY;
-    const px = x + ((lineY - y) * vx) / vy;
-    const off = Math.atan2(Math.abs(vx), vy);
+    const sp = Math.hypot(vx || 0, vy || 0);
+    if (sp < 0.001) return null;
+    const ang = Math.atan2(vy, vx);
     let best = null;
     for (const h of this.hoppers) {
-      const d = Math.abs(px - h.x);
-      if (!best || d < best.dist) best = { hop: h, index: h.i, px, off, dist: d };
+      const dx = h.mouthX - x;
+      const dy = h.mouthY - y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const diff = Math.abs(((Math.atan2(dy, dx) - ang + Math.PI * 3) % TAU) - Math.PI);
+      if (!best || diff < best.off) {
+        best = { hop: h, index: h.i, px: x + Math.cos(ang) * dist, py: y + Math.sin(ang) * dist, off: diff, dist };
+      }
     }
     return best;
   }
 
-  // 조준이 유효한가 — 아래로 향하고 수직에서 너무 벗어나지 않은 스치기
+  // 특정 그릇이 스치기 방향과 얼마나 어긋나는가(라디안)
+  bowlAim(x, y, vx, vy, hop) {
+    if (!hop) return Math.PI;
+    const ang = Math.atan2(vy || 0, vx || 0);
+    const dx = hop.mouthX - x;
+    const dy = hop.mouthY - y;
+    return Math.abs(((Math.atan2(dy, dx) - ang + Math.PI * 3) % TAU) - Math.PI);
+  }
+
+  // 조준이 유효한가 — 그릇 하나를 똑바로 향한 손놀림
   swipeValid(aim) {
     return !!aim && aim.off <= (SWIPE.maxOffAxis * Math.PI) / 180;
+  }
+
+  // 커서 아래에서 가장 먼저 잡힐 콩알 → 화면의 링 + 목표 그릇 화살표
+  updateTarget() {
+    this.target = null;
+    if (this.mode !== 'run' || this.ended) return;
+    const c = this.cursor;
+    const R = this.toolRadius() * 1.02;
+    let best = null;
+    let bd = Infinity;
+    for (const g of this.grains) {
+      if (!g.alive || (g.cool || 0) > 0 || g.kind === 'stone') continue;
+      const d = Math.hypot(g.x - c.x, g.y - c.y);
+      if (d <= R && d < bd) { bd = d; best = g; }
+    }
+    if (!best) return;
+    const hop = this.hoppers[Math.min(best.color, this.hoppers.length - 1)];
+    this.target = { g: best, hop, d: bd, r: R, color: best.color };
   }
 
   updateSwipe(dt) {
@@ -847,13 +950,14 @@ export class Game {
     const s = this.scale;
     this.swipeCd = Math.max(0, this.swipeCd - dt);
 
-    // 조준 표시 — 움직이는 동안 '지금 내가 어느 그릇 쪽으로 치는지'를 상시 보여준다.
+    // 조준 표시 — 움직이는 동안 '지금 내가 어느 벽 그릇을 향해 긋는지'를 상시 보여준다.
     if (this.mode === 'run' && !this.ended && p.speed > SWIPE.showSpeed * s) {
       const aim = this.aimBowl(p.x, p.y, p.vx, p.vy);
       this.swipeAim = aim ? {
         index: aim.index,
         angle: Math.atan2(p.vy, p.vx),
         px: aim.px,
+        py: aim.py,
         off: aim.off,
         ok: this.swipeValid(aim),
         color: aim.hop.color.id,
@@ -864,6 +968,7 @@ export class Game {
     } else {
       this.swipeAim = null;
     }
+    this.updateTarget();
 
     if (this.mode !== 'run' || this.ended) { this.swipeTravel = 0; return; }
     this.swipeTravel += this.pointerStep || 0;
@@ -938,9 +1043,9 @@ export class Game {
       const own = this.hoppers[Math.min(g.color, this.hoppers.length - 1)];
       let bad = false;
       if (!auto && own && aim.hop !== own) {
-        // 스친 방향이 두 그릇 사이에서 애매하면 플레이어 편으로 정분류.
-        const ownDist = Math.abs(aim.px - own.x);
-        bad = (ownDist - aim.dist) >= SWIPE.ambiguousPx;
+        // 정타 방향과 그릇 방향이 비슷하면 플레이어 편으로 정분류(손이 미끄러진 것).
+        const ownOff = this.bowlAim(x, y, vx, vy, own);
+        bad = (ownOff - aim.off) >= (SWIPE.ambiguousDeg * Math.PI) / 180;
       }
       // 장비 레벨이 오를수록 발사 속도도 빨라진다.
       const speedMul = 1 + ((this.gear ? this.gear.lvl : 1) - 1) * 0.14;
@@ -970,6 +1075,14 @@ export class Game {
       if (correct + wrong + stones > 0) this.renderer.addPop && this.renderer.addPop(x, y, aim.hop.color.fill, Math.min(10, 3 + correct), 90);
     }
     this.audio && this.audio.swipe && this.audio.swipe(correct + wrong + stones, wrong > 0);
+    // v17 — 발사 순간 미세 히트스톱 + 화면 흔들림(많이 보낼수록 강하게)
+    if (correct > 0) {
+      if (correct >= 3 && this.hitstop <= 0 && this.t - (this.lastSwipeHit || 0) > 0.14) {
+        this.lastSwipeHit = this.t;
+        this.hitstop = Math.max(this.hitstop, RUN.hitstop);
+      }
+      if (this.renderer && this.renderer.shake) this.renderer.shake(Math.min(4, 0.8 + correct * 0.6));
+    }
     this.swipeAimLog = { index: aim.index, correct, wrong, stones, at: this.t };
     return correct + wrong + stones;
   }
@@ -984,7 +1097,7 @@ export class Game {
       g.alive = true;
       g.orbit = false;
       g.charge = 0;
-      g.x = clamp((hop ? hop.x : f.x1) + (this.rng() - 0.5) * 34 * s, t.x + g.r, t.x + t.w - g.r);
+      g.x = clamp((hop ? hop.mouthX : f.x1) + (this.rng() - 0.5) * 34 * s, t.x + g.r, t.x + t.w - g.r);
       g.y = t.y + t.h - 16 * s;
       g.vx = (this.rng() - 0.5) * 2 * SWIPE.bounce.side * s;
       g.vy = -SWIPE.bounce.up * s * (0.85 + this.rng() * 0.3);
@@ -1225,8 +1338,9 @@ export class Game {
     const s = this.scale;
     const x0 = from ? from.x : g.x;
     const y0 = from ? from.y : g.y;
-    const x1 = hop.x + (this.rng() - 0.5) * hop.w * 0.42;
-    const y1 = hop.mouthY - 4 * s;
+    const spread = hop.side === 'top' ? hop.w * 0.4 : hop.h * 0.5;
+    const x1 = hop.mouthX + (hop.side === 'top' ? (this.rng() - 0.5) * spread : (this.rng() - 0.5) * hop.h * 0.22);
+    const y1 = hop.mouthY + (hop.side === 'top' ? (this.rng() - 0.5) * hop.h * 0.16 : (this.rng() - 0.5) * spread);
     const dist = Math.hypot(x1 - x0, y1 - y0);
     const speedMul = opts.speedMul || 1;
     let dur = clamp(dist / ((opts.flick ? 900 : 1050) * s * speedMul), 0.14, 0.46);
@@ -1270,46 +1384,90 @@ export class Game {
     if (this.flying.length === 0) return;
     const done = [];
     for (const f of this.flying) {
+      if (f.dead) { done.push(f); continue; }
       f.t += dt;
-      // v16 — 날아가는 중에 범퍼를 통! 통! 때린다(판정은 그대로 유지).
+      // v17 — 날아가는 콩알이 분열 범퍼에 부딫히면 두 갈래로 쪼개진다.
       this.checkBumpers(f);
       if (f.t >= f.dur) done.push(f);
     }
     if (done.length === 0) return;
-    this.flying = this.flying.filter((f) => f.t < f.dur);
+    this.flying = this.flying.filter((f) => !f.dead && f.t < f.dur);
     for (const f of done) {
+      if (f.dead) continue;
       if (f.wrong) this.bounceOff(f);
       else this.land(f);
     }
   }
 
-  // 비행 경로 위 범퍼 충돌 — 한 알이 같은 범퍼를 두 번 때리지는 않는다.
+  // 분열 범퍼 — 배율 대신 콩알을 진짜로 쪼갠다.
   checkBumpers(f) {
     const list = this.bumpers;
-    if (!list || !list.length) return 0;
-    const u = clamp(f.t / f.dur, 0, 1);
+    if (!list || !list.length || f.noBump) return 0;
     if (!f.hits) f.hits = [];
-    const p = this.flightPoint(f, u);
-    let hits = 0;
+    const p = this.flightPoint(f, clamp(f.t / f.dur, 0, 1));
     for (const b of list) {
       if (f.hits.indexOf(b.i) >= 0) continue;
-      const reach = b.r + PINBALL.hitRadius * this.scale;
-      if (Math.hypot(p.x - b.x, p.y - b.y) > reach) continue;
+      if (Math.hypot(p.x - b.x, p.y - b.y) > b.r + PINBALL.hitRadius * this.scale) continue;
       f.hits.push(b.i);
-      const relicMul = this.rx && this.rx.bumpMul > 1 ? this.rx.bumpMul : 1;
-      f.bumpMult = Math.min(PINBALL.cap, f.bumpMult * b.mult * relicMul);
       b.hit = 1;
       this.bumpHits++;
       this.state.bumps = (this.state.bumps || 0) + 1;
-      hits++;
-      this.pulseRelic('bumper', '×' + b.mult.toFixed(2));
-      if (this.renderer) {
-        this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(255,200,130,.85)', { r0: b.r * 0.4, r1: b.r * 3.2, life: PINBALL.ringLife, width: 3 });
-        this.renderer.addText && this.renderer.addText(b.x, b.y - b.r - 10 * this.scale, '×' + f.bumpMult.toFixed(2), { color: '#bfeaff', size: 13, crit: true });
-      }
-      this.audio && this.audio.bumper && this.audio.bumper(b.i);
+      this.splitOnBumper(f, b, p);
+      return 1;
     }
-    return hits;
+    return 0;
+  }
+
+  splitOnBumper(f, b, p) {
+    if (f.dead) return 0;
+    f.dead = true;
+    this.splitEvents = (this.splitEvents || 0) + 1;
+    const hop = f.hop;
+    const n = Math.max(2, Math.round((this.fx.pinballSplit || PINBALL.splitBase) + (this.rx.splitAdd || 0)));
+    const s = this.scale;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * TAU + this.rng() * 0.9;
+      const x0 = b.x + Math.cos(ang) * b.r * 0.6;
+      const y0 = b.y + Math.sin(ang) * b.r * 0.6;
+      const dist = Math.hypot(hop.mouthX - x0, hop.mouthY - y0) || 1;
+      this.flying.push({
+        grain: f.grain,
+        color: f.color,
+        kind: f.kind,
+        x0, y0,
+        cx: (x0 + hop.mouthX) / 2 + (this.rng() - 0.5) * 60 * s,
+        cy: Math.min(y0, hop.mouthY) - 40 * s,
+        x1: hop.mouthX + (this.rng() - 0.5) * hop.h * 0.2,
+        y1: hop.mouthY + (this.rng() - 0.5) * hop.h * 0.5,
+        t: 0,
+        dur: clamp(dist / (1250 * s), 0.12, 0.34),
+        origin: { x: x0, y: y0 },
+        hop,
+        hits: [],
+        gateMult: 1,
+        valueMul: (f.valueMul || 1) * PINBALL.splitValue,
+        noBump: true,
+        split: true,
+        sparkDepth: (f.sparkDepth || 0) + 1
+      });
+    }
+    // 주변 콩까지 튕겨낸다(분열 범퍼의 두 번째 맛).
+    for (const g of this.grains) {
+      if (!g.alive || g.kind === 'giant' || g.kind === 'stone') continue;
+      const d = Math.hypot(g.x - b.x, g.y - b.y);
+      if (d > PINBALL.shockRadius * s || d < 1) continue;
+      const k = 1 - d / (PINBALL.shockRadius * s);
+      g.vx += ((g.x - b.x) / d) * PINBALL.shockPush * k;
+      g.vy += ((g.y - b.y) / d) * PINBALL.shockPush * k;
+    }
+    if (this.renderer) {
+      this.renderer.addRing && this.renderer.addRing(b.x, b.y, 'rgba(255,214,150,.9)', { r0: b.r * 0.5, r1: b.r * 4.2, life: PINBALL.ringLife, width: 3 });
+      this.renderer.addPop && this.renderer.addPop(b.x, b.y, COLORS[f.color] ? COLORS[f.color].light : '#ffe9b0', 10, 210);
+      this.renderer.shake && this.renderer.shake(4);
+    }
+    this.hitstop = Math.max(this.hitstop, RUN.hitstop * 0.8);
+    this.audio && this.audio.bumper && this.audio.bumper(b.i);
+    return n;
   }
 
   updatePinball(dt) {
@@ -1423,10 +1581,9 @@ export class Game {
     }
     // 고요한 작업대 — 한 번에 한 알만 보냈을 때.
     if (f.single && rx.singleMul > 1) { mult *= rx.singleMul; this.pulseRelic('single', '×' + rx.singleMul); }
-    // 핀볼 범퍼 + 배율 게이트 — 판정은 그대로, 배율만 더해진다.
+    // 배율 게이트 — 판정은 그대로, 배율만 더해진다.
     const gateM = this.gatePass(f);
     if (gateM > 1) f.gateMult = gateM;
-    if (f.bumpMult > 1) mult *= f.bumpMult;
     mult *= f.gateMult || 1;
 
     let base = col.value * stage.valueMul * this.fx.valueMul;
@@ -1455,6 +1612,7 @@ export class Game {
     if (hop) {
       hop.total = (hop.total || 0) + 1;
       hop.pulse = 1;
+      hop.ripple = 1;
       if (!f.chain) {
         hop.count++;
         hop.fill = hop.goal ? Math.min(1, hop.count / hop.goal) : 0;
@@ -1488,6 +1646,15 @@ export class Game {
       }
     }
     this.audio && this.audio.landing && this.audio.landing(tier.idx, crit, f.kind === 'gold');
+    // v17 — 그릇에 꽂히는 순간의 찰진 손맛: 출렁임 + 빛 파동 + 미세 히트스톱
+    if (hop && crit && this.hitstop <= 0) {
+      this.lastLandHit = this.t;
+      this.hitstop = Math.max(this.hitstop, RUN.hitstop * 0.7);
+      if (this.renderer) {
+        this.renderer.addRing && this.renderer.addRing(hop.mouthX, hop.mouthY, col.glow || col.fill, { r0: hop.h * 0.12, r1: hop.h * (crit ? 0.75 : 0.5), life: 0.26, width: crit ? 4 : 2.4 });
+        if (crit) this.renderer.shake && this.renderer.shake(4);
+      }
+    }
 
     // ── 기믹 콩알의 능력 ─────────────────────────────────────────
     if (!f.chain) {
@@ -1724,8 +1891,8 @@ export class Game {
         y0: f.y1,
         cx: f.x1 + (this.rng() - 0.5) * 140,
         cy: f.y1 - 110 * this.scale,
-        x1: hop.x + (this.rng() - 0.5) * hop.w * 0.3,
-        y1: hop.mouthY,
+        x1: hop.mouthX + (this.rng() - 0.5) * hop.h * 0.2,
+        y1: hop.mouthY + (this.rng() - 0.5) * hop.h * 0.4,
         t: 0,
         dur: 0.3 + i * 0.04,
         origin: { x: f.x1, y: f.y1 },
@@ -1777,7 +1944,7 @@ export class Game {
         y0: f.y1 + (this.rng() - 0.5) * 20,
         cx: f.x1 + (this.rng() - 0.5) * 120,
         cy: f.y1 - 90 * this.scale,
-        x1: this.hoppers[color] ? this.hoppers[color].x : f.x1,
+        x1: this.hoppers[color] ? this.hoppers[color].mouthX : f.x1,
         y1: this.hoppers[color] ? this.hoppers[color].mouthY : f.y1,
         t: 0,
         dur: 0.34 + i * 0.03,
@@ -1836,7 +2003,7 @@ export class Game {
     const reach = BOWL.chainRadius * this.scale;
     for (const g of this.grains) {
       if (!g.alive || g.kind === 'giant' || g.kind === 'resonance' || g.kind === 'stone' || g.color !== hop.i) continue;
-      const d = Math.hypot(g.x - hop.x, g.y - hop.y);
+      const d = Math.hypot(g.x - hop.mouthX, g.y - hop.mouthY);
       if (d <= reach) near.push({ g, d });
     }
     near.sort((a, b) => a.d - b.d);
@@ -1844,16 +2011,16 @@ export class Game {
     for (const o of chain) this.launchFrom(o.g, { x: o.g.x, y: o.g.y }, { chain: true });
 
     if (this.renderer) {
-      this.renderer.fountain && this.renderer.fountain(hop.x, hop.mouthY, color.fill, BOWL.burst);
+      this.renderer.fountain && this.renderer.fountain(hop.mouthX, hop.mouthY, color.fill, BOWL.burst);
       this.renderer.flash && this.renderer.flash(0.08);
       // 잭팟이 연달아 터질 때 배너/숫자가 화면을 덮지 않게 0.9초에 한 번만 외친다.
       const shout = (this.t - (this.lastJackpotShout || -99)) > 0.9;
       if (shout) {
         this.lastJackpotShout = this.t;
-        this.renderer.banner && this.renderer.banner('JACKPOT! ' + color.name + ' 분출', '전체 가치 ×' + this.jackpotMult.toFixed(1) + ' · ' + chain.length + '알 연쇄', color.light || '#ffd75e');
-        this.renderer.addText && this.renderer.addText(hop.x, hop.mouthY - 46, '잭팟 ×' + this.jackpotMult.toFixed(1), { color: '#fff3c4', size: 22, crit: true });
+        this.renderer.banner && this.renderer.banner('JACKPOT', '×' + this.jackpotMult.toFixed(1), color.light || '#ffd75e');
+        this.renderer.addText && this.renderer.addText(hop.mouthX, hop.mouthY - 46, '×' + this.jackpotMult.toFixed(1), { color: '#fff3c4', size: 22, crit: true });
       }
-      this.renderer.addRing && this.renderer.addRing(hop.x, hop.mouthY, color.glow || color.fill, { r0: 10, r1: 260, life: 0.6, width: 7 });
+      this.renderer.addRing && this.renderer.addRing(hop.mouthX, hop.mouthY, color.glow || color.fill, { r0: 10, r1: 260, life: 0.6, width: 7 });
       this.renderer.shake && this.renderer.shake(8);
     }
     this.audio && this.audio.jackpot && this.audio.jackpot();
@@ -2276,7 +2443,7 @@ export class Game {
     this.state.augment = null;
     // v16 — 증강 카드 대신 '유물 3장 중 1장'을 제시한다(덱빌딩).
     this.augmentOffer = [];
-    this.relicOffer = this.rollRelics(this.relicOfferSize());
+    this.relicOffer = this.relicUnlocked() ? this.rollRelics(this.relicOfferSize()) : [];
     this.fx = computeEffects(this.state.owned);
     this.syncRelics();
     this.flushTexts(1);
@@ -2330,7 +2497,11 @@ export class Game {
     return { ok: true, relic, replaced, slots, equipped: [...list] };
   }
 
-  /* ───────────────────────────────────────── v16 정산 더블 룰렛 */
+  relicUnlocked() {
+    return (this.state.runs || 0) >= RELIC_UNLOCK_RUNS || this.hasNode('relic_slot1');
+  }
+
+  // ────────────────────────────────────────── v16 정산 더블 룰렛
   rouletteTable() {
     const luck = !!this.fx.rouletteLuck;
     return ROULETTE.outcomes.map((o) => ({ ...o, p: luck ? o.luckP : o.p }));
@@ -2433,13 +2604,14 @@ export class Game {
   // ─────────────────────────────────────────────────────────────── 구매/저장
   purchase(nodeId) {
     const node = NODE_BY_ID[nodeId];
+    const price = nodeCost(node);
     const check = canBuy(node, this.state.owned, this.state.mana);
     if (!check.ok) {
       this.audio && this.audio.deny && this.audio.deny();
       return { ok: false, reason: check.reason, node };
     }
     const beforeGear = this.fx.gearLevel;
-    this.state.mana -= node.cost;
+    this.state.mana -= price;
     this.state.owned.push(node.id);
     this.fx = computeEffects(this.state.owned);
     this.gear = gearFor(this.fx.gearLevel);
@@ -2653,7 +2825,7 @@ export class Game {
   }
 
   pinballInfo() {
-    return { count: this.bumpers ? this.bumpers.length : 0, mult: this.fx.pinballMult || PINBALL.multBase, hits: this.bumpHits || 0 };
+    return { count: this.bumpers ? this.bumpers.length : 0, split: this.fx.pinballSplit || PINBALL.splitBase, hits: this.bumpHits || 0 };
   }
 
   gateInfo() {

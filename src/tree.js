@@ -3,7 +3,7 @@
 // 리스트형 상점이 아니라, 드래그로 옮기고 휠로 확대되는 별자리 판.
 // 노드는 전제 조건과 연결선으로 이어져 있고, 해금하면 빛이 흐른다.
 
-import { NODES, NODE_BY_ID, LINKS, BRANCHES, EQUIPMENT_BY_LEVEL, canBuy, isUnlocked, fmt } from './config.js?v=20261202v16.1';
+import { NODES, NODE_BY_ID, LINKS, BRANCHES, EQUIPMENT_BY_LEVEL, canBuy, isUnlocked, fmt, nodeCost } from './config.js?v=20261202v17';
 
 const BW = 2200;
 const BH = 1120;
@@ -227,13 +227,13 @@ export class NodeTreeView {
       node: n,
       owned,
       unlocked,
-      affordable: this.game.state.mana >= n.cost,
+      affordable: this.game.state.mana >= nodeCost(n),
       canBuy: check.ok,
       reason: check.reason,
       branch: BRANCHES[n.branch],
       gear: n.effects && n.effects.gearLevel ? EQUIPMENT_BY_LEVEL[n.effects.gearLevel] : null,
       effect: this.effectText(n),
-      cost: n.cost
+      cost: nodeCost(n)
     };
   }
 
@@ -352,7 +352,8 @@ export class NodeTreeView {
       const branch = BRANCHES[n.branch];
       const isOwned = owned.has(n.id);
       const unlocked = isUnlocked(n, this.game.state.owned);
-      const affordable = mana >= n.cost;
+      const price = nodeCost(n);
+      const affordable = mana >= price;
       const isSel = this.selected === n.id;
       const isHover = this.hover === n.id;
       const r = n.id === 'core_seed' ? 16 : Math.max(11, Math.min(20, 17 * this.cam.zoom * 1.5));
@@ -408,15 +409,15 @@ export class NodeTreeView {
       const below = n.id === 'core_seed' ? false : (n.row || 0) === 1;
       const nameY = below ? p.y + r + 14 : p.y - r - 10;
       const costY = below ? nameY + 12 : nameY - 12;
+      // 이름과 가격 — 해금된 노드는 가격을 다시 쓰지 않는다
       ctx.font = `${isOwned ? 600 : 500} ${10}px "IBM Plex Sans KR", system-ui, sans-serif`;
       ctx.fillStyle = isOwned ? '#fff6df' : unlocked ? 'rgba(240,234,255,.88)' : 'rgba(255,255,255,.32)';
       ctx.fillText(n.name, p.x, nameY);
 
-      // 가격 — 해금된 노드는 비용을 다시 쓰지 않는다
-      if (!isOwned && n.cost > 0) {
+      if (!isOwned && price > 0) {
         ctx.font = `600 9.5px "IBM Plex Sans KR", system-ui, sans-serif`;
         ctx.fillStyle = unlocked && affordable ? '#ffd75e' : 'rgba(255,255,255,.3)';
-        ctx.fillText('✦ ' + fmt(n.cost), p.x, costY);
+        ctx.fillText('✦ ' + fmt(price), p.x, costY);
       }
 
       if (isSel || isHover) {
