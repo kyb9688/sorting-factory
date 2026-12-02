@@ -12,8 +12,8 @@ import {
   tierForRound, tierIndex, weaponDps, totalDps, relicSlots, gridBoost,
   createSave, normalizeSave, serializableSave, loadSaveFrom, saveTo,
   fmt, fmtTime, clamp, mulberry32, CONTRACTS_UNLOCK_ROUND,
-} from '../src/config.js?v=20261203v2b';
-import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v2b';
+} from '../src/config.js?v=20261203v3';
+import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v3';
 
 let pass = 0;
 const fails = [];
@@ -47,7 +47,7 @@ function iai(g) {
   eq(s.rebirths, 0, 'save: 환생 0');
   eq(s.best.round, 0, 'save: 최고 기록 0');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 ssmonolith.steam.v2');
-  eq(CACHE, '20261203v2b', 'save: 캐시버스터 20261203v2b');
+  eq(CACHE, '20261203v3', 'save: 캐시버스터 20261203v3');
 
   const n = normalizeSave(null);
   eq(n.cores, 0, 'save: null 정규화');
@@ -435,8 +435,10 @@ function iai(g) {
   ok(g.critAvg >= 1, 'stability: 치명타 기대값 1 이상');
   ok(g.timeMax <= 40, 'stability: 제한시간 40초 이하');
   eq(fmt(1234), '1,234', 'fmt: 천 단위');
-  eq(fmt(15000), '15K', 'fmt: K 표기');
-  eq(fmt(2_500_000), '2.50M', 'fmt: M 표기');
+  eq(fmt(15000), '1.5만', 'fmt: 만 단위');
+  eq(fmt(2_500_000), '250만', 'fmt: 만 단위 큰 수');
+  eq(fmt(3.2e8), '3.2억', 'fmt: 억 단위');
+  eq(fmt(4.5e12), '4.5조', 'fmt: 조 단위');
   eq(fmtTime(12), '12.0초', 'fmt: 초 표기');
   eq(clamp(5, 0, 3), 3, 'util: clamp');
   const rng = mulberry32(42);
@@ -444,6 +446,62 @@ function iai(g) {
   const rng2 = mulberry32(42);
   ok(a.every((v, i) => v === rng2()), 'util: 시드 재현성');
   ok(starCost(STAR_BY_ID.mark, 0) > 0, 'util: 별 비용 계산');
+}
+
+// ══════════════════════════════════ 15. v3 — 기록 · 남은 골드 · 벽 보상
+{
+  const g = mk({ rng: NO_CRIT });
+  g.startRun();
+  g.addDamage(g.target.maxHp * 2, { weapon: 'blade' });
+  const coreBefore = g.save.cores;
+  ok(coreBefore >= 1, 'v3: 보스를 부수면 코어');
+  // 벽 보스는 코어를 더 준다
+  const g2 = mk({ rng: NO_CRIT });
+  g2.startRun();
+  g2.round = 10;
+  g2.spawnTarget(10);
+  const plain = coreGain(10);
+  g2.target.hp = 1;
+  g2.addDamage(10, { weapon: 'blade' });
+  ok(g2.save.cores >= Math.round(plain * 1.5), 'v3: 벽 보스 코어 1.5배 이상', `${g2.save.cores} vs ${plain}`);
+
+  // 남은 골드는 코어로 바뀐다
+  const g3 = mk();
+  g3.startRun();
+  g3.gold = BASE.goldPerCore * 3 + 12;
+  g3.endRun();
+  advance(g3, 1.2);
+  ok(g3.lastResult && g3.lastResult.spareCores >= 3, 'v3: 남은 골드 → 코어', `${g3.lastResult && g3.lastResult.spareCores}`);
+  ok(g3.save.totalCores >= 3, 'v3: 누적 코어 기록');
+
+  // 기록 누적
+  const g4 = mk();
+  g4.startRun();
+  g4.addDamage(g4.target.maxHp * 0.5, { weapon: 'blade' });
+  g4.endRun();
+  advance(g4, 1.2);
+  ok(g4.save.totalDamage > 0, 'v3: 누적 피해 기록');
+  ok(g4.save.runs === 1, 'v3: 판 수 기록');
+
+  // 새 배선(심장)과 새 유물
+  ok(!!LINK_BY_ID['core-blade'] && !!LINK_BY_ID['core-orbital'], 'v3: 심장 배선 2종');
+  const boost = gridBoost({ links: ['core-blade'] });
+  ok(boost.all > 1, 'v3: 심장 배선은 전체 피해');
+  ok(RELICS.length >= 15, 'v3: 유물 15종');
+  const s = mk().stats;
+  const sp0 = s.speed;
+  RELIC_BY_ID.tempo.apply(s);
+  ok(s.speed > sp0, 'v3: 새 유물 효과');
+
+  // 도감 기록 · 세이브 호환
+  const raw = JSON.parse(serializableSave(createSave()));
+  ok('totalDamage' in raw && 'seenRelics' in raw, 'v3: 세이브에 기록 필드');
+  const n = normalizeSave({ ...raw, totalDamage: '12', tutorialStep: 99 });
+  eq(n.totalDamage, 12, 'v3: 기록 정규화');
+  eq(n.tutorialStep, 9, 'v3: 튜토리얼 단계 상한');
+  const legacy = normalizeSave({ v: 2, cores: 5, best: { round: 7 }, links: ['blade-hammer'] });
+  eq(legacy.cores, 5, 'v3: v2 세이브 로드');
+  eq(legacy.best.round, 7, 'v3: v2 최고 기록 유지');
 }
 
 // ══════════════════════════════════ 결과

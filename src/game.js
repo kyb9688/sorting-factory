@@ -18,7 +18,7 @@ import {
   TABS, tabState, gridBoost, relicSlots, weaponDps, totalDps,
   createSave, normalizeSave, loadSaveFrom, saveTo,
   clamp, hashSeed, mulberry32,
-} from './config.js?v=20261203v2b';
+} from './config.js?v=20261203v3';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.045;
@@ -143,6 +143,7 @@ export class MonolithBreaker {
     s.hammerMul *= boost.hammer;
     s.drillMul *= boost.drill;
     s.orbitalMul *= boost.orbital;
+    s.dmgMul *= boost.all || 1;
     // 시련 계약
     for (const id of this.save.contracts || []) {
       const c = CONTRACT_BY_ID[id];
@@ -580,11 +581,22 @@ export class MonolithBreaker {
     this.holding = false;
     this.stroke = null;
 
-    // 코어 정수 — 부순 즉시 튀어오른다
-    const gain = coreGain(this.round, this.stats.coreMul * this.runContractMul);
+    // 코어 정수 — 부순 즉시 튀어오른다. 벽 보스는 추가로 크게 준다.
+    const wallMul = t.wall ? 1.5 : 1;
+    const gain = Math.max(1, Math.round(coreGain(this.round, this.stats.coreMul * this.runContractMul) * wallMul));
     this.save.cores += gain;
+    this.save.totalCores = (this.save.totalCores || 0) + gain;
     this.coresRun += gain;
-    this.events.push({ type: 'core', amount: gain, x: this.cx, y: this.cy - this.baseR * 0.2, round: this.round });
+    this.events.push({ type: 'core', amount: gain, x: this.cx, y: this.cy - this.baseR * 0.2, round: this.round, wall: t.wall });
+    // 심연에 들어선 뒤 5라운드마다 '각성' — 더 깊이 갈 이유
+    if (this.round >= 55 && this.round % 5 === 0) {
+      this.awaken = (this.awaken || 0) + 1;
+      const bonus = Math.max(5, Math.round(coreGain(this.round, this.stats.coreMul) * 1.5));
+      this.save.cores += bonus;
+      this.save.totalCores = (this.save.totalCores || 0) + bonus;
+      this.coresRun += bonus;
+      this.events.push({ type: 'awaken', round: this.round, amount: bonus, level: this.awaken });
+    }
 
     // 벽 보스 칩셋
     if (t.wall) {
@@ -895,6 +907,16 @@ export class MonolithBreaker {
     if (this.mode === 'results') return null;
     const prevBest = { ...this.save.best };
     this.save.runs += 1;
+    // 남은 골드 → 코어. 판이 끝나도 버려지는 돈이 없게 한다.
+    const spareGold = Math.floor(this.gold / BASE.goldPerCore);
+    const spareCores = Math.max(0, spareGold);
+    if (spareCores > 0) {
+      this.save.cores += spareCores;
+      this.save.totalCores = (this.save.totalCores || 0) + spareCores;
+      this.coresRun += spareCores;
+    }
+    this.save.totalDamage = (this.save.totalDamage || 0) + Math.floor(this.damage);
+    if (this.runtime > (this.save.bestTime || 0)) this.save.bestTime = this.runtime;
     const reached = this.round;
     const isBest = reached > this.save.best.round;
     if (isBest) this.save.best = { round: reached, cores: Math.floor(this.coresRun), run: this.save.runs };
@@ -925,6 +947,8 @@ export class MonolithBreaker {
       hits: this.hits,
       time: this.runtime,
       timeMax: this.timeMax,
+      spareGold: Math.floor(this.gold),
+      spareCores,
       win: reached >= 50,
     };
     this.events.push({ type: 'results', result: this.lastResult });

@@ -3,11 +3,11 @@
 // 마우스 하나로 전부 한다. 길게 긋기=참격, 클릭=타격, 누르고 있기=관통.
 // 1·2·3 무기, Tab 강화, Esc 멈춤, M 소리.
 
-import { Renderer } from './render.js?v=20261203v2b';
-import { AudioEngine } from './audio.js?v=20261203v2b';
-import { MonolithBreaker } from './game.js?v=20261203v2b';
-import { UI } from './ui.js?v=20261203v2b';
-import { clamp, tierForRound, STARS, BASE } from './config.js?v=20261203v2b';
+import { Renderer } from './render.js?v=20261203v3';
+import { AudioEngine } from './audio.js?v=20261203v3';
+import { MonolithBreaker } from './game.js?v=20261203v3';
+import { UI } from './ui.js?v=20261203v3';
+import { clamp, tierForRound, STARS, BASE } from './config.js?v=20261203v3';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -114,6 +114,18 @@ canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('pointerleave', release);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// 휠로도 무기를 바꿀 수 있다 (1·2·3을 외우지 않아도 되게)
+canvas.addEventListener('wheel', (e) => {
+  if (game.mode !== 'run') return;
+  e.preventDefault();
+  const before = game.weapon;
+  game.cycleWeapon(e.deltaY > 0 ? 1 : -1);
+  if (game.weapon !== before) audio.ui();
+}, { passive: false });
+// 다른 창으로 넘어가면 자동으로 멈춘다 — 돌아왔을 때 판이 끝나 있으면 안 된다
+window.addEventListener('blur', () => {
+  if (game.mode === 'run' && !ui.labOpen && !game.paused) ui.openPause();
+});
 
 document.addEventListener('pointerdown', () => audio.resume(), { passive: true });
 document.addEventListener('keydown', () => audio.resume(), { passive: true });
@@ -132,6 +144,7 @@ window.addEventListener('keydown', (e) => {
 
   if (k === 'Escape') {
     e.preventDefault();
+    if (ui.isCodexOpen()) { ui.closeCodex(); return; }
     if (ui.labOpen) { ui.closeLab(); return; }
     if (g.paused) { ui.closePause(); return; }
     if (g.mode === 'run') { ui.openPause(); return; }
@@ -139,6 +152,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'Tab') {
     e.preventDefault();
+    if (ui.isCodexOpen()) { ui.closeCodex(); return; }
     if (ui.labOpen) { ui.closeLab(); return; }
     ui.openLab(g.mode === 'run' || g.mode === 'break' ? 'run' : (g.mode === 'results' ? 'results' : 'title'));
     return;
@@ -184,6 +198,8 @@ function loop(now) {
 
   const rdt = game.mode === 'break' ? dt * 0.55 : dt;
   renderer.draw(game, rdt);
+  audio.setMaterial(game.target ? game.target.tier.shape : 'rock');
+  audio.update(dt, game);
   ui.update(dt);
   if (audio.drill) audio.setDrillHeat(game.heat);
   if (game.holding && game.weapon !== 'drill') audio.stopDrill();

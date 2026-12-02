@@ -12,9 +12,9 @@
 //   · 코어 정수는 보스를 부술 때마다 쌓인다. 유물 뽑기 · 환생에 쓴다.
 //   · UI 문구는 전부 한글. 영문 표기는 내부 식별자로만 남긴다.
 
-export const CACHE = '20261203v2b';
+export const CACHE = '20261203v3';
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const VERSION = '3.0.0';
+export const VERSION = '3.1.0';
 
 // ───────────────────────────────────────────────────────────── 기본 상수
 export const BASE = {
@@ -61,6 +61,9 @@ export const BASE = {
   corePerRound: 0.22,   // 라운드가 깊을수록 코어가 늘어난다
   relicDraw: 8,         // 유물 1회 뽑기 비용(코어)
 
+  // 판이 끝났을 때 남은 골드를 코어로 바꿔 주는 비율 (골드를 버리지 않게)
+  goldPerCore: 1600,
+
   // 환생
   rebirthUnlock: 10,
   rebirthMul: 0.012,    // 환생 1회당 영구 피해 +1.2% (복리)
@@ -73,8 +76,8 @@ export const BASE = {
 // ───────────────────────────────────────────────────────────── 라운드 HP
 export const HP = {
   base: 132,
-  growth: 1.165,
-  voidGrowth: 1.235,   // R51+ 무한 심연
+  growth: 1.178,
+  voidGrowth: 1.19,   // R51+ 무한 심연
 };
 
 // 벽은 그 라운드 하나에만 적용된다.
@@ -82,7 +85,7 @@ export const WALLS = {
   10: 1.5,
   20: 1.55,
   35: 1.6,
-  50: 1.7,
+  50: 1.6,
   60: 1.85,
 };
 
@@ -103,7 +106,7 @@ export const TIERS = [
     id: 'vault', from: 11, to: 20, hpMul: 1.35,
     kr: '증기 금고', tag: '금고',
     accent: '#ffc06a', accent2: '#ff8a3c', ember: '#ffe0a6',
-    body: '#8a5c20', body2: '#140c03', spec: 1.3, shine: 58, ambient: 'rgba(255,170,70,0.13)',
+    body: '#7d5a24', body2: '#140c03', spec: 1.05, shine: 52, ambient: 'rgba(255,170,70,0.13)',
     shape: 'vault', rough: 0.05,
   },
   {
@@ -117,14 +120,14 @@ export const TIERS = [
     id: 'obsidian', from: 36, to: 50, hpMul: 2.95,
     kr: '흑요석 거신', tag: '거신',
     accent: '#ff9a4d', accent2: '#ff4d6d', ember: '#ffc98a',
-    body: '#3b2a34', body2: '#07040a', spec: 1.6, shine: 96, ambient: 'rgba(255,90,60,0.14)',
+    body: '#43222e', body2: '#06030a', spec: 1.15, shine: 88, ambient: 'rgba(255,90,60,0.14)',
     shape: 'crystal', rough: 0.015,
   },
   {
     id: 'void', from: 51, to: 999999, hpMul: 3.6,
     kr: '공허 모노리스', tag: '공허',
     accent: '#e9e3ff', accent2: '#8f7bff', ember: '#ffffff',
-    body: '#332a5c', body2: '#04020c', spec: 1.45, shine: 120, ambient: 'rgba(150,130,255,0.16)',
+    body: '#382d63', body2: '#04020c', spec: 1.1, shine: 110, ambient: 'rgba(150,130,255,0.16)',
     shape: 'monolith', rough: 0.01,
   },
 ];
@@ -266,6 +269,9 @@ export const RELICS = [
   { id: 'rune', kr: '재생의 룬', glyph: '⟁', desc: '시작 피버 +40', apply: (s) => { s.startFever += 40; } },
   { id: 'compass', kr: '심연의 나침반', glyph: '✧', desc: '공허에서 피해 +20%', apply: (s) => { s.voidMul *= 1.2; } },
   { id: 'last', kr: '최후의 망치', glyph: '⬢', desc: '벽 보스 피해 +25%', apply: (s) => { s.wallDmg *= 1.25; } },
+  { id: 'tempo', kr: '빠른 손', glyph: '»', desc: '공격 속도 +12%', apply: (s) => { s.speed *= 1.12; } },
+  { id: 'hoard', kr: '수집가의 금고', glyph: '✦', desc: '골드 +25%', apply: (s) => { s.goldMul *= 1.25; } },
+  { id: 'scar', kr: '상흔', glyph: '✜', desc: '전체 피해 +10%', apply: (s) => { s.dmgMul *= 1.1; } },
 ];
 export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r]));
 
@@ -280,6 +286,8 @@ export const GRID_NODES = [
 export const GRID_NODE_BY_ID = Object.fromEntries(GRID_NODES.map((n) => [n.id, n]));
 
 export const LINKS = [
+  { id: 'core-blade', a: 'core', b: 'blade', kr: '심장 박동', desc: '참격마다 심장이 울려 전체 피해 상승', boost: 0.1, all: true },
+  { id: 'core-orbital', a: 'core', b: 'orbital', kr: '심장 위성', desc: '심장이 위성을 밀어 전체 피해 상승', boost: 0.1, all: true },
   { id: 'blade-hammer', a: 'blade', b: 'hammer', kr: '충격 참격', desc: '타격마다 참격 파동', boost: 0.22 },
   { id: 'hammer-drill', a: 'hammer', b: 'drill', kr: '과열 방전', desc: '타격마다 관통 방전', boost: 0.22 },
   { id: 'blade-drill', a: 'blade', b: 'drill', kr: '절단 열선', desc: '참격 8회마다 용해', boost: 0.22 },
@@ -290,12 +298,13 @@ export const LINKS = [
 export const LINK_BY_ID = Object.fromEntries(LINKS.map((l) => [l.id, l]));
 
 export function gridBoost(stats) {
-  const b = { blade: 1, hammer: 1, drill: 1, orbital: 1 };
+  const b = { blade: 1, hammer: 1, drill: 1, orbital: 1, all: 1 };
   for (const id of stats.links || []) {
     const l = LINK_BY_ID[id];
     if (!l) continue;
-    b[l.a] *= 1 + l.boost;
-    b[l.b] *= 1 + l.boost;
+    if (l.all) { b.all *= 1 + l.boost; continue; }
+    if (b[l.a] != null) b[l.a] *= 1 + l.boost;
+    if (b[l.b] != null) b[l.b] *= 1 + l.boost;
   }
   return b;
 }
@@ -389,6 +398,12 @@ export function createSave() {
     tutorial: true,
     since: 0,
     voidBest: 0,
+    // 기록 · 도감
+    totalDamage: 0,
+    totalCores: 0,
+    bestTime: 0,
+    tutorialStep: 0,
+    seenRelics: {},
   };
 }
 
@@ -424,6 +439,11 @@ export function normalizeSave(raw) {
   s.tutorial = raw.tutorial !== false;
   if (isNum(raw.since)) s.since = raw.since;
   if (isNum(raw.voidBest)) s.voidBest = Math.floor(raw.voidBest);
+  if (isNum(+raw.totalDamage)) s.totalDamage = Math.floor(raw.totalDamage);
+  if (isNum(+raw.totalCores)) s.totalCores = Math.floor(raw.totalCores);
+  if (isNum(raw.bestTime)) s.bestTime = raw.bestTime;
+  if (isNum(raw.tutorialStep)) s.tutorialStep = Math.min(9, Math.floor(raw.tutorialStep));
+  if (raw.seenRelics && typeof raw.seenRelics === 'object') s.seenRelics = { ...raw.seenRelics };
   return s;
 }
 
@@ -436,6 +456,8 @@ export function serializableSave(s) {
     links: s.links, chips: s.chips, relics: s.relics, equipped: s.equipped, perma: s.perma,
     contracts: s.contracts, seenTiers: s.seenTiers, seenContracts: s.seenContracts,
     muted: s.muted, reduced: s.reduced, tutorial: s.tutorial, since: s.since, voidBest: s.voidBest,
+    totalDamage: Math.round(s.totalDamage || 0), totalCores: Math.round(s.totalCores || 0),
+    bestTime: s.bestTime || 0, tutorialStep: s.tutorialStep || 0, seenRelics: s.seenRelics || {},
   });
 }
 
@@ -477,10 +499,11 @@ export function hashSeed(n) {
 }
 export function fmt(n) {
   const v = Math.max(0, Math.floor(n));
-  if (v >= 1e12) return (v / 1e12).toFixed(2).replace(/\.00$/, '') + 'T';
-  if (v >= 1e9) return (v / 1e9).toFixed(2).replace(/\.00$/, '') + 'B';
-  if (v >= 1e6) return (v / 1e6).toFixed(2).replace(/\.00$/, '') + 'M';
-  if (v >= 1e4) return (v / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+  const trim = (x) => x.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+  if (v >= 1e16) return trim(v / 1e16) + '경';
+  if (v >= 1e12) return trim(v / 1e12) + '조';
+  if (v >= 1e8) return trim(v / 1e8) + '억';
+  if (v >= 1e4) return trim(v / 1e4) + '만';
   return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 export function fmtTime(sec) {

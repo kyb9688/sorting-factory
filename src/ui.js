@@ -5,8 +5,8 @@ import {
   WEAPONS, WEAPON_ORDER, ORBITAL, STARS, STAR_BY_ID, starCost,
   RELICS, RELIC_BY_ID, LINK_BY_ID, LINKS, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
   CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt,
-  BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost,
-} from './config.js?v=20261203v2b';
+  BASE, rebirthCores, runTimeMax, PERMA, PERMA_BY_ID, permaCost, TIERS,
+} from './config.js?v=20261203v3';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -51,7 +51,12 @@ export class UI {
       labTabs: $('labTabs'), labHint: $('labHint'), labGuide: $('labGuide'),
       pause: $('pause'), banner: $('banner'), bannerMain: $('bannerMain'), bannerSub: $('bannerSub'),
       toast: $('toast'), tip: $('tip'),
+      nextWall: $('nextWall'), resSpare: $('resSpare'), resHint: $('resHint'),
+      codex: $('codex'), codexBody: $('codexBody'), codexSum: $('codexSum'),
+      coach: $('coach'), coachTxt: $('coachTxt'),
+      btnSound: $('btnSound'), btnReduce: $('btnReduce'),
     };
+    this.coachKey = '';
     this.buildWeaponBar();
     this.buildTabs();
     this.bind();
@@ -65,6 +70,25 @@ export class UI {
     $('btnLabClose').addEventListener('click', () => { this.audio.ui(); this.closeLab(); });
     $('btnResume').addEventListener('click', () => { this.audio.ui(); this.closePause(); });
     $('btnQuit').addEventListener('click', () => { this.audio.ui(); this.closePause(); this.game.abandon(); });
+    $('btnCodex').addEventListener('click', () => { this.audio.ui(); this.openCodex(); });
+    $('btnCodexClose').addEventListener('click', () => { this.audio.ui(); this.closeCodex(); });
+    $('btnSound').addEventListener('click', () => {
+      const m = !this.game.save.muted;
+      this.game.setMuted(m);
+      this.audio.setMuted(m);
+      this.syncToggles();
+    });
+    $('btnReduce').addEventListener('click', () => {
+      this.game.setReduced(!this.game.save.reduced);
+      this.syncToggles();
+      this.toast(this.game.save.reduced ? '화면 연출 · 약하게' : '화면 연출 · 보통', 1200);
+    });
+    $('btnCoachClose').addEventListener('click', () => {
+      this.game.save.tutorial = false;
+      this.game.saveGame();
+      this.dom.coach.classList.add('hidden');
+      this.coachKey = '';
+    });
 
     this.dom.labTabs.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-tab]');
@@ -184,7 +208,9 @@ export class UI {
   }
 
   hideAll() {
-    for (const k of ['title', 'results', 'lab', 'pause']) this.dom[k].classList.add('hidden');
+    for (const k of ['title', 'results', 'lab', 'pause', 'codex']) this.dom[k].classList.add('hidden');
+    this.dom.coach.classList.add('hidden');
+    this.coachKey = '';
     this.dom.hud.classList.add('hidden');
     this.dom.hud.classList.remove('show');
     this.labOpen = false;
@@ -248,6 +274,12 @@ export class UI {
     const wall = g.target && g.target.wall;
     this.dom.tierTag.textContent = wall ? `${tier.kr} · 벽` : tier.kr;
     this.dom.tierTag.style.color = wall ? '#ff8a5c' : '';
+    // 다음 벽까지 — 언제 큰 보상이 오는지 미리 보인다
+    const next = BASE.wallRounds.find((r) => r > g.round);
+    if (this.dom.nextWall) {
+      this.dom.nextWall.textContent = wall ? '벽 돌파 중' : next ? `다음 벽 ${next - g.round}라운드` : '심연';
+      this.dom.nextWall.classList.toggle('wall', !!wall || (next && next - g.round <= 1));
+    }
     this.dom.timeText.textContent = g.timeLeft.toFixed(1) + '초';
     const frac = g.timeFrac;
     this.dom.timeBar.style.width = (frac * 100).toFixed(1) + '%';
@@ -286,6 +318,17 @@ export class UI {
     this.dom.resGold.textContent = fmt(res.gold);
     this.dom.resBest.classList.toggle('hidden', !res.best);
     this.dom.labCoresRes.textContent = `코어 ${fmt(res.totalCores)}`;
+    if (this.dom.resSpare) {
+      this.dom.resSpare.innerHTML = res.spareCores > 0
+        ? `남은 골드 ${fmt(res.spareGold)} → 코어 <b>+${fmt(res.spareCores)}</b>`
+        : '';
+    }
+    if (this.dom.resHint) {
+      const relicsLeft = RELICS.length - this.game.save.relics.length;
+      this.dom.resHint.textContent = this.game.save.cores >= BASE.relicDraw && relicsLeft > 0
+        ? `코어가 ${fmt(this.game.save.cores)} 있다 — 강화에서 유물을 뽑고 다시 도전한다`
+        : res.best ? '최고 기록이다. 한 라운드 더 깊이 가 본다' : '다시 도전하면 더 깊이 간다';
+    }
     const loot = [];
     loot.push(`<span class="loot"><i>❖</i>보유 코어 ${fmt(res.totalCores)}</span>`);
     loot.push(`<span class="loot"><i>❂</i>환생 ${res.rebirths}회${res.autoRebirth ? ` (+${fmt(res.autoRebirth)} 코어)` : ''}</span>`);
@@ -370,20 +413,30 @@ export class UI {
     this.dom.labHint.textContent = inRun
       ? '노드를 누르면 지금 든 골드로 바로 켜진다'
       : '출격하면 번 골드로 별을 켤 수 있다';
+    // 안쪽 고리 5개 · 바깥 고리 나머지. 노드가 서로 겹치지 않게 두 겹으로 나눈다.
+    const INNER = 5;
     const nodes = STARS.map((n, i) => {
-      const ang = (-90 + (i / STARS.length) * 360) * (Math.PI / 180);
-      const rr = 40 + (i % 2 ? 4 : 0);
-      return { n, x: 50 + Math.cos(ang) * rr, y: 50 + Math.sin(ang) * rr };
+      const inner = i < INNER;
+      const k = inner ? i : i - INNER;
+      const count = inner ? INNER : STARS.length - INNER;
+      const rr = inner ? 22 : 43;
+      const ang = ((-90 + (k / count) * 360 + (inner ? 18 : 0)) * Math.PI) / 180;
+      return { n, inner, x: 50 + Math.cos(ang) * rr, y: 50 + Math.sin(ang) * rr, k, count };
     });
+    const ring = (r) => `<circle class="ring-line" cx="50" cy="50" r="${r}" stroke-dasharray="1.2 2.4"/>`;
     const svgLines = nodes.map((a, i) => {
-      const b = nodes[(i + 1) % nodes.length];
-      const lv = g.starLevel(a.n.id);
-      const on = lv > 0;
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on ? 'rgba(255,190,100,0.34)' : 'rgba(150,180,210,0.1)'}" stroke-width="0.3"/>`;
+      const same = nodes.filter((b) => b.inner === a.inner);
+      const j = same.indexOf(a);
+      const b = same[(j + 1) % same.length];
+      const on = g.starLevel(a.n.id) > 0 || g.starLevel(b.n.id) > 0;
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on ? 'rgba(255,190,100,0.32)' : 'rgba(150,180,210,0.09)'}" stroke-width="0.28"/>`;
     }).join('');
     const html = `
       <div class="stars-wrap">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none">${svgLines}</svg>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          ${ring(43)}${ring(22)}
+          ${svgLines}
+        </svg>
         ${nodes.map(({ n, x, y }) => {
           const lv = g.starLevel(n.id);
           const maxed = lv >= n.max;
@@ -579,6 +632,96 @@ export class UI {
     if (this.game.mode !== 'run') return;
     this.game.paused = true;
     this.dom.pause.classList.remove('hidden');
+    this.syncToggles();
+  }
+
+  syncToggles() {
+    if (this.dom.btnSound) {
+      this.dom.btnSound.textContent = this.game.save.muted ? '소리 · 꺼짐' : '소리 · 켜짐';
+      this.dom.btnSound.classList.toggle('on', !this.game.save.muted);
+    }
+    if (this.dom.btnReduce) {
+      this.dom.btnReduce.textContent = this.game.save.reduced ? '화면 연출 · 약하게' : '화면 연출 · 보통';
+      this.dom.btnReduce.classList.toggle('on', !!this.game.save.reduced);
+    }
+  }
+
+  // ───────────────────────────────────────────── 도감 · 기록
+  openCodex() {
+    this.dom.title.classList.add('hidden');
+    this.dom.codex.classList.remove('hidden');
+    this.renderCodex();
+    this.audio.ui();
+  }
+
+  isCodexOpen() { return !this.dom.codex.classList.contains('hidden'); }
+
+  closeCodex() {
+    this.dom.codex.classList.add('hidden');
+    if (this.game.mode === 'title') this.dom.title.classList.remove('hidden');
+    this.renderTitleMeta();
+  }
+
+  renderCodex() {
+    const s = this.game.save;
+    const seen = s.seenTiers || {};
+    const cleared = s.best.round || 0;
+    const roman = { rubble: '◈', vault: '▣', fusor: '⌁', obsidian: '⬣', monolith: '✧' };
+    const desc = {
+      rubble: '부서진 잔해가 굴러다니는 바닥. 처음 배우는 곳.',
+      vault: '증기와 쇠 냄새. 안쪽에서 빛이 새는 거대한 금고.',
+      fusor: '궤도를 도는 고리와 푸른 플라스마. 단단한 합금.',
+      obsidian: '표면을 타고 용암이 흐르는 흑요석 거신.',
+      monolith: '끝을 알 수 없는 비석. 별이 안에서 돈다.',
+    };
+    const cards = TIERS.map((t) => {
+      const open = !!seen[t.id] || cleared >= t.from;
+      const clean = cleared >= t.to || (t.to > 900 && cleared >= 51);
+      return `<div class="tier-card ${open ? 'cleared' : 'locked'}">
+        <span class="tc-glyph" style="color:${t.accent}">${roman[t.id] || '◈'}</span>
+        <span class="tc-name">${open ? t.kr : '???'}</span>
+        <span class="tc-range">${open ? `${t.from} ~ ${t.to > 900 ? '∞' : t.to} 라운드` : '아직 만나지 않았다'}</span>
+        <span class="tc-desc">${open ? desc[t.id] : '더 깊이 가면 만난다'}</span>
+        <span class="tc-mark">${clean ? '돌파 완료' : open ? '조우함' : '잠김'}</span>
+      </div>`;
+    }).join('');
+    this.dom.codexSum.innerHTML = `
+      <div><span>최고 라운드</span><b>${cleared}</b></div>
+      <div><span>총 도전</span><b>${fmt(s.runs || 0)}</b></div>
+      <div><span>환생</span><b>${fmt(s.rebirths || 0)}</b></div>
+      <div><span>누적 피해</span><b>${fmt(s.totalDamage || 0)}</b></div>
+      <div><span>유물</span><b>${s.relics.length} / ${RELICS.length}</b></div>
+      <div><span>최장 생존</span><b>${(s.bestTime || 0).toFixed(1)}초</b></div>`;
+    this.dom.codexBody.innerHTML = `
+      <div class="tier-row">${cards}</div>
+      <div class="codex-note">벽 보스는 <b>10 · 20 · 35 · 50 · 60 라운드</b> — 처음 부수면 칩셋과 코어를 크게 준다.<br>
+      50라운드를 넘기면 <b>심연</b>이 이어진다. 5라운드마다 각성 보상이 따라온다.</div>`;
+  }
+
+  // ───────────────────────────────────────────── 초보 안내
+  coachFor() {
+    const g = this.game;
+    const s = g.save;
+    if (!s.tutorial) return null;
+    if (g.mode !== 'run' && g.mode !== 'break') return null;
+    const step = s.tutorialStep || 0;
+    if (step === 0) return '보스를 <b>가로질러</b> 길게 그으면 크게 벤다';
+    if (step === 1 && g.gold >= 40) return '<b>Tab</b> — 번 골드로 별을 켜면 즉시 강해진다';
+    if (step === 2 && s.cores >= BASE.relicDraw) return '<b>Tab · 유물</b> — 코어로 영구 유물을 뽑는다';
+    return null;
+  }
+
+  syncCoach() {
+    const txt = this.coachFor();
+    if (!txt) {
+      if (this.coachKey) { this.dom.coach.classList.add('hidden'); this.coachKey = ''; }
+      return;
+    }
+    if (txt !== this.coachKey) {
+      this.dom.coachTxt.innerHTML = txt;
+      this.dom.coach.classList.remove('hidden');
+      this.coachKey = txt;
+    }
   }
   closePause() {
     this.game.paused = false;
@@ -599,6 +742,7 @@ export class UI {
       this.dom.hud.classList.remove('hidden');
       this.syncHud();
     }
+    this.syncCoach();
     if (g.mode !== this.lastMode) {
       this.onMode(g.mode);
       this.lastMode = g.mode;
@@ -658,9 +802,28 @@ export class UI {
         case 'relic':
           this.toast(`유물 · ${ev.relic.kr}`, 2000);
           this.audio.relic();
+          if ((this.game.save.tutorialStep || 0) <= 2) {
+            this.game.save.tutorialStep = 3;
+            this.game.saveGame();
+          }
           break;
         case 'chip':
           this.toast(`칩셋 · ${LINK_BY_ID[ev.id] ? LINK_BY_ID[ev.id].kr : ''}`, 2000);
+          break;
+        case 'cut':
+          if ((this.game.save.tutorialStep || 0) === 0) {
+            this.game.save.tutorialStep = 1;
+            this.game.saveGame();
+          }
+          break;
+        case 'starBuy':
+          if ((this.game.save.tutorialStep || 0) <= 1) {
+            this.game.save.tutorialStep = 2;
+            this.game.saveGame();
+          }
+          break;
+        case 'awaken':
+          this.showBanner(`심연 ${ev.level}각성`, `코어 +${fmt(ev.amount)}`, 1200);
           break;
         default:
           break;

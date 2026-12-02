@@ -17,7 +17,7 @@ import {
   CONTRACTS, CONTRACT_BY_ID, WEAPON_ORDER, ORBITAL, WEAPONS,
   weaponDps, totalDps, runTimeMax, targetMaxHp, bossValue, tierForRound,
   coreGain, relicSlots, rebirthCores, CONTRACTS_UNLOCK_ROUND,
-} from '../src/config.js?v=20261203v2b';
+} from '../src/config.js?v=20261203v3';
 
 const ARGS = typeof process !== 'undefined' ? process.argv : [];
 const VERBOSE = ARGS.includes('--verbose');
@@ -192,7 +192,7 @@ export function simulate(opts = {}) {
     if (!first50 && row.round >= 50) first50 = { ...row, clock: clock - r.runtime };
     if (!first60 && row.round >= 60) first60 = { ...row, clock: clock - r.runtime };
     if (verbose) {
-      console.log(`run ${String(run).padStart(3)} | R${String(row.round).padStart(2)} | ${(clock / 60).toFixed(1).padStart(6)}분 | 런 ${r.runtime.toFixed(1)}초 | 코어 ${row.cores} | 환생 ${row.rebirths} | 유물 ${row.relics}/12 | 배선 ${row.links}/6`);
+      console.log(`run ${String(run).padStart(3)} | R${String(row.round).padStart(2)} | ${(clock / 60).toFixed(1).padStart(6)}분 | 런 ${r.runtime.toFixed(1)}초 | 코어 ${row.cores} | 환생 ${row.rebirths} | 유물 ${row.relics}/${RELICS.length} | 배선 ${row.links}/6`);
     }
     if (row.round >= capRound) break;
   }
@@ -207,7 +207,7 @@ function report(res) {
   console.log(`총 런 수        : ${res.run}회 (평균 ${avg.toFixed(1)}초)`);
   console.log(`R50 첫 돌파     : ${res.first50 ? `${(res.first50.clock / 60).toFixed(1)}분 (${Math.floor(res.first50.clock / 3600)}시간 ${Math.round((res.first50.clock / 60) % 60)}분) · ${res.first50.run}번째 판` : '미달'}`);
   console.log(`R60 첫 돌파     : ${res.first60 ? `${(res.first60.clock / 60).toFixed(1)}분 (${Math.floor(res.first60.clock / 3600)}시간 ${Math.round((res.first60.clock / 60) % 60)}분) · ${res.first60.run}번째 판` : '미달'}`);
-  console.log(`최종            : R${g.round} · 환생 ${g.save.rebirths}회 · 유물 ${g.save.relics.length}/12 · 배선 ${g.save.links.length}/6 · 코어 ${g.save.cores}`);
+  console.log(`최종            : R${g.round} · 환생 ${g.save.rebirths}회 · 유물 ${g.save.relics.length}/${RELICS.length} · 배선 ${g.save.links.length}/6 · 코어 ${g.save.cores}`);
   console.log(`한 판 제한시간  : ${runTimeMax(g.stats, g.save).toFixed(1)}초 (최대 40초)`);
   console.log('');
   console.log('구간 타임라인');

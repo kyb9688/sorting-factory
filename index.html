@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=IBM+Plex+Sans+KR:wght@300;400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261203v2b" />
+<link rel="stylesheet" href="./styles.css?v=20261203v3" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307080b'/%3E%3Cpath d='M32 8 L50 20 L46 52 L18 52 L14 20 Z' fill='%23293240' stroke='%23ffd98a' stroke-width='2'/%3E%3Cpath d='M32 16 L38 34 L34 46 L26 40 L28 28 Z' fill='none' stroke='%235fe6ff' stroke-width='1.6'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -27,6 +27,7 @@
         <span class="k">라운드</span>
         <b id="roundNum">1</b>
         <em id="tierTag">잔해 덩어리</em>
+        <span class="next-wall" id="nextWall"></span>
       </div>
       <div class="cap timer" id="timerCap">
         <span class="k">남은 시간</span>
@@ -58,6 +59,8 @@
         <span><b>Esc</b> 멈춤</span>
         <i></i>
         <span><b>M</b> 소리</span>
+        <i></i>
+        <span><b>휠</b> 무기</span>
       </div>
     </div>
   </div>
@@ -71,6 +74,7 @@
       <div class="title-actions">
         <button id="btnStart" class="big-btn"><span>출격</span><i>엔터</i></button>
         <button id="btnLabTitle" class="ghost-btn"><span>강화</span><i id="titleCores">코어 0</i></button>
+        <button id="btnCodex" class="ghost-btn"><span>도감</span><i>기록</i></button>
       </div>
       <div class="record" id="titleRecord">최고 기록 · 0라운드</div>
       <div class="controls">
@@ -88,7 +92,8 @@
       <div class="res-k">결산</div>
       <div class="res-round"><span>도달 라운드</span><b id="resRound">0</b></div>
       <div class="res-best hidden" id="resBest">최고 기록 갱신!</div>
-      <div class="res-reward"><i>❖</i><b id="resCores">0</b><span>코어</span></div>
+      <div class="res-reward"><i>❖</i><b id="resCores">0</b><span>코어 획득</span></div>
+      <div class="res-spare" id="resSpare"></div>
       <div class="res-stats">
         <div><span>누적 피해</span><b id="resDamage">0</b></div>
         <div><span>치명타</span><b id="resCrits">0</b></div>
@@ -96,6 +101,7 @@
         <div><span>번 골드</span><b id="resGold">0</b></div>
       </div>
       <div class="res-loot" id="resLoot"></div>
+      <div class="res-hint" id="resHint">코어로 유물을 뽑고, 다음 판은 더 깊이 간다</div>
       <div class="res-actions">
         <button id="btnLab" class="ghost-btn"><span>강화</span><i id="labCoresRes">코어 0</i></button>
         <button id="btnRetry" class="big-btn"><span>다시 도전</span><i>엔터</i></button>
@@ -126,6 +132,21 @@
     </div>
   </section>
 
+  <!-- ══════════ 도감 · 기록 ══════════ -->
+  <section id="codex" class="overlay codex hidden">
+    <div class="codex-wrap">
+      <header class="codex-head">
+        <div>
+          <div class="lh-k">도감</div>
+          <h2>부순 것들</h2>
+        </div>
+        <div class="codex-sum" id="codexSum"></div>
+        <button id="btnCodexClose" class="ghost-btn"><span>닫기</span><i>Esc</i></button>
+      </header>
+      <div class="codex-body" id="codexBody"></div>
+    </div>
+  </section>
+
   <!-- ══════════ 일시정지 ══════════ -->
   <section id="pause" class="overlay pause hidden">
     <div class="pause-wrap">
@@ -135,15 +156,23 @@
         <button id="btnResume" class="big-btn"><span>계속</span><i>Esc</i></button>
         <button id="btnQuit" class="ghost-btn"><span>포기하고 결산</span><i>Q</i></button>
       </div>
+      <div class="pause-toggles">
+        <button id="btnSound" class="toggle-btn">소리 · 켜짐</button>
+        <button id="btnReduce" class="toggle-btn">화면 연출 · 보통</button>
+      </div>
       <div class="pause-note">포기해도 코어는 남는다.</div>
     </div>
   </section>
 
+  <div id="coach" class="coach hidden">
+    <span class="coach-txt" id="coachTxt"></span>
+    <button id="btnCoachClose" class="coach-x">알겠다</button>
+  </div>
   <div id="tip" class="tip hidden"></div>
   <div id="banner" class="banner hidden"><b id="bannerMain"></b><span id="bannerSub"></span></div>
   <div id="toast" class="toast hidden"></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261203v2b"></script>
+<script type="module" src="./src/main.js?v=20261203v3"></script>
 </body>
 </html>
