@@ -373,7 +373,8 @@ export class MonolithBreaker {
       return 0;
     }
     // 몸통을 완전히 가로질러 반대편으로 나간 순간에만 벤다.
-    const exited = !this.hitTest(x2, y2, 1.02);
+    // chord()가 1.06 타원을 쓰므로 exited도 1.08 기준으로 맞춰 진입 직후 스침으로 끊기지 않게 한다.
+    const exited = !this.hitTest(x2, y2, 1.08);
     if (!exited && !c.through) return 0;
     return this.cut(c);
   }

@@ -960,18 +960,18 @@ export function buildBoss3D(THREE, tier, seed, rng) {
     const data = monolithData(r);
     const geo = trackGeo(dataToGeometry(THREE, data, true));
     const monoMat = trackMat(new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#271e4c'),
+      color: new THREE.Color('#221a42'),
       map: maps.map,
       normalMap: maps.normalMap,
       normalScale: new THREE.Vector2(1.15, 1.15),
       roughnessMap: maps.roughnessMap,
-      roughness: 0.28,
-      metalness: 0.48,
-      clearcoat: 0.7,
-      clearcoatRoughness: 0.16,
-      emissive: new THREE.Color('#a88dff'),
+      roughness: 0.46,
+      metalness: 0.34,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.3,
+      emissive: new THREE.Color('#9578f5'),
       emissiveMap: maps.emissiveMap,
-      emissiveIntensity: 1.4,
+      emissiveIntensity: 0.85,
       flatShading: true,
     }));
     hitMesh = new THREE.Mesh(geo, monoMat);
@@ -979,12 +979,12 @@ export function buildBoss3D(THREE, tier, seed, rng) {
     hitMesh.receiveShadow = true;
     group.add(hitMesh);
 
-    const apexGeo = trackGeo(new THREE.OctahedronGeometry(0.14, 0));
+    const apexGeo = trackGeo(new THREE.OctahedronGeometry(0.13, 0));
     const apexMat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#ffffff'),
-      emissive: new THREE.Color('#cbbaff'),
-      emissiveIntensity: 2.2,
-      roughness: 0.08,
+      color: new THREE.Color('#e8e0ff'),
+      emissive: new THREE.Color('#a890ff'),
+      emissiveIntensity: 1.25,
+      roughness: 0.14,
     }));
     innerCore = new THREE.Mesh(apexGeo, apexMat);
     innerCore.position.set(0, 1.38, 0);

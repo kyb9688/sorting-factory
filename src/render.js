@@ -88,9 +88,9 @@ const CinematicFXShader = {
         col += feverCol * edge * uFever * pulse * 0.42;
       }
 
-      // 타격/파괴 순간 플래시 (과노출 없이 타격감만 강조)
+      // 타격/파괴 순간 플래시 (과노출/백화 방지)
       if (uFlash > 0.001) {
-        col += vec3(1.0, 0.94, 0.84) * uFlash * 0.18;
+        col += vec3(1.0, 0.94, 0.84) * uFlash * 0.12;
       }
 
       // 스튜디오 비네트
@@ -365,7 +365,7 @@ export class Renderer {
     this.gl = renderer;
     this.isWebGL2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.16;
+    renderer.toneMappingExposure = 1.0;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.localClippingEnabled = true;
     renderer.shadowMap.enabled = true;
@@ -388,7 +388,7 @@ export class Renderer {
     const roomEnv = new RoomEnvironment();
     this.envRT = pmrem.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.85;
+    this.scene.environmentIntensity = 0.6;
     roomEnv.dispose();
     pmrem.dispose();
 
@@ -401,7 +401,7 @@ export class Renderer {
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
 
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(640, 360), 0.48, 0.42, 0.88);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(640, 360), 0.28, 0.35, 0.95);
     this.composer.addPass(this.bloomPass);
 
     this.fxPass = new ShaderPass(CinematicFXShader);
@@ -444,7 +444,7 @@ export class Renderer {
     this.scene.add(this.hemiLight);
 
     // 위에서 내리쬐는 메인 스포트라이트 (그림자 투사)
-    this.spotLight = new THREE.SpotLight('#e8f2ff', 52, 24, Math.PI * 0.24, 0.62, 1.45);
+    this.spotLight = new THREE.SpotLight('#e8f2ff', 36, 24, Math.PI * 0.24, 0.65, 1.5);
     this.spotLight.position.set(0, 6.2, 2.2);
     this.spotLight.castShadow = true;
     this.spotLight.shadow.mapSize.set(1024, 1024);
@@ -454,12 +454,12 @@ export class Renderer {
     this.scene.add(this.spotLight.target);
 
     // 전면 좌상단 키 라이트 (다면체 입체감)
-    this.keyLight = new THREE.DirectionalLight('#fff2df', 1.45);
+    this.keyLight = new THREE.DirectionalLight('#fff2df', 1.12);
     this.keyLight.position.set(-4.2, 4.6, 5.5);
     this.scene.add(this.keyLight);
 
     // 티어별 배후 림 라이트
-    this.rimLight = new THREE.PointLight('#8ab8e8', 22, 14, 1.5);
+    this.rimLight = new THREE.PointLight('#8ab8e8', 16, 14, 1.5);
     this.rimLight.position.set(2.4, 1.2, -3.2);
     this.scene.add(this.rimLight);
 
@@ -1030,44 +1030,80 @@ export class Renderer {
     cGrp.position.copy(pos);
     cGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
 
-    // 삐죽삐죽한 탄화 테두리 (분화구 외벽)
-    const rimGeo = new THREE.TorusGeometry(radius, radius * 0.24, 6, 12);
-    const rPos = rimGeo.attributes.position;
-    for (let i = 0; i < rPos.count; i++) {
-      const k = 0.85 + Math.sin(i * 7.3) * 0.22;
-      rPos.setXYZ(i, rPos.getX(i) * k, rPos.getY(i) * k, rPos.getZ(i) * (0.7 + Math.cos(i * 5.1) * 0.35));
+    // 오목 음영 + 내부 균열 발광 프로시저럴 텍스처 (볼록한 원판 대신 깊게 패인 동굴/균열감)
+    const cCan = document.createElement('canvas');
+    cCan.width = 128; cCan.height = 128;
+    const cc = cCan.getContext('2d');
+    const cx = 64, cy = 64;
+    // 외곽 오목 그림자 (표면으로 부드럽게 녹아듦)
+    const ao = cc.createRadialGradient(cx, cy, 18, cx, cy, 62);
+    ao.addColorStop(0, 'rgba(2,2,4,0.98)');
+    ao.addColorStop(0.55, 'rgba(6,4,6,0.92)');
+    ao.addColorStop(0.82, 'rgba(14,10,12,0.45)');
+    ao.addColorStop(1, 'rgba(0,0,0,0)');
+    cc.fillStyle = ao;
+    cc.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      const rr = 52 + Math.sin(i * 3.7 + pos.x * 9) * 9;
+      if (i === 0) cc.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+      else cc.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
     }
-    rimGeo.computeVertexNormals();
-    const rimMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#141114'),
-      roughness: 0.92,
-      metalness: 0.15,
-      flatShading: true,
-    });
-    const rim = new THREE.Mesh(rimGeo, rimMat);
-    rim.position.z = 0.012;
+    cc.closePath();
+    cc.fill();
 
-    // 깊게 꺼진 내부 어둠
-    const pitGeo = new THREE.CircleGeometry(radius * 0.92, 12);
-    const pitMat = new THREE.MeshBasicMaterial({ color: '#030204' });
-    const pit = new THREE.Mesh(pitGeo, pitMat);
-    pit.position.z = 0.016;
+    // 깊은 구멍 안쪽의 어두운 틈
+    const pit = cc.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, 38);
+    pit.addColorStop(0, '#010102');
+    pit.addColorStop(0.75, '#070508');
+    pit.addColorStop(1, 'rgba(0,0,0,0)');
+    cc.fillStyle = pit;
+    cc.beginPath(); cc.arc(cx, cy, 38, 0, TAU); cc.fill();
 
-    // 내부에서 새어 나오는 용융 코어 발광
-    const lavaGeo = new THREE.CircleGeometry(radius * 0.56, 12);
-    const lavaMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(tier.shape === 'sphere' ? '#6fe9ff' : tier.shape === 'monolith' ? '#c5b0ff' : '#ff7b29'),
+    const craterTex = new THREE.CanvasTexture(cCan);
+    craterTex.colorSpace = THREE.SRGBColorSpace;
+
+    // 1) 표면에 밀착된 오목 음영 데칼 (polygonOffset으로 Z-fighting 방지)
+    const cavityGeo = new THREE.PlaneGeometry(radius * 2.5, radius * 2.5);
+    const cavityMat = new THREE.MeshBasicMaterial({
+      map: craterTex,
       transparent: true,
-      opacity: 0.92,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const cavity = new THREE.Mesh(cavityGeo, cavityMat);
+    cavity.position.z = 0.004;
+
+    // 2) 안쪽으로 패인 원뿔형 깊은 어둠 + 바닥 용융 불씨 (BackSide로 오목한 3D 깊이감 형성)
+    const pitGeo = new THREE.ConeGeometry(radius * 0.68, radius * 0.62, 10, 1, true);
+    pitGeo.rotateX(Math.PI / 2);
+    const pitMat = new THREE.MeshBasicMaterial({
+      color: '#030205',
+      side: THREE.BackSide,
+    });
+    const pitMesh = new THREE.Mesh(pitGeo, pitMat);
+    pitMesh.position.z = -radius * 0.26;
+
+    // 3) 구멍 심부에서 은은하게 새어 나오는 내부 발광 (볼록하지 않고 중심부만 어둡게 타오름)
+    const lavaGeo = new THREE.CircleGeometry(radius * 0.36, 10);
+    const lavaMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(tier.shape === 'sphere' ? '#3ac8e8' : tier.shape === 'monolith' ? '#8c72e8' : '#e05818'),
+      transparent: true,
+      opacity: 0.72,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     });
     const lava = new THREE.Mesh(lavaGeo, lavaMat);
-    lava.position.z = 0.022;
+    lava.position.z = 0.006;
 
-    cGrp.add(rim, pit, lava);
+    cGrp.add(pitMesh, cavity, lava);
     this.craterGroup.add(cGrp);
-    this.craters3D.push({ grp: cGrp, lavaMat, geos: [rimGeo, pitGeo, lavaGeo], mats: [rimMat, pitMat, lavaMat] });
+    this.craters3D.push({ grp: cGrp, lavaMat, geos: [cavityGeo, pitGeo, lavaGeo], mats: [cavityMat, pitMat, lavaMat, craterTex] });
   }
 
   detachArmorPlate(plateInfo, game) {
@@ -1307,8 +1343,8 @@ export class Renderer {
 
     // 동적 임팩트 라이트 번쩍임
     this.impactLight.position.set(wp.x, wp.y, wp.z + 1.1);
-    this.impactLight.color.set(ev.crit ? '#fff1cc' : tier.accent || '#ffcf8a');
-    this.impactLight.intensity = ev.crit || ev.heavy ? 36 : 18;
+    this.impactLight.color.set(ev.crit ? '#ffe8b8' : tier.accent || '#ffcf8a');
+    this.impactLight.intensity = ev.crit || ev.heavy ? 18 : 10;
 
     const heavy = ev.heavy || ev.crit;
     const count = ev.proc ? 5 : ev.weapon === 'hammer' ? 24 : ev.weapon === 'drill' ? 6 : ev.weapon === 'orbital' ? 7 : 14;
@@ -1817,16 +1853,16 @@ export class Renderer {
         }
       }
 
-      // 피격 플래시 · 파괴 임계 발광
-      const baseEm = tier.shape === 'crystal' ? 1.0 + dmgHeat * 2.1
-        : tier.shape === 'monolith' ? 1.25 + dmgHeat * 1.35 + Math.sin(this.t * 2.0) * 0.2
-          : tier.shape === 'sphere' ? 1.1 + dmgHeat * 1.5
-            : tier.shape === 'vault' ? 0.35 + dmgHeat * 1.25
-              : dmgHeat * 0.45;
+      // 피격 플래시 · 파괴 임계 발광 (백화 방지 상한)
+      const baseEm = tier.shape === 'crystal' ? 0.9 + dmgHeat * 1.4
+        : tier.shape === 'monolith' ? 0.72 + dmgHeat * 0.65 + Math.sin(this.t * 2.0) * 0.1
+          : tier.shape === 'sphere' ? 0.85 + dmgHeat * 1.0
+            : tier.shape === 'vault' ? 0.28 + dmgHeat * 0.72
+              : dmgHeat * 0.35;
       if (this.boss3D.hitMesh && this.boss3D.hitMesh.material) {
         const m = this.boss3D.hitMesh.material;
         if ('emissiveIntensity' in m) {
-          m.emissiveIntensity = baseEm + flash * 1.65;
+          m.emissiveIntensity = baseEm + flash * 0.95;
         }
       }
       // 분화구 용암 코어 박동
@@ -1866,7 +1902,7 @@ export class Renderer {
       const gone = Math.max(0, Math.min(8, (wt.stage | 0) * 1));
       this.wallSegs.forEach((seg, i) => {
         seg.visible = i >= gone;
-        seg.material.emissiveIntensity = 1.6 + phase * 1.1 + Math.sin(this.t * 6 + i) * 0.35;
+        seg.material.emissiveIntensity = 1.05 + phase * 0.45 + Math.sin(this.t * 6 + i) * 0.2;
         seg.material.emissive.set(phase >= 2 ? '#ff3a1f' : phase >= 1 ? '#ff6428' : '#ff8a4c');
       });
     } else {
@@ -2179,13 +2215,13 @@ export class Renderer {
     this.chroma = Math.max(0, this.chroma - dt * 0.055);
     this.flash = Math.max(0, this.flash - dt * 2.8);
 
-    // 타이틀 키 아트 노출 상향 (v4 8b86e7e 계승)
-    const targetExp = title ? 1.42 : (game.feverOn ? 1.28 : 1.16);
+    // 타이틀 키 아트 노출 상향 (백화 없이 선명한 대비 유지)
+    const targetExp = title ? 1.18 : (game.feverOn ? 1.06 : 1.0);
     this.gl.toneMappingExposure = lerp(this.gl.toneMappingExposure, targetExp, Math.min(1, dt * 6));
 
-    // 블룸 강도 (피버/격노 시 살짝 상승)
-    const phaseBoost = game.target && game.target.wall ? (game.target.phase || 0) * 0.09 : 0;
-    this.bloomPass.strength = 0.46 + (game.feverOn ? 0.18 : 0) + phaseBoost;
+    // 블룸 강도 (R51 공허·R20 격노 백화 방지)
+    const phaseBoost = game.target && game.target.wall ? (game.target.phase || 0) * 0.04 : 0;
+    this.bloomPass.strength = 0.26 + (game.feverOn ? 0.12 : 0) + phaseBoost;
 
     // PostFX 셰이더 유니폼
     const feverChroma = game.feverOn ? 0.0018 * calm : 0;
