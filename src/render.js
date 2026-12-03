@@ -14,8 +14,8 @@ import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 
-import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v4';
-import { buildBoss3D } from './solid.js?v=20261203v4';
+import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v5';
+import { buildBoss3D } from './solid.js?v=20261203v5';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1388,15 +1388,21 @@ export class Renderer {
   }
 
   addSlam(ev, game) {
-    this.spawnRing3D(ev.x, ev.y, 0.15, 2.0, 0.44, '#ffd28a', 0.052);
-    this.shake = Math.min(2.2, this.shake + (ev.hit ? 1.1 : 0.35));
+    // 2번 무기 '연속 찌르기' — 둔기 원형 대신 날카로운 시안-골드 관통 찌르기 궤적 + 충격파
+    const ang = (Math.random() - 0.5) * 1.1 - 0.4;
+    const len = ev.hit ? 145 : 90;
+    const dx = Math.cos(ang) * len, dy = Math.sin(ang) * len;
+    this.spawnSlashRibbon3D(ev.x - dx, ev.y - dy, ev.x + dx, ev.y + dy, ev.hit ? 0.11 : 0.06, 0.24, '#22f3ff', false);
+    this.spawnSlashRibbon3D(ev.x - dx * 0.8, ev.y - dy * 0.8, ev.x + dx * 0.8, ev.y + dy * 0.8, 0.042, 0.2, '#fff5cc', false);
+    this.spawnRing3D(ev.x, ev.y, 0.14, ev.hit ? 1.65 : 0.95, 0.34, ev.hit ? '#ffd166' : '#7ff7ff', 0.036);
+    this.shake = Math.min(2.2, this.shake + (ev.hit ? 0.72 : 0.2));
     if (ev.hit) {
-      this.chroma = Math.min(0.008, this.chroma + 0.004);
-      this.zoom = Math.min(0.085, this.zoom + 0.032);
+      this.chroma = Math.min(0.008, this.chroma + 0.0032);
+      this.zoom = Math.min(0.085, this.zoom + 0.024);
       const p = this.screenToWorld(ev.x, ev.y, 0.55);
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 20; i++) {
         const a = Math.random() * TAU, sp = 2.5 + Math.random() * 6.5;
-        this.spawnSpark3D(p.x, p.y, p.z, Math.cos(a) * sp, Math.sin(a) * sp + 1.2, 1.5 + Math.random() * 3.5, '#ffd28a', 0.45);
+        this.spawnSpark3D(p.x, p.y, p.z, Math.cos(a) * sp, Math.sin(a) * sp + 1.1, 1.5 + Math.random() * 3.5, i % 2 ? '#22f3ff' : '#ffd166', 0.4);
       }
     }
   }
@@ -1694,8 +1700,17 @@ export class Renderer {
   }
 
   addProc(ev) {
-    const col = ev.kind === 'sear' ? '#ff9452' : ev.kind === 'vent' ? '#ffb86c' : '#7aeaff';
-    this.spawnRing3D(ev.x || this.cx, ev.y || this.cy, 0.14, 1.3, 0.34, col, 0.038);
+    const x = ev.x || this.cx, y = ev.y || this.cy;
+    if (ev.kind === 'afterimage' || ev.kind === 'aura') {
+      const a = Math.random() * Math.PI - Math.PI * 0.5;
+      const len = ev.kind === 'aura' ? 200 : 150;
+      const dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+      this.spawnSlashRibbon3D(x - dx, y - dy, x + dx, y + dy, 0.11, 0.3, ev.kind === 'aura' ? '#ffd166' : '#22f3ff', false);
+      this.spawnRing3D(x, y, 0.16, 1.55, 0.36, ev.kind === 'aura' ? '#ffd166' : '#7ff7ff', 0.036);
+      return;
+    }
+    const col = ev.kind === 'nova' ? '#ffd166' : ev.kind === 'sear' ? '#ff9452' : ev.kind === 'vent' ? '#ffb86c' : '#22f3ff';
+    this.spawnRing3D(x, y, 0.14, ev.kind === 'nova' ? 1.85 : 1.3, 0.36, col, 0.038);
   }
 
   // ─────────────────────────────────────────────── 3D 이펙트 생성 헬퍼
@@ -2077,11 +2092,12 @@ export class Renderer {
 
     this.beamFlare.position.copy(target);
     this.beamFlare.scale.setScalar(0.85 + heat * 1.15 + Math.sin(this.t * 45) * 0.18);
-    this.beamOuterMat.color.setRGB(1.0, 0.5 - heat * 0.25, 0.18);
+    // 차원 관통검: 시안 에너지 검기 → 고열 시 황금빛으로 과열
+    this.beamOuterMat.color.setRGB(lerp(0.13, 1.0, heat), lerp(0.95, 0.82, heat), lerp(1.0, 0.38, heat));
 
-    // 열선 스파크 방출
+    // 관통 검기 스파크 방출
     if (dt > 0 && Math.random() < 0.85) {
-      this.spawnSpark3D(target.x, target.y, target.z, (Math.random() - 0.5) * 4.5, 1.2 + Math.random() * 3.8, 1.5 + Math.random() * 2.5, '#ffcf9a', 0.35);
+      this.spawnSpark3D(target.x, target.y, target.z, (Math.random() - 0.5) * 4.5, 1.2 + Math.random() * 3.8, 1.5 + Math.random() * 2.5, heat > 0.5 ? '#ffd166' : '#22f3ff', 0.35);
     }
   }
 
@@ -2403,12 +2419,13 @@ export class Renderer {
     c.fillStyle = gr;
     c.beginPath(); c.arc(hx, hy, 28, 0, TAU); c.fill();
 
-    c.font = '600 20px "IBM Plex Sans KR", sans-serif';
-    c.fillStyle = 'rgba(225,240,255,0.86)';
+    c.font = '700 18px "IBM Plex Sans KR", sans-serif';
+    c.fillStyle = 'rgba(225,245,255,0.9)';
     c.textAlign = 'center';
-    c.shadowColor = 'rgba(0,0,0,0.9)';
+    c.shadowColor = 'rgba(0,0,0,0.92)';
     c.shadowBlur = 10;
-    c.fillText('보스를 가로질러 길게 긋는다', this.cx, this.cy + R * 0.78);
+    const hoverMode = !game.save || game.save.hoverAttack !== false;
+    c.fillText(hoverMode ? '클릭 없이 마우스로 보스를 가로질러 벤다' : '보스를 가로질러 길게 드래그해 벤다', this.cx, this.cy + R * 0.78);
     c.restore();
   }
 
@@ -2418,16 +2435,18 @@ export class Renderer {
     c.textAlign = 'center';
     for (const p of this.popups) {
       const a = clamp(p.life / p.max, 0, 1);
-      const punch = 1 + Math.max(0, (a - 0.82)) * 1.6;
-      const size = (p.core ? 30 : p.crit ? 34 : p.big ? 28 : p.gold ? 18 : 22) * (p.scale || 1) * punch;
-      c.globalAlpha = Math.min(1, a * 1.7);
-      c.font = `800 ${size.toFixed(1)}px "Space Grotesk", "IBM Plex Sans KR", sans-serif`;
-      const col = p.core ? '#7ff7ff' : p.gold ? '#ffd166' : p.crit ? '#fff1c4' : p.seal ? '#22f3ff' : '#eef6ff';
+      // 샤프하고 강렬한 치명타 오버슈트 팝 연출
+      const punch = a > 0.82 ? 1 + (a - 0.82) * (p.crit ? 3.2 : 1.8) : 1;
+      const size = (p.core ? 32 : p.crit ? 38 : p.big ? 30 : p.gold ? 18 : 23) * (p.scale || 1) * punch;
+      c.globalAlpha = Math.min(1, a * 1.85);
+      c.font = `700 ${size.toFixed(1)}px "Chakra Petch", "IBM Plex Sans KR", sans-serif`;
+      const col = p.core ? '#7ff7ff' : p.gold ? '#ffd166' : p.crit ? '#ffe17a' : p.seal ? '#22f3ff' : '#f4f9ff';
       c.lineJoin = 'miter';
-      c.shadowColor = p.crit ? 'rgba(255, 209, 102, 0.7)' : 'rgba(0,0,0,0.92)';
-      c.shadowBlur = p.crit ? 14 : 4;
-      c.lineWidth = Math.max(4, size * 0.2);
-      c.strokeStyle = 'rgba(4, 8, 16, 0.96)';
+      c.miterLimit = 2;
+      c.shadowColor = p.crit ? 'rgba(255, 209, 102, 0.85)' : p.seal ? 'rgba(34, 243, 255, 0.75)' : 'rgba(0,0,0,0.95)';
+      c.shadowBlur = p.crit ? 18 : p.seal ? 12 : 5;
+      c.lineWidth = Math.max(4.5, size * 0.21);
+      c.strokeStyle = 'rgba(4, 8, 16, 0.98)';
       c.strokeText(p.text, p.x, p.y);
       c.shadowBlur = 0;
       c.fillStyle = col;
@@ -2441,39 +2460,47 @@ export class Renderer {
     if (!p.x && !p.y) return;
     c.save();
     if (game.weapon === 'hammer') {
-      c.strokeStyle = 'rgba(255,200,130,0.9)';
-      c.lineWidth = 2;
-      c.beginPath(); c.arc(p.x, p.y, 16, 0, TAU); c.stroke();
-      c.strokeStyle = 'rgba(255,235,200,0.55)';
-      c.lineWidth = 1;
-      c.beginPath(); c.arc(p.x, p.y, 24, 0, TAU); c.stroke();
-      c.fillStyle = 'rgba(255,225,180,0.85)';
-      c.fillRect(p.x - 5, p.y - 5, 10, 10);
+      // 2번 검류: 연속 찌르기 — 예리한 시안-골드 마름모 찌르기 조준선
+      c.strokeStyle = 'rgba(34, 243, 255, 0.92)';
+      c.lineWidth = 1.8;
+      c.beginPath();
+      c.moveTo(p.x, p.y - 16); c.lineTo(p.x + 16, p.y);
+      c.lineTo(p.x, p.y + 16); c.lineTo(p.x - 16, p.y);
+      c.closePath();
+      c.stroke();
+      c.strokeStyle = 'rgba(255, 209, 102, 0.85)';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(p.x - 8, p.y); c.lineTo(p.x + 8, p.y);
+      c.moveTo(p.x, p.y - 8); c.lineTo(p.x, p.y + 8);
+      c.stroke();
     } else if (game.weapon === 'drill') {
+      // 3번 검류: 차원 관통검 — 시안→골드 수렴 검기 조준선
       const heat = clamp((game.heat || 0) / 2, 0, 1);
-      c.strokeStyle = `rgba(255,${150 - heat * 60},90,0.95)`;
-      c.lineWidth = 2;
-      c.beginPath(); c.arc(p.x, p.y, 6 + (1 - heat) * 10, 0, TAU); c.stroke();
-      c.strokeStyle = `rgba(255,240,200,${0.55 + heat * 0.4})`;
+      c.strokeStyle = heat > 0.5 ? 'rgba(255, 209, 102, 0.95)' : 'rgba(34, 243, 255, 0.95)';
+      c.lineWidth = 1.9;
+      c.beginPath(); c.arc(p.x, p.y, 7 + (1 - heat) * 10, 0, TAU); c.stroke();
+      c.strokeStyle = `rgba(255, 244, 208, ${0.6 + heat * 0.38})`;
       for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * TAU + this.t * 2;
+        const a = (i / 4) * TAU + this.t * 2.6;
         c.beginPath();
-        c.moveTo(p.x + Math.cos(a) * 14, p.y + Math.sin(a) * 14);
-        c.lineTo(p.x + Math.cos(a) * 22, p.y + Math.sin(a) * 22);
+        c.moveTo(p.x + Math.cos(a) * 13, p.y + Math.sin(a) * 13);
+        c.lineTo(p.x + Math.cos(a) * 23, p.y + Math.sin(a) * 23);
         c.stroke();
       }
     } else {
-      c.strokeStyle = 'rgba(205,240,255,0.92)';
-      c.lineWidth = 1.6;
+      // 1번 검류: 발도 참격 — 날카로운 시안 크로스 + 스와이프 궤적
+      c.strokeStyle = 'rgba(34, 243, 255, 0.95)';
+      c.lineWidth = 1.7;
       c.beginPath();
-      c.moveTo(p.x - 13, p.y); c.lineTo(p.x + 13, p.y);
-      c.moveTo(p.x, p.y - 13); c.lineTo(p.x, p.y + 13);
+      c.moveTo(p.x - 14, p.y); c.lineTo(p.x + 14, p.y);
+      c.moveTo(p.x, p.y - 14); c.lineTo(p.x, p.y + 14);
       c.stroke();
-      c.fillStyle = 'rgba(255,255,255,0.95)';
-      c.beginPath(); c.arc(p.x, p.y, 2.4, 0, TAU); c.fill();
+      c.fillStyle = '#ffffff';
+      c.beginPath(); c.arc(p.x, p.y, 2.5, 0, TAU); c.fill();
       if (game.stroke && game.stroke.len > 20) {
-        c.strokeStyle = 'rgba(160,225,255,0.45)';
-        c.lineWidth = 1.2;
+        c.strokeStyle = 'rgba(255, 209, 102, 0.55)';
+        c.lineWidth = 1.5;
         c.beginPath();
         c.moveTo(game.stroke.x1, game.stroke.y1);
         c.lineTo(game.stroke.x2, game.stroke.y2);

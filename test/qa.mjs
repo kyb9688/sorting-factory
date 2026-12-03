@@ -1,21 +1,24 @@
-// MONOLITH BREAKER — QA (v2)
+// MONOLITH BREAKER — QA (v5 · 이슈 #1 전면 개편)
 //
 //   node test/qa.mjs
 //
 // 실제 게임 코어를 그대로 검사한다. PASS 100% / FAIL 0 이 배포 조건.
 
 import {
-  BASE, HP, WALLS, TIERS, WEAPONS, WEAPON_ORDER, ORBITAL, STARS, STAR_BY_ID, starCost,
-  RELICS, RELIC_BY_ID, LINKS, LINK_BY_ID, CONTRACTS, CONTRACT_BY_ID, TABS, tabState,
+  BASE, HP, WALLS, TIERS, WEAPONS, WEAPON_ORDER, ORBITAL,
+  STARS, STAR_TIERS, STAR_BY_ID, starCost, starUnlocked, starReqText,
+  TRIPODS, TRIPOD_TIERS, tripodTierUnlocked,
+  RELICS, RELIC_BY_ID, relicDrawCost, relicSlotExpandCost,
+  LINKS, LINK_BY_ID, CONTRACTS, CONTRACT_BY_ID, TABS, tabState,
   SAVE_KEY, CACHE, VERSION,
   targetMaxHp, bossValue, coreGain, runTimeMax, rebirthCores, isWallRound, wallStep,
   tierForRound, tierIndex, weaponDps, totalDps, relicSlots, gridBoost,
   createSave, normalizeSave, serializableSave, loadSaveFrom, saveTo,
   fmt, fmtTime, clamp, mulberry32, CONTRACTS_UNLOCK_ROUND,
   MILESTONES, freshMilestones, bossSilhouette, popupScale, contractsUnlocked,
-} from '../src/config.js?v=20261203v4';
-import { buildMesh } from '../src/solid.js';
-import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v4';
+} from '../src/config.js?v=20261203v5';
+import { buildMesh } from '../src/solid.js?v=20261203v5';
+import { MonolithBreaker, chordInfo } from '../src/game.js?v=20261203v5';
 
 let pass = 0;
 const fails = [];
@@ -46,10 +49,13 @@ function iai(g) {
   const s = createSave();
   eq(s.v, 2, 'save: 새 세이브 버전 2');
   eq(s.cores, 0, 'save: 코어 0에서 시작');
+  eq(s.gold, 0, 'save: 골드 0에서 시작');
   eq(s.rebirths, 0, 'save: 환생 0');
   eq(s.best.round, 0, 'save: 최고 기록 0');
+  eq(s.muted, false, 'save: 기본 음소거 해제(muted=false)');
+  eq(s.hoverAttack, true, 'save: 기본 무클릭 마우스 스와이프(hoverAttack=true)');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 ssmonolith.steam.v2');
-  eq(CACHE, '20261203v4', 'save: 캐시버스터 20261203v4');
+  eq(CACHE, '20261203v5', 'save: 캐시버스터 20261203v5');
 
   const n = normalizeSave(null);
   eq(n.cores, 0, 'save: null 정규화');
@@ -94,7 +100,7 @@ function iai(g) {
 
   eq(runTimeMax({}, {}), 12, 'time: 기본 12초');
   eq(runTimeMax({ timeLv: 8, timeRelic: 2 }, { rebirths: 40 }), 36, 'time: 전부 모아도 36초 (40초 하드캡 이내)');
-  ok(runTimeMax({ timeLv: 8 }, {}) < 40, 'time: 별자리만으로는 40초 미만');
+  ok(runTimeMax({ timeLv: 8 }, {}) < 40, 'time: 기본 강화만으로는 40초 미만');
   eq(runTimeMax({ timeLv: 0 }, { rebirths: 20 }), 22, 'time: 환생 20회 +10초');
 
   eq(tierForRound(1).id, 'rubble', 'tier: R1 잔해');
@@ -104,32 +110,37 @@ function iai(g) {
   eq(tierIndex(TIERS[3]), 3, 'tier: 인덱스');
 }
 
-// ══════════════════════════════════ 3. 무기 · DPS
+// ══════════════════════════════════ 3. 검류 무기 4종 · DPS
 {
+  eq(WEAPONS.blade.kr, '발도 참격', 'weapon: 1번 발도 참격');
+  eq(WEAPONS.hammer.kr, '연속 찌르기', 'weapon: 2번 연속 찌르기');
+  eq(WEAPONS.drill.kr, '차원 관통검', 'weapon: 3번 차원 관통검');
+  eq(ORBITAL.kr, '비검 위성', 'weapon: 4번 비검 위성');
+
   const st = mk().stats;
   const p = 10 * st.powerMul;
   const b = weaponDps('blade', p, st);
   const h = weaponDps('hammer', p, st);
   const d = weaponDps('drill', p, st);
-  ok(b > 0 && h > 0 && d > 0, 'weapon: 세 계열 DPS 양수');
-  ok(Math.abs(b - h) / b < 0.45, 'weapon: 참격/타격 DPS 균형(45% 이내)');
-  ok(Math.abs(b - d) / b < 0.5, 'weapon: 참격/관통 DPS 균형(50% 이내)');
+  ok(b > 0 && h > 0 && d > 0, 'weapon: 세 검류 DPS 양수');
+  ok(Math.abs(b - h) / b < 0.45, 'weapon: 발도/찌르기 DPS 균형(45% 이내)');
+  ok(Math.abs(b - d) / b < 0.5, 'weapon: 발도/관통 DPS 균형(50% 이내)');
   ok(totalDps(p, st) >= Math.max(b, h, d), 'weapon: 표시 DPS는 최고 무기 기준');
   const g = mk();
   g.startRun();
-  eq(g.isUnlocked('blade'), true, 'weapon: 참격 R1 해금');
-  eq(g.isUnlocked('hammer'), false, 'weapon: 타격 R1 잠김');
+  eq(g.isUnlocked('blade'), true, 'weapon: 발도 참격 R1 해금');
+  eq(g.isUnlocked('hammer'), false, 'weapon: 연속 찌르기 R1 잠김');
   g.round = 4;
-  eq(g.isUnlocked('hammer'), true, 'weapon: 타격 R4 해금');
+  eq(g.isUnlocked('hammer'), true, 'weapon: 연속 찌르기 R4 해금');
   g.round = 8;
-  eq(g.isUnlocked('drill'), true, 'weapon: 관통 R8 해금');
+  eq(g.isUnlocked('drill'), true, 'weapon: 차원 관통검 R8 해금');
   eq(g.switchWeapon('blade'), true, 'weapon: 전환 성공');
   g.round = 1;
   eq(g.switchWeapon('hammer'), false, 'weapon: 잠긴 무기 전환 거부');
   g.round = 12;
   g.stats.orbitalBlades = 2;
   g.syncOrbitals();
-  eq(g.orbital.length, 2, 'orbital: R12 위성 2기');
+  eq(g.orbital.length, 2, 'orbital: R12 비검 위성 2기');
   eq(g.isUnlocked('orbital'), true, 'orbital: R12 해금');
 }
 
@@ -141,11 +152,9 @@ function iai(g) {
   const s = g.shape;
   const hp0 = g.target.hp;
 
-  // 몸통 안에서 짧게 비비기 — 아무 일도 없거나 미미하다
   g.slash(g.cx - 20, g.cy, g.cx + 20, g.cy);
   eq(g.target.hp, hp0, 'slash: 최소 길이 미만은 타격 없음');
 
-  // 몸통 안에서만 긴 획 (양끝이 안) — 손을 떼면 힘없는 상처
   g.cd.blade = 0;
   g.stroke = null;
   g.slash(g.cx - s.rx * 0.4, g.cy, g.cx + s.rx * 0.4, g.cy);
@@ -153,17 +162,13 @@ function iai(g) {
   const scratch = g.endStroke();
   ok(scratch > 0 && scratch < g.power * 0.9, 'slash: 안에서 긋는 비비기는 미미한 피해', `dmg=${scratch}`);
 
-  // 몸통을 완전히 관통하는 일섬 — 나가는 순간 확정 치명타
   g.cd.blade = 0;
   g.stroke = null;
   const iaiDmg = iai(g);
   ok(iaiDmg > g.power * 2, 'slash: 관통 일섬은 큰 피해', `dmg=${iaiDmg}`);
   ok(g.crits >= 1, 'slash: 일섬은 확정 치명타');
-
-  // 관통 > 비비기 (최소 5배)
   ok(iaiDmg > scratch * 5, 'slash: 관통이 비비기보다 최소 5배', `${iaiDmg} vs ${scratch}`);
 
-  // 쿨다운 — 같은 순간 두 번은 안 나간다
   g.cd.blade = 0;
   iai(g);
   const before = g.target.hp;
@@ -191,12 +196,12 @@ function iai(g) {
   eq(g.hits, 1, 'damage: 타격 수');
 
   g.gold = 0;
+  g.save.gold = 0;
   g.stats.goldMul = 2;
   g.addDamage(maxHp * 0.1, { weapon: 'blade' });
   near(g.gold, value * 0.2, value * 0.03, 'gold: 골드 배율 적용');
   g.stats.goldMul = 1;
 
-  // 보스를 끝까지 깎으면 총 가치만큼 벌린다
   const g2 = mk({ rng: NO_CRIT });
   g2.startRun();
   g2.addDamage(g2.target.maxHp * 2, { weapon: 'blade' });
@@ -215,7 +220,6 @@ function iai(g) {
   ok(g.timeLeft < 9.2 && g.timeLeft > 8.5, 'clock: 3초 지나면 9초 근처', `${g.timeLeft}`);
   ok(g.mode === 'run' || g.mode === 'break', 'clock: 진행 중 모드 유지');
 
-  // 보스를 부숴도 시계는 새로 차지 않는다 — 다음 보스가 바로 선다
   const g2 = mk();
   g2.startRun();
   g2.target.hp = 1;
@@ -241,14 +245,22 @@ function iai(g) {
   ok(g3.lastResult && g3.lastResult.round >= 1, 'clock: 결과에 라운드');
 }
 
-// ══════════════════════════════════ 7. 별자리 (골드 · 인런)
+// ══════════════════════════════════ 7. 기본 강화 트리 (전 모드 구매 · 선행 조건 · 런 간 영속 유지)
 {
+  // 타이틀(런 외부)에서도 골드가 있으면 즉시 구매 가능!
+  const gOut = mk();
+  eq(gOut.mode, 'title', 'star: 초기 모드 title');
+  gOut.gold = 500;
+  gOut.save.gold = 500;
+  eq(gOut.buyStar('power'), true, 'star: 타이틀(런 외부)에서도 골드로 즉시 구매 가능');
+  eq(gOut.starLevel('power'), 1, 'star: 타이틀 구매 레벨 반영');
+
   const g = mk();
   g.startRun();
-  g.gold = 0;
+  g.gold = 0; g.save.gold = 0;
   eq(g.canBuyStar('power'), false, 'star: 골드 0이면 구매 불가');
   const cost = g.starNextCost('power');
-  g.gold = cost;
+  g.gold = cost; g.save.gold = cost;
   eq(g.canBuyStar('power'), true, 'star: 골드가 있으면 구매 가능');
   const before = g.stats.powerMul;
   eq(g.buyStar('power'), true, 'star: 구매 성공');
@@ -257,57 +269,95 @@ function iai(g) {
   ok(g.stats.powerMul > before, 'star: 스탯 즉시 반영');
   ok(g.starNextCost('power') > cost, 'star: 다음 레벨이 더 비싸다');
 
+  // 선행 조건 잠금 검증 (weight는 power Lv.2 필요)
+  g.gold = 99999; g.save.gold = 99999;
+  eq(g.starUnlocked('weight'), false, 'star: 선행 미달 시 2단계 노드 잠김');
+  eq(g.buyStar('weight'), false, 'star: 잠긴 노드 구매 차단');
+  ok(starReqText(STAR_BY_ID.weight).includes('검기 증폭 I'), 'star: 잠금 툴팁 선행 조건 텍스트 존재');
+  g.buyStar('power'); // now Lv.2
+  eq(g.starUnlocked('weight'), true, 'star: 선행 달성 시 즉시 해금');
+  eq(g.buyStar('weight'), true, 'star: 해금 직후 구매 성공');
+
   // 시간 노드
-  g.gold = 99999;
   const t0 = g.timeMax;
   g.buyStar('time');
-  ok(g.timeMax > t0, 'star: 여유 노드가 제한시간을 늘린다', `${t0} → ${g.timeMax}`);
+  ok(g.timeMax > t0, 'star: 전투 지속 노드가 제한시간을 늘린다', `${t0} → ${g.timeMax}`);
   ok(g.timeMax <= 40, 'star: 40초를 넘지 않는다');
 
-  // 판이 끝나면 별은 꺼진다
-  const lv = g.starLevel('power');
+  // 이슈 #1 핵심: 일반 도전이 끝나도 골드와 기본 강화는 리셋되지 않고 유지된다!
+  const lvBeforeEnd = g.starLevel('power');
+  const goldBeforeEnd = g.gold;
   g.abandon();
   advance(g, 1.2);
+  eq(g.mode, 'results', 'star: 결산 진입');
+  eq(g.buyStar('edge'), true, 'star: 결산 화면에서도 남은 골드로 즉시 구매 가능');
   g.startRun();
-  eq(g.starLevel('power'), 0, 'star: 새 판에서 별자리 초기화');
-  ok(lv > 0, 'star: 초기화 전에는 레벨이 있었다');
+  eq(g.starLevel('power'), lvBeforeEnd, 'star: 새 판에서도 기본 강화 레벨 영속 유지');
+  ok(g.gold > 0 && g.gold <= goldBeforeEnd, 'star: 새 판에서도 골드 영속 유지');
 
   const maxed = mk();
-  maxed.startRun();
-  maxed.gold = 1e9;
+  maxed.gold = 1e9; maxed.save.gold = 1e9;
   for (let i = 0; i < 40; i++) maxed.buyStar('power');
   eq(maxed.starLevel('power'), STAR_BY_ID.power.max, 'star: 최대 레벨에서 멈춘다');
   eq(maxed.buyStar('power'), false, 'star: 최대치 구매 거부');
 }
 
-// ══════════════════════════════════ 8. 유물 (코어)
+// ══════════════════════════════════ 8. 유물 (3택 드래프트 · 점진적 비용 · 슬롯 확장 · 특수 효과)
 {
   const g = mk();
   g.save.cores = 0;
-  eq(g.drawRelic().ok, false, 'relic: 코어 없으면 뽑기 불가');
-  g.save.cores = BASE.relicDraw * 3;
-  const r = g.drawRelic();
-  eq(r.ok, true, 'relic: 코어로 뽑기');
-  eq(g.save.cores, BASE.relicDraw * 2, 'relic: 코어 차감');
-  eq(g.save.relics.length, 1, 'relic: 저장');
-  ok(g.save.equipped.includes(r.relic.id), 'relic: 첫 유물 자동 장착');
+  eq(g.startRelicDraft().ok, false, 'relic: 코어 없으면 3택 뽑기 불가');
+  const cost0 = relicDrawCost(g.save);
+  eq(cost0, BASE.relicDraw, 'relic: 첫 뽑기 비용 기본값');
+  g.save.cores = cost0 * 20;
+
+  // 3택 드래프트 시작 및 선택
+  const d1 = g.startRelicDraft();
+  eq(d1.ok, true, 'relic: 3택 드래프트 시작 성공');
+  eq(d1.choices.length, 3, 'relic: 3개 선택지 제시');
+  eq(g.save.relicDraft.length, 3, 'relic: 세이브에 드래프트 보관');
+  const chosenId = d1.choices[1].id;
+  const p1 = g.pickRelicDraft(chosenId);
+  eq(p1.ok, true, 'relic: 3택 중 원하는 유물 선택 성공');
+  eq(p1.relic.id, chosenId, 'relic: 선택한 유물 지급');
+  eq(g.save.relicDraft, null, 'relic: 선택 후 드래프트 종료');
+  ok(g.save.equipped.includes(chosenId), 'relic: 첫 유물 자동 장착');
+
+  // 점진적 가격 상승 검증
+  const cost1 = relicDrawCost(g.save);
+  ok(cost1 > cost0, 'relic: 보유 유물 수에 따라 뽑기 비용 점진 상승', `${cost0} → ${cost1}`);
+
+  // 슬롯 확장 검증
   eq(relicSlots(g.save), 3, 'relic: 기본 3칸');
+  const slotCost0 = relicSlotExpandCost(g.save);
+  g.save.cores = slotCost0 + 500;
+  const exp = g.expandRelicSlot();
+  eq(exp.ok, true, 'relic: 코어로 슬롯 확장 성공');
+  eq(relicSlots(g.save), 4, 'relic: 슬롯 3칸 → 4칸 확장');
+  ok(relicSlotExpandCost(g.save) > slotCost0, 'relic: 다음 슬롯 확장 비용 상승');
+
+  // 편의 drawRelic + 다중 보유 + 해제
+  g.save.cores = 1e6;
   g.drawRelic();
   g.drawRelic();
   ok(g.save.relics.length >= 3, 'relic: 여러 개 보유');
   ok(g.save.equipped.length <= relicSlots(g.save), 'relic: 장착 칸 초과 없음');
   ok(g.toggleRelic(g.save.equipped[0]), 'relic: 해제 성공');
+
+  // 플레이 스타일 변경 특수 효과 검증
   const st = mk().stats;
-  const b = st.critMult;
   RELIC_BY_ID.heart.apply(st);
-  ok(st.critMult > b, 'relic: 효과 적용');
+  eq(st.relicFlags.burst5, true, 'relic: 5타 검기 폭발 플래그 적용');
+  RELIC_BY_ID.hourglass.apply(st);
+  eq(st.relicFlags.last3s, true, 'relic: 최후 3초 각성 플래그 적용');
+  RELIC_BY_ID.smith.apply(st);
+  eq(st.relicFlags.firstStrike3x, true, 'relic: 처치 후 첫 타격 3배 플래그 적용');
+
   g.save.perma.vault = 2;
-  eq(relicSlots(g.save), 5, 'relic: 성물함으로 칸 확장');
-  g.save.rebirths = 20;
-  eq(relicSlots(g.save), 7, 'relic: 환생으로 칸 추가 확장');
+  eq(relicSlots(g.save), 6, 'relic: 성물함 + 슬롯 확장 합산');
   g.save.relics = RELICS.map((x) => x.id);
-  g.save.cores = 999;
-  eq(g.drawRelic().ok, false, 'relic: 모두 모으면 뽑기 불가');
+  g.save.cores = 999999;
+  eq(g.startRelicDraft().ok, false, 'relic: 모두 모으면 뽑기 불가');
 }
 
 // ══════════════════════════════════ 9. 배선
@@ -318,8 +368,8 @@ function iai(g) {
   eq(g.socketLink('blade-hammer'), true, 'grid: 칩으로 장착');
   eq(g.socketLink('blade-hammer'), false, 'grid: 중복 장착 불가');
   const s = g.stats;
-  ok(s.bladeMul > 1.2 && s.hammerMul > 1.2, 'grid: 연결된 두 무기 강화');
-  near(s.drillMul, 1, 0.0001, 'grid: 무관한 무기는 그대로');
+  ok(s.bladeMul > 1.2 && s.hammerMul > 1.2, 'grid: 연결된 두 검류 강화');
+  near(s.drillMul, 1, 0.0001, 'grid: 무관한 검류는 그대로');
   g.unsocketLink('blade-hammer');
   eq(g.save.links.length, 0, 'grid: 분리');
   for (const id of Object.keys(LINK_BY_ID)) { g.save.chips.push(id); g.socketLink(id); }
@@ -328,33 +378,47 @@ function iai(g) {
   ok(boost.blade > 1 && boost.drill > 1 && boost.hammer === 1, 'grid: boost 계산');
 }
 
-// ══════════════════════════════════ 10. 환생
+// ══════════════════════════════════ 10. 수동 전략 환생 (Prestige)
 {
   const g = mk();
   g.startRun();
   eq(g.canRebirth(), false, 'rebirth: 1라운드에서는 불가');
   g.round = 10;
+  g.gold = 2500; g.save.gold = 2500;
+  g.buyStar('power');
+  g.buyStar('edge');
   eq(g.canRebirth(), true, 'rebirth: 10라운드부터 가능');
+
+  // 일반 종료는 자동 환생하지 않음!
+  g.endRun();
+  advance(g, 1.2);
+  eq(g.save.rebirths, 0, 'rebirth: 일반 종료 시 자동 환생 없음');
+  ok(g.starLevel('power') >= 1, 'rebirth: 일반 종료 시 기본 강화 유지');
+
+  // 수동 환생 버튼 클릭 시 골드·기본강화·라운드 1R 초기화 + 대량 코어 + 영구 배율
   const bonus = g.rebirthBonus();
-  ok(bonus > 0, 'rebirth: 보너스 코어 계산');
+  ok(bonus >= 100, 'rebirth: 대량 보너스 코어 계산', `bonus=${bonus}`);
   const before = g.save.cores;
   const res = g.rebirth();
-  ok(!!res, 'rebirth: 실행');
-  eq(g.save.cores, before + bonus, 'rebirth: 코어 지급');
-  eq(g.save.rebirths, 1, 'rebirth: 횟수 증가');
-  advance(g, 1.2);
-  eq(g.mode, 'results', 'rebirth: 결산으로');
+  ok(!!res, 'rebirth: 수동 환생 실행');
+  eq(g.save.cores, before + bonus, 'rebirth: 대량 코어 즉시 지급');
+  eq(g.save.rebirths, 1, 'rebirth: 환생 횟수 증가');
+  eq(g.starLevel('power'), 0, 'rebirth: 환생 시 기본 강화 초기화');
+  eq(g.round, 1, 'rebirth: 환생 시 라운드 1R 초기화');
+  eq(g.gold, 0, 'rebirth: 환생 시 골드 초기화 (영구 시작 골드 0일 때)');
   g.startRun();
-  ok(Math.abs(g.stats.dmgMul - (1 + BASE.rebirthMul)) < 1e-9, 'rebirth: 영구 피해 배율 반영');
-  ok(rebirthCores(30) > rebirthCores(10), 'rebirth: 깊을수록 보너스가 크다');
+  ok(Math.abs(g.stats.dmgMul - (1 + BASE.rebirthMul)) < 1e-9, 'rebirth: 영구 피해 배율 +15% 반영');
+  ok(rebirthCores(30) > rebirthCores(10) * 3, 'rebirth: 깊을수록 환생 코어가 기하급수적으로 크다');
 }
 
-// ══════════════════════════════════ 11. 탭 해금
+// ══════════════════════════════════ 11. 탭 해금 ([스킬] 포함 6탭)
 {
   const s = createSave();
-  eq(tabState('stars', s, 1).open, true, 'tab: 별자리는 처음부터');
-  eq(tabState('relics', s, 4).open, false, 'tab: 유물은 5라운드 전 잠김');
-  eq(tabState('relics', s, 5).open, true, 'tab: 유물은 5라운드에 열린다');
+  eq(TABS.length, 6, 'tab: 6개 탭(기본 강화·스킬·유물·배선도·환생·시련)');
+  eq(tabState('stars', s, 1).open, true, 'tab: 기본 강화는 처음부터');
+  eq(tabState('skills', s, 1).open, true, 'tab: 스킬(트라이포트) 탭 처음부터 해금');
+  eq(tabState('relics', s, 2).open, false, 'tab: 유물은 3라운드 전 잠김');
+  eq(tabState('relics', s, 3).open, true, 'tab: 유물은 3라운드에 열린다');
   s.cores = 1;
   eq(tabState('relics', s, 1).open, true, 'tab: 첫 코어가 있으면 유물 열림');
   s.cores = 0;
@@ -368,12 +432,12 @@ function iai(g) {
 
   const g = mk();
   g.startRun();
-  g.round = 4;
+  g.round = 2;
   g.drainEvents();
-  g.round = 5;
+  g.round = 3;
   g.refreshTabs();
   const ev = g.drainEvents().filter((e) => e.type === 'tabUnlock');
-  ok(ev.length === 1 && ev[0].id === 'relics', 'tab: 5라운드에서 유물 탭 해금 알림');
+  ok(ev.length === 1 && ev[0].id === 'relics', 'tab: 3라운드에서 유물 탭 해금 알림');
 }
 
 // ══════════════════════════════════ 12. 벽 보스 칩셋 · 시련
@@ -399,7 +463,7 @@ function iai(g) {
   eq(g2.toggleContract('regen'), false, 'contract: 최대 3개');
 }
 
-// ══════════════════════════════════ 13. 한 판 전체 흐름
+// ══════════════════════════════════ 13. 한 판 전체 흐름 & 6요소 결산
 {
   const g = mk({ rng: mulberry32(99) });
   g.startRun();
@@ -415,6 +479,8 @@ function iai(g) {
   eq(g.mode, 'results', 'flow: 한 판이 결산까지 돈다');
   ok(g.round >= 3, 'flow: 초반에도 여러 라운드를 부순다', `round=${g.round}`);
   ok(g.lastResult.cores >= 1, 'flow: 코어를 벌었다');
+  ok(typeof g.lastResult.bestRound === 'number' && g.lastResult.bestRound >= g.lastResult.round, 'flow: 결산 6요소 bestRound 포함');
+  ok(typeof g.lastResult.gold === 'number' && g.lastResult.gold > 0, 'flow: 결산 6요소 이번에 번 골드 포함');
   ok(Number.isFinite(g.damage) && g.damage > 0, 'flow: 피해 유한');
   ok(g.timeLeft >= 0 && g.timeLeft <= 40, 'flow: 시계 범위');
 }
@@ -423,8 +489,10 @@ function iai(g) {
 {
   const g = mk({ rng: mulberry32(5) });
   g.startRun();
-  g.gold = 1e7;
-  for (const n of STARS) for (let i = 0; i < n.max; i++) g.buyStar(n.id);
+  g.gold = 1e9; g.save.gold = 1e9;
+  for (let passIdx = 0; passIdx < 3; passIdx++) {
+    for (const n of STARS) for (let i = 0; i < n.max; i++) g.buyStar(n.id);
+  }
   g.save.relics = RELICS.map((r) => r.id);
   g.save.equipped = RELICS.slice(0, 5).map((r) => r.id);
   g.save.links = Object.keys(LINK_BY_ID).slice(0, 6);
@@ -447,17 +515,17 @@ function iai(g) {
   const a = [rng(), rng(), rng()];
   const rng2 = mulberry32(42);
   ok(a.every((v, i) => v === rng2()), 'util: 시드 재현성');
-  ok(starCost(STAR_BY_ID.mark, 0) > 0, 'util: 별 비용 계산');
+  ok(starCost(STAR_BY_ID.mark, 0) > 0, 'util: 강화 비용 계산');
 }
 
-// ══════════════════════════════════ 15. v3 — 기록 · 남은 골드 · 벽 보상
+// ══════════════════════════════════ 15. 기록 · 벽 보상 · 세이브 호환
 {
   const g = mk({ rng: NO_CRIT });
   g.startRun();
   g.addDamage(g.target.maxHp * 2, { weapon: 'blade' });
   const coreBefore = g.save.cores;
   ok(coreBefore >= 1, 'v3: 보스를 부수면 코어');
-  // 벽 보스는 코어를 더 준다
+
   const g2 = mk({ rng: NO_CRIT });
   g2.startRun();
   g2.round = 10;
@@ -467,16 +535,6 @@ function iai(g) {
   g2.addDamage(10, { weapon: 'blade' });
   ok(g2.save.cores >= Math.round(plain * 1.5), 'v3: 벽 보스 코어 1.5배 이상', `${g2.save.cores} vs ${plain}`);
 
-  // 남은 골드는 코어로 바뀐다
-  const g3 = mk();
-  g3.startRun();
-  g3.gold = BASE.goldPerCore * 3 + 12;
-  g3.endRun();
-  advance(g3, 1.2);
-  ok(g3.lastResult && g3.lastResult.spareCores >= 3, 'v3: 남은 골드 → 코어', `${g3.lastResult && g3.lastResult.spareCores}`);
-  ok(g3.save.totalCores >= 3, 'v3: 누적 코어 기록');
-
-  // 기록 누적
   const g4 = mk();
   g4.startRun();
   g4.addDamage(g4.target.maxHp * 0.5, { weapon: 'blade' });
@@ -485,19 +543,13 @@ function iai(g) {
   ok(g4.save.totalDamage > 0, 'v3: 누적 피해 기록');
   ok(g4.save.runs === 1, 'v3: 판 수 기록');
 
-  // 새 배선(심장)과 새 유물
   ok(!!LINK_BY_ID['core-blade'] && !!LINK_BY_ID['core-orbital'], 'v3: 심장 배선 2종');
   const boost = gridBoost({ links: ['core-blade'] });
   ok(boost.all > 1, 'v3: 심장 배선은 전체 피해');
   ok(RELICS.length >= 15, 'v3: 유물 15종');
-  const s = mk().stats;
-  const sp0 = s.speed;
-  RELIC_BY_ID.tempo.apply(s);
-  ok(s.speed > sp0, 'v3: 새 유물 효과');
 
-  // 도감 기록 · 세이브 호환
   const raw = JSON.parse(serializableSave(createSave()));
-  ok('totalDamage' in raw && 'seenRelics' in raw, 'v3: 세이브에 기록 필드');
+  ok('totalDamage' in raw && 'seenRelics' in raw && 'tripods' in raw && 'gold' in raw, 'v5: 세이브에 v5 확장 필드 존재');
   const n = normalizeSave({ ...raw, totalDamage: '12', tutorialStep: 99 });
   eq(n.totalDamage, 12, 'v3: 기록 정규화');
   eq(n.tutorialStep, 9, 'v3: 튜토리얼 단계 상한');
@@ -506,11 +558,10 @@ function iai(g) {
   eq(legacy.best.round, 7, 'v3: v2 최고 기록 유지');
 }
 
-// ══════════════════════════════════ 16. v4 — 연격 리듬 · 벽 페이즈 · 탭 알림 · 이정표
+// ══════════════════════════════════ 16. v4 계승 — 연격 · 벽 페이즈 · 탭 알림 · 이정표 · 실루엣
 {
-  eq(VERSION, '4.0.0', 'v4: 버전 4.0.0');
+  eq(VERSION, '5.0.0', 'v5: 버전 5.0.0');
 
-  // ── 연격은 시간이 지나면 끊긴다
   const g = mk({ rng: NO_CRIT });
   g.startRun();
   g.target.hp = g.target.maxHp;
@@ -521,7 +572,6 @@ function iai(g) {
   advance(g, 3.0);
   eq(g.combo, 0, 'v4: 연격 유지 시간이 지나면 0으로 돌아간다');
 
-  // 리듬 상한 — 아무리 쌓여도 comboMax 를 넘지 않는다
   const g2 = mk({ rng: NO_CRIT });
   g2.startRun();
   g2.combo = 999;
@@ -538,7 +588,6 @@ function iai(g) {
   const dmgMax = iai(g3);
   eq(dmgCapped, dmgMax, 'v4: 연격 보너스는 상한에서 멈춘다');
 
-  // ── 벽 보스 페이즈
   const w = mk({ rng: NO_CRIT });
   w.startRun();
   w.round = 10;
@@ -560,7 +609,6 @@ function iai(g) {
   plain.addDamage(1, { weapon: 'blade' });
   eq(plain.drainEvents().filter((e) => e.type === 'phase').length, 0, 'v4: 일반 보스는 페이즈가 없다');
 
-  // 벽 보스는 파괴 연출이 조금 길다
   const wb = mk({ rng: NO_CRIT });
   wb.startRun();
   wb.round = 10;
@@ -569,7 +617,6 @@ function iai(g) {
   wb.addDamage(10, { weapon: 'blade' });
   ok(wb.breakHold > BASE.breakHold, 'v4: 벽 보스 파괴 연출이 길다', `${wb.breakHold}`);
 
-  // ── 탭 해금 알림은 이번 판에서 새로 열린 것만
   const t1 = mk();
   t1.save.best.round = 45;
   t1.startRun();
@@ -587,7 +634,6 @@ function iai(g) {
   const unlocked = t2.drainEvents().filter((e) => e.type === 'tabUnlock');
   ok(unlocked.length === 1 && unlocked[0].id === 'contracts', 'v4: 40라운드에서 시련 탭만 알린다', JSON.stringify(unlocked.map((e) => e.id)));
 
-  // ── 시련 잠금 일치: 탭이 열렸다면 실제로 맺을 수 있어야 한다
   const c1 = mk();
   c1.save.best.round = 20;
   c1.round = 40;
@@ -598,7 +644,6 @@ function iai(g) {
   c2.round = 39;
   eq(c2.toggleContract('hurry'), false, 'v4: 39라운드에서는 여전히 잠김');
 
-  // ── 이정표
   const msave = createSave();
   msave.best.round = 11;
   const first = freshMilestones(msave);
@@ -608,7 +653,6 @@ function iai(g) {
   const rt = normalizeSave(JSON.parse(serializableSave(msave)));
   ok(rt.milestones && rt.milestones.wall10, 'v4: 이정표가 세이브에 남는다');
 
-  // ── 실루엣 배율 · 피해 숫자 크기
   const mono = TIERS.find((t) => t.shape === 'monolith');
   const sil = bossSilhouette(mono);
   ok(sil.y <= 1.1, 'v4: 비석 실루엣이 화면을 뚫지 않게 낮아졌다');
@@ -627,7 +671,6 @@ function iai(g) {
   ok(popupScale(10, 1e6) < popupScale(1e5, 1e6), 'v4: 피해 숫자 크기는 피해 비율을 따른다');
   ok(popupScale(10, 1e6) >= 0.6, 'v4: 작은 피해도 최소 크기 유지');
 
-  // ── 관통에서 무기를 바꾸면 열선이 꺼진다 (소리가 남지 않게)
   const d = mk();
   d.startRun();
   d.round = 8;
@@ -640,10 +683,8 @@ function iai(g) {
   eq(off.length, 1, 'v4: 무기 전환 시 열선이 꺼진다');
   eq(d.holding, false, 'v4: 전환 후 홀드 해제');
 
-  // ── 도감 설명이 등급 id 와 맞물린다 (공허 = void)
   ok(TIERS.every((t) => typeof t.id === 'string' && t.id.length > 0), 'v4: 등급 id 정의');
 
-  // ── ?dev=1 세션은 세이브를 덮어쓰지 않는다
   const mem = { d: {}, getItem(k) { return this.d[k] || null; }, setItem(k, v) { this.d[k] = v; } };
   const dv = mk({ storage: mem });
   dv.save.cores = 777;
@@ -654,7 +695,6 @@ function iai(g) {
   eq(dv.saveGame(), false, 'v4: dev 세션은 저장하지 않는다');
   eq(loadSaveFrom(mem).cores, saved, 'v4: dev 세션이 실제 세이브를 덮어쓰지 않는다');
 
-  // ── 암석 실루엣은 보스마다 다르다
   const m1 = buildMesh('rock', 111, mulberry32(11));
   const m2 = buildMesh('rock', 222, mulberry32(22));
   let diff = 0;
@@ -662,10 +702,74 @@ function iai(g) {
   ok(diff > m1.verts.length * 0.5, 'v4: 바위 실루엣이 보스마다 다르다', `${diff}/${m1.verts.length}`);
 }
 
+// ══════════════════════════════════ 17. v5 — 트라이포트 스킬 · 특수 유물 실전 발동 · 3단계 트리 세분화
+{
+  eq(STAR_TIERS.length, 3, 'v5: 기본 강화 3단계 트리');
+  ok(STARS.length >= 18, 'v5: 세분화된 기본 강화 18종 이상', `count=${STARS.length}`);
+
+  const g = mk({ rng: NO_CRIT });
+  // 1티어는 기본 해금, 2티어(5R)와 3티어(12R)는 초반 잠김
+  eq(tripodTierUnlocked(0, g.save, 1), true, 'v5: 트라이포트 1티어 기본 해금');
+  eq(tripodTierUnlocked(1, g.save, 1), false, 'v5: 트라이포트 2티어 1R 잠김');
+  eq(g.selectTripod('blade', 1, 'bleed_cut'), false, 'v5: 잠긴 트라이포트 선택 차단');
+
+  // 1티어 잔상 베기(afterimage) 선택 및 실전 발동 검증
+  eq(g.selectTripod('blade', 0, 'afterimage'), true, 'v5: 발도 참격 1티어 잔상 베기 선택');
+  g.startRun();
+  g.target.hp = g.target.maxHp;
+  g.drainEvents();
+  iai(g);
+  const procs = g.drainEvents().filter((e) => e.type === 'proc' && e.kind === 'afterimage');
+  ok(procs.length >= 1, 'v5: 일섬 시 잔상 베기 트라이포트 실제 발동');
+
+  // 2티어 해금 후 출혈 검흔(bleed_cut) 선택 및 지속 피해 검증
+  g.save.best.round = 12;
+  eq(g.selectTripod('blade', 1, 'bleed_cut'), true, 'v5: 2티어 출혈 검흔 선택');
+  g.cd.blade = 0;
+  g.stroke = null;
+  g.target.hp = g.target.maxHp;
+  iai(g);
+  ok(g.target.bleedT > 0 && g.target.bleedDps > 0, 'v5: 출혈 트라이포트 DoT 부여');
+  const hpBeforeBleed = g.target.hp;
+  advance(g, 0.8);
+  ok(g.target.hp < hpBeforeBleed, 'v5: 출혈 DoT 실제 HP 감소');
+
+  // 비검 위성 추가 비검 트라이포트
+  g.selectTripod('orbital', 0, 'extra_orb');
+  ok(g.stats.orbitalBlades >= 1, 'v5: 비검 트라이포트 추가 비검 반영');
+
+  // 특수 유물 실전 발동: 5타 검기 폭발(burst5)
+  const gr = mk({ rng: NO_CRIT });
+  gr.save.relics = ['heart', 'hourglass'];
+  gr.save.equipped = ['heart', 'hourglass'];
+  gr.resetStats();
+  gr.startRun();
+  gr.target.hp = gr.target.maxHp * 10;
+  gr.drainEvents();
+  for (let i = 0; i < 5; i++) {
+    gr.addDamage(10, { weapon: 'blade', x: gr.cx, y: gr.cy });
+  }
+  const auraProcs = gr.drainEvents().filter((e) => e.type === 'proc' && e.kind === 'aura');
+  ok(auraProcs.length >= 1, 'v5: 유물 5타마다 검기 폭발 실제 발동');
+
+  // 특수 유물 실전 발동: 남은 시간 3초 이하 치명타 100% (last3s)
+  gr.timeLeft = 2.5;
+  gr.target.hp = gr.target.maxHp * 10;
+  gr.crits = 0;
+  gr.addDamage(10, { weapon: 'hammer', x: gr.cx, y: gr.cy });
+  eq(gr.crits, 1, 'v5: 최후 3초의 각성 유물 100% 치명타 발동');
+
+  // 무클릭 스와이프 토글 저장
+  gr.setHoverAttack(false);
+  eq(gr.save.hoverAttack, false, 'v5: 무클릭 조작 토글 저장');
+  gr.setHoverAttack(true);
+  eq(gr.save.hoverAttack, true, 'v5: 무클릭 조작 복원');
+}
+
 // ══════════════════════════════════ 결과
 const total = pass + fails.length;
 console.log('');
-console.log('═══ MONOLITH BREAKER · QA ═══');
+console.log('═══ MONOLITH BREAKER · QA (v5) ═══');
 console.log(`PASS ${pass} / ${total}`);
 if (fails.length) {
   console.log(`FAIL ${fails.length}`);

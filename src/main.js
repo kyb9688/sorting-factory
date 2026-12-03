@@ -1,13 +1,13 @@
-// MONOLITH BREAKER — 부트 · 입력 · 메인 루프
+// MONOLITH BREAKER — 부트 · 무클릭 마우스 스와이프 입력 · 메인 루프 (v5)
 //
-// 마우스 하나로 전부 한다. 길게 긋기=참격, 클릭=타격, 누르고 있기=관통.
-// 1·2·3 무기, Tab 강화, Esc 멈춤, M 소리.
+// 기본 조작(무클릭 스와이프): 클릭 없이 마우스 움직임만으로 발도 참격/연속 찌르기/차원 관통검 발동!
+// 일시정지 메뉴에서 기존 클릭+드래그 방식으로도 전환 가능.
 
-import { Renderer } from './render.js?v=20261203v4';
-import { AudioEngine } from './audio.js?v=20261203v4';
-import { MonolithBreaker } from './game.js?v=20261203v4';
-import { UI } from './ui.js?v=20261203v4';
-import { clamp, tierForRound, STARS, BASE, WEAPONS } from './config.js?v=20261203v4';
+import { Renderer } from './render.js?v=20261203v5';
+import { AudioEngine } from './audio.js?v=20261203v5';
+import { MonolithBreaker } from './game.js?v=20261203v5';
+import { UI } from './ui.js?v=20261203v5';
+import { clamp, tierForRound, STARS, BASE, WEAPONS } from './config.js?v=20261203v5';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -21,9 +21,7 @@ window.addEventListener('unhandledrejection', (e) => fatal(String((e && e.reason
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('scene');
-canvas.addEventListener('webglcontextlost', (e) => {
-  e.preventDefault();
-});
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
 const renderer = new Renderer(canvas);
 const audio = new AudioEngine();
 const storage = (() => { try { return window.localStorage; } catch (e) { return null; } })();
@@ -57,14 +55,32 @@ if (window.ResizeObserver) new ResizeObserver(queue).observe(stage);
 window.addEventListener('resize', queue);
 window.addEventListener('orientationchange', () => setTimeout(queue, 240));
 
-// ────────────────────────────────────────────── 입력
+// ────────────────────────────────────────────── 입력 (무클릭 스와이프 + 클릭/드래그 병행)
 function pos(e) {
   const r = canvas.getBoundingClientRect();
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 }
 
 let dragging = false;
-let lastPt = { x: 0, y: 0 };
+let lastPt = null;
+let lastMoveAt = 0;
+
+function canPlayInput() {
+  return game.mode === 'run' && !game.paused && !ui.labOpen && !ui.isCodexOpen();
+}
+
+function feedSlashSteps(ax, ay, bx, by) {
+  const d = Math.hypot(bx - ax, by - ay);
+  if (d < 3) return;
+  const steps = Math.max(1, Math.ceil(d / 9));
+  for (let i = 1; i <= steps; i++) {
+    const t0 = (i - 1) / steps, t1 = i / steps;
+    game.slash(
+      ax + (bx - ax) * t0, ay + (by - ay) * t0,
+      ax + (bx - ax) * t1, ay + (by - ay) * t1,
+    );
+  }
+}
 
 canvas.addEventListener('pointerdown', (e) => {
   audio.resume();
@@ -72,11 +88,11 @@ canvas.addEventListener('pointerdown', (e) => {
   const p = pos(e);
   game.setPointer(p.x, p.y);
   lastPt = p;
+  lastMoveAt = performance.now();
   dragging = true;
-  // 창 밖으로 나가도 획이 끊기지 않게 포인터를 붙잡는다
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
   game.stroke = { x1: p.x, y1: p.y, x2: p.x, y2: p.y, len: 0 };
-  if (game.mode !== 'run') return;
+  if (!canPlayInput()) return;
   if (game.weapon === 'hammer') game.strike(p.x, p.y);
   else if (game.weapon === 'drill') game.setHolding(true);
 });
@@ -84,28 +100,73 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   const p = pos(e);
   game.setPointer(p.x, p.y);
-  if (!dragging || game.mode !== 'run') return;
+  const now = performance.now();
+
+  // UI 클릭/오버레이 위에서는 절대 공격 오발 방지
+  if (!canPlayInput() || e.target !== canvas) {
+    lastPt = p;
+    lastMoveAt = now;
+    if (game.holding && !dragging) game.setHolding(false);
+    return;
+  }
+
+  const hoverOn = game.save.hoverAttack !== false;
+  if (!lastPt) { lastPt = p; lastMoveAt = now; return; }
+  const dtSec = Math.max(0.004, (now - lastMoveAt) / 1000);
+  const dist = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
+  const speed = dist / dtSec;
+
   if (game.weapon === 'blade') {
-    const d = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
-    if (d > 3) {
-      // 선분을 잘게 나눠야 빠른 획도 몸통을 '관통'으로 판정한다
-      const steps = Math.max(1, Math.ceil(d / 9));
-      for (let i = 1; i <= steps; i++) {
-        const t0 = (i - 1) / steps, t1 = i / steps;
-        game.slash(
-          lastPt.x + (p.x - lastPt.x) * t0, lastPt.y + (p.y - lastPt.y) * t0,
-          lastPt.x + (p.x - lastPt.x) * t1, lastPt.y + (p.y - lastPt.y) * t1,
-        );
+    if (dragging) {
+      if (dist > 3) {
+        feedSlashSteps(lastPt.x, lastPt.y, p.x, p.y);
+        lastPt = p;
+        lastMoveAt = now;
       }
+    } else if (hoverOn) {
+      // 무클릭 마우스 스와이프: 일정 속도 이상으로 모노리스를 가로지르면 자동 3D 일섬 절단!
+      if (dtSec > 0.16) game.stroke = null;
+      if (dist > 3 && speed >= 135) {
+        if (!game.stroke) game.stroke = { x1: lastPt.x, y1: lastPt.y, x2: lastPt.x, y2: lastPt.y, len: 0 };
+        feedSlashSteps(lastPt.x, lastPt.y, p.x, p.y);
+        lastPt = p;
+        lastMoveAt = now;
+      } else if (dist > 3) {
+        lastPt = p;
+        lastMoveAt = now;
+      }
+    } else {
       lastPt = p;
+      lastMoveAt = now;
     }
+  } else if (game.weapon === 'hammer') {
+    // 연속 찌르기: 무클릭 모드에서는 보스 위를 빠르게 스치면 자동 쾌속 찌르기!
+    if (hoverOn && dist > 3 && speed >= 110 && game.hitTest(p.x, p.y, 1.15)) {
+      game.strike(p.x, p.y);
+    }
+    lastPt = p;
+    lastMoveAt = now;
+  } else if (game.weapon === 'drill') {
+    // 차원 관통검: 무클릭 모드에서는 보스 위에 포인터를 올리면 자동 직선 관통!
+    if (hoverOn && !dragging) {
+      const over = game.hitTest(p.x, p.y, 1.2);
+      if (over !== game.holding) game.setHolding(over);
+    }
+    lastPt = p;
+    lastMoveAt = now;
   } else {
     lastPt = p;
+    lastMoveAt = now;
   }
 });
 
 function release() {
-  if (!dragging) return;
+  if (!dragging) {
+    if (game.holding && game.weapon === 'drill' && !game.hitTest(game.pointer.x, game.pointer.y, 1.2)) {
+      game.setHolding(false);
+    }
+    return;
+  }
   dragging = false;
   const st = game.stroke;
   if (st && game.weapon === 'blade') {
@@ -118,9 +179,13 @@ function release() {
 }
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
-canvas.addEventListener('pointerleave', release);
+canvas.addEventListener('pointerleave', () => {
+  release();
+  lastPt = null;
+  if (game.holding) game.setHolding(false);
+});
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-// 휠로도 무기를 바꿀 수 있다 (1·2·3을 외우지 않아도 되게)
+
 canvas.addEventListener('wheel', (e) => {
   if (game.mode !== 'run') return;
   e.preventDefault();
@@ -132,13 +197,16 @@ canvas.addEventListener('wheel', (e) => {
     if (w) ui.toast(`${w.key} · ${w.kr}`, 700);
   }
 }, { passive: false });
-// 다른 창으로 넘어가면 자동으로 멈춘다 — 돌아왔을 때 판이 끝나 있으면 안 된다
+
 window.addEventListener('blur', () => {
   if (game.mode === 'run' && !ui.labOpen && !game.paused) ui.openPause();
 });
 
-document.addEventListener('pointerdown', () => audio.resume(), { passive: true });
-document.addEventListener('keydown', () => audio.resume(), { passive: true });
+// 첫 상호작용에서 AudioContext 확실히 언락
+const unlockAudio = () => audio.resume();
+document.addEventListener('pointerdown', unlockAudio, { passive: true });
+document.addEventListener('click', unlockAudio, { passive: true });
+document.addEventListener('keydown', unlockAudio, { passive: true });
 
 function typing(e) {
   const t = e.target;
@@ -181,8 +249,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'Enter') {
     if (ui.labOpen) { ui.closeLab(); return; }
-    if (g.mode === 'title') { audio.ui(); ui.startRun(); return; }
-    if (g.mode === 'results') { audio.ui(); ui.startRun(); return; }
+    if (g.mode === 'title' || g.mode === 'results') { audio.ui(); ui.startRun(); return; }
     return;
   }
   if ((k === 'q' || k === 'Q') && g.paused) {
@@ -197,6 +264,11 @@ function loop(now) {
   const raw = (now - prev) / 1000;
   prev = now;
   const dt = clamp(raw, 0.0005, 0.05);
+
+  // 무클릭 스와이프 정지 시 획 자동 정리
+  if (!dragging && game.stroke && (now - lastMoveAt) > 150) {
+    game.stroke = null;
+  }
 
   if (!game.paused && game.mode !== 'title') game.update(dt);
 
@@ -225,52 +297,51 @@ renderer.layout(game);
 audio.setMuted(game.save.muted);
 ui.renderTitleMeta();
 ui.onMode('title');
-// 타이틀 배경 — 게임의 얼굴인 '비석'을 키 아트로 세워 둔다 (첫 화면이 빈 방이 되지 않게)
 if (game.mode === 'title') game.spawnTarget(51);
 
-// 검증용 파라미터 (제품 기능 아님): ?round=12&gold=900&cores=40&cards=…&lab=relics&hp=0.5
+// 검증용 파라미터: ?round=12&gold=900&cores=40&lab=stars|skills|relics|rebirth&hp=0.5&dev=1
 const params = new URLSearchParams(location.search);
 const jump = Number(params.get('round'));
 const jumpGold = Number(params.get('gold'));
 const jumpCores = Number(params.get('coins') || params.get('cores'));
 const jumpStars = Number(params.get('stars'));
 const jumpRebirth = Number(params.get('rebirths'));
+if (params.get('dev') === '1') {
+  game.devSession = true;
+  game.save.cores = Math.max(game.save.cores, 160);
+  game.save.gold = Math.max(game.save.gold, 800);
+  game.gold = game.save.gold;
+  game.save.best.round = Math.max(game.save.best.round, 45);
+  game.save.chips = ['blade-hammer', 'hammer-drill', 'blade-drill', 'hammer-orbital'];
+  game.save.links = ['blade-hammer', 'hammer-drill'];
+  game.save.relics = ['heart', 'smith', 'eye', 'hourglass', 'shard', 'coil'];
+  game.save.equipped = ['heart', 'smith', 'eye'];
+  game.save.rebirths = 3;
+  game.save.seenContracts = { hurry: true, titan: true };
+  game.resetStats();
+  ui.renderTitleMeta();
+}
 if (Number.isFinite(jumpCores) && jumpCores > 0) { game.save.cores = jumpCores; ui.renderTitleMeta(); }
+if (Number.isFinite(jumpGold) && jumpGold > 0) { game.gold = jumpGold; game.save.gold = jumpGold; }
 if (Number.isFinite(jumpRebirth) && jumpRebirth > 0) { game.save.rebirths = jumpRebirth; game.resetStats(); }
 if (jump >= 1) {
   const r = clamp(Math.floor(jump), 1, 999);
   ui.startRun();
   game.round = r;
-  if (Number.isFinite(jumpGold) && jumpGold > 0) game.gold = jumpGold;
+  if (Number.isFinite(jumpGold) && jumpGold > 0) { game.gold = jumpGold; game.save.gold = jumpGold; }
   if (Number.isFinite(jumpStars) && jumpStars > 0) {
-    // 검증용 — 별자리를 균등하게 켜 둔 상태
     for (let i = 0; i < jumpStars; i++) {
       const node = STARS[i % STARS.length];
       game.stars[node.id] = Math.min(node.max, (game.stars[node.id] || 0) + 1);
       if ((i + 1) % STARS.length === 0) break;
     }
+    game.save.stars = { ...game.stars };
     game.resetStats();
   }
-  game.timeMax = game.stats ? Math.min(BASE.runTimeCap, BASE.runTime + BASE.timeNode * (game.stars.time || 0) + 0.5 * Math.min(20, game.save.rebirths || 0)) : BASE.runTime;
+  game.timeMax = runTimeMax(game.stats, game.save);
   game.timeLeft = game.timeMax;
   game.spawnTarget(r);
-  game.timeLeft = game.timeMax;
   ui.showBanner(`${r}라운드`, tierForRound(r).kr, 1200);
-}
-if (params.get('dev') === '1') {
-  // 검증용 세션 — 저장하지 않는다
-  game.devSession = true;
-  game.save.cores = Math.max(game.save.cores, 120);
-  game.save.best.round = 45;
-  game.save.chips = ['blade-hammer', 'hammer-drill', 'blade-drill', 'hammer-orbital'];
-  game.save.links = ['blade-hammer', 'hammer-drill'];
-  game.save.relics = ['heart', 'smith', 'eye', 'hourglass', 'shard', 'coil'];
-  game.save.equipped = ['heart', 'smith', 'eye'];
-  game.save.rebirths = 6;
-  game.save.seenContracts = { hurry: true, titan: true };
-  game.save.contracts = ['hurry'];
-  game.resetStats();
-  ui.renderTitleMeta();
 }
 const hpFracParam = Number(params.get('hp'));
 if (jump >= 1 && Number.isFinite(hpFracParam) && hpFracParam > 0 && hpFracParam < 1 && game.target) {
@@ -285,7 +356,7 @@ if (jump >= 1 && Number.isFinite(hpFracParam) && hpFracParam > 0 && hpFracParam 
 const labTab = params.get('lab');
 if (labTab) {
   ui.openLab(jump >= 1 ? 'run' : 'title');
-  ui.tab = ['stars', 'relics', 'grid', 'rebirth', 'contracts'].includes(labTab) ? labTab : 'stars';
+  ui.tab = ['stars', 'skills', 'relics', 'grid', 'rebirth', 'contracts'].includes(labTab) ? labTab : 'stars';
   ui.renderLab();
 }
 

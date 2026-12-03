@@ -1,20 +1,14 @@
-// MONOLITH BREAKER — 데이터 · 밸런스 · 세이브 스키마 (v2)
+// MONOLITH BREAKER — 데이터 · 밸런스 · 세이브 스키마 (v5 · 이슈 #1 전면 개편)
 //
-// 이 파일은 DOM을 모른다. 게임 · 렌더러 · 시뮬레이터 · QA가 모두 여기서 수치를 가져간다.
-// 밸런스의 단일 출처(single source of truth)이므로 수치를 바꾸면 반드시
-// `node test/balance-sim.mjs` 로 3시간/4시간 목표를 다시 확인한다.
-//
-// v2 개편 요점
-//   · 라운드마다 시간을 새로 주지 않는다. 한 판(런) 전체에 시계 하나. 12초로 시작해
-//     업그레이드·환생·유물을 다 모아도 40초를 넘지 않는다(하드캡).
-//   · 라운드를 깨도 보상 창을 띄우지 않는다. 코어가 팡 튀고 다음 보스가 바로 선다.
-//   · 돈(골드)은 보스 체력을 깎은 비율만큼 실시간으로 들어온다. 그 골드로 별자리(기본 강화)를 켠다.
-//   · 코어 정수는 보스를 부술 때마다 쌓인다. 유물 뽑기 · 환생에 쓴다.
-//   · UI 문구는 전부 한글. 영문 표기는 내부 식별자로만 남긴다.
+// · 4종 검류 무기 통일: 발도 참격 / 연속 찌르기 / 차원 관통검 / 비검 위성
+// · 기본 강화 18종 3단계 트리(초반/중반/후반 · 선행 조건 · 상시 구매 가능)
+// · 로스트아크 방식 스킬 트라이포트(4무기 × 3티어 × 2~3특성)
+// · 3택 유물 뽑기 · 점진적 가격 상승 · 특수 효과 15종 · 상단 장착란 + 슬롯 확장
+// · 인크리멘탈 정석 수동 환생(일반 런 골드/강화 유지 · 환생 시 초기화 + 대량 코어/영구 배율)
 
-export const CACHE = '20261203v4';
+export const CACHE = '20261203v5';
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const VERSION = '4.0.0';
+export const VERSION = '5.0.0';
 
 // ───────────────────────────────────────────────────────────── 기본 상수
 export const BASE = {
@@ -23,17 +17,18 @@ export const BASE = {
   critMult: 2.2,
   speed: 1.0,
 
-  // 한 판 전체 제한시간(초). 업그레이드로 늘지만 40초를 넘지 않는다.
+  // 한 판 전체 제한시간(초). 업그레이드·환생·유물로 늘지만 40초 하드캡.
   runTime: 12,
   runTimeCap: 40,
-  timeNode: 1.5,        // 별자리 '여유' 1레벨당 +1.5초
-  timeRebirth: 0.5,     // 환생 1회당 +0.5초 (최대 20회 반영)
-  timeRelic: 2.0,       // 모래 유물 +2초
+  timeNode: 1.5,
+  timeRebirth: 0.5,
+  timeRelic: 2.0,
 
-  // 보스를 부순 직후의 짧은 파괴 연출(초). 이 동안 시계는 멈춘다.
+  // 보스 파괴 연출(초)
   breakHold: 0.34,
+  breakHoldWall: 0.5,
 
-  // 약점 인장 (골드와 무관 · 피버 게이지)
+  // 약점 인장
   sealEvery: 4.4,
   sealLife: 3.2,
   sealDamage: 1.7,
@@ -46,42 +41,43 @@ export const BASE = {
   feverSpeed: 1.6,
   feverSealEvery: 1.6,
 
-  // 참격 판정
-  swingCd: 0.16,        // 최소 스윙 간격
-  minStroke: 64,        // 이보다 짧은 궤적은 '비비기'로 취급
-  cutMin: 0.10,         // 짧은 궤적의 피해 배율
-  cutMax: 1.75,         // 온전한 관통의 피해 배율
-  penetrateBonus: 1.6,  // 경계를 완전히 관통했을 때
-  rhythmWindow: 0.34,   // 리듬 스윙 보너스 기준 간격
-  comboLife: 2.6,       // 이 시간 동안 새 획이 없으면 연격이 끊긴다
-  comboStep: 0.035,     // 연격 1당 참격 피해
-  comboMax: 10,         // 연격 보너스 상한
+  // 발도 참격 판정
+  swingCd: 0.16,
+  minStroke: 56,
+  cutMin: 0.12,
+  cutMax: 1.75,
+  penetrateBonus: 1.6,
+  rhythmWindow: 0.34,
+  comboLife: 2.6,
+  comboStep: 0.035,
+  comboMax: 10,
 
-  // 벽 보스 페이즈 — 체력 60%·20%에서 표면이 깨지고 약점이 잦아진다
+  // 벽 보스 페이즈 (체력 60% · 20%)
   wallPhaseAt: [0.6, 0.2],
-  wallPhaseSeal: 0.72,  // 페이즈 2에서 약점 등장 간격 배율
+  wallPhaseSeal: 0.72,
 
-  // 파괴 연출
-  breakHoldWall: 0.5,   // 벽 보스는 파괴 연출이 조금 길다
-  popupMinFrac: 0.012,  // 보스 최대 체력의 이 비율보다 작은 피해는 숫자를 띄우지 않는다
-  popupScaleFrac: 0.085, // 이 비율의 피해를 1.0 기준 크기로 본다
+  // 피해 숫자 정규화
+  popupMinFrac: 0.008,
+  popupScaleFrac: 0.085,
 
   // 경제
-  goldBase: 100,        // R1 보스의 총 가치(골드)
-  goldGrowth: 1.06,     // 라운드당 보스 가치 성장
+  goldBase: 100,
+  goldGrowth: 1.06,
   coreBase: 1,
-  corePerRound: 0.22,   // 라운드가 깊을수록 코어가 늘어난다
-  relicDraw: 8,         // 유물 1회 뽑기 비용(코어)
-
-  // 판이 끝났을 때 남은 골드를 코어로 바꿔 주는 비율 (골드를 버리지 않게)
+  corePerRound: 0.24,
+  relicDraw: 8,           // 최초 3택 유물 뽑기 비용(코어)
+  relicDrawGrowth: 1.28,  // 보유 유물 수에 따른 점진적 가격 상승 배율
+  relicSlotBaseCost: 25,  // 장착 슬롯 확장 기본 코어 비용
+  relicSlotGrowth: 2.3,   // 슬롯 확장 비용 배율
+  relicSlotMaxBuys: 4,    // 코어로 최대 +4칸 확장 (기본 3칸 → 최대 7칸+)
   goldPerCore: 1600,
 
-  // 환생
-  rebirthUnlock: 10,
-  rebirthMul: 0.012,    // 환생 1회당 영구 피해 +1.2% (복리)
-  rebirthBase: 6,       // 환생 보너스 코어 = base * round^1.15
+  // 수동 전략 환생 (Prestige)
+  rebirthUnlock: 10,      // 10라운드 이상 도달 시 환생 가능
+  rebirthMul: 0.15,       // 수동 환생 1회당 영구 피해 +15% (복리)
+  rebirthBase: 12,        // 수동 환생 대량 코어 보상 기본 계수
 
-  // 벽 보스 칩셋
+  // 벽 보스 라운드
   wallRounds: [10, 20, 35, 50, 60],
 };
 
@@ -89,10 +85,9 @@ export const BASE = {
 export const HP = {
   base: 132,
   growth: 1.178,
-  voidGrowth: 1.19,   // R51+ 무한 심연
+  voidGrowth: 1.19,
 };
 
-// 벽은 그 라운드 하나에만 적용된다.
 export const WALLS = {
   10: 1.5,
   20: 1.55,
@@ -105,41 +100,40 @@ export function wallStep(round) { return WALLS[round] || 1; }
 export function isWallRound(round) { return !!WALLS[round]; }
 
 // ───────────────────────────────────────────────────────────── 타겟 등급
-// 3D 입체로 그려지므로 색 · 광택 · 형태 파라미터를 함께 가진다.
 export const TIERS = [
   {
     id: 'rubble', from: 1, to: 10, hpMul: 1.0,
     kr: '잔해 덩어리', tag: '잔해',
-    accent: '#cfe0f2', accent2: '#7f93a8', ember: '#eef4fb',
-    body: '#647079', body2: '#191f26', spec: 0.38, shine: 18, ambient: 'rgba(150,175,205,0.11)',
+    accent: '#22f3ff', accent2: '#7ff7ff', ember: '#ffd166',
+    body: '#4d6078', body2: '#131d2b', spec: 0.45, shine: 22, ambient: 'rgba(34,243,255,0.11)',
     shape: 'rock', rough: 0.16,
   },
   {
     id: 'vault', from: 11, to: 20, hpMul: 1.35,
     kr: '증기 금고', tag: '금고',
-    accent: '#ffc06a', accent2: '#ff8a3c', ember: '#ffe0a6',
-    body: '#6b4a1c', body2: '#140b02', spec: 1.15, shine: 64, ambient: 'rgba(255,170,70,0.13)',
+    accent: '#ffd166', accent2: '#ff8a3c', ember: '#ffe8a8',
+    body: '#6b4a1c', body2: '#140b02', spec: 1.15, shine: 64, ambient: 'rgba(255,209,102,0.13)',
     shape: 'vault', rough: 0.05,
   },
   {
     id: 'fusor', from: 21, to: 35, hpMul: 1.95,
     kr: '티타늄 융합로', tag: '융합로',
-    accent: '#6fe9ff', accent2: '#9d8bff', ember: '#c8f4ff',
-    body: '#45677f', body2: '#070f16', spec: 1.25, shine: 82, ambient: 'rgba(70,200,255,0.14)',
+    accent: '#22f3ff', accent2: '#8f9bff', ember: '#c8f8ff',
+    body: '#45677f', body2: '#070f16', spec: 1.25, shine: 82, ambient: 'rgba(34,243,255,0.14)',
     shape: 'sphere', rough: 0.02,
   },
   {
     id: 'obsidian', from: 36, to: 50, hpMul: 2.95,
     kr: '흑요석 거신', tag: '거신',
-    accent: '#ff9a4d', accent2: '#ff4d6d', ember: '#ffc98a',
-    body: '#6a3441', body2: '#0d070c', spec: 1.3, shine: 104, ambient: 'rgba(255,90,60,0.14)',
+    accent: '#ff9a4d', accent2: '#ff4d6d', ember: '#ffd166',
+    body: '#6a3441', body2: '#0d070c', spec: 1.3, shine: 104, ambient: 'rgba(255,110,64,0.14)',
     shape: 'crystal', rough: 0.015,
   },
   {
     id: 'void', from: 51, to: 999999, hpMul: 3.6,
     kr: '공허 모노리스', tag: '공허',
-    accent: '#e9e3ff', accent2: '#8f7bff', ember: '#ffffff',
-    body: '#332a5e', body2: '#04020c', spec: 1.25, shine: 128, ambient: 'rgba(150,130,255,0.16)',
+    accent: '#22f3ff', accent2: '#a890ff', ember: '#ffffff',
+    body: '#252e4f', body2: '#050814', spec: 1.25, shine: 128, ambient: 'rgba(34,243,255,0.16)',
     shape: 'monolith', rough: 0.01,
   },
 ];
@@ -151,44 +145,45 @@ export function tierForRound(round) {
 }
 export function tierIndex(tier) { return TIERS.findIndex((t) => t.id === (tier && tier.id)); }
 
-// ───────────────────────────────────────────────────────────── 무기
+// ───────────────────────────────────────────────────────────── 검류 무기 4종 통일
 export const WEAPONS = {
   blade: {
-    id: 'blade', key: '1', kr: '참격', glyph: '⚔',
+    id: 'blade', key: '1', kr: '발도 참격', glyph: '⚔',
     unlockRound: 1, cd: 0.16, mult: 1.0, uptime: 0.78,
-    color: '#bfe9ff', hint: '길게 그어 관통',
+    color: '#22f3ff', hint: '가로질러 일섬 절단',
   },
   hammer: {
-    id: 'hammer', key: '2', kr: '타격', glyph: '⚒',
-    unlockRound: 4, cd: 0.44, mult: 2.8, uptime: 0.82,
-    color: '#ffbb6b', hint: '내리치기',
+    id: 'hammer', key: '2', kr: '연속 찌르기', glyph: '🗡',
+    unlockRound: 4, cd: 0.28, mult: 1.85, uptime: 0.84,
+    color: '#ffd166', hint: '쾌속 다단 찌르기',
   },
   drill: {
-    id: 'drill', key: '3', kr: '관통', glyph: '⌁',
-    unlockRound: 8, cd: 0.085, mult: 0.30, heatMax: 2.2, heatRate: 0.95,
-    uptime: 0.94, color: '#ff8a5c', hint: '홀드',
+    id: 'drill', key: '3', kr: '차원 관통검', glyph: '⚡',
+    unlockRound: 8, cd: 0.085, mult: 0.31, heatMax: 2.2, heatRate: 0.95,
+    uptime: 0.94, color: '#7ff7ff', hint: '조준 직선 관통',
   },
 };
 export const WEAPON_ORDER = ['blade', 'hammer', 'drill'];
 
 export const ORBITAL = {
-  id: 'orbital', key: '—', kr: '위성', glyph: '◎',
-  unlockRound: 12, baseBlades: 2, maxBlades: 9,
-  cd: 0.4, mult: 0.5, radius: 1.42, speed: 1.25, uptime: 1.0,
+  id: 'orbital', key: '4', kr: '비검 위성', glyph: '✦',
+  unlockRound: 12, baseBlades: 2, maxBlades: 10,
+  cd: 0.38, mult: 0.52, radius: 1.42, speed: 1.3, uptime: 1.0,
 };
 
 export function weaponDps(id, power, st) {
   const w = WEAPONS[id];
   if (id === 'orbital') {
     const n = Math.max(0, st.orbitalBlades | 0);
-    return (n * power * ORBITAL.mult * st.orbitalMul) / (ORBITAL.cd / st.speed);
+    return (n * power * ORBITAL.mult * st.orbitalMul) / (ORBITAL.cd / (st.speed * (st.orbitalSpeed || 1)));
   }
   if (!w) return 0;
   let mult = w.mult;
   if (id === 'blade') mult *= st.bladeMul;
-  if (id === 'hammer') mult *= st.hammerMul;
+  if (id === 'hammer') mult *= st.hammerMul * (1 + (st.thrustExtra || 0) * 0.55);
   if (id === 'drill') mult *= st.drillMul * 1.6;
-  return (power * mult * w.uptime) / (w.cd / st.speed);
+  const cdMul = id === 'blade' ? (st.bladeCdMul || 1) : id === 'hammer' ? (st.hammerCdMul || 1) : 1;
+  return (power * mult * w.uptime) / ((w.cd * cdMul) / st.speed);
 }
 
 export function totalDps(power, st) {
@@ -198,33 +193,29 @@ export function totalDps(power, st) {
   return best * st.dmgMul;
 }
 
-// ───────────────────────────────────────────────────────────── HP · 시간
+// ───────────────────────────────────────────────────────────── HP · 경제 · 환생 공식
 export function targetMaxHp(round) {
   const r = Math.max(1, round | 0);
   const tier = tierForRound(r);
   if (r <= 50) {
     return Math.round(HP.base * Math.pow(HP.growth, r - 1) * wallStep(r) * tier.hpMul);
   }
-  // R51+ 무한 심연: R50의 실제 값에서 이어서 성장한다 (벽 배율까지 이어진다)
   const base50 = targetMaxHp(50);
   const tierStep = TIERS[4].hpMul / TIERS[3].hpMul;
   return Math.round(base50 * tierStep * Math.pow(HP.voidGrowth, r - 50));
 }
 
-// 보스 하나의 총 가치(골드). 체력을 깎은 비율만큼 즉시 들어온다.
 export function bossValue(round) {
   const r = Math.max(1, round | 0);
   const raw = BASE.goldBase * Math.pow(BASE.goldGrowth, r - 1);
   return Math.max(10, Math.round(raw / 5) * 5);
 }
 
-// 보스 하나를 부술 때 얻는 코어 정수
 export function coreGain(round, mul = 1) {
   const r = Math.max(1, round | 0);
   return Math.max(1, Math.round((BASE.coreBase + BASE.corePerRound * (r - 1)) * mul));
 }
 
-// 한 판 전체 제한시간 — 업그레이드·유물·환생을 다 합쳐도 40초를 넘지 않는다.
 export function runTimeMax(stats = {}, save = {}) {
   const timeLv = (stats.timeLv || 0);
   const rebirths = Math.min(20, save.rebirths || 0);
@@ -233,30 +224,71 @@ export function runTimeMax(stats = {}, save = {}) {
   return Math.min(BASE.runTimeCap, Math.max(BASE.runTime, Math.round(t * 2) / 2));
 }
 
+// 수동 전략 환생 대량 코어 보상 (최고 도달 라운드 기반 지수 보상)
 export function rebirthCores(round, mul = 1) {
   const r = Math.max(1, round | 0);
-  return Math.max(1, Math.floor(BASE.rebirthBase * Math.pow(r, 1.15) * mul));
+  return Math.max(10, Math.floor(BASE.rebirthBase * Math.pow(r, 1.38) * mul));
 }
 
-// ───────────────────────────────────────────────────────────── 별자리 (인런 · 골드)
-// 한 판 안에서만 유지된다. 골드로 하나씩 켜고, 런이 끝나면 별이 다시 꺼진다.
+// 유물 3택 뽑기 점진적 가격 상승 (보유 수에 비례)
+export function relicDrawCost(save) {
+  const owned = (save && Array.isArray(save.relics)) ? save.relics.length : 0;
+  return Math.round(BASE.relicDraw * Math.pow(BASE.relicDrawGrowth, owned));
+}
+
+// 유물 장착 슬롯 확장 비용(코어)
+export function relicSlotExpandCost(save) {
+  const buys = (save && save.relicSlotBuys) || 0;
+  if (buys >= BASE.relicSlotMaxBuys) return Infinity;
+  return Math.round(BASE.relicSlotBaseCost * Math.pow(BASE.relicSlotGrowth, buys));
+}
+
+// ───────────────────────────────────────────────────────────── 기본 강화 트리 18종 (3단계 · 골드 · 환생 전까지 유지)
+export const STAR_TIERS = [
+  { tier: 1, kr: '1단계 · 기본 검술', sub: '초반 성장의 핵심 기반' },
+  { tier: 2, kr: '2단계 · 심화 검기', sub: '치명타 · 연타 · 관통 · 비검 해금' },
+  { tier: 3, kr: '3단계 · 초월 각성', sub: '후반 폭발적 배율과 보너스' },
+];
+
 export const STARS = [
-  { id: 'power', kr: '공명', glyph: '◈', max: 15, cost: 45, growth: 1.42, role: '모든 무기 피해를 함께 올린다', effect: (l) => `전체 피해 +${(l * 7)}%`, apply: (s, l) => { s.powerMul *= Math.pow(1.07, l); } },
-  { id: 'edge', kr: '예리', glyph: '⚔', max: 10, cost: 40, growth: 1.45, role: '참격 피해를 올린다', effect: (l) => `참격 피해 +${l * 15}%`, apply: (s, l) => { s.bladeMul *= Math.pow(1.15, l); } },
-  { id: 'weight', kr: '중량', glyph: '⚒', max: 10, cost: 40, growth: 1.45, role: '타격 피해를 올린다', effect: (l) => `타격 피해 +${l * 15}%`, apply: (s, l) => { s.hammerMul *= Math.pow(1.15, l); } },
-  { id: 'heat', kr: '열선', glyph: '⌁', max: 10, cost: 40, growth: 1.45, role: '관통 피해를 올린다', effect: (l) => `관통 피해 +${l * 15}%`, apply: (s, l) => { s.drillMul *= Math.pow(1.15, l); } },
-  { id: 'haste', kr: '가속', glyph: '»', max: 12, cost: 55, growth: 1.44, role: '모든 무기가 빨라진다', effect: (l) => `공격 속도 +${l * 4.5}%`, apply: (s, l) => { s.speed *= Math.pow(1.045, l); } },
-  { id: 'crit', kr: '정밀', glyph: '✶', max: 10, cost: 65, growth: 1.44, role: '치명타 확률을 올린다', effect: (l) => `치명타 확률 +${(l * 3.5).toFixed(1)}%`, apply: (s, l) => { s.crit += 0.035 * l; } },
-  { id: 'fury', kr: '격노', glyph: '✷', max: 10, cost: 65, growth: 1.44, role: '치명타 배율을 올린다', effect: (l) => `치명타 배율 +${(l * 0.22).toFixed(2)}배`, apply: (s, l) => { s.critMult += 0.22 * l; } },
-  { id: 'time', kr: '여유', glyph: '⏣', max: 8, cost: 110, growth: 1.6, role: '한 판의 제한시간을 늘린다', effect: (l) => `제한시간 +${(l * BASE.timeNode).toFixed(1)}초`, apply: (s, l) => { s.timeLv += l; } },
-  { id: 'greed', kr: '탐욕', glyph: '✦', max: 10, cost: 70, growth: 1.5, role: '골드가 더 많이 쌓인다', effect: (l) => `골드 +${l * 12}%`, apply: (s, l) => { s.goldMul *= 1 + 0.12 * l; } },
-  { id: 'core', kr: '정수', glyph: '❖', max: 6, cost: 160, growth: 1.65, role: '코어 정수가 더 많이 나온다', effect: (l) => `코어 +${l * 8}%`, apply: (s, l) => { s.coreMul *= 1 + 0.08 * l; } },
-  { id: 'orbit', kr: '궤도', glyph: '◎', max: 6, cost: 180, growth: 1.75, role: '주위를 도는 위성을 부른다', effect: (l) => `위성 +${l}기`, apply: (s, l) => { s.orbitalBlades += l; } },
-  { id: 'fever', kr: '발화', glyph: '❂', max: 8, cost: 90, growth: 1.5, role: '약점을 찌를 때 피버가 빨리 찬다', effect: (l) => `피버 게이지 +${l * 12}%`, apply: (s, l) => { s.feverGain *= 1 + 0.12 * l; } },
-  { id: 'head', kr: '선봉', glyph: '⇥', max: 5, cost: 320, growth: 2.1, role: '판을 더 깊은 라운드에서 시작한다', effect: (l) => `${1 + l}라운드에서 시작`, apply: (s, l) => { s.startRound += l; } },
-  { id: 'mark', kr: '각인', glyph: '✜', max: 40, cost: 240, growth: 1.22, role: '가장 비싸고 가장 강한 전체 강화', effect: (l) => `전체 피해 +${l * 6}%`, apply: (s, l) => { s.dmgMul *= Math.pow(1.06, l); } },
+  // ── 1단계 (초반)
+  { id: 'power', tier: 1, kr: '검기 증폭 I', glyph: '◈', max: 8, cost: 35, growth: 1.38, req: null, role: '모든 검류 무기 피해를 올린다', effect: (l) => `전체 피해 +${l * 8}%`, apply: (s, l) => { s.powerMul *= Math.pow(1.08, l); } },
+  { id: 'edge', tier: 1, kr: '발도 참격 I', glyph: '⚔', max: 6, cost: 35, growth: 1.4, req: null, role: '발도 참격 피해를 올린다', effect: (l) => `참격 피해 +${l * 16}%`, apply: (s, l) => { s.bladeMul *= Math.pow(1.16, l); } },
+  { id: 'greed', tier: 1, kr: '황금 검흔 I', glyph: '✦', max: 6, cost: 50, growth: 1.45, req: null, role: '보스에게서 얻는 골드가 늘어난다', effect: (l) => `골드 획득 +${l * 15}%`, apply: (s, l) => { s.goldMul *= 1 + 0.15 * l; } },
+  { id: 'haste', tier: 1, kr: '쾌검 가속 I', glyph: '»', max: 6, cost: 45, growth: 1.42, req: null, role: '모든 검류 공격 속도가 빨라진다', effect: (l) => `공격 속도 +${l * 6}%`, apply: (s, l) => { s.speed *= Math.pow(1.06, l); } },
+  { id: 'time', tier: 1, kr: '전투 지속', glyph: '⏣', max: 8, cost: 80, growth: 1.55, req: null, role: '한 판의 제한시간을 늘린다', effect: (l) => `제한시간 +${(l * BASE.timeNode).toFixed(1)}초`, apply: (s, l) => { s.timeLv += l; } },
+  { id: 'range', tier: 1, kr: '공격 범위', glyph: '⤢', max: 5, cost: 70, growth: 1.5, req: { id: 'edge', lv: 2 }, role: '참격·찌르기 판정 범위를 넓힌다', effect: (l) => `판정 범위 +${l * 5}%`, apply: (s, l) => { s.rangeMul *= 1 + 0.05 * l; } },
+
+  // ── 2단계 (중반)
+  { id: 'weight', tier: 2, kr: '연속 찌르기 I', glyph: '🗡', max: 6, cost: 75, growth: 1.44, req: { id: 'power', lv: 2 }, role: '연속 찌르기 피해를 올린다', effect: (l) => `찌르기 피해 +${l * 18}%`, apply: (s, l) => { s.hammerMul *= Math.pow(1.18, l); } },
+  { id: 'thrust_multi', tier: 2, kr: '찌르기 연타', glyph: '⇶', max: 5, cost: 110, growth: 1.52, req: { id: 'weight', lv: 2 }, role: '찌르기 시 확률적으로 추가 찌르기 발동', effect: (l) => `추가 찌르기 +${l * 14}%`, apply: (s, l) => { s.thrustExtra += 0.14 * l; } },
+  { id: 'crit', tier: 2, kr: '급소 간파', glyph: '✶', max: 8, cost: 85, growth: 1.44, req: { id: 'edge', lv: 3 }, role: '치명타 확률을 올린다', effect: (l) => `치명타 확률 +${l * 4}%`, apply: (s, l) => { s.crit += 0.04 * l; } },
+  { id: 'fury', tier: 2, kr: '치명 절단', glyph: '✷', max: 8, cost: 100, growth: 1.45, req: { id: 'crit', lv: 2 }, role: '치명타 배율을 크게 올린다', effect: (l) => `치명타 배율 +${(l * 0.25).toFixed(2)}배`, apply: (s, l) => { s.critMult += 0.25 * l; } },
+  { id: 'heat', tier: 2, kr: '차원 관통 I', glyph: '⚡', max: 6, cost: 95, growth: 1.44, req: { id: 'power', lv: 3 }, role: '차원 관통검 피해를 올린다', effect: (l) => `관통검 피해 +${l * 18}%`, apply: (s, l) => { s.drillMul *= Math.pow(1.18, l); } },
+  { id: 'orbit', tier: 2, kr: '비검 소환', glyph: '◎', max: 6, cost: 160, growth: 1.65, req: { id: 'haste', lv: 3 }, role: '주위를 회전하며 베는 비검 위성 소환', effect: (l) => `비검 위성 +${l}기`, apply: (s, l) => { s.orbitalBlades += l; } },
+
+  // ── 3단계 (후반)
+  { id: 'edge2', tier: 3, kr: '발도 참격 II', glyph: '⚔', max: 8, cost: 260, growth: 1.46, req: { id: 'edge', lv: 4 }, role: '고급 발도술로 참격 피해를 대폭 증폭', effect: (l) => `참격 피해 +${l * 22}%`, apply: (s, l) => { s.bladeMul *= Math.pow(1.22, l); } },
+  { id: 'power2', tier: 3, kr: '검기 증폭 II', glyph: '◈', max: 10, cost: 280, growth: 1.45, req: { id: 'power', lv: 5 }, role: '모든 검류 무기 피해를 상위 배율로 강화', effect: (l) => `전체 피해 +${l * 12}%`, apply: (s, l) => { s.powerMul *= Math.pow(1.12, l); } },
+  { id: 'greed2', tier: 3, kr: '보스 골드 보너스', glyph: '✦', max: 8, cost: 240, growth: 1.5, req: { id: 'greed', lv: 4 }, role: '보스 타격 및 처치 시 골드 대폭 증가', effect: (l) => `보스 골드 +${l * 22}%`, apply: (s, l) => { s.goldMul *= 1 + 0.22 * l; } },
+  { id: 'fever', tier: 3, kr: '공명 가속', glyph: '❂', max: 6, cost: 180, growth: 1.48, req: { id: 'crit', lv: 3 }, role: '공명 게이지 충전 속도를 높인다', effect: (l) => `공명 게이지 +${l * 16}%`, apply: (s, l) => { s.feverGain *= 1 + 0.16 * l; } },
+  { id: 'core', tier: 3, kr: '코어 추출', glyph: '❖', max: 6, cost: 300, growth: 1.62, req: { id: 'power2', lv: 2 }, role: '보스 파괴 및 환생 시 코어를 더 얻는다', effect: (l) => `코어 획득 +${l * 12}%`, apply: (s, l) => { s.coreMul *= 1 + 0.12 * l; } },
+  { id: 'head', tier: 3, kr: '선봉 돌파', glyph: '⇥', max: 5, cost: 340, growth: 2.0, req: { id: 'power2', lv: 3 }, role: '판을 더 높은 라운드에서 즉시 시작한다', effect: (l) => `${1 + l}라운드에서 시작`, apply: (s, l) => { s.startRound += l; } },
+  { id: 'mark', tier: 3, kr: '초월 검각', glyph: '✜', max: 30, cost: 420, growth: 1.24, req: { id: 'power2', lv: 4 }, role: '한계를 돌파하는 무한 복리 검기 각인', effect: (l) => `전체 피해 복리 ×${Math.pow(1.08, l).toFixed(2)}`, apply: (s, l) => { s.dmgMul *= Math.pow(1.08, l); } },
 ];
 export const STAR_BY_ID = Object.fromEntries(STARS.map((n) => [n.id, n]));
+
+export function starUnlocked(node, stars = {}) {
+  if (!node || !node.req) return true;
+  return ((stars && stars[node.req.id]) || 0) >= node.req.lv;
+}
+
+export function starReqText(node) {
+  if (!node || !node.req) return '';
+  const parent = STAR_BY_ID[node.req.id];
+  const name = parent ? parent.kr : node.req.id;
+  return `${name} Lv.${node.req.lv} 달성 시 해금`;
+}
 
 export function starCost(node, level) {
   return Math.round((node.cost * Math.pow(node.growth, level)) / 5) * 5;
@@ -267,45 +299,142 @@ export function starTotalCost(node) {
   return s;
 }
 
-// ───────────────────────────────────────────────────────────── 유물 (코어)
+// ───────────────────────────────────────────────────────────── 신규 [스킬] 탭 — 로스트아크 트라이포트 방식
+export const TRIPOD_TIERS = [
+  { tier: 1, kr: '1티어 특성', needRound: 1, needText: '기본 해금' },
+  { tier: 2, kr: '2티어 특성', needRound: 5, needText: '5라운드 도달 시 해금' },
+  { tier: 3, kr: '3티어 궁극', needRound: 12, needText: '12라운드 도달 시 해금' },
+];
+
+export const TRIPODS = {
+  blade: {
+    kr: '발도 참격',
+    sub: '넓은 궤적 베기 · 관통 시 일섬 절단',
+    tiers: [
+      [
+        { id: 'afterimage', kr: '잔상 베기', desc: '관통 일섬 시 35% 피해의 잔상 검기 1회 추가 발동' },
+        { id: 'keen_edge', kr: '예리한 검기', desc: '발도 참격 치명타 확률 +15%' },
+        { id: 'wide_draw', kr: '넓은 발도', desc: '발도 참격 판정 범위 +18%' },
+      ],
+      [
+        { id: 'bleed_cut', kr: '출혈 검흔', desc: '참격 명중 시 3초간 초당 45% 출혈 지속 피해 부여' },
+        { id: 'combo_amp', kr: '연격 증폭', desc: '연격 1회당 참격 피해 보너스 2배 적용' },
+        { id: 'seal_rend', kr: '약점 절단', desc: '약점 인장을 베면 추가 피해 +55%' },
+      ],
+      [
+        { id: 'dim_cleave', kr: '차원 양단', desc: '일섬 절단 피해 +55% · 검기 폭발 충격파 추가' },
+        { id: 'endless_draw', kr: '무한 발도', desc: '참격 쿨다운 -25% · 최대 연격 상한 +6' },
+      ],
+    ],
+  },
+  hammer: {
+    kr: '연속 찌르기',
+    sub: '고속 다단 찌르기 · 집중 연타',
+    tiers: [
+      [
+        { id: 'triple_poke', kr: '쾌속 3연타', desc: '찌르기 1회당 3연속 다단 히트(총 120% 피해)' },
+        { id: 'vital_poke', kr: '급소 찌르기', desc: '연속 찌르기 치명타 배율 +0.6배' },
+        { id: 'heavy_thrust', kr: '강화 관통', desc: '연속 찌르기 기본 피해 +32%' },
+      ],
+      [
+        { id: 'sword_wave', kr: '검압 파동', desc: '찌르기 명중 시 45% 피해의 검압 충격파 추가' },
+        { id: 'pierce_bleed', kr: '출혈 천공', desc: '찌르기 명중 시 출혈 지속 피해 중첩 부여' },
+        { id: 'res_siphon', kr: '공명 흡수', desc: '찌르기 명중마다 공명 게이지 +5 즉시 충전' },
+      ],
+      [
+        { id: 'flurry_storm', kr: '천검 난무', desc: '찌르기 쿨다운 -30% · 25% 확률로 2배 연타' },
+        { id: 'heart_pierce', kr: '심장 관통', desc: '체력 50% 이하 보스에게 찌르기 피해 +65%' },
+      ],
+    ],
+  },
+  drill: {
+    kr: '차원 관통검',
+    sub: '포인터 고정 직선 관통 · 과열 방출',
+    tiers: [
+      [
+        { id: 'fast_heat', kr: '급속 과열', desc: '관통검 열기 상승 속도 2배' },
+        { id: 'focus_beam', kr: '집중 검기', desc: '차원 관통검 기본 피해 +35%' },
+        { id: 'wide_beam', kr: '열선 확장', desc: '차원 관통검 판정 범위 +22%' },
+      ],
+      [
+        { id: 'pierce_nova', kr: '관통 폭발', desc: '최대 열기 유지 시 0.8초마다 280% 차원 폭발' },
+        { id: 'melt_bleed', kr: '용해 출혈', desc: '관통검 명중 시 고열 출혈 피해 부여' },
+        { id: 'heat_keep', kr: '잔열 보존', desc: '조준을 떼어도 열기가 절반 속도로 천천히 냉각' },
+      ],
+      [
+        { id: 'dim_collapse', kr: '차원 붕괴', desc: '과열 최대 시 치명타 확률 +45% · 피해 +45%' },
+        { id: 'beam_res', kr: '공명 과부하', desc: '관통검 타격마다 공명 게이지 고속 충전' },
+      ],
+    ],
+  },
+  orbital: {
+    kr: '비검 위성',
+    sub: '모노리스 주위를 회전하며 베는 부유 비검',
+    tiers: [
+      [
+        { id: 'twin_spin', kr: '쾌속 회전', desc: '비검 위성 회전 및 공격 속도 +32%' },
+        { id: 'razor_orb', kr: '예리한 비검', desc: '비검 위성 기본 피해 +40%' },
+        { id: 'extra_orb', kr: '추가 비검', desc: '비검 위성 +1기 상시 추가 소환' },
+      ],
+      [
+        { id: 'homing_burst', kr: '추적 검기', desc: '비검 타격 시 25% 확률로 140% 검기 폭발' },
+        { id: 'seal_seeker', kr: '약점 추격', desc: '비검 위성이 활성 약점 인장을 자동 타격' },
+        { id: 'bleed_orb', kr: '출혈 검날', desc: '비검 타격 시 출혈 지속 피해 부여' },
+      ],
+      [
+        { id: 'myriad_swords', kr: '만검 귀종', desc: '소환된 비검 1기당 전체 무기 피해 +10%' },
+        { id: 'fever_swords', kr: '공명 비검', desc: '공명 폭주 중 비검 공격 속도 2.2배' },
+      ],
+    ],
+  },
+};
+
+export function tripodTierUnlocked(tierIdx, save, round = 1) {
+  const def = TRIPOD_TIERS[tierIdx];
+  if (!def) return false;
+  const best = Math.max((save && save.best && save.best.round) || 0, round | 0);
+  return best >= def.needRound;
+}
+
+// ───────────────────────────────────────────────────────────── 유물 15종 (플레이 스타일 변경 특수 효과 중심)
 export const RELICS = [
-  { id: 'heart', kr: '균열의 심장', glyph: '❤', desc: '치명타 배율 +0.7', apply: (s) => { s.critMult += 0.7; } },
-  { id: 'hourglass', kr: '잔혹한 모래', glyph: '⧖', desc: '제한시간 +2초', apply: (s) => { s.timeRelic += 2.0; } },
-  { id: 'resonator', kr: '공명 결정', glyph: '✜', desc: '피버 게이지 +45%', apply: (s) => { s.feverGain *= 1.45; } },
-  { id: 'smith', kr: '대장장이 손', glyph: '⚒', desc: '타격 피해 +38%', apply: (s) => { s.hammerMul *= 1.38; } },
-  { id: 'frost', kr: '서리 칼날', glyph: '⚔', desc: '참격 피해 +38%', apply: (s) => { s.bladeMul *= 1.38; } },
-  { id: 'coil', kr: '과열 코일', glyph: '⌁', desc: '관통 피해 +38%', apply: (s) => { s.drillMul *= 1.38; } },
-  { id: 'eye', kr: '위성의 눈', glyph: '◎', desc: '위성 +1기 · 위성 피해 +22%', apply: (s) => { s.orbitalBlades += 1; s.orbitalMul *= 1.22; } },
-  { id: 'raider', kr: '약탈자의 인장', glyph: '❖', desc: '코어 +30%', apply: (s) => { s.coreMul *= 1.3; } },
-  { id: 'shard', kr: '흑요석 파편', glyph: '◆', desc: '전체 피해 +13%', apply: (s) => { s.dmgMul *= 1.13; } },
-  { id: 'rune', kr: '재생의 룬', glyph: '⟁', desc: '시작 피버 +40', apply: (s) => { s.startFever += 40; } },
-  { id: 'compass', kr: '심연의 나침반', glyph: '✧', desc: '공허에서 피해 +20%', apply: (s) => { s.voidMul *= 1.2; } },
-  { id: 'last', kr: '최후의 망치', glyph: '⬢', desc: '벽 보스 피해 +25%', apply: (s) => { s.wallDmg *= 1.25; } },
-  { id: 'tempo', kr: '빠른 손', glyph: '»', desc: '공격 속도 +12%', apply: (s) => { s.speed *= 1.12; } },
-  { id: 'hoard', kr: '수집가의 금고', glyph: '✦', desc: '골드 +25%', apply: (s) => { s.goldMul *= 1.25; } },
-  { id: 'scar', kr: '상흔', glyph: '✜', desc: '전체 피해 +10%', apply: (s) => { s.dmgMul *= 1.1; } },
+  { id: 'heart', kr: '검기 폭발의 핵', glyph: '✸', desc: '베기·타격 5회마다 320% 검기 폭발 발동', apply: (s) => { s.relicFlags.burst5 = true; } },
+  { id: 'hourglass', kr: '최후 3초의 각성', glyph: '⧖', desc: '남은 시간 3초 이하 시 치명타 100% · 피해 1.5배', apply: (s) => { s.relicFlags.last3s = true; } },
+  { id: 'resonator', kr: '연쇄 공명핵', glyph: '✜', desc: '약점 인장 파괴 시 공명 +35% 및 추가 충격파', apply: (s) => { s.relicFlags.sealBurst = true; s.feverGain *= 1.25; } },
+  { id: 'smith', kr: '선제 일격의 칼집', glyph: '⚔', desc: '보스 처치 후 다음 라운드 첫 타격 피해 3배', apply: (s) => { s.relicFlags.firstStrike3x = true; } },
+  { id: 'frost', kr: '일섬의 메아리', glyph: '◈', desc: '관통 일섬 발동 시 50% 피해의 추가 잔상 참격', apply: (s) => { s.relicFlags.iaiEcho = true; } },
+  { id: 'coil', kr: '과열 방전 코일', glyph: '⚡', desc: '차원 관통검 최대 과열 시 400% 광역 방전', apply: (s) => { s.relicFlags.overheatNova = true; } },
+  { id: 'eye', kr: '비검 군단의 눈', glyph: '◎', desc: '비검 위성 +2기 · 비검 치명타 시 골드 추가 획득', apply: (s) => { s.orbitalBlades += 2; s.relicFlags.orbGold = true; } },
+  { id: 'raider', kr: '처형자의 인장', glyph: '❖', desc: '체력 25% 이하 보스 처형 피해 +80% · 코어 +35%', apply: (s) => { s.relicFlags.execute25 = true; s.coreMul *= 1.35; } },
+  { id: 'shard', kr: '혈흔 공명 파편', glyph: '◆', desc: '출혈 상태 보스에게 가하는 모든 피해 +45%', apply: (s) => { s.relicFlags.bleedBonus = true; } },
+  { id: 'rune', kr: '개전 폭주의 룬', glyph: '⟁', desc: '라운드 시작 시 공명 게이지 50% 충전', apply: (s) => { s.startFever += 50; } },
+  { id: 'compass', kr: '거신 사냥꾼의 나침반', glyph: '✧', desc: '벽 보스 및 20R 이상 대상 치명타 배율 +1.2배', apply: (s) => { s.relicFlags.bossCrit = true; } },
+  { id: 'last', kr: '파갑의 모래시계', glyph: '⬢', desc: '벽 보스 페이즈 파괴 시 남은 시간 +3초 즉시 연장', apply: (s) => { s.relicFlags.phaseTime = true; s.timeRelic += 2.0; } },
+  { id: 'tempo', kr: '쾌검 리듬', glyph: '»', desc: '5연격 이상 유지 시 공격 속도 +35%', apply: (s) => { s.relicFlags.comboHaste = true; } },
+  { id: 'hoard', kr: '황금 사냥꾼', glyph: '✦', desc: '치명타 발동 시 보스 가치의 4% 추가 골드 획득', apply: (s) => { s.relicFlags.critGold = true; } },
+  { id: 'scar', kr: '무한 궤적의 상흔', glyph: '∞', desc: '연격 유지 시간 +2.0초 · 최대 연격 상한 +8', apply: (s) => { s.comboLifeBonus += 2.0; s.comboMax += 8; } },
 ];
 export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r]));
 
 // ───────────────────────────────────────────────────────────── 키네틱 배선
 export const GRID_NODES = [
-  { id: 'blade', x: 50, y: 12, kr: '참격' },
-  { id: 'hammer', x: 88, y: 38, kr: '타격' },
-  { id: 'drill', x: 72, y: 86, kr: '관통' },
-  { id: 'orbital', x: 28, y: 86, kr: '위성' },
+  { id: 'blade', x: 50, y: 12, kr: '발도 참격' },
+  { id: 'hammer', x: 88, y: 38, kr: '연속 찌르기' },
+  { id: 'drill', x: 72, y: 86, kr: '차원 관통검' },
+  { id: 'orbital', x: 28, y: 86, kr: '비검 위성' },
   { id: 'core', x: 11, y: 38, kr: '심장' },
 ];
 export const GRID_NODE_BY_ID = Object.fromEntries(GRID_NODES.map((n) => [n.id, n]));
 
 export const LINKS = [
-  { id: 'core-blade', a: 'core', b: 'blade', kr: '심장 박동', desc: '참격마다 심장이 울려 전체 피해 상승', boost: 0.1, all: true },
-  { id: 'core-orbital', a: 'core', b: 'orbital', kr: '심장 위성', desc: '심장이 위성을 밀어 전체 피해 상승', boost: 0.1, all: true },
-  { id: 'blade-hammer', a: 'blade', b: 'hammer', kr: '충격 참격', desc: '타격마다 참격 파동', boost: 0.22 },
-  { id: 'hammer-drill', a: 'hammer', b: 'drill', kr: '과열 방전', desc: '타격마다 관통 방전', boost: 0.22 },
-  { id: 'blade-drill', a: 'blade', b: 'drill', kr: '절단 열선', desc: '참격 8회마다 용해', boost: 0.22 },
-  { id: 'blade-orbital', a: 'blade', b: 'orbital', kr: '위성 검기', desc: '참격마다 위성 사출', boost: 0.2 },
-  { id: 'hammer-orbital', a: 'hammer', b: 'orbital', kr: '궤도 포격', desc: '타격마다 위성 폭격', boost: 0.2 },
-  { id: 'drill-orbital', a: 'drill', b: 'orbital', kr: '용해 위성', desc: '관통 중 위성 가속', boost: 0.2 },
+  { id: 'core-blade', a: 'core', b: 'blade', kr: '심장 발도', desc: '발도 참격마다 심장이 울려 전체 피해 상승', boost: 0.1, all: true },
+  { id: 'core-orbital', a: 'core', b: 'orbital', kr: '심장 비검', desc: '심장이 비검을 밀어 전체 피해 상승', boost: 0.1, all: true },
+  { id: 'blade-hammer', a: 'blade', b: 'hammer', kr: '충격 발도', desc: '연속 찌르기마다 참격 파동', boost: 0.22 },
+  { id: 'hammer-drill', a: 'hammer', b: 'drill', kr: '과열 천공', desc: '연속 찌르기마다 관통 방전', boost: 0.22 },
+  { id: 'blade-drill', a: 'blade', b: 'drill', kr: '절단 열선', desc: '발도 참격 8회마다 차원 용해', boost: 0.22 },
+  { id: 'blade-orbital', a: 'blade', b: 'orbital', kr: '비검 검기', desc: '발도 참격마다 비검 사출', boost: 0.2 },
+  { id: 'hammer-orbital', a: 'hammer', b: 'orbital', kr: '궤도 연타', desc: '연속 찌르기마다 비검 폭격', boost: 0.2 },
+  { id: 'drill-orbital', a: 'drill', b: 'orbital', kr: '용해 비검', desc: '차원 관통 중 비검 가속', boost: 0.2 },
 ];
 export const LINK_BY_ID = Object.fromEntries(LINKS.map((l) => [l.id, l]));
 
@@ -335,16 +464,12 @@ export const CONTRACTS = [
 export const CONTRACT_BY_ID = Object.fromEntries(CONTRACTS.map((c) => [c.id, c]));
 export const CONTRACTS_UNLOCK_ROUND = 40;
 
-// 시련 해금 판정 — 탭 화면과 실제 토글이 같은 기준을 쓴다.
-// (예전에는 탭은 '이번 판 라운드'까지 보고 토글은 '최고 기록'만 봐서,
-//  깊게 들어간 판에서 탭이 열린 것처럼 보이지만 누를 수 없는 불일치가 있었다)
 export function contractsUnlocked(save, round = 1) {
   const best = Math.max((save && save.best && save.best.round) || 0, round | 0);
   return best >= CONTRACTS_UNLOCK_ROUND;
 }
 
-// ───────────────────────────────────────────────────────────── 이정표 (스팀 도전과제)
-// 판이 끝날 때마다 달성 여부를 검사한다. 도감에 전부 보이고, 처음 달성하면 배너로 알린다.
+// ───────────────────────────────────────────────────────────── 이정표
 export const MILESTONES = [
   { id: 'wall10', kr: '첫 벽', need: '10라운드 벽 보스 돌파', test: (s) => (s.best.round || 0) >= 11 },
   { id: 'wall20', kr: '금고 사냥꾼', need: '20라운드 벽 보스 돌파', test: (s) => (s.best.round || 0) >= 21 },
@@ -360,7 +485,6 @@ export const MILESTONES = [
   { id: 'cores', kr: '코어 수집가', need: '누적 코어 1만', test: (s) => (s.totalCores || 0) >= 10000 },
 ];
 
-/** 새로 달성한 이정표만 돌려준다. save.milestones 에 기록해 한 번만 알린다. */
 export function freshMilestones(save) {
   const got = save.milestones || (save.milestones = {});
   const out = [];
@@ -373,11 +497,8 @@ export function freshMilestones(save) {
   return out;
 }
 
-// 보스의 화면상 실루엣 배율 — 키 큰 형체는 화면 위쪽 HUD와 부딪히지 않게 줄인다.
 export function bossSilhouette(tier) {
   const kind = tier && tier.shape;
-  // 원근 투영(CAM 3.6)이 앞면을 최대 1.38배까지 키우므로, 형체별로 그만큼 되돌린다.
-  // 이렇게 해야 다섯 보스가 '같은 크기'로 보이고 클릭 판정과도 어긋나지 않는다.
   if (kind === 'monolith') return { x: 0.64, y: 0.86 };
   if (kind === 'crystal') return { x: 0.9, y: 1.06 };
   if (kind === 'sphere') return { x: 0.9, y: 0.9 };
@@ -385,20 +506,19 @@ export function bossSilhouette(tier) {
   return { x: 1.0, y: 0.92 };
 }
 
-// 피해 숫자의 크기 — 보스 최대 체력 대비 비율로 정한다 (작은 피해가 화면을 덮지 않게)
 export function popupScale(dmg, maxHp) {
   const rel = maxHp > 0 ? dmg / maxHp : 0;
   const k = Math.sqrt(Math.max(0, rel) / BASE.popupScaleFrac);
-  return clamp(0.62 + k * 0.5, 0.62, 1.7);
+  return clamp(0.68 + k * 0.52, 0.68, 1.75);
 }
 
-// ───────────────────────────────────────────────────────────── 연구소 탭 해금
-// 진행 가능한 수준이 되기 전에는 탭을 잠그고, 조건을 한 줄로 보여준다.
+// ───────────────────────────────────────────────────────────── 강화소 탭 (신규 스킬 탭 포함)
 export const TABS = [
-  { id: 'stars', kr: '별자리', glyph: '✦', sub: '기본 강화' },
-  { id: 'relics', kr: '유물', glyph: '▣', sub: '코어로 뽑기' },
-  { id: 'grid', kr: '배선도', glyph: '⌁', sub: '칩셋 연결' },
-  { id: 'rebirth', kr: '환생', glyph: '❂', sub: '영구 강화' },
+  { id: 'stars', kr: '기본 강화', glyph: '✦', sub: '골드 트리' },
+  { id: 'skills', kr: '스킬', glyph: '⚔', sub: '트라이포트' },
+  { id: 'relics', kr: '유물', glyph: '▣', sub: '3택 뽑기' },
+  { id: 'grid', kr: '배선도', glyph: '⚡', sub: '칩셋 연결' },
+  { id: 'rebirth', kr: '환생', glyph: '❂', sub: '수동 초기화' },
   { id: 'contracts', kr: '시련', glyph: '✧', sub: '위험한 계약' },
 ];
 
@@ -407,34 +527,35 @@ export function tabState(tab, save, round = 1) {
   switch (tab) {
     case 'stars':
       return { open: true, need: '' };
+    case 'skills':
+      return { open: true, need: '' };
     case 'relics':
-      return best >= 5 || (save.cores || 0) > 0
+      return best >= 3 || (save.cores || 0) > 0 || (save.relics || []).length > 0
         ? { open: true, need: '' }
-        : { open: false, need: '5라운드에 닿으면 열린다' };
+        : { open: false, need: '3라운드 도달 또는 코어 획득 시 해금' };
     case 'grid':
       return (save.chips || []).length > 0
         ? { open: true, need: '' }
-        : { open: false, need: '10라운드 벽 보스를 처음 부수면 열린다' };
+        : { open: false, need: '10라운드 벽 보스 최초 돌파 시 해금' };
     case 'rebirth':
-      return best >= BASE.rebirthUnlock
+      return best >= BASE.rebirthUnlock || (save.rebirths || 0) > 0
         ? { open: true, need: '' }
-        : { open: false, need: `${BASE.rebirthUnlock}라운드에 닿으면 열린다` };
+        : { open: false, need: `${BASE.rebirthUnlock}라운드 도달 시 해금` };
     case 'contracts':
       return contractsUnlocked(save, best)
         ? { open: true, need: '' }
-        : { open: false, need: `${CONTRACTS_UNLOCK_ROUND}라운드에 닿으면 열린다` };
+        : { open: false, need: `${CONTRACTS_UNLOCK_ROUND}라운드 도달 시 해금` };
     default:
       return { open: false, need: '' };
   }
 }
 
 // ───────────────────────────────────────────────────────────── 영구 강화 (코어 · 환생 탭)
-// 판이 끝나도 남는다. 환생 탭에서 코어로 산다.
 export const PERMA = [
-  { id: 'legacy', kr: '유산', glyph: '◈', max: 12, cost: 60, growth: 1.7, role: '판을 시작할 때 골드를 들고 시작한다', effect: (l) => `시작 골드 +${l * 80}`, apply: (s, l) => { s.startGold += l * 80; } },
-  { id: 'heart', kr: '영구 심장', glyph: '❤', max: 20, cost: 90, growth: 1.45, role: '모든 피해를 영구히 올린다', effect: (l) => `전체 피해 +${l * 6}%`, apply: (s, l) => { s.dmgMul *= Math.pow(1.06, l); } },
-  { id: 'vault', kr: '성물함', glyph: '▣', max: 2, cost: 700, growth: 3.2, role: '유물을 더 많이 장착한다', effect: (l) => `유물 칸 +${l}`, apply: () => {} },
-  { id: 'core', kr: '정수 결정', glyph: '❖', max: 10, cost: 100, growth: 1.55, role: '코어를 더 많이 얻는다', effect: (l) => `코어 +${l * 10}%`, apply: (s, l) => { s.coreMul *= 1 + 0.1 * l; } },
+  { id: 'legacy', kr: '유산', glyph: '◈', max: 12, cost: 60, growth: 1.7, role: '환생 후에도 시작 골드를 보유한다', effect: (l) => `환생 시작 골드 +${l * 120}`, apply: (s, l) => { s.startGold += l * 120; } },
+  { id: 'heart', kr: '영구 심장', glyph: '❤', max: 20, cost: 90, growth: 1.45, role: '모든 검류 피해를 영구히 증폭', effect: (l) => `전체 피해 +${l * 8}%`, apply: (s, l) => { s.dmgMul *= Math.pow(1.08, l); } },
+  { id: 'vault', kr: '성물함', glyph: '▣', max: 2, cost: 350, growth: 3.0, role: '유물 장착 칸을 영구히 확장', effect: (l) => `유물 장착 칸 +${l}`, apply: () => {} },
+  { id: 'core', kr: '정수 결정', glyph: '❖', max: 10, cost: 100, growth: 1.55, role: '코어 획득량을 영구히 증폭', effect: (l) => `코어 획득 +${l * 12}%`, apply: (s, l) => { s.coreMul *= 1 + 0.12 * l; } },
 ];
 export const PERMA_BY_ID = Object.fromEntries(PERMA.map((n) => [n.id, n]));
 
@@ -443,13 +564,24 @@ export function permaCost(node, level) {
 }
 
 export function relicSlots(save) {
-  return 3 + ((save.perma && save.perma.vault) || 0) + Math.min(2, Math.floor((save.rebirths || 0) / 10));
+  const buys = (save && save.relicSlotBuys) || 0;
+  const permaVault = (save && save.perma && save.perma.vault) || 0;
+  const rebirthBonus = Math.min(2, Math.floor(((save && save.rebirths) || 0) / 5));
+  return 3 + buys + permaVault + rebirthBonus;
 }
 
-// ───────────────────────────────────────────────────────────── 세이브
+// ───────────────────────────────────────────────────────────── 세이브 (ssmonolith.steam.v2 호환 확장)
 export function createSave() {
   return {
     v: 2,
+    gold: 0,
+    stars: {},
+    tripods: {
+      blade: ['afterimage', null, null],
+      hammer: ['triple_poke', null, null],
+      drill: ['fast_heat', null, null],
+      orbital: ['twin_spin', null, null],
+    },
     cores: 0,
     rebirths: 0,
     best: { round: 0, cores: 0, run: 0 },
@@ -458,16 +590,18 @@ export function createSave() {
     chips: [],
     relics: [],
     equipped: [],
+    relicSlotBuys: 0,
+    relicDraft: null,
     perma: {},
     contracts: [],
     seenTiers: {},
     seenContracts: {},
     muted: false,
     reduced: false,
+    hoverAttack: true,   // 기본 조작: 무클릭 마우스 스와이프 ON
     tutorial: true,
     since: 0,
     voidBest: 0,
-    // 기록 · 도감
     totalDamage: 0,
     totalCores: 0,
     bestTime: 0,
@@ -482,6 +616,25 @@ const isNum = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 export function normalizeSave(raw) {
   const s = createSave();
   if (!raw || typeof raw !== 'object') return s;
+  if (isNum(+raw.gold)) s.gold = Math.floor(+raw.gold);
+  if (raw.stars && typeof raw.stars === 'object') {
+    for (const n of STARS) {
+      const lv = raw.stars[n.id];
+      if (isNum(+lv)) s.stars[n.id] = Math.min(n.max, Math.floor(+lv));
+    }
+  }
+  if (raw.tripods && typeof raw.tripods === 'object') {
+    for (const wid of Object.keys(TRIPODS)) {
+      const arr = raw.tripods[wid];
+      if (Array.isArray(arr)) {
+        s.tripods[wid] = [0, 1, 2].map((ti) => {
+          const val = arr[ti];
+          const valid = TRIPODS[wid].tiers[ti].some((t) => t.id === val);
+          return valid ? val : s.tripods[wid][ti];
+        });
+      }
+    }
+  }
   if (isNum(raw.cores)) s.cores = Math.floor(raw.cores);
   if (isNum(raw.rebirths)) s.rebirths = Math.floor(raw.rebirths);
   if (raw.best && typeof raw.best === 'object') {
@@ -498,19 +651,25 @@ export function normalizeSave(raw) {
       if (isNum(+lv)) s.perma[n.id] = Math.min(n.max, Math.floor(+lv));
     }
   }
+  if (isNum(+raw.relicSlotBuys)) s.relicSlotBuys = Math.min(BASE.relicSlotMaxBuys, Math.floor(+raw.relicSlotBuys));
   if (Array.isArray(raw.relics)) s.relics = [...new Set(raw.relics.filter((id) => RELIC_BY_ID[id]))];
   if (Array.isArray(raw.equipped)) s.equipped = raw.equipped.filter((id) => s.relics.includes(id));
   s.equipped = [...new Set(s.equipped)].slice(0, relicSlots(s));
+  if (Array.isArray(raw.relicDraft)) {
+    const validDraft = raw.relicDraft.filter((id) => RELIC_BY_ID[id] && !s.relics.includes(id)).slice(0, 3);
+    s.relicDraft = validDraft.length ? validDraft : null;
+  }
   if (Array.isArray(raw.contracts)) s.contracts = [...new Set(raw.contracts.filter((id) => CONTRACT_BY_ID[id]))].slice(0, 3);
   if (raw.seenTiers && typeof raw.seenTiers === 'object') s.seenTiers = { ...raw.seenTiers };
   if (raw.seenContracts && typeof raw.seenContracts === 'object') s.seenContracts = { ...raw.seenContracts };
   s.muted = !!raw.muted;
   s.reduced = !!raw.reduced;
+  s.hoverAttack = raw.hoverAttack !== false;
   s.tutorial = raw.tutorial !== false;
   if (isNum(raw.since)) s.since = raw.since;
   if (isNum(raw.voidBest)) s.voidBest = Math.floor(raw.voidBest);
-  if (isNum(+raw.totalDamage)) s.totalDamage = Math.floor(raw.totalDamage);
-  if (isNum(+raw.totalCores)) s.totalCores = Math.floor(raw.totalCores);
+  if (isNum(+raw.totalDamage)) s.totalDamage = Math.floor(+raw.totalDamage);
+  if (isNum(+raw.totalCores)) s.totalCores = Math.floor(+raw.totalCores);
   if (isNum(raw.bestTime)) s.bestTime = raw.bestTime;
   if (isNum(raw.tutorialStep)) s.tutorialStep = Math.min(9, Math.floor(raw.tutorialStep));
   if (raw.seenRelics && typeof raw.seenRelics === 'object') s.seenRelics = { ...raw.seenRelics };
@@ -521,12 +680,19 @@ export function normalizeSave(raw) {
 export function serializableSave(s) {
   return JSON.stringify({
     v: 2,
+    gold: Math.round(s.gold || 0),
+    stars: s.stars || {},
+    tripods: s.tripods || {},
     cores: Math.round(s.cores || 0),
     rebirths: s.rebirths || 0,
     best: s.best, runs: s.runs,
-    links: s.links, chips: s.chips, relics: s.relics, equipped: s.equipped, perma: s.perma,
+    links: s.links, chips: s.chips, relics: s.relics, equipped: s.equipped,
+    relicSlotBuys: s.relicSlotBuys || 0,
+    relicDraft: s.relicDraft || null,
+    perma: s.perma,
     contracts: s.contracts, seenTiers: s.seenTiers, seenContracts: s.seenContracts,
-    muted: s.muted, reduced: s.reduced, tutorial: s.tutorial, since: s.since, voidBest: s.voidBest,
+    muted: s.muted, reduced: s.reduced, hoverAttack: s.hoverAttack !== false,
+    tutorial: s.tutorial, since: s.since, voidBest: s.voidBest,
     totalDamage: Math.round(s.totalDamage || 0), totalCores: Math.round(s.totalCores || 0),
     bestTime: s.bestTime || 0, tutorialStep: s.tutorialStep || 0, seenRelics: s.seenRelics || {},
     milestones: s.milestones || {},

@@ -1,31 +1,27 @@
-// MONOLITH BREAKER — 게임 코어 (DOM 없음)
+// MONOLITH BREAKER — 게임 코어 (DOM 없음 · v5 이슈 #1 전면 개편)
 //
-// 렌더러 · 입력 · 시뮬레이터 · QA가 모두 이 클래스 하나를 본다.
-// 모든 피해 공식은 config.js 의 함수와 일치해야 한다.
-//
-// v2 코어 루프
-//   1) 판이 시작되면 시계 하나(12초)가 돈다.
-//   2) 칼날로 보스를 가로질러 베면 골드가 체력 비율만큼 즉시 쌓인다.
-//   3) 보스를 부수면 코어가 팡 튀고, 창 없이 다음 보스가 바로 선다.
-//   4) 시계가 0이 되면 결산. 골드는 사라지고 코어·유물·환생만 남는다.
+// · 기본 강화 & 골드: 일반 런 종료 시 유지, 어떤 화면에서든 즉시 구매 가능
+// · 수동 전략 환생: 플레이어가 직접 실행 → 골드/기본강화/라운드 초기화 + 대량 코어/영구 배율 지급
+// · 검류 4종 + 로스트아크 트라이포트 특성 + 출혈/잔상/폭발 실시간 반영
+// · 유물 3택 뽑기 + 점진적 가격 상승 + 슬롯 확장 + 플레이 스타일 변경 특수 효과 15종
 
 import {
   BASE, HP, WALLS, TIERS, WEAPONS, WEAPON_ORDER, ORBITAL,
   tierForRound, tierIndex, targetMaxHp, bossValue, coreGain, runTimeMax, rebirthCores,
-  isWallRound, wallStep, STARS, STAR_BY_ID, starCost,
-  RELICS, RELIC_BY_ID, LINK_BY_ID, CONTRACTS, CONTRACT_BY_ID, CONTRACTS_UNLOCK_ROUND,
+  isWallRound, wallStep, STARS, STAR_BY_ID, starCost, starUnlocked,
+  TRIPODS, TRIPOD_TIERS, tripodTierUnlocked,
+  RELICS, RELIC_BY_ID, relicDrawCost, relicSlotExpandCost,
+  LINK_BY_ID, CONTRACTS, CONTRACT_BY_ID, CONTRACTS_UNLOCK_ROUND,
   contractsUnlocked, freshMilestones, MILESTONES, bossSilhouette,
   PERMA, PERMA_BY_ID, permaCost,
   TABS, tabState, gridBoost, relicSlots, weaponDps, totalDps,
   createSave, normalizeSave, loadSaveFrom, saveTo,
   clamp, hashSeed, mulberry32,
-} from './config.js?v=20261203v4';
+} from './config.js?v=20261203v5';
 
 const TAU = Math.PI * 2;
-const HITSTOP = 0.045;
+const HITSTOP = 0.042;
 
-// 타원(보스 몸통)과 선분의 교차 정보
-// 반환: { hit, frac(정규화 현 길이 0~2), through(양끝이 밖), inside1, inside2, mx, my }
 export function chordInfo(cx, cy, rx, ry, x1, y1, x2, y2) {
   const ax = (x1 - cx) / rx, ay = (y1 - cy) / ry;
   const bx = (x2 - cx) / rx, by = (y2 - cy) / ry;
@@ -41,8 +37,8 @@ export function chordInfo(cx, cy, rx, ry, x1, y1, x2, y2) {
   const disc = b * b - 4 * a * c;
   if (disc <= 0) return { hit: false, frac: 0, through: false, inside1, inside2, mx: x1, my: y1 };
   const sq = Math.sqrt(disc);
-  let t0 = (-b - sq) / (2 * a);
-  let t1 = (-b + sq) / (2 * a);
+  const t0 = (-b - sq) / (2 * a);
+  const t1 = (-b + sq) / (2 * a);
   const tA = Math.max(0, Math.min(1, t0));
   const tB = Math.max(0, Math.min(1, t1));
   if (tB <= tA) return { hit: false, frac: 0, through: false, inside1, inside2, mx: x1, my: y1 };
@@ -77,17 +73,20 @@ export class MonolithBreaker {
     this.hits = 0;
     this.crits = 0;
 
-    this.gold = 0;
-    this.goldBank = 0;      // 이번 판에서 번 골드 총량
-    this.coresRun = 0;      // 이번 판에서 번 코어 총량
-    this.stars = {};        // 인런 별자리 레벨
+    // 영구 유지 골드 & 기본 강화 (수동 환생 시에만 초기화)
+    this.gold = this.save.gold || 0;
+    this.goldBank = 0;
+    this.coresRun = 0;
+    this.stars = { ...(this.save.stars || {}) };
 
     this.weapon = 'blade';
     this.cd = { blade: 0, hammer: 0, drill: 0 };
     this.holding = false;
+    this.heat = 0;
+    this.overheatTick = 0;
+    this.overheatFired = false;
     this.pointer = { x: 0, y: 0 };
     this.stroke = null;
-    this.lastCutAt = -9;
     this.combo = 0;
     this.comboT = 0;
     this.orbital = [];
@@ -105,38 +104,77 @@ export class MonolithBreaker {
     this.runContractMul = 1;
     this.lastResult = null;
     this.bladeCounter = 0;
+    this.hitCounter = 0;
+    this.nextFirstStrike = false;
+    this.bleedTick = 0;
     this.runtime = 0;
     this.bestAtStart = { ...this.save.best };
     this.tabsSeen = {};
-    this.cutLog = [];
     this.resetStats();
     this.layout(1600, 900);
     this.spawnTarget(1);
   }
 
-  // ─────────────────────────────────────────────────────────── 스탯
+  // ─────────────────────────────────────────────────────────── 트라이포트 헬퍼
+  getTripod(weaponId, tierIdx) {
+    const arr = this.save.tripods && this.save.tripods[weaponId];
+    if (!Array.isArray(arr)) return null;
+    if (!tripodTierUnlocked(tierIdx, this.save, this.round)) return null;
+    return arr[tierIdx] || null;
+  }
+
+  hasTripod(weaponId, tripodId) {
+    const arr = this.save.tripods && this.save.tripods[weaponId];
+    if (!Array.isArray(arr)) return false;
+    const ti = arr.indexOf(tripodId);
+    if (ti < 0) return false;
+    return tripodTierUnlocked(ti, this.save, this.round);
+  }
+
+  selectTripod(weaponId, tierIdx, tripodId) {
+    const def = TRIPODS[weaponId];
+    if (!def || !def.tiers[tierIdx]) return false;
+    if (!tripodTierUnlocked(tierIdx, this.save, this.round)) return false;
+    if (!def.tiers[tierIdx].some((t) => t.id === tripodId)) return false;
+    if (!this.save.tripods) this.save.tripods = {};
+    if (!Array.isArray(this.save.tripods[weaponId])) this.save.tripods[weaponId] = [null, null, null];
+    this.save.tripods[weaponId][tierIdx] = tripodId;
+    this.resetStats();
+    this.events.push({ type: 'tripod', weaponId, tierIdx, tripodId });
+    this.saveGame();
+    return true;
+  }
+
+  // ─────────────────────────────────────────────────────────── 스탯 계산
   resetStats() {
     const s = {
       powerMul: 1, bladeMul: 1, hammerMul: 1, drillMul: 1, orbitalMul: 1,
-      orbitalBlades: 0, speed: BASE.speed, crit: BASE.crit, critMult: BASE.critMult,
+      orbitalBlades: 0, orbitalSpeed: 1,
+      speed: BASE.speed, crit: BASE.crit, critMult: BASE.critMult,
       sealDmg: BASE.sealDamage, sealFever: BASE.sealFever, feverGain: 1, feverPower: BASE.feverDmg,
-      echoMul: 1, dmgMul: 1, startFever: 0, voidMul: 1, wallDmg: 1, startRound: 1,
+      dmgMul: 1, startFever: 0, voidMul: 1, wallDmg: 1, startRound: 1,
       links: [], noSeals: false, regen: 0, disableWeapon: null, hpMul: 1,
       timeLv: 0, timeRelic: 0, goldMul: 1, coreMul: 1,
-      comboMax: 10, blades: 0, startGold: 0,
+      comboMax: BASE.comboMax, comboLifeBonus: 0, startGold: 0,
+      rangeMul: 1, thrustExtra: 0, bladeCdMul: 1, hammerCdMul: 1,
+      relicFlags: {},
     };
-    // 환생 — 영구 피해
+
+    // 수동 환생 영구 배율 (+15% 복리)
     s.dmgMul *= Math.pow(1 + BASE.rebirthMul, this.save.rebirths || 0);
+
     // 영구 강화 (코어)
     for (const node of PERMA) {
       const lv = (this.save.perma && this.save.perma[node.id]) || 0;
       if (lv > 0 && node.apply) node.apply(s, lv);
     }
-    // 유물
+
+    // 장착 유물
     for (const id of this.save.equipped || []) {
       const r = RELIC_BY_ID[id];
       if (r && r.apply) r.apply(s);
     }
+
     // 키네틱 배선
     s.links = [...(this.save.links || [])];
     const boost = gridBoost(s);
@@ -145,6 +183,7 @@ export class MonolithBreaker {
     s.drillMul *= boost.drill;
     s.orbitalMul *= boost.orbital;
     s.dmgMul *= boost.all || 1;
+
     // 시련 계약
     for (const id of this.save.contracts || []) {
       const c = CONTRACT_BY_ID[id];
@@ -157,17 +196,31 @@ export class MonolithBreaker {
       if (c.startRound) s.startRound = Math.max(s.startRound, 1 + c.startRound);
       if (c.disable) s.disableWeapon = this.wrapByTag();
     }
-    // 인런 별자리
+
+    // 기본 강화 트리 (골드 · 환생 전까지 유지)
     for (const node of STARS) {
       const lv = this.stars[node.id] || 0;
       if (lv > 0 && node.apply) node.apply(s, lv);
     }
-    s.startRound = clamp(s.startRound, 1, 9);
+
+    // 스킬 트라이포트 패시브 반영
+    if (this.hasTripod('blade', 'wide_draw')) s.rangeMul *= 1.18;
+    if (this.hasTripod('blade', 'endless_draw')) { s.bladeCdMul *= 0.75; s.comboMax += 6; }
+    if (this.hasTripod('hammer', 'heavy_thrust')) s.hammerMul *= 1.32;
+    if (this.hasTripod('hammer', 'flurry_storm')) s.hammerCdMul *= 0.70;
+    if (this.hasTripod('drill', 'focus_beam')) s.drillMul *= 1.35;
+    if (this.hasTripod('orbital', 'twin_spin')) s.orbitalSpeed *= 1.32;
+    if (this.hasTripod('orbital', 'razor_orb')) s.orbitalMul *= 1.40;
+    if (this.hasTripod('orbital', 'extra_orb')) s.orbitalBlades += 1;
+    if (this.hasTripod('orbital', 'myriad_swords') && s.orbitalBlades > 0) {
+      s.dmgMul *= 1 + s.orbitalBlades * 0.1;
+    }
+
+    s.startRound = clamp(s.startRound, 1, 12);
     this.stats = s;
     this.syncOrbitals();
   }
 
-  // 시련 '봉인'은 시드 고정으로 같은 무기를 봉인한다 (런마다 흔들리지 않게).
   wrapByTag() {
     if (!this._sealWeapon) {
       const pool = WEAPON_ORDER.filter((w) => w !== 'blade');
@@ -185,12 +238,11 @@ export class MonolithBreaker {
 
   starLevel(id) { return this.stars[id] || 0; }
 
-  // ─────────────────────────────────────────────────────────── 레이아웃
+  // ─────────────────────────────────────────────────────────── 레이아웃 · 판정
   layout(w, h) {
     this.viewW = Math.max(320, w);
     this.viewH = Math.max(260, h);
     this.cx = this.viewW * 0.5;
-    // 작은 창(720p)에서도 키 큰 보스가 상단 HUD를 뚫지 않게 높이 예산을 함께 본다
     this.cy = this.viewH * 0.455 + (this.viewH < 800 ? 12 : 0);
     this.baseR = Math.min(this.viewW * 0.17, this.viewH * 0.26, Math.max(132, (this.viewH - 330) * 0.44));
     this.shape = this.shapeFor(this.target ? this.target.tier : tierForRound(this.round));
@@ -198,26 +250,24 @@ export class MonolithBreaker {
 
   shapeFor(tier) {
     const R = this.baseR || Math.min(this.viewW * 0.2, this.viewH * 0.31);
-    // 형체별 실루엣 배율 — 키 큰 비석·결정이 위쪽 HUD를 뚫지 않게 한다
     const s = bossSilhouette(tier);
     return { rx: R * s.x, ry: R * s.y };
   }
 
-  // 원근 때문에 몸통 가장자리가 판정보다 조금 크게 보인다. 판정을 살짝 넓혀
-  // '보이는 곳을 눌렀는데 빗나가는' 느낌을 없앤다.
   hitTest(x, y, pad = 1.08) {
     if (!this.target) return false;
     const s = this.shape;
-    const dx = (x - this.cx) / (s.rx * pad);
-    const dy = (y - this.cy) / (s.ry * pad);
+    const rMul = (this.stats && this.stats.rangeMul) || 1;
+    const dx = (x - this.cx) / (s.rx * pad * rMul);
+    const dy = (y - this.cy) / (s.ry * pad * rMul);
     return dx * dx + dy * dy <= 1;
   }
 
   segmentHits(x1, y1, x2, y2) { return this.chord(x1, y1, x2, y2).hit; }
 
   chord(x1, y1, x2, y2) {
-    // 판정용 타원은 몸통보다 6% 넓다 (가장자리 스치는 획도 베이게)
-    return chordInfo(this.cx, this.cy, this.shape.rx * 1.06, this.shape.ry * 1.06, x1, y1, x2, y2);
+    const rMul = (this.stats && this.stats.rangeMul) || 1;
+    return chordInfo(this.cx, this.cy, this.shape.rx * 1.06 * rMul, this.shape.ry * 1.06 * rMul, x1, y1, x2, y2);
   }
 
   // ─────────────────────────────────────────────────────────── 타겟
@@ -225,7 +275,7 @@ export class MonolithBreaker {
     const tier = tierForRound(round);
     const wall = isWallRound(round);
     const mul = this.stats ? this.stats.hpMul : 1;
-    let maxHp = Math.round(targetMaxHp(round) * mul);
+    const maxHp = Math.round(targetMaxHp(round) * mul);
     this.round = round;
     this.target = {
       round, tier, tierIdx: tierIndex(tier), wall,
@@ -233,18 +283,19 @@ export class MonolithBreaker {
       seed: hashSeed(round * 7919 + tierIndex(tier) * 104729 + 17),
       flash: 0, recoil: 0, spawnT: 0, rot: 0,
       cracks: [], stage: 0, broken: false, shakeSeed: 0, phase: 0,
+      bleedDps: 0, bleedT: 0,
     };
     this.shape = this.shapeFor(tier);
-    if (round >= ORBITAL.unlockRound && !this.orbGiven) {
-      this.orbGiven = true;
-    }
+    if (round >= ORBITAL.unlockRound && !this.orbGiven) this.orbGiven = true;
     this.seals = [];
     this.sealT = Math.min(2.2, BASE.sealEvery * 0.5);
-    this.fever = Math.min(100, this.stats.startFever);
+    this.fever = Math.min(100, this.stats ? this.stats.startFever : 0);
     this.feverT = 0;
     this.feverChain = 0;
     this.holding = false;
     this.heat = 0;
+    this.overheatTick = 0;
+    this.overheatFired = false;
     this.events.push({ type: 'spawn', round, tier, wall });
     if (this.mode === 'run') {
       if (!this.save.seenTiers[tier.id]) {
@@ -259,24 +310,30 @@ export class MonolithBreaker {
     }
   }
 
-  // ─────────────────────────────────────────────────────────── 런
+  // ─────────────────────────────────────────────────────────── 런 시작 (골드·기본강화 유지!)
   startRun() {
-    this.stars = {};
+    // 일반 런에서는 골드와 기본 강화(stars)를 초기화하지 않고 세이브에서 유지한다!
+    this.stars = { ...(this.save.stars || {}) };
+    this.gold = this.save.gold || 0;
     this.resetStats();
     this.mode = 'run';
     this.paused = false;
     this.round = this.stats.startRound;
     this.timeMax = runTimeMax(this.stats, this.save);
+    // 시련 시간 압박 적용
+    for (const id of this.save.contracts || []) {
+      const c = CONTRACT_BY_ID[id];
+      if (c && c.timeCut) this.timeMax = Math.max(5, this.timeMax - c.timeCut);
+    }
     this.timeLeft = this.timeMax;
-    this.gold = this.stats.startGold || 0;
     this.goldBank = 0;
     this.coresRun = 0;
     this.damage = 0;
     this.hits = 0;
     this.crits = 0;
-    this.weapon = this.stats.disableWeapon ? 'blade' : 'blade';
+    this.weapon = 'blade';
     this.cd = { blade: 0, hammer: 0, drill: 0 };
-    this.fever = 0;
+    this.fever = Math.min(100, this.stats.startFever || 0);
     this.feverT = 0;
     this.breakT = 0;
     this.endT = 0;
@@ -285,20 +342,20 @@ export class MonolithBreaker {
     this.timeScale = 1;
     this.runtime = 0;
     this.bladeCounter = 0;
+    this.hitCounter = 0;
+    this.nextFirstStrike = false;
     this.combo = 0;
     this.comboT = 0;
     this.stroke = null;
     this.orbGiven = false;
     this._sealWeapon = null;
-    this.rebornThisRun = false;
     this.runContractMul = 1;
-    for (const id of this.save.contracts) {
+    for (const id of this.save.contracts || []) {
       const c = CONTRACT_BY_ID[id];
       if (c && c.coreMul) this.runContractMul *= c.coreMul;
     }
     this.bestAtStart = { ...this.save.best };
-    this.tabsSeen = { stars: true };
-    // 이미 열려 있는 탭(저장된 최고 기록으로 열린 탭)은 시작할 때마다 다시 알리지 않는다
+    this.tabsSeen = { stars: true, skills: true };
     for (const t of TABS) {
       if (tabState(t.id, this.save, Math.max(this.round, this.save.best.round)).open) this.tabsSeen[t.id] = true;
     }
@@ -308,7 +365,6 @@ export class MonolithBreaker {
     this.events.push({ type: 'resume', round: this.round });
   }
 
-  // 탭 해금 상태를 갱신하고, 새로 열린 탭을 알린다.
   refreshTabs() {
     const r = Math.max(this.round, this.save.best.round);
     for (const t of TABS) {
@@ -320,12 +376,13 @@ export class MonolithBreaker {
     }
   }
 
-  // ─────────────────────────────────────────────────────────── 무기
+  // ─────────────────────────────────────────────────────────── 검류 무기
   isUnlocked(id) {
-    if (id === 'orbital') return this.round >= ORBITAL.unlockRound && this.stats.orbitalBlades > 0;
+    const best = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
+    if (id === 'orbital') return (best >= ORBITAL.unlockRound || this.stats.orbitalBlades > 0) && this.stats.orbitalBlades > 0;
     if (!WEAPONS[id]) return false;
     if (this.stats.disableWeapon === id) return false;
-    return this.round >= WEAPONS[id].unlockRound;
+    return best >= WEAPONS[id].unlockRound;
   }
 
   unlockedWeapons() { return WEAPON_ORDER.filter((id) => this.isUnlocked(id)); }
@@ -335,7 +392,6 @@ export class MonolithBreaker {
     this.weapon = id;
     this.stroke = null;
     this.heat = 0;
-    // 관통에서 다른 무기로 바꿈 때 열선 소리가 계속 울리지 않도록 끈다
     this.setHolding(false);
     this.events.push({ type: 'switch', id });
     return true;
@@ -350,9 +406,12 @@ export class MonolithBreaker {
 
   setPointer(x, y) { this.pointer.x = x; this.pointer.y = y; }
 
-  // ─────────────────────────────────────────────────────────── 참격 (일섬)
-  // 입력은 작은 선분으로 계속 들어온다. 그 선분들을 하나의 '획'으로 모아
-  // 몸통을 가로지른 순간 한 번 벤다.
+  effectiveSpeed() {
+    const comboBoost = (this.stats.relicFlags.comboHaste && this.combo >= 5) ? 1.35 : 1;
+    return this.stats.speed * comboBoost;
+  }
+
+  // ─────────────────────────────────────────────────────────── 1. 발도 참격 (무클릭/드래그 공용)
   slash(x1, y1, x2, y2) {
     if (this.mode !== 'run') return 0;
     const seg = Math.hypot(x2 - x1, y2 - y1);
@@ -372,8 +431,7 @@ export class MonolithBreaker {
       if (this.stroke.len > BASE.minStroke * 2.4) this.stroke = null;
       return 0;
     }
-    // 몸통을 완전히 가로질러 반대편으로 나간 순간에만 벤다.
-    // chord()가 1.06 타원을 쓰므로 exited도 1.08 기준으로 맞춰 진입 직후 스침으로 끊기지 않게 한다.
+    // chord(1.06)와 정합되도록 1.08 기준 탈출 확인 → 진입 직후 스침 방지 + 100% 관통 일섬!
     const exited = !this.hitTest(x2, y2, 1.08);
     if (!exited && !c.through) return 0;
     return this.cut(c);
@@ -384,45 +442,67 @@ export class MonolithBreaker {
     if (!stroke) return 0;
     const s = this.shape;
     this.stroke = null;
-    this.cd.blade = BASE.swingCd / this.stats.speed;
+    this.cd.blade = (BASE.swingCd * (this.stats.bladeCdMul || 1)) / this.effectiveSpeed();
 
     const bothInside = c.inside1 && c.inside2;
-    const shallow = stroke.len < s.rx * 0.55;
+    const shallow = stroke.len < s.rx * 0.52;
     let factor;
     let kind;
     if (bothInside) {
-      // 몸통 안에서 작게 비비는 것 — 손만 아프고 힘은 안 실린다
       factor = BASE.cutMin + 0.12 * Math.min(1, c.frac);
       kind = 'scratch';
     } else if (c.through) {
       factor = BASE.cutMax;
       kind = 'iai';
     } else {
-      factor = clamp(0.28 + 0.82 * c.frac, 0.28, 1.42);
+      factor = clamp(0.32 + 0.82 * c.frac, 0.32, 1.45);
       kind = 'cut';
     }
-    if (shallow && !c.through) factor *= 0.55;
+    if (shallow && !c.through) factor *= 0.6;
     if (kind === 'scratch') { this.combo = 0; this.comboT = 0; }
 
-    // 리듬 — 같은 간격으로 계속 그으면 연격이 붙는다
-    const rhythm = kind === 'scratch' ? 1 : 1 + Math.min(this.combo, BASE.comboMax) * BASE.comboStep;
+    // 트라이포트: 연격 증폭 & 차원 양단
+    const stepMul = this.hasTripod('blade', 'combo_amp') ? 2 : 1;
+    const rhythm = kind === 'scratch' ? 1 : 1 + Math.min(this.combo, this.stats.comboMax) * BASE.comboStep * stepMul;
     let dmg = this.power * WEAPONS.blade.mult * this.stats.bladeMul * factor * rhythm;
+    if (kind === 'iai' && this.hasTripod('blade', 'dim_cleave')) dmg *= 1.55;
 
-    // 관통 일섬은 확정 치명타
     const forceCrit = kind === 'iai';
-    const seal = this.sealNear(c.mx, c.my, 56) || this.sealAlong(stroke.x1, stroke.y1, stroke.x2, stroke.y2, 44);
-    if (seal) dmg = this.sealHit(seal, dmg);
+    const extraCrit = this.hasTripod('blade', 'keen_edge') ? 0.15 : 0;
+    const seal = this.sealNear(c.mx, c.my, 58) || this.sealAlong(stroke.x1, stroke.y1, stroke.x2, stroke.y2, 46);
+    if (seal) {
+      dmg = this.sealHit(seal, dmg);
+      if (this.hasTripod('blade', 'seal_rend')) dmg *= 1.55;
+    }
 
     const dealt = this.addDamage(dmg, {
       weapon: 'blade', x: c.mx, y: c.my, heavy: kind === 'iai',
-      forceCrit, kind, frac: c.frac, through: c.through,
+      forceCrit, extraCrit, kind, frac: c.frac, through: c.through,
       x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
     });
-    if (kind !== 'scratch') { this.combo += 1; this.comboT = BASE.comboLife; }
+    if (kind !== 'scratch') {
+      this.combo += 1;
+      this.comboT = BASE.comboLife + (this.stats.comboLifeBonus || 0);
+    }
     this.events.push({
       type: 'cut', kind, x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
       mx: c.mx, my: c.my, frac: c.frac, combo: this.combo, dmg: dealt,
     });
+
+    // 트라이포트: 출혈 검흔
+    if (this.hasTripod('blade', 'bleed_cut')) this.applyBleed(dmg * 0.45, 3.0);
+
+    // 트라이포트(잔상 베기) & 유물(일섬의 메아리)
+    if (kind === 'iai' && this.target && !this.target.broken) {
+      let echoFrac = 0;
+      if (this.hasTripod('blade', 'afterimage')) echoFrac += 0.35;
+      if (this.stats.relicFlags.iaiEcho) echoFrac += 0.50;
+      if (echoFrac > 0) {
+        this.addDamage(dmg * echoFrac, { weapon: 'blade', proc: true, x: c.mx, y: c.my });
+        this.events.push({ type: 'proc', kind: 'afterimage', x: c.mx, y: c.my });
+      }
+    }
+
     this.bladeCounter++;
     if (this.bladeCounter % 8 === 0 && this.hasLink('blade-drill')) {
       this.addDamage(this.power * 2.2 * this.stats.drillMul, { weapon: 'drill', proc: true, x: this.cx, y: this.cy });
@@ -434,7 +514,6 @@ export class MonolithBreaker {
     return dealt;
   }
 
-  // 손을 뗀 순간 — 몸통 안에서 멈춘 획도 마무리한다 (얕은 상처)
   endStroke() {
     const st = this.stroke;
     this.stroke = null;
@@ -445,18 +524,50 @@ export class MonolithBreaker {
     return this.cut(c, st);
   }
 
-  // 타격: 내리친다.
+  // ─────────────────────────────────────────────────────────── 2. 연속 찌르기 (클릭/무클릭 스와이프)
   strike(x, y) {
     if (this.mode !== 'run' || this.weapon !== 'hammer') return 0;
     if (this.cd.hammer > 0) return 0;
-    this.cd.hammer = WEAPONS.hammer.cd / this.stats.speed;
+    this.cd.hammer = (WEAPONS.hammer.cd * (this.stats.hammerCdMul || 1)) / this.effectiveSpeed();
     const hit = this.hitTest(x, y, 1.2);
     this.events.push({ type: 'slam', x, y, hit });
     if (!hit) return 0;
-    const seal = this.sealNear(x, y, 62);
+
+    const seal = this.sealNear(x, y, 64);
     let dmg = this.power * WEAPONS.hammer.mult * this.stats.hammerMul;
+    if (this.hasTripod('hammer', 'heart_pierce') && this.hpFrac <= 0.5) dmg *= 1.65;
     if (seal) dmg = this.sealHit(seal, dmg);
-    const dealt = this.addDamage(dmg, { weapon: 'hammer', heavy: true, x, y, seal: !!seal });
+
+    const extraCritMult = this.hasTripod('hammer', 'vital_poke') ? 0.6 : 0;
+    let dealt = 0;
+
+    // 트라이포트: 쾌속 3연타
+    if (this.hasTripod('hammer', 'triple_poke')) {
+      for (let i = 0; i < 3; i++) {
+        if (!this.target || this.target.broken) break;
+        dealt += this.addDamage(dmg * 0.4, {
+          weapon: 'hammer', heavy: i === 2, extraCritMult,
+          x: x + (this.rng() - 0.5) * 28, y: y + (this.rng() - 0.5) * 28, seal: i === 0 && !!seal,
+        });
+      }
+    } else {
+      dealt = this.addDamage(dmg, { weapon: 'hammer', heavy: true, extraCritMult, x, y, seal: !!seal });
+    }
+
+    // 기본 강화: 찌르기 연타 & 트라이포트: 천검 난무 추가 연타
+    const extraChance = (this.stats.thrustExtra || 0) + (this.hasTripod('hammer', 'flurry_storm') ? 0.25 : 0);
+    if (extraChance > 0 && this.rng() < extraChance && this.target && !this.target.broken) {
+      const mul = this.hasTripod('hammer', 'flurry_storm') ? 1.0 : 0.65;
+      dealt += this.addDamage(dmg * mul, { weapon: 'hammer', proc: true, extraCritMult, x: x + 16, y: y - 12 });
+    }
+
+    if (this.hasTripod('hammer', 'sword_wave') && this.target && !this.target.broken) {
+      this.addDamage(dmg * 0.45, { weapon: 'hammer', proc: true, x, y });
+      this.events.push({ type: 'proc', kind: 'wave', x, y });
+    }
+    if (this.hasTripod('hammer', 'pierce_bleed')) this.applyBleed(dmg * 0.35, 3.0);
+    if (this.hasTripod('hammer', 'res_siphon')) this.addFever(5);
+
     if (this.hasLink('blade-hammer')) {
       this.addDamage(this.power * 0.5 * this.stats.bladeMul, { weapon: 'blade', proc: true, x, y });
       this.events.push({ type: 'proc', kind: 'wave', x, y });
@@ -474,10 +585,22 @@ export class MonolithBreaker {
   setHolding(on) {
     if (this.holding !== on) this.events.push({ type: on ? 'beamOn' : 'beamOff', x: this.pointer.x, y: this.pointer.y });
     this.holding = !!on;
-    if (!on) this.heat = 0;
+    if (!on && !this.hasTripod('drill', 'heat_keep')) this.heat = 0;
   }
 
   hasLink(id) { return (this.stats.links || []).includes(id); }
+
+  applyBleed(dps, dur = 3.0) {
+    if (!this.target || this.target.broken) return;
+    this.target.bleedDps = Math.max(this.target.bleedDps || 0, dps);
+    this.target.bleedT = Math.max(this.target.bleedT || 0, dur);
+  }
+
+  addFever(amount) {
+    if (this.feverOn) return;
+    this.fever = Math.min(100, this.fever + amount * this.stats.feverGain);
+    if (this.fever >= 100) this.igniteFever();
+  }
 
   // ─────────────────────────────────────────────────────────── 약점 인장
   spawnSeal() {
@@ -519,10 +642,13 @@ export class MonolithBreaker {
   sealHit(seal, baseDmg) {
     seal.hit = true;
     seal.dead = true;
-    this.fever = Math.min(100, this.fever + BASE.sealFever * this.stats.feverGain);
-    if (this.fever >= 100 && !this.feverOn) this.igniteFever();
+    const extraFever = this.stats.relicFlags.sealBurst ? 35 : 0;
+    this.addFever(BASE.sealFever + extraFever);
     const w = this.sealWorld(seal);
     this.events.push({ type: 'sealHit', x: w.x, y: w.y });
+    if (this.stats.relicFlags.sealBurst) {
+      this.events.push({ type: 'proc', kind: 'wave', x: w.x, y: w.y });
+    }
     return baseDmg * this.stats.sealDmg;
   }
 
@@ -534,17 +660,35 @@ export class MonolithBreaker {
     this.events.push({ type: 'fever', on: true });
   }
 
-  // ─────────────────────────────────────────────────────────── 피해
+  // ─────────────────────────────────────────────────────────── 피해 계산 (유물·트라이포트 특수효과 통합)
   addDamage(raw, opts = {}) {
     if (this.mode !== 'run' || !this.target || this.target.broken) return 0;
     if (!(raw > 0)) return 0;
     const t = this.target;
-    const crit = opts.forceCrit || (!opts.noCrit && this.rng() < this.stats.crit);
+    const flags = this.stats.relicFlags || {};
+
+    // 유물: 최후 3초의 각성 (남은 시간 3초 이하 치명타 100% + 피해 1.5배)
+    const last3 = !!(flags.last3s && this.timeLeft <= 3.0);
+    const critChance = clamp(this.stats.crit + (opts.extraCrit || 0) + (last3 ? 1 : 0), 0, 1);
+    const crit = opts.forceCrit || (!opts.noCrit && this.rng() < critChance);
+
     let dmg = raw * this.stats.dmgMul;
     if (t.wall) dmg *= this.stats.wallDmg;
     if (this.round > 50) dmg *= this.stats.voidMul;
     if (this.feverOn) dmg *= this.stats.feverPower;
-    if (crit) dmg *= this.stats.critMult;
+    if (last3) dmg *= 1.5;
+    if (flags.execute25 && (t.hp / t.maxHp) <= 0.25) dmg *= 1.8;
+    if (flags.bleedBonus && (t.bleedT || 0) > 0) dmg *= 1.45;
+    if (this.nextFirstStrike && !opts.proc) {
+      this.nextFirstStrike = false;
+      dmg *= 3.0;
+    }
+
+    if (crit) {
+      let cm = this.stats.critMult + (opts.extraCritMult || 0);
+      if (flags.bossCrit && (t.wall || this.round >= 20)) cm += 1.2;
+      dmg *= cm;
+    }
     if (opts.proc) dmg *= 0.9;
     dmg = Math.max(1, Math.round(dmg));
 
@@ -555,37 +699,51 @@ export class MonolithBreaker {
     this.hits += 1;
     if (crit) this.crits += 1;
 
-    // 골드 — 보스 체력을 깎은 비율만큼 즉시
-    const gold = (real / t.maxHp) * t.value * this.stats.goldMul;
+    // 골드 — 보스 체력 감소 비율만큼 즉시 + 세이브 동기화
+    let gold = (real / t.maxHp) * t.value * this.stats.goldMul;
+    if (crit && flags.critGold && !opts.proc) gold += t.value * 0.04 * this.stats.goldMul;
+    if (crit && flags.orbGold && opts.weapon === 'orbital') gold += t.value * 0.025 * this.stats.goldMul;
     this.gold += gold;
+    this.save.gold = Math.floor(this.gold);
     this.goldBank += gold;
 
     t.flash = Math.min(1, t.flash + (opts.heavy ? 1 : opts.weapon === 'drill' ? 0.35 : 0.55));
     t.recoil = Math.min(1.4, t.recoil + (opts.heavy ? 0.95 : 0.3));
-    if (opts.heavy) this.hitstop = Math.max(this.hitstop, crit ? HITSTOP * 1.8 : HITSTOP);
-    else if (crit) this.hitstop = Math.max(this.hitstop, HITSTOP * 0.8);
+    if (opts.heavy) this.hitstop = Math.max(this.hitstop, crit ? HITSTOP * 1.7 : HITSTOP);
+    else if (crit) this.hitstop = Math.max(this.hitstop, HITSTOP * 0.75);
 
     this.events.push({
       type: 'hit', weapon: opts.weapon || 'blade', dmg: real, crit, heavy: !!opts.heavy,
       x: opts.x, y: opts.y, frac: t.hp / t.maxHp, seal: !!opts.seal, proc: !!opts.proc,
       kind: opts.kind, gold,
     });
+
+    // 유물: 검기 폭발의 핵 (베기/타격 5회마다 320% 검기 폭발)
+    if (!opts.proc && flags.burst5 && t.hp > 0) {
+      this.hitCounter = (this.hitCounter || 0) + 1;
+      if (this.hitCounter % 5 === 0) {
+        this.events.push({ type: 'proc', kind: 'aura', x: opts.x || this.cx, y: opts.y || this.cy });
+        this.addDamage(this.power * 3.2, { weapon: 'blade', proc: true, heavy: true, x: opts.x || this.cx, y: opts.y || this.cy });
+      }
+    }
+
     const stage = t.hp / t.maxHp <= 0.2 ? 4 : t.hp / t.maxHp <= 0.4 ? 3 : t.hp / t.maxHp <= 0.6 ? 2 : t.hp / t.maxHp <= 0.8 ? 1 : 0;
     if (stage > t.stage) {
       t.stage = stage;
       this.events.push({ type: 'stage', stage, x: this.cx, y: this.cy });
     }
-    // 벽 보스 페이즈 — 몸이 깨질 때마다 격노해 약점이 잦아진다
     if (t.wall) {
       const fr = t.hp / t.maxHp;
       if (fr <= BASE.wallPhaseAt[0] && t.phase < 1) {
         t.phase = 1;
         this.sealT = Math.min(this.sealT, 0.9);
         this.hitstop = Math.max(this.hitstop, 0.05);
+        if (flags.phaseTime) this.timeLeft = Math.min(this.timeMax, this.timeLeft + 3.0);
         this.events.push({ type: 'phase', round: this.round, phase: 1 });
       } else if (fr <= BASE.wallPhaseAt[1] && t.phase < 2) {
         t.phase = 2;
         this.sealT = Math.min(this.sealT, 0.55);
+        if (flags.phaseTime) this.timeLeft = Math.min(this.timeMax, this.timeLeft + 3.0);
         this.events.push({ type: 'phase', round: this.round, phase: 2 });
       }
     }
@@ -605,14 +763,15 @@ export class MonolithBreaker {
     this.setHolding(false);
     this.stroke = null;
 
-    // 코어 정수 — 부순 즉시 튀어오른다. 벽 보스는 추가로 크게 준다.
+    if (this.stats.relicFlags.firstStrike3x) this.nextFirstStrike = true;
+
     const wallMul = t.wall ? 1.5 : 1;
     const gain = Math.max(1, Math.round(coreGain(this.round, this.stats.coreMul * this.runContractMul) * wallMul));
     this.save.cores += gain;
     this.save.totalCores = (this.save.totalCores || 0) + gain;
     this.coresRun += gain;
     this.events.push({ type: 'core', amount: gain, x: this.cx, y: this.cy - this.baseR * 0.2, round: this.round, wall: t.wall });
-    // 심연에 들어선 뒤 5라운드마다 '각성' — 더 깊이 갈 이유
+
     if (this.round >= 55 && this.round % 5 === 0) {
       this.awaken = (this.awaken || 0) + 1;
       const bonus = Math.max(5, Math.round(coreGain(this.round, this.stats.coreMul) * 1.5));
@@ -622,7 +781,6 @@ export class MonolithBreaker {
       this.events.push({ type: 'awaken', round: this.round, amount: bonus, level: this.awaken });
     }
 
-    // 벽 보스 칩셋
     if (t.wall) {
       const pool = Object.keys(LINK_BY_ID).filter((id) => !this.save.chips.includes(id));
       if (pool.length) {
@@ -637,6 +795,9 @@ export class MonolithBreaker {
 
   nextRound() {
     this.round += 1;
+    if (this.round > this.save.best.round) {
+      this.save.best.round = this.round;
+    }
     this.refreshTabs();
     this.spawnTarget(this.round);
     this.mode = 'run';
@@ -644,7 +805,12 @@ export class MonolithBreaker {
     this.events.push({ type: 'ready', round: this.round });
   }
 
-  // ─────────────────────────────────────────────────────────── 별자리 (골드)
+  // ─────────────────────────────────────────────────────────── 기본 강화 트리 (골드 · 모드 무관 상시 구매)
+  starUnlocked(id) {
+    const node = STAR_BY_ID[id];
+    return starUnlocked(node, this.stars);
+  }
+
   starNextCost(id) {
     const node = STAR_BY_ID[id];
     if (!node) return Infinity;
@@ -656,6 +822,7 @@ export class MonolithBreaker {
   canBuyStar(id) {
     const node = STAR_BY_ID[id];
     if (!node) return false;
+    if (!starUnlocked(node, this.stars)) return false;
     if (this.starLevel(id) >= node.max) return false;
     return this.gold >= starCost(node, this.starLevel(id));
   }
@@ -664,16 +831,21 @@ export class MonolithBreaker {
     if (!this.canBuyStar(id)) return false;
     const node = STAR_BY_ID[id];
     const cost = starCost(node, this.starLevel(id));
-    this.gold -= cost;
+    this.gold = Math.max(0, this.gold - cost);
     this.stars[id] = this.starLevel(id) + 1;
+    this.save.gold = Math.floor(this.gold);
+    this.save.stars = { ...this.stars };
     this.resetStats();
     if (id === 'time') {
       const next = runTimeMax(this.stats, this.save);
       const add = Math.max(0, next - this.timeMax);
       this.timeMax = next;
-      this.timeLeft = Math.min(this.timeMax, this.timeLeft + add);
+      if (this.mode === 'run' || this.mode === 'break') {
+        this.timeLeft = Math.min(this.timeMax, this.timeLeft + add);
+      }
     }
     this.events.push({ type: 'starBuy', id, level: this.stars[id], cost });
+    this.saveGame();
     return true;
   }
 
@@ -709,19 +881,63 @@ export class MonolithBreaker {
     return { have, total, frac: total ? have / total : 0 };
   }
 
-  // ─────────────────────────────────────────────────────────── 유물 (코어)
-  drawRelic() {
-    if (this.save.cores < BASE.relicDraw) return { ok: false, reason: '코어 부족' };
+  // ─────────────────────────────────────────────────────────── 유물 (3택 뽑기 · 점진 가격 · 슬롯 확장)
+  relicCost() { return relicDrawCost(this.save); }
+
+  startRelicDraft() {
+    if (this.save.relicDraft && this.save.relicDraft.length) {
+      return { ok: true, choices: this.save.relicDraft.map((id) => RELIC_BY_ID[id]).filter(Boolean) };
+    }
+    const cost = this.relicCost();
+    if (this.save.cores < cost) return { ok: false, reason: '코어 부족' };
     const pool = RELICS.filter((r) => !this.save.relics.includes(r.id));
     if (!pool.length) return { ok: false, reason: '모두 모았다' };
-    this.save.cores -= BASE.relicDraw;
-    const r = pool[Math.floor(this.rng() * pool.length)];
-    this.save.relics.push(r.id);
-    if (this.save.equipped.length < relicSlots(this.save)) this.save.equipped.push(r.id);
+
+    this.save.cores -= cost;
+    const copy = [...pool];
+    const picked = [];
+    while (picked.length < 3 && copy.length > 0) {
+      const idx = Math.floor(this.rng() * copy.length);
+      picked.push(copy.splice(idx, 1)[0]);
+    }
+    this.save.relicDraft = picked.map((r) => r.id);
+    this.events.push({ type: 'relicDraft', choices: picked });
+    this.saveGame();
+    return { ok: true, choices: picked, cost };
+  }
+
+  pickRelicDraft(id) {
+    const draft = this.save.relicDraft;
+    if (!Array.isArray(draft) || !draft.includes(id)) return { ok: false, reason: '잘못된 선택' };
+    const r = RELIC_BY_ID[id];
+    if (!r) return { ok: false, reason: '유물 없음' };
+    if (!this.save.relics.includes(id)) this.save.relics.push(id);
+    if (this.save.equipped.length < relicSlots(this.save) && !this.save.equipped.includes(id)) {
+      this.save.equipped.push(id);
+    }
+    this.save.relicDraft = null;
     this.resetStats();
     this.events.push({ type: 'relic', relic: r });
     this.saveGame();
     return { ok: true, relic: r };
+  }
+
+  // 호환용 단일 호출 (시뮬레이터/테스트에서 3택 후 첫 후보 즉시 선택)
+  drawRelic() {
+    const d = this.startRelicDraft();
+    if (!d.ok) return d;
+    return this.pickRelicDraft(d.choices[0].id);
+  }
+
+  expandRelicSlot() {
+    const cost = relicSlotExpandCost(this.save);
+    if (!Number.isFinite(cost)) return { ok: false, reason: '최대 슬롯' };
+    if (this.save.cores < cost) return { ok: false, reason: '코어 부족' };
+    this.save.cores -= cost;
+    this.save.relicSlotBuys = (this.save.relicSlotBuys || 0) + 1;
+    this.events.push({ type: 'slotExpand', slots: relicSlots(this.save), cost });
+    this.saveGame();
+    return { ok: true, slots: relicSlots(this.save) };
   }
 
   toggleRelic(id) {
@@ -764,7 +980,6 @@ export class MonolithBreaker {
   toggleContract(id) {
     const c = CONTRACT_BY_ID[id];
     if (!c) return false;
-    // 탭 화면과 같은 기준 — 이번 판에서 40라운드에 닿았어도 계약을 맺을 수 있다
     if (!contractsUnlocked(this.save, this.round)) return false;
     const i = this.save.contracts.indexOf(id);
     if (i >= 0) this.save.contracts.splice(i, 1);
@@ -779,41 +994,65 @@ export class MonolithBreaker {
     return true;
   }
 
-  // ─────────────────────────────────────────────────────────── 환생
+  // ─────────────────────────────────────────────────────────── 수동 전략 환생 (Prestige)
   canRebirth() {
-    if (this.mode !== 'run' && this.mode !== 'break') return false;
-    return Math.max(this.round, this.save.best.round) >= BASE.rebirthUnlock;
+    const peak = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
+    return peak >= BASE.rebirthUnlock;
   }
 
   rebirthBonus() {
     if (!this.canRebirth()) return 0;
-    return rebirthCores(this.round, this.stats.coreMul || 1);
+    const peak = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
+    return rebirthCores(peak, (this.stats && this.stats.coreMul) || 1);
   }
 
   rebirth() {
     if (!this.canRebirth()) return null;
     const bonus = this.rebirthBonus();
     this.save.cores += bonus;
+    this.save.totalCores = (this.save.totalCores || 0) + bonus;
     this.coresRun += bonus;
     this.save.rebirths = (this.save.rebirths || 0) + 1;
-    this.rebornThisRun = true;
+
+    // 수동 환생 초기화: 골드 · 기본 강화(stars) · 현재 라운드 → 1R부터 영구 배율과 함께 재시작!
+    this.stars = {};
+    this.save.stars = {};
+    this.resetStats();
+    const startGold = this.stats.startGold || 0;
+    this.gold = startGold;
+    this.save.gold = startGold;
+    this.round = 1;
+    this.timeMax = runTimeMax(this.stats, this.save);
+    this.timeLeft = this.timeMax;
+    this.setHolding(false);
+    this.stroke = null;
+    this.combo = 0;
+    this.comboT = 0;
+
     this.events.push({ type: 'rebirth', amount: bonus, rebirths: this.save.rebirths });
-    this.endRun(true);
+    this.saveGame();
+    // 환생 즉시 1라운드 새 보스 준비
+    if (this.mode === 'run' || this.mode === 'break') {
+      this.startRun();
+    } else {
+      this.spawnTarget(1);
+    }
     return { bonus, rebirths: this.save.rebirths };
   }
 
   saveGame() {
     if (!this.storage) return false;
-    // 개발용 파라미터(?dev=1)로 띄운 화면은 실제 세이브를 덮어쓰지 않는다.
-    // 그렇지 않으면 공유된 검증 링크를 여는 것만으로 최고 기록이 깎인다.
     if (this.devSession) return false;
+    this.save.gold = Math.floor(this.gold);
+    this.save.stars = { ...this.stars };
     return saveTo(this.storage, this.save);
   }
 
   setMuted(m) { this.save.muted = !!m; this.saveGame(); }
   setReduced(r) { this.save.reduced = !!r; this.saveGame(); }
+  setHoverAttack(h) { this.save.hoverAttack = !!h; this.saveGame(); }
 
-  // ─────────────────────────────────────────────────────────── 진행
+  // ─────────────────────────────────────────────────────────── 프레임 진행
   update(dt) {
     const d = Math.min(0.05, Math.max(0, dt));
     this.time += d;
@@ -831,13 +1070,32 @@ export class MonolithBreaker {
       this.cd.blade = Math.max(0, this.cd.blade - d);
       this.cd.hammer = Math.max(0, this.cd.hammer - d);
       this.cd.drill = Math.max(0, this.cd.drill - d);
-      // 연격은 시간이 지나면 끊긴다 — 계속 베고 있어야 리듬이 유지된다
+
+      // 시련 재생 장갑
+      if (this.stats.regen > 0 && this.target && !this.target.broken && this.target.hp < this.target.maxHp) {
+        this.target.hp = Math.min(this.target.maxHp, this.target.hp + this.target.maxHp * this.stats.regen * d);
+      }
+
+      // 트라이포트 출혈 DoT
+      if (this.target && !this.target.broken && this.target.bleedT > 0) {
+        this.target.bleedT = Math.max(0, this.target.bleedT - d);
+        this.bleedTick -= d;
+        if (this.bleedTick <= 0) {
+          this.bleedTick = 0.35;
+          this.addDamage(this.target.bleedDps * 0.35, {
+            weapon: 'blade', proc: true, noCrit: true,
+            x: this.cx + (this.rng() - 0.5) * this.shape.rx * 0.6,
+            y: this.cy + (this.rng() - 0.5) * this.shape.ry * 0.6,
+          });
+        }
+      }
+
       if (this.combo > 0) {
         this.comboT -= d;
         if (this.comboT <= 0) { this.combo = 0; this.comboT = 0; }
       }
       this.timeLeft -= d;
-      if (this.timeLeft <= 0) { this.timeLeft = 0; this.endRun(false); return; }
+      if (this.timeLeft <= 0) { this.timeLeft = 0; this.endRun(); return; }
 
       if (!this.stats.noSeals) {
         this.sealT -= d;
@@ -872,33 +1130,74 @@ export class MonolithBreaker {
         if (this.feverT <= 0) { this.feverT = 0; this.events.push({ type: 'fever', on: false }); }
       }
 
-      if (this.weapon === 'drill' && this.holding && this.hitTest(this.pointer.x, this.pointer.y, 1.16)) {
-        this.heat = Math.min(WEAPONS.drill.heatMax, this.heat + d * WEAPONS.drill.heatRate);
+      // 3. 차원 관통검
+      const drillPad = this.hasTripod('drill', 'wide_beam') ? 1.42 : 1.18;
+      if (this.weapon === 'drill' && this.holding && this.hitTest(this.pointer.x, this.pointer.y, drillPad)) {
+        const hRate = WEAPONS.drill.heatRate * (this.hasTripod('drill', 'fast_heat') ? 2.0 : 1.0);
+        this.heat = Math.min(WEAPONS.drill.heatMax, this.heat + d * hRate);
+        const atMax = this.heat >= WEAPONS.drill.heatMax * 0.96;
+
+        // 유물: 과열 방전 코일 (최대 과열 최초 도달 시 400% 방전)
+        if (atMax && !this.overheatFired && this.stats.relicFlags.overheatNova) {
+          this.overheatFired = true;
+          this.addDamage(this.power * 4.0 * this.stats.drillMul, { weapon: 'drill', heavy: true, proc: true, x: this.pointer.x, y: this.pointer.y });
+          this.events.push({ type: 'proc', kind: 'vent', x: this.pointer.x, y: this.pointer.y });
+        }
+        // 트라이포트: 관통 폭발 (최대 열기 유지 시 0.8초마다 280% 폭발)
+        if (atMax && this.hasTripod('drill', 'pierce_nova')) {
+          this.overheatTick -= d;
+          if (this.overheatTick <= 0) {
+            this.overheatTick = 0.8;
+            this.addDamage(this.power * 2.8 * this.stats.drillMul, { weapon: 'drill', heavy: true, proc: true, x: this.pointer.x, y: this.pointer.y });
+            this.events.push({ type: 'proc', kind: 'sear', x: this.pointer.x, y: this.pointer.y });
+          }
+        }
+
         if (this.cd.drill <= 0) {
-          this.cd.drill = WEAPONS.drill.cd / this.stats.speed / (this.feverOn ? BASE.feverSpeed : 1);
+          this.cd.drill = WEAPONS.drill.cd / this.effectiveSpeed() / (this.feverOn ? BASE.feverSpeed : 1);
           const ramp = 1 + (this.heat - 1) * 0.6;
-          const seal = this.sealNear(this.pointer.x, this.pointer.y, 44);
+          const seal = this.sealNear(this.pointer.x, this.pointer.y, 48);
           let dmg = this.power * WEAPONS.drill.mult * this.stats.drillMul * Math.max(0.6, ramp);
+          const collapse = atMax && this.hasTripod('drill', 'dim_collapse');
+          if (collapse) dmg *= 1.45;
           if (seal) dmg = this.sealHit(seal, dmg);
-          this.addDamage(dmg, { weapon: 'drill', x: this.pointer.x, y: this.pointer.y, seal: !!seal });
+          this.addDamage(dmg, { weapon: 'drill', extraCrit: collapse ? 0.45 : 0, x: this.pointer.x, y: this.pointer.y, seal: !!seal });
+          if (this.hasTripod('drill', 'melt_bleed')) this.applyBleed(dmg * 1.4, 2.5);
+          if (this.hasTripod('drill', 'beam_res')) this.addFever(1.8);
         }
       } else {
-        this.heat = Math.max(0, this.heat - d * 3.4);
+        const coolRate = this.hasTripod('drill', 'heat_keep') ? 1.5 : 3.4;
+        this.heat = Math.max(0, this.heat - d * coolRate);
+        if (this.heat < WEAPONS.drill.heatMax * 0.5) this.overheatFired = false;
       }
 
+      // 4. 비검 위성
       if (this.orbital.length) {
         const n = this.orbital.length;
-        const spin = ORBITAL.speed * this.stats.speed * (this.feverOn ? 1.3 : 1);
+        const feverOrb = (this.feverOn && this.hasTripod('orbital', 'fever_swords')) ? 2.2 : (this.feverOn ? 1.3 : 1);
+        const spin = ORBITAL.speed * this.effectiveSpeed() * (this.stats.orbitalSpeed || 1) * feverOrb;
         for (let i = 0; i < n; i++) {
           const o = this.orbital[i];
           o.angle = (this.time * spin + (i / n) * TAU) % TAU;
           const rr = (this.baseR || 300) * ORBITAL.radius;
           o.x = this.cx + Math.cos(o.angle) * rr;
           o.y = this.cy + Math.sin(o.angle) * rr * 0.74;
-          this.orbitalT[i] -= d * (this.hasLink('drill-orbital') && this.weapon === 'drill' && this.holding ? 2.2 : 1);
+          const drillBoost = (this.hasLink('drill-orbital') && this.weapon === 'drill' && this.holding) ? 2.2 : 1;
+          this.orbitalT[i] -= d * drillBoost * feverOrb * (this.stats.orbitalSpeed || 1);
           if (this.orbitalT[i] <= 0) {
-            this.orbitalT[i] = ORBITAL.cd / this.stats.speed;
-            this.addDamage(this.power * ORBITAL.mult * this.stats.orbitalMul, { weapon: 'orbital', x: o.x, y: o.y });
+            this.orbitalT[i] = ORBITAL.cd / this.effectiveSpeed();
+            let dmg = this.power * ORBITAL.mult * this.stats.orbitalMul;
+            let seal = null;
+            if (this.hasTripod('orbital', 'seal_seeker') && this.seals.length) {
+              seal = this.seals.find((s) => !s.hit && !s.dead) || null;
+              if (seal) dmg = this.sealHit(seal, dmg);
+            }
+            this.addDamage(dmg, { weapon: 'orbital', x: o.x, y: o.y, seal: !!seal });
+            if (this.hasTripod('orbital', 'bleed_orb')) this.applyBleed(dmg * 0.8, 2.5);
+            if (this.hasTripod('orbital', 'homing_burst') && this.rng() < 0.25) {
+              this.addDamage(dmg * 1.4, { weapon: 'orbital', proc: true, x: this.cx, y: this.cy });
+              this.events.push({ type: 'proc', kind: 'wave', x: o.x, y: o.y });
+            }
           }
         }
       }
@@ -910,7 +1209,7 @@ export class MonolithBreaker {
       }
     } else if (this.mode === 'ending') {
       this.endT += d;
-      if (this.endT >= 0.85) this.finalizeRun();
+      if (this.endT >= 0.65) this.finalizeRun();
     }
   }
 
@@ -927,53 +1226,40 @@ export class MonolithBreaker {
     }
   }
 
-  // ─────────────────────────────────────────────────────────── 종료
-  endRun(reborn = false) {
+  // ─────────────────────────────────────────────────────────── 일반 런 종료 (자동 환생 없음! 골드·강화 유지!)
+  endRun() {
     if (this.mode === 'ending' || this.mode === 'results') return;
     this.mode = 'ending';
     this.endT = 0;
     this.setHolding(false);
     this.timeScale = 1;
-    this.events.push({ type: 'end', round: this.round, reborn });
+    this.events.push({ type: 'end', round: this.round });
   }
 
   finalizeRun() {
     if (this.mode === 'results') return null;
     const prevBest = { ...this.save.best };
     this.save.runs += 1;
-    // 남은 골드 → 코어. 판이 끝나도 버려지는 돈이 없게 한다.
-    const spareGold = Math.floor(this.gold / BASE.goldPerCore);
-    const spareCores = Math.max(0, spareGold);
-    if (spareCores > 0) {
-      this.save.cores += spareCores;
-      this.save.totalCores = (this.save.totalCores || 0) + spareCores;
-      this.coresRun += spareCores;
-    }
+    this.save.gold = Math.floor(this.gold);
+    this.save.stars = { ...this.stars };
     this.save.totalDamage = (this.save.totalDamage || 0) + Math.floor(this.damage);
     if (this.runtime > (this.save.bestTime || 0)) this.save.bestTime = this.runtime;
+
     const reached = this.round;
     const isBest = reached > this.save.best.round;
     if (isBest) this.save.best = { round: reached, cores: Math.floor(this.coresRun), run: this.save.runs };
-    // 판이 끝나면 자동으로 환생한다 — 코어와 영구 배율을 남기고 다시 태어난다.
-    let autoBonus = 0;
-    if (!this.rebornThisRun) {
-      autoBonus = rebirthCores(reached, this.stats.coreMul || 1);
-      this.save.cores += autoBonus;
-      this.coresRun += autoBonus;
-      this.save.rebirths = (this.save.rebirths || 0) + 1;
-      this.rebornThisRun = true;
-    }
     if (reached >= 51) this.save.voidBest = Math.max(this.save.voidBest || 0, reached);
-    // 이정표 — 처음 달성한 것만 알린다
+
     const fresh = freshMilestones(this.save);
     this.mode = 'results';
     this.timeScale = 1;
     this.lastResult = {
       round: reached,
+      bestRound: this.save.best.round,
       cleared: Math.max(0, reached - 1),
       cores: Math.floor(this.coresRun),
-      autoRebirth: autoBonus,
       gold: Math.floor(this.goldBank),
+      totalGold: Math.floor(this.gold),
       best: isBest,
       prevBest,
       totalCores: this.save.cores,
@@ -983,8 +1269,6 @@ export class MonolithBreaker {
       hits: this.hits,
       time: this.runtime,
       timeMax: this.timeMax,
-      spareGold: Math.floor(this.gold),
-      spareCores,
       win: reached >= 50,
       milestones: fresh.map((m) => m.kr),
       freshMilestones: fresh,
@@ -996,7 +1280,7 @@ export class MonolithBreaker {
   }
 
   abandon() {
-    if (this.mode === 'run' || this.mode === 'break') this.endRun(false);
+    if (this.mode === 'run' || this.mode === 'break') this.endRun();
     if (this.mode === 'ending') this.finalizeRun();
     return this.lastResult;
   }

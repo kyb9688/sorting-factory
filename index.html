@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>MONOLITH BREAKER · 모노리스 브레이커</title>
-<meta name="description" content="거대한 하나를 부순다. 칼날로 가로질러 베고, 골드로 별을 켜고, 코어로 유물을 뽑는다 — MONOLITH BREAKER." />
+<meta name="description" content="거대한 하나를 부순다. 마우스 스와이프로 베고, 검류 트라이포트와 유물로 끝없이 돌파한다 — MONOLITH BREAKER." />
 <meta name="theme-color" content="#070c16" />
 <meta property="og:title" content="MONOLITH BREAKER" />
 <meta property="og:description" content="거대한 하나를 부순다. 끝없이." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@300;400;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261203v4" />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css?v=20261203v5" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23070c16'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101d30' stroke='%2322f3ff' stroke-width='2'/%3E%3Cpath d='M10 42 L54 20' stroke='%23ffd166' stroke-width='2.4'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -20,9 +20,9 @@
     <canvas id="scene"></canvas>
   </main>
 
-  <!-- ══════════ 인게임 미니멀 HUD (좌 스탯 · 상단 체력바 · 우 리소스 · 하단 4무기) ══════════ -->
+  <!-- ══════════ 인게임 미니멀 HUD (정보 위계 정돈: 보스 HP · 라운드 · 남은 시간 · 골드 · 4검류 슬롯) ══════════ -->
   <div id="hud" class="hidden" aria-live="polite">
-    <!-- 상단 중앙 보스명 (20칸 분할 시안 체력바는 바로 아래 2D 오버레이에 정밀 정렬) -->
+    <!-- 상단 중앙 보스 타이틀 (바로 아래 20칸 분할 시안 체력바 정렬) -->
     <div class="hud-boss-head">
       <span class="bh-round">라운드 <b id="roundNum">1</b></span>
       <span class="bh-sep">·</span>
@@ -30,16 +30,16 @@
       <span class="next-wall" id="nextWall"></span>
     </div>
 
-    <!-- 좌측: 미니멀 수직 스탯 (배경 박스 없는 굵은 숫자 + 1px 헤어라인) -->
+    <!-- 좌측: 핵심 전투 지표(남은 시간 · 연격) -->
     <aside class="hud-left">
-      <div class="stat-line power">
-        <span class="k">초당 피해</span>
-        <b id="dpsText">0</b>
-      </div>
       <div class="stat-line timer" id="timerCap">
         <span class="k">남은 시간</span>
         <b id="timeText">12.0초</b>
         <span class="bar"><s id="timeBar"></s></span>
+      </div>
+      <div class="stat-line power sub-stat">
+        <span class="k">초당 피해</span>
+        <b id="dpsText">0</b>
       </div>
       <div class="combo-badge hidden" id="comboBadge">
         <span class="k">연격</span>
@@ -47,30 +47,28 @@
       </div>
     </aside>
 
-    <!-- 우측: 1px 시안/스틸 보더 직각 리소스 패널 -->
+    <!-- 우측: 핵심 재화(골드 · 코어 · 공명) -->
     <aside class="hud-right">
-      <div class="res-box fever" id="feverWrap">
-        <span class="k" id="feverLabel">공명</span>
-        <b id="feverPct">0%</b>
-        <span class="res-bar"><s class="fever-fill" id="feverFill"></s></span>
-      </div>
       <div class="res-box gold">
-        <span class="k">골드</span>
+        <span class="k">보유 골드</span>
         <b id="goldText">0</b>
       </div>
       <div class="res-box cores">
         <span class="k">코어</span>
         <b id="coreText">0</b>
       </div>
-      <div class="hud-keys-side">
+      <div class="res-box fever" id="feverWrap">
+        <span class="k" id="feverLabel">공명</span>
+        <b id="feverPct">0%</b>
+        <span class="res-bar"><s class="fever-fill" id="feverFill"></s></span>
+      </div>
+      <div class="hud-keys-mini">
         <span><b>Tab</b> 강화</span>
         <span><b>Esc</b> 멈춤</span>
-        <span><b>M</b> 소리</span>
-        <span><b>휠</b> 무기</span>
       </div>
     </aside>
 
-    <!-- 하단 중앙: 1px 시안 테두리 4무기 슬롯 -->
+    <!-- 하단 중앙: 4검류 슬롯 -->
     <div class="hud-bottom">
       <div id="weaponBar" class="weapon-bar"></div>
     </div>
@@ -81,7 +79,7 @@
     <div class="title-wrap">
       <div class="kicker">초자연 오파츠 절단 프로젝트</div>
       <h1>MONOLITH<span>BREAKER</span></h1>
-      <p class="tagline">거대한 하나를 가로질러 벤다.<br>벨수록 더 거대해진다.</p>
+      <p class="tagline">클릭 없이 마우스로 가로질러 벤다.<br>검을 단련하고 거대한 하나를 양단한다.</p>
       <div class="title-actions">
         <button id="btnStart" class="big-btn"><span>출격</span><i>엔터</i></button>
         <button id="btnLabTitle" class="ghost-btn"><span>강화</span><i id="titleCores">코어 0</i></button>
@@ -89,38 +87,43 @@
       </div>
       <div class="record" id="titleRecord">최고 기록 · 0라운드</div>
       <div class="controls">
-        <span><b>길게 긋기</b> 참격</span><i></i>
-        <span><b>클릭</b> 타격</span><i></i>
-        <span><b>누르고 있기</b> 관통</span><i></i>
-        <span><b>1 2 3</b> 무기</span>
+        <span><b>마우스 스와이프</b> 자동 참격·찌르기</span><i></i>
+        <span><b>1 2 3</b> 검류 전환</span><i></i>
+        <span><b>Tab</b> 강화·스킬</span>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 정산 ══════════ -->
+  <!-- ══════════ 결산 (핵심 6요소 미니멀 레이아웃) ══════════ -->
   <section id="results" class="overlay results hidden">
-    <div class="res-wrap">
+    <div class="res-wrap res-minimal">
       <div class="res-k">작전 결산</div>
-      <div class="res-round"><span>도달 라운드</span><b id="resRound">0</b></div>
-      <div class="res-best hidden" id="resBest">최고 기록 갱신</div>
-      <div class="res-reward"><i>❖</i><b id="resCores">0</b><span>코어 획득</span></div>
-      <div class="res-spare" id="resSpare"></div>
-      <div class="res-stats">
-        <div><span>누적 피해</span><b id="resDamage">0</b></div>
-        <div><span>치명타</span><b id="resCrits">0</b></div>
-        <div><span>버틴 시간</span><b id="resTime">0초</b></div>
-        <div><span>번 골드</span><b id="resGold">0</b></div>
+      <div class="res-6grid">
+        <div class="res-cell main">
+          <span>도달 라운드</span>
+          <b id="resRound">0</b>
+        </div>
+        <div class="res-cell best-cell">
+          <span>최고 도달 라운드</span>
+          <b id="resBestRound">0</b>
+        </div>
+        <div class="res-cell">
+          <span>누적 피해량</span>
+          <b id="resDamage">0</b>
+        </div>
+        <div class="res-cell gold-cell">
+          <span>이번에 번 골드</span>
+          <b id="resGold">0</b>
+        </div>
       </div>
-      <div class="res-loot" id="resLoot"></div>
-      <div class="res-hint" id="resHint">코어로 유물을 뽑고, 다음 판은 더 깊이 간다</div>
       <div class="res-actions">
-        <button id="btnLab" class="ghost-btn"><span>강화</span><i id="labCoresRes">코어 0</i></button>
+        <button id="btnLab" class="ghost-btn"><span>강화탭 가기</span><i>Tab</i></button>
         <button id="btnRetry" class="big-btn"><span>다시 도전</span><i>엔터</i></button>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 강화 (별자리 · 유물 · 배선도 · 환생 · 시련) ══════════ -->
+  <!-- ══════════ 강화 (기본 강화 트리 · 스킬 트라이포트 · 유물 3택 · 배선도 · 환생 · 시련) ══════════ -->
   <section id="lab" class="overlay lab hidden">
     <div class="lab-wrap">
       <header class="lab-head">
@@ -134,10 +137,10 @@
           <span class="wallet core"><i>❖</i><b id="labCores">0</b><em>코어</em></span>
         </div>
       </header>
-      <div class="lab-guide" id="labGuide">이번 판에서 번 골드로 별을 켠다. 판이 끝나면 별은 다시 꺼진다.</div>
+      <div class="lab-guide" id="labGuide">골드로 검술을 강화한다. 일반 도전이 끝나도 골드와 강화는 유지된다.</div>
       <div class="lab-body" id="labBody"></div>
       <footer class="lab-foot">
-        <span class="lab-hint" id="labHint">노드를 누르면 바로 강화된다</span>
+        <span class="lab-hint" id="labHint">강화 가능한 카드를 누르면 즉시 적용된다</span>
         <button id="btnLabClose" class="ghost-btn"><span>돌아가기</span><i>Esc</i></button>
       </footer>
     </div>
@@ -168,10 +171,11 @@
         <button id="btnQuit" class="ghost-btn"><span>포기하고 결산</span><i>Q</i></button>
       </div>
       <div class="pause-toggles">
+        <button id="btnHover" class="toggle-btn">조작 · 무클릭 스와이프</button>
         <button id="btnSound" class="toggle-btn">소리 · 켜짐</button>
         <button id="btnReduce" class="toggle-btn">화면 연출 · 보통</button>
       </div>
-      <div class="pause-note">포기해도 코어는 남는다.</div>
+      <div class="pause-note">포기해도 골드·기본 강화·코어는 그대로 유지된다.</div>
     </div>
   </section>
 
@@ -185,6 +189,6 @@
   <div id="bigToast" class="big-toast hidden"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261203v4"></script>
+<script type="module" src="./src/main.js?v=20261203v5"></script>
 </body>
 </html>
