@@ -119,6 +119,16 @@ scene.add(mesh);              // 기존 this.vfxGroup에 넣으면 clearVfxMeshe
 - `vfx_weakpoint_crack`은 약점 피격마다 `opacity`를 0.35씩 올려 최대 1.0, 수명 종료 시 0.6s 페이드.
 - 세 평면 모두 `depthWrite:false` + `polygonOffset: true, polygonOffsetFactor: -2`로 표면과의 z-파이팅을 피하세요.
 
+## 5-1. 밝은 배경 주의 (실측)
+
+`assets/bg/bg_01_bright_lab.png`(1챕터, 평균 휘도 0.45) 위에 Additive로 합성해 본 결과,
+**약점 3종이 가장 먼저 씻겨 보입니다.** 화이트 코어가 있는 참격·임팩트·링은 밝은 배경에서도 읽히지만,
+가느다란 선으로 된 리티클은 대비가 급격히 떨어집니다. 1~2챕터처럼 밝은 화면에서는
+- `alpha/` RGBA + `NormalBlending`(알파 컷아웃), 또는
+- `material.color`를 팔레트 원색(`#FF6B1A` / `#22D3EE`)보다 진하게(예: `#C74A00` / `#0A8FA8`) 지정
+
+해서 대비를 확보하세요. 3챕터 이후(어두운 배경)는 기본 Additive 그대로가 가장 예쁩니다.
+
 ## 6. 규칙
 
 - 파일명·경로·해상도를 바꾸면 `src/` 쪽 로더도 같이 고쳐야 합니다. **이 폴더의 9종 이름은 고정**입니다.
