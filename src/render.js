@@ -14,8 +14,8 @@ import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 
-import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v6';
-import { buildBoss3D } from './solid.js?v=20261203v6';
+import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v7';
+import { buildBoss3D } from './solid.js?v=20261203v7';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -653,6 +653,24 @@ export class Renderer {
     this.shieldMesh.visible = false;
     this.scene.add(this.shieldMesh);
 
+    // 7) 밝은 백색 성소 배경에서도 3D 보스 형태가 또렷하게 서도록 소프트 바닥 접지 그림자
+    const shadCan = document.createElement('canvas'); shadCan.width = 256; shadCan.height = 256;
+    const sc = shadCan.getContext('2d');
+    const sg = sc.createRadialGradient(128, 128, 8, 128, 128, 124);
+    sg.addColorStop(0, 'rgba(6, 12, 26, 0.62)');
+    sg.addColorStop(0.55, 'rgba(6, 12, 26, 0.28)');
+    sg.addColorStop(1, 'rgba(6, 12, 26, 0)');
+    sc.fillStyle = sg;
+    sc.fillRect(0, 0, 256, 256);
+    const shadTex = new THREE.CanvasTexture(shadCan);
+    this.bossShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 4.2),
+      new THREE.MeshBasicMaterial({ map: shadTex, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    this.bossShadow.rotation.x = -Math.PI / 2;
+    this.bossShadow.position.set(0, -1.73, 0);
+    this.scene.add(this.bossShadow);
+
     // 기존 어두운 불투명 바닥은 숨기고 2D 배경 원형 아레나와 어우러지는 은은한 바닥 반사만 유지
     this.floorMesh.visible = false;
     this.gridMesh.visible = false;
@@ -1237,18 +1255,24 @@ export class Renderer {
     });
   }
 
-  // ─────────────────────────────────────────────── 일섬(iai) 실시간 3D 메시 절단 + 속살 캡
-  triggerSplit3D(ev, game) {
+  // ─────────────────────────────────────────────── 일섬(iai) & 처치 시 실시간 3D 메시 절단 (ADD-2: 처치 시 재합체 금지, 갈라진 채 소멸!)
+  triggerSplit3D(ev, game, lethal = false) {
     if (!this.boss3D) return;
-    this.clearSplit();
+    const isLethal = !!lethal || !!(game && game.target && game.target.broken);
+    if (this.splitState && this.splitState.lethal && !isLethal) return;
+    this.clearSplit(false);
 
-    const p1 = this.screenToWorld(ev.x1, ev.y1, 0);
-    const p2 = this.screenToWorld(ev.x2, ev.y2, 0);
+    const x1 = ev && ev.x1 != null ? ev.x1 : this.cx - this.baseR * 1.6;
+    const y1 = ev && ev.y1 != null ? ev.y1 : this.cy + this.baseR * 0.35;
+    const x2 = ev && ev.x2 != null ? ev.x2 : this.cx + this.baseR * 1.6;
+    const y2 = ev && ev.y2 != null ? ev.y2 : this.cy - this.baseR * 0.35;
+
+    const p1 = this.screenToWorld(x1, y1, 0);
+    const p2 = this.screenToWorld(x2, y2, 0);
     const mid = p1.clone().add(p2).multiplyScalar(0.5);
     const dir = p2.clone().sub(p1);
     if (dir.lengthSq() < 0.0001) dir.set(1, 0, 0);
     dir.normalize();
-    // 절단면 법선 (화면 평면 내 절단선과 수직)
     const normal = new THREE.Vector3(-dir.y, dir.x, 0).normalize();
 
     const planeA = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, mid);
@@ -1262,6 +1286,8 @@ export class Renderer {
           const m = obj.material.clone();
           m.clippingPlanes = [plane];
           m.clipShadows = true;
+          m.transparent = true;
+          m._baseOpacity = m.opacity != null ? m.opacity : 1.0;
           m.needsUpdate = true;
           obj.material = m;
           clonedMats.push(m);
@@ -1282,7 +1308,6 @@ export class Renderer {
     halfA.add(cloneHalf(planeA));
     halfB.add(cloneHalf(planeB));
 
-    // 속살 발광 캡 (시안-골드 오파츠 에너지 코어)
     const tier = game.target ? game.target.tier : tierForRound(game.round);
     const capR = Math.max(0.7, Math.min(this.shape.rx, this.shape.ry) * this.pxToWorld(0) * 0.84);
     const capGeo = new THREE.PlaneGeometry(capR * 2.0, capR * 2.0);
@@ -1290,7 +1315,7 @@ export class Renderer {
       uniforms: {
         uHot: { value: 1.0 },
         uColorA: { value: new THREE.Color('#fff9e4') },
-        uColorB: { value: new THREE.Color(tier.shape === 'crystal' ? '#ff9442' : '#22f3ff') },
+        uColorB: { value: new THREE.Color(tier.shape === 'crystal' ? '#ff9442' : '#4fd8ff') },
         uColorC: { value: new THREE.Color('#ffd166') },
       },
       vertexShader: CutCapShader.vertexShader,
@@ -1310,25 +1335,29 @@ export class Renderer {
     this.splitGroup.add(halfA, halfB, capA, capB);
     this.bossContainer.visible = false;
 
+    const dur = isLethal ? 0.78 : 0.42;
     this.splitState = {
       halfA, halfB, capA, capB, capGeo, capMat, clonedMats,
       planeA, planeB, mid, normal,
       basePos: this.bossContainer.position.clone(),
-      life: 0.54,
-      max: 0.54,
-      gap: 0.62,
+      baseRotZ: this.bossContainer.rotation.z,
+      lethal: isLethal,
+      life: dur,
+      max: dur,
+      gap: isLethal ? 1.65 : 0.48,
     };
   }
 
-  clearSplit() {
+  clearSplit(restoreBoss = true) {
     if (!this.splitState) return;
     const s = this.splitState;
+    const wasLethal = !!s.lethal;
     this.splitGroup.remove(s.halfA, s.halfB, s.capA, s.capB);
     s.capGeo.dispose();
     s.capMat.dispose();
     for (const m of s.clonedMats) m.dispose();
     this.splitState = null;
-    this.bossContainer.visible = true;
+    if (restoreBoss && !wasLethal) this.bossContainer.visible = true;
   }
 
   clearCracksAndCraters() {
@@ -1476,7 +1505,11 @@ export class Renderer {
       this.flash = Math.min(0.45, this.flash + 0.14);
       this.zoom = Math.min(0.095, this.zoom + 0.055);
       this.chroma = Math.min(0.0085, this.chroma + 0.0055);
-      this.triggerSplit3D(ev, game);
+      // ADD-2: 이미 처치(lethal) 절단이 진행 중이면 절대 비치명 절단으로 덮어쓰지 않는다!
+      const isBroken = !!(game.target && game.target.broken);
+      if (!(this.splitState && this.splitState.lethal)) {
+        this.triggerSplit3D(ev, game, isBroken);
+      }
       // 절단선에서 뿜어져 나오는 시안/골드 불꽃 스파크 + 3D 파편
       const p1 = this.screenToWorld(ev.x1, ev.y1, 0.4);
       const p2 = this.screenToWorld(ev.x2, ev.y2, 0.4);
@@ -1696,11 +1729,20 @@ export class Renderer {
 
   addBreak(ev, game) {
     const tier = ev.tier || tierForRound(game.round);
-    this.clearSplit();
-    this.flash = 0.72;
-    this.shake = 2.6;
-    this.zoom = Math.min(0.12, this.zoom + 0.075);
-    this.chroma = Math.min(0.009, this.chroma + 0.0085);
+    // ADD-2 핵심: 보스 처치 시 기존 절단을 지워 재합체시키지 않고, 갈라진 상태 그대로 멀어지며 페이드아웃!
+    if (this.splitState) {
+      this.splitState.lethal = true;
+      this.splitState.life = 0.78;
+      this.splitState.max = 0.78;
+      this.splitState.gap = 1.65;
+    } else if (this.boss3D) {
+      this.triggerSplit3D(ev, game, true);
+    }
+    this.bossContainer.visible = false;
+    this.flash = 0.65;
+    this.shake = 2.4;
+    this.zoom = Math.min(0.12, this.zoom + 0.07);
+    this.chroma = Math.min(0.009, this.chroma + 0.008);
     this.spawnRing3D(ev.x, ev.y, 0.35, 3.8, 0.85, '#ffe0a8', 0.075);
     this.spawnRing3D(ev.x, ev.y, 0.2, 2.5, 0.58, tier.accent, 0.045);
 
@@ -1970,6 +2012,7 @@ export class Renderer {
 
     if (!t || t.broken) {
       this.bossContainer.visible = false;
+      if (this.bossShadow) this.bossShadow.visible = false;
       if (this.ghostMesh.visible) {
         this.ghostMat.opacity = Math.max(0, this.ghostMat.opacity - dt * 1.15);
         this.ghostMesh.scale.multiplyScalar(1 + dt * 0.65);
@@ -1979,6 +2022,7 @@ export class Renderer {
     }
 
     if (!this.splitState) this.bossContainer.visible = true;
+    if (this.bossShadow) this.bossShadow.visible = true;
     this.ghostMesh.visible = false;
 
     const spawnS = easeOutBack(clamp(t.spawnT, 0, 1));
@@ -2078,6 +2122,10 @@ export class Renderer {
       this.gridMat.uniforms.uTime.value = this.t;
     }
     this.floorGlow.position.set(bx, fy + 0.02, 0);
+    if (this.bossShadow) {
+      this.bossShadow.visible = !!(game.target && !game.target.broken);
+      this.bossShadow.position.set(bx, fy + 0.01, 0);
+    }
     this.spotCone.position.set(bx, fy + 3.6, -0.35);
     this.spotLight.position.set(bx, fy + 7.6, 2.2);
     this.spotLight.target.position.set(bx, fy + 1.4, 0);
@@ -2213,18 +2261,47 @@ export class Renderer {
     const s = this.splitState;
     s.life -= dt;
     if (s.life <= 0) {
-      this.clearSplit();
+      this.clearSplit(!s.lethal);
       return;
     }
     const k = clamp(s.life / s.max, 0, 1);
-    const open = Math.sin(Math.min(1, (1 - k) * 2.8) * Math.PI) * s.gap;
 
+    if (s.lethal) {
+      // ADD-2 핵심: 처치 시 두 조각이 절대로 다시 붙지 않고, 단조 증가로 멀어지며 회전 + 페이드아웃 소멸!
+      const prog = 1 - k;
+      const open = (0.14 + Math.pow(prog, 0.72) * 1.15) * s.gap;
+      const drop = prog * prog * 0.55;
+
+      s.halfA.position.copy(s.basePos).addScaledVector(s.normal, open);
+      s.halfB.position.copy(s.basePos).addScaledVector(s.normal, -open);
+      s.halfA.position.y -= drop;
+      s.halfB.position.y -= drop;
+      s.halfA.rotation.z = s.baseRotZ + open * 0.38;
+      s.halfB.rotation.z = s.baseRotZ - open * 0.38;
+
+      const ptA = s.mid.clone().addScaledVector(s.normal, open);
+      const ptB = s.mid.clone().addScaledVector(s.normal, -open);
+      ptA.y -= drop;
+      ptB.y -= drop;
+      s.planeA.setFromNormalAndCoplanarPoint(s.normal, ptA);
+      s.planeB.setFromNormalAndCoplanarPoint(s.normal.clone().negate(), ptB);
+
+      s.capA.position.copy(ptA);
+      s.capB.position.copy(ptB);
+      s.capMat.uniforms.uHot.value = k;
+
+      const fade = clamp(k * 1.25, 0, 1);
+      for (const m of s.clonedMats) m.opacity = (m._baseOpacity || 1) * fade;
+      return;
+    }
+
+    // 비치명 일섬 절단 연출 (짧은 균열 후 복원)
+    const open = Math.sin(Math.min(1, (1 - k) * 2.8) * Math.PI) * s.gap;
     s.halfA.position.copy(s.basePos).addScaledVector(s.normal, open);
     s.halfB.position.copy(s.basePos).addScaledVector(s.normal, -open);
-    s.halfA.rotation.z = open * 0.28;
-    s.halfB.rotation.z = -open * 0.28;
+    s.halfA.rotation.z = s.baseRotZ + open * 0.25;
+    s.halfB.rotation.z = s.baseRotZ - open * 0.25;
 
-    // 클리핑 평면도 갈라진 반쪽을 따라 이동
     const ptA = s.mid.clone().addScaledVector(s.normal, open);
     const ptB = s.mid.clone().addScaledVector(s.normal, -open);
     s.planeA.setFromNormalAndCoplanarPoint(s.normal, ptA);

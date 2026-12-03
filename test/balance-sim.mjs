@@ -1,14 +1,14 @@
-// MONOLITH BREAKER — v6 밸런스 시뮬레이터 (8초 런 · 참격 쿨타임 · 문양 스킬 · 오버킬 · 1-B 환생 · 3-C 승급 시련)
+// MONOLITH BREAKER — v7 밸런스 시뮬레이터 (이슈 #3 재튜닝 · 8초 런 · 참격 쿨타임 · 문양 직발동 · 오버킬 상한 · 순차 승급 시련)
 //
 //   node test/balance-sim.mjs
 
-import { MonolithBreaker } from '../src/game.js?v=20261203v6';
+import { MonolithBreaker } from '../src/game.js?v=20261203v7';
 import {
   STARS, starCost, starUnlocked,
-  TRIALS, PRESTIGE_TRAITS, prestigeTraitCost, prestigeTraitUnlocked,
+  TRIALS, trialCanChallenge, PRESTIGE_TRAITS, prestigeTraitCost, prestigeTraitUnlocked,
   RUNE_SKILLS, runeSkillUnlocked, relicSlots, relicSlotExpandCost,
   mulberry32, runTimeMax,
-} from '../src/config.js?v=20261203v6';
+} from '../src/config.js?v=20261203v7';
 
 const rng = mulberry32(20261203);
 const g = new MonolithBreaker({ rng, storage: null });
@@ -76,16 +76,20 @@ let clock = 0;
 let stall = 0;
 let cycleBest = 0;
 const milestones = {};
+const trialLog = [];
 
-for (let run = 1; run <= 220; run++) {
+for (let run = 1; run <= 260; run++) {
   buyAllUpgrades();
   spendMeta();
 
-  // 승급 시련 도전 가능하면 도전
+  // 승급 시련 도전 가능하면 순차 도전 (P2-11)
   for (const tr of TRIALS) {
-    if (!g.save.trialsCleared.includes(tr.id) && (g.save.best.round || 0) >= tr.round) {
-      playLoop(tr.id);
-      clock += 14;
+    if (trialCanChallenge(tr, g.save)) {
+      const trRes = playLoop(tr.id);
+      clock += trRes ? trRes.time : 10;
+      if (g.save.trialsCleared.includes(tr.id)) {
+        trialLog.push(`${tr.id}@run${run}(${(clock / 60).toFixed(1)}m)`);
+      }
       spendMeta();
     }
   }
@@ -106,12 +110,13 @@ for (let run = 1; run <= 220; run++) {
     cycleBest = 0;
     stall = 0;
   }
-  if ((g.save.best.round || 0) >= 50) break;
+  if ((g.save.best.round || 0) >= 50 && g.save.trialsCleared.length === 4) break;
 }
 
 console.log('');
-console.log('═══ MONOLITH BREAKER · v6 밸런스 시뮬레이션 ═══');
+console.log('═══ MONOLITH BREAKER · v7 밸런스 시뮬레이션 ═══');
 console.log(`최고 도달 라운드 : ${g.save.best.round}R · 환생 ${g.save.rebirths}회 · 승급 시련 ${g.save.trialsCleared.length}/4`);
+console.log(`시련 클리어 기록 : ${trialLog.join(', ') || '없음'}`);
 console.log(`최대 오버킬 연쇄 : ${g.save.best.overkill}연쇄 · 참격 쿨 ${g.effectiveSlashCd().toFixed(2)}초 · 제한시간 ${runTimeMax(g.stats).toFixed(1)}초`);
 console.log(`보유 유물        : ${g.ownedRelicIds().length}종 · 장착 ${g.save.equipped.length}/${relicSlots(g.save)}칸`);
 for (const [m, info] of Object.entries(milestones)) {

@@ -95,6 +95,13 @@ export class AudioEngine {
         case 'hit': this.hit(ev); break;
         case 'overkill': this.overkill(ev); break;
         case 'runeSkill': this.runeSkill(ev); break;
+        case 'shieldBreak': this.shieldBreak(); break;
+        case 'proc': this.procBurst(); break;
+        case 'roundStart': this.roundStart(ev); break;
+        case 'trialReady': this.unlockCue(); break;
+        case 'gestureFail': this.gestureFail(); break;
+        case 'timeUp': this.timeUp(); break;
+        case 'results': this.resultsCue(); break;
         case 'stage': this.stage(ev); break;
         case 'break': this.shatter(ev); break;
         case 'core': this.core(); break;
@@ -239,5 +246,36 @@ export class AudioEngine {
 
   error() {
     this.tone(190, 0.12, { type: 'sawtooth', gain: 0.2, to: 130 });
+  }
+
+  // P2-7: 사운드 커버리지 보강 큐 6종
+  shieldBreak() {
+    this.noise(0.18, { gain: 0.34, hp: 2000, lp: 9600 });
+    this.tone(1180, 0.16, { type: 'triangle', gain: 0.24, to: 520 });
+    this.tone(1760, 0.14, { type: 'sine', gain: 0.2, to: 880, delay: 0.04 });
+  }
+
+  procBurst() {
+    this.tone(150, 0.22, { type: 'sine', gain: 0.36, to: 48 });
+    this.noise(0.14, { gain: 0.3, hp: 1400, lp: 7800 });
+  }
+
+  roundStart(ev) {
+    const f = ev && ev.wall ? 310 : 440;
+    this.tone(f, 0.14, { type: 'triangle', gain: 0.18, to: f * 1.25 });
+  }
+
+  gestureFail() {
+    this.tone(240, 0.11, { type: 'triangle', gain: 0.18, to: 150 });
+  }
+
+  timeUp() {
+    this.tone(330, 0.22, { type: 'sawtooth', gain: 0.24, to: 220 });
+    this.tone(220, 0.34, { type: 'sine', gain: 0.28, to: 110, delay: 0.16 });
+  }
+
+  resultsCue() {
+    this.tone(392, 0.18, { type: 'triangle', gain: 0.16, to: 494 });
+    this.tone(587, 0.24, { type: 'sine', gain: 0.15, delay: 0.1 });
   }
 }

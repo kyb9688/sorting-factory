@@ -1,10 +1,15 @@
-// MONOLITH BREAKER — 부트 · 무클릭 참격 + 드래그 문양 스킬 입력 · 메인 루프 (v6)
+// MONOLITH BREAKER — 부트 · 무클릭 참격 + 좌클릭 직접 문양 스킬 · 자동 일시정지 (v7)
+//
+// · 기본 조작: 마우스 이동(무클릭 스와이프) = 참격(중심 일섬 / 외곽 스침)
+// · ADD-1: 스킬 버튼 클릭 없이 전투 중 마우스 좌클릭 드래그로 문양(☆/⚡/✕/○)을 그리면 즉시 발동!
+//   (단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백)
+// · P1-9: 탭 전환/창 비활성 시 자동 일시정지로 타이머 왜곡 차단
 
-import { Renderer } from './render.js?v=20261203v6';
-import { AudioEngine } from './audio.js?v=20261203v6';
-import { MonolithBreaker } from './game.js?v=20261203v6';
-import { UI } from './ui.js?v=20261203v6';
-import { clamp, RUNE_SKILLS } from './config.js?v=20261203v6';
+import { Renderer } from './render.js?v=20261203v7';
+import { AudioEngine } from './audio.js?v=20261203v7';
+import { MonolithBreaker } from './game.js?v=20261203v7';
+import { UI } from './ui.js?v=20261203v7';
+import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v7';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -53,7 +58,16 @@ if (window.ResizeObserver) new ResizeObserver(queue).observe(stage);
 window.addEventListener('resize', queue);
 window.addEventListener('orientationchange', () => setTimeout(queue, 240));
 
-// ────────────────────────────────────────────── 입력 (참격 단일화 + 드래그 문양 스킬)
+// ────────────────────────────────────────────── P1-9: 탭 전환 / 창 비활성 시 자동 일시정지
+function autoPauseOnBlur() {
+  if ((game.mode === 'run' || game.mode === 'break') && !game.paused && !ui.labOpen) {
+    ui.openPause();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPauseOnBlur(); });
+window.addEventListener('blur', autoPauseOnBlur);
+
+// ────────────────────────────────────────────── 입력 (무클릭 참격 + 좌클릭 드래그 직접 문양 스킬)
 function pos(e) {
   const r = canvas.getBoundingClientRect();
   return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -85,7 +99,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button === 2) {
     if (game.armedSkill) {
       game.cancelArmedSkill();
-      ui.toast('문양 스킬 취소', 900);
+      ui.toast('문양 가이드 닫기', 800);
       ui.syncHud();
     }
     return;
@@ -98,11 +112,9 @@ canvas.addEventListener('pointerdown', (e) => {
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
   if (!canPlayInput()) return;
 
-  if (game.armedSkill) {
-    game.beginGesture(p.x, p.y);
-  } else {
-    game.stroke = { x1: p.x, y1: p.y, x2: p.x, y2: p.y, len: 0 };
-  }
+  // ADD-1 핵심: 스킬 버튼을 누르지 않아도 좌클릭 드래그로 즉시 문양 그리기 시작!
+  game.stroke = null;
+  game.beginGesture(p.x, p.y);
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -116,33 +128,25 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // 드래그 문양 스킬 그리는 중!
-  if (game.gestureActive) {
+  // 좌클릭 드래그 중: 문양 잔상 기록 (스킬 버튼 클릭 불필요!)
+  if (dragging && game.gestureActive) {
     game.moveGesture(p.x, p.y);
     lastPt = p;
     lastMoveAt = now;
     return;
   }
 
-  // 문양 스킬 대기 중인데 아직 누르지 않았으면 기본 참격 차단
-  if (game.armedSkill) {
-    lastPt = p;
-    lastMoveAt = now;
-    return;
-  }
-
+  // 비클릭 마우스 이동: 무클릭 참격 스와이프
   const hoverOn = game.save.hoverAttack !== false;
   if (!lastPt) { lastPt = p; lastMoveAt = now; return; }
   const dtSec = Math.max(0.004, (now - lastMoveAt) / 1000);
   const dist = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
   const speed = dist / dtSec;
 
-  if (dragging) {
-    feedSlashSteps(lastPt.x, lastPt.y, p.x, p.y);
-  } else if (hoverOn && dist >= 4 && speed >= 75) {
+  if (hoverOn && !game.armedSkill && dist >= 4 && speed >= 75) {
     if (!game.stroke) game.stroke = { x1: lastPt.x, y1: lastPt.y, x2: lastPt.x, y2: lastPt.y, len: 0 };
     feedSlashSteps(lastPt.x, lastPt.y, p.x, p.y);
-  } else if (hoverOn && dist < 2 && game.stroke && game.stroke.len >= 36) {
+  } else if (hoverOn && !game.armedSkill && dist < 2 && game.stroke && game.stroke.len >= 36) {
     game.endStroke();
   }
 
@@ -157,9 +161,34 @@ function releasePointer(e) {
 
   if (game.gestureActive) {
     const r = game.finishGesture();
-    if (!r.ok && r.reason !== 'inactive') {
+    if (r.ok) {
+      ui.syncHud();
+      return;
+    }
+    // 문양은 맞았으나 스택/쿨타임/잠김 상태인 경우 명확히 안내
+    if (r.reason === 'no_stack_or_cd' && r.skillId) {
+      const sk = RUNE_SKILL_BY_ID[r.skillId];
       audio.error();
-      ui.toast('문양이 너무 작거나 일치하지 않습니다 — 크게 다시 그려주세요', 1300);
+      ui.toast(`${sk ? sk.kr : '문양 스킬'} — 참격 스택 ${game.skillStackCost(r.skillId)}회 필요 (또는 쿨타임)`, 1200);
+      ui.syncHud();
+      return;
+    }
+    if (r.reason === 'locked' && r.skillId) {
+      const sk = RUNE_SKILL_BY_ID[r.skillId];
+      audio.error();
+      ui.toast(`${sk ? sk.kr : '문양'} — ${sk && sk.needTrial ? sk.needTrial.replace('trial', '') + 'R 승급 시련' : ''} 격파 시 해금`, 1300);
+      ui.syncHud();
+      return;
+    }
+    // 단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백! (클릭-드래그 조작 모드 완벽 지원)
+    const pts = r.pts || [];
+    if (!r.wasArmed && pts.length >= 2) {
+      const p0 = pts[0], p1 = pts[pts.length - 1];
+      game.stroke = { x1: p0.x, y1: p0.y, x2: p0.x, y2: p0.y, len: 0 };
+      feedSlashSteps(p0.x, p0.y, p1.x, p1.y);
+      game.endStroke();
+    } else if (r.wasArmed) {
+      ui.toast('문양이 너무 작거나 일치하지 않습니다 — 크게 다시 그려주세요', 1200);
     }
     ui.syncHud();
     return;
@@ -189,21 +218,23 @@ window.addEventListener('keydown', (e) => {
     if (game.armedSkill) { game.cancelArmedSkill(); ui.syncHud(); return; }
     if (ui.isCodexOpen()) { ui.closeCodex(); return; }
     if (ui.labOpen) { ui.closeLab(); return; }
+    if (game.mode === 'results') { ui.goTitle(); return; } // P1-4: 결산에서 Esc로 타이틀 복귀
     if (game.mode === 'run' || game.mode === 'break') ui.togglePause();
     return;
   }
   if (k === 'Enter' || k === ' ') {
     if (game.mode === 'title' && !ui.labOpen && !ui.isCodexOpen()) { e.preventDefault(); ui.startRun(); return; }
-    if (game.mode === 'results' && !ui.labOpen) { e.preventDefault(); ui.startRun(); return; }
+    if (game.mode === 'results' && !ui.labOpen) { e.preventDefault(); ui.retryFromResults(); return; }
   }
   if (game.mode === 'run' && !game.paused && !ui.labOpen) {
     const idx = ['1', '2', '3', '4'].indexOf(k);
     if (idx >= 0 && RUNE_SKILLS[idx]) {
+      // 선택적 가이드 토글 (버튼 클릭 없이도 좌클릭 드래그로 바로 발동 가능!)
       const sk = RUNE_SKILLS[idx];
       const r = game.armSkill(sk.id);
       if (r.ok) {
         audio.ui();
-        if (r.armed) ui.toast(`${sk.kr} 대기 — 화면에 ${sk.shapeKr}`, 1400);
+        if (r.armed) ui.toast(`${sk.kr} 가이드 표시 — 좌클릭으로 ${sk.shapeKr}`, 1300);
       } else {
         audio.error();
         ui.toast(`참격 스택 ${game.skillStackCost(sk.id)}회 필요 (또는 쿨타임/잠김)`, 1200);
@@ -241,7 +272,6 @@ function loop(ts) {
   requestAnimationFrame(loop);
 }
 
-// 초기 실행
 measure();
 audio.setMuted(!!game.save.muted);
 ui.syncToggles();

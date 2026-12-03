@@ -4,12 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>MONOLITH BREAKER · 모노리스 브레이커</title>
-<meta name="description" content="참격으로 베고, 문양을 그려 폭발시키며, 오버킬 연쇄로 끝없이 돌파한다 — MONOLITH BREAKER." />
+<meta name="description" content="참격으로 베고, 좌클릭 드래그 문양으로 폭발시키며, 오버킬 연쇄로 끝없이 돌파한다 — MONOLITH BREAKER." />
 <meta name="theme-color" content="#0a0f1e" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261203v6" />
+<link rel="stylesheet" href="./styles.css?v=20261203v7" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230a0f1e'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101d30' stroke='%23c9a227' stroke-width='2.5'/%3E%3Cpath d='M10 42 L54 20' stroke='%234fd8ff' stroke-width='2.5'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -18,53 +18,47 @@
     <canvas id="scene"></canvas>
   </main>
 
-  <!-- ══════════ 인게임 전투 HUD (상단 통합 체력바+타이머 프레임 · 좌측 재화/스택 · 하단 드래그 문양 스킬) ══════════ -->
-  <div id="hud" class="hidden" aria-live="polite">
-    <!-- 상단 중앙: hud_boss_bar_frame.png + 체력바·보호막·남은 시간 통합 -->
+  <!-- ══════════ 인게임 전투 HUD (P2-12: aria-live 제거, P2-5: 2단 분리 보스바+타이머) ══════════ -->
+  <div id="hud" class="hidden">
     <div class="hud-top-center">
       <div class="hud-boss-head">
-        <span class="bh-round">라운드 <b id="roundNum">1</b></span>
+        <span class="bh-round" id="roundLabel">라운드 1</span>
         <span class="bh-sep">·</span>
-        <em id="tierTag">잔해 덩어리</em>
+        <em id="tierTag">성소 광석핵</em>
+        <span class="bh-hp-num" id="bossHpText">97 / 97</span>
         <span class="next-wall" id="nextWall"></span>
       </div>
       <div class="boss-frame-wrap" id="bossFrameWrap">
         <img class="boss-frame-img" src="./assets/ui/hud_boss_bar_frame.png" alt="" draggable="false" />
         <div class="boss-slot">
-          <div class="boss-hp-fill" id="bossHpFill"></div>
-          <div class="boss-shield-fill" id="bossShieldFill"></div>
-          <div class="boss-slot-info">
-            <span class="bs-hp" id="bossHpText">99 / 99</span>
+          <!-- 상단 66%: 보스 체력 + 보호막 바 -->
+          <div class="boss-hp-row">
+            <div class="boss-hp-fill" id="bossHpFill"></div>
+            <div class="boss-shield-fill" id="bossShieldFill"></div>
+          </div>
+          <!-- 하단 34%: 남은 시간 바 + 우측 모노스페이스 초 -->
+          <div class="boss-time-row">
+            <div class="boss-time-track"><s id="timeBar"></s></div>
             <span class="bs-timer" id="timeText">8.0초</span>
           </div>
-          <div class="boss-time-bar"><s id="timeBar"></s></div>
         </div>
       </div>
       <div class="hud-sub-badges">
-        <span class="ch-fx-badge" id="chapterFxBadge">☀ 연구소 · 표준 환경</span>
+        <span class="ch-fx-badge" id="chapterFxBadge">☀ 백색 성소 · 표준 환경</span>
         <span class="boss-gimmick-badge hidden" id="bossGimmickBadge"></span>
       </div>
     </div>
 
-    <!-- 좌측 상단: 핵심 재화(골드/코어/환생) + 참격 스택 -->
+    <!-- 좌측 상단: 재화 + 참격 스택 -->
     <aside class="hud-left">
       <div class="hud-curr-list">
-        <div class="curr-pill gold">
-          <img src="./assets/icons/currency/icon_gold.png" alt="골드" />
-          <b id="goldText">0</b>
-        </div>
-        <div class="curr-pill core">
-          <img src="./assets/icons/currency/icon_core.png" alt="코어" />
-          <b id="coreText">0</b>
-        </div>
-        <div class="curr-pill prestige">
-          <img src="./assets/icons/currency/icon_prestige.png" alt="환생 포인트" />
-          <b id="prestigeText">0</b>
-        </div>
+        <div class="curr-pill gold"><img src="./assets/icons/currency/icon_gold.png" alt="골드" /><b id="goldText">0</b></div>
+        <div class="curr-pill core"><img src="./assets/icons/currency/icon_core.png" alt="코어" /><b id="coreText">0</b></div>
+        <div class="curr-pill prestige"><img src="./assets/icons/currency/icon_prestige.png" alt="환생 포인트" /><b id="prestigeText">0</b></div>
       </div>
       <div class="stack-card" id="stackCard">
         <span class="sc-k">참격 스택</span>
-        <b id="stackNum">0</b>
+        <b id="stackNum">2</b>
         <span class="sc-cd" id="slashCdText">쿨 1.00초</span>
       </div>
     </aside>
@@ -75,8 +69,9 @@
       <button id="btnHudPause" class="hud-mini-btn"><b>Esc</b> 멈춤</button>
     </aside>
 
-    <!-- 하단 중앙: 드래그 문양 스킬 4종 -->
+    <!-- 하단 중앙: 드래그 문양 스킬 4종 HUD (버튼 클릭 불필요 — 좌클릭 드래그로 즉시 발동) -->
     <div class="hud-bottom">
+      <div class="skill-bar-hint">좌클릭 드래그로 문양(☆ ⚡ ✕ ○)을 그리면 즉시 발동</div>
       <div id="skillBar" class="skill-bar"></div>
     </div>
   </div>
@@ -86,7 +81,7 @@
     <div class="title-wrap">
       <div class="kicker">초자연 오파츠 절단 프로젝트</div>
       <h1>MONOLITH<span>BREAKER</span></h1>
-      <p class="tagline">참격으로 베고, 문양을 그려 폭발시키며,<br>오버킬 연쇄로 끝없이 돌파한다.</p>
+      <p class="tagline">마우스 스와이프로 베고, 좌클릭 드래그 문양으로 폭발시키며,<br>오버킬 연쇄로 끝없이 돌파한다.</p>
       <div class="title-actions">
         <button id="btnStart" class="big-btn"><span>출격</span><i>엔터</i></button>
         <button id="btnLabTitle" class="ghost-btn"><span>강화</span><i id="titleWallet">골드 0</i></button>
@@ -94,62 +89,66 @@
       </div>
       <div class="record" id="titleRecord">최고 기록 · 0라운드</div>
       <div class="controls">
-        <span><b>마우스 스와이프</b> 참격(중심 일섬 · 외곽 스침)</span><i></i>
-        <span><b>1~4 + 드래그</b> 문양 스킬 발동</span><i></i>
+        <span><b>마우스 이동</b> 참격(중심 일섬 · 외곽 스침)</span><i></i>
+        <span><b>좌클릭 드래그</b> 문양(☆ ⚡ ✕ ○) 즉시 발동</span><i></i>
         <span><b>Tab</b> 강화·시련</span>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 결산 (RPG panel_frame.png 활용 · 핵심 정보 / 세부 통계 분리) ══════════ -->
+  <!-- ══════════ 결산 RPG 패널 (P2-1: 9-슬라이스 border-image · P1-3/P1-4/P1-7 버튼 및 시련 배너) ══════════ -->
   <section id="results" class="overlay results hidden">
-    <div class="rpg-panel res-rpg-panel">
-      <img class="rpg-panel-bg" src="./assets/ui/panel_frame.png" alt="" draggable="false" />
-      <div class="rpg-panel-inner">
-        <div class="res-k" id="resHeaderK">작전 결산</div>
-        <div class="res-trial-badge hidden" id="resTrialBadge"></div>
+    <div class="rpg-panel-9s res-rpg-panel">
+      <div class="res-k" id="resHeaderK">작전 결산</div>
+      <div class="res-trial-badge hidden" id="resTrialBadge"></div>
 
-        <!-- 1순위 핵심 정보 -->
-        <div class="res-primary-grid">
-          <div class="res-cell main">
-            <span>도달 라운드</span>
-            <b id="resRound">1R</b>
-          </div>
-          <div class="res-cell best-cell">
-            <span>최고 라운드</span>
-            <b id="resBestRound">1R</b>
-          </div>
-          <div class="res-cell">
-            <span>처치 / 누적 피해</span>
-            <b id="resDamage">0</b>
-            <em id="resKills">처치 0회</em>
-          </div>
-          <div class="res-cell gold-cell">
-            <span>획득 골드 / 코어</span>
-            <div class="res-earn-row">
-              <span><img src="./assets/icons/currency/icon_gold.png" alt="" /><b id="resGold">+0</b></span>
-              <span><img src="./assets/icons/currency/icon_core.png" alt="" /><b id="resCores">+0</b></span>
-            </div>
+      <!-- 1순위 핵심 정보 -->
+      <div class="res-primary-grid">
+        <div class="res-cell main">
+          <span id="resRoundLabel">도달 라운드</span>
+          <b id="resRound">1R</b>
+        </div>
+        <div class="res-cell best-cell">
+          <span>최고 라운드</span>
+          <b id="resBestRound">1R</b>
+        </div>
+        <div class="res-cell">
+          <span>처치 / 누적 피해</span>
+          <b id="resDamage">0</b>
+          <em id="resKills">처치 0회</em>
+        </div>
+        <div class="res-cell gold-cell">
+          <span>획득 골드 / 코어</span>
+          <div class="res-earn-row">
+            <span><img src="./assets/icons/currency/icon_gold.png" alt="" /><b id="resGold">+0</b></span>
+            <span><img src="./assets/icons/currency/icon_core.png" alt="" /><b id="resCores">+0</b></span>
           </div>
         </div>
+      </div>
 
-        <!-- 2순위 세부 통계 (시각적 분리) -->
-        <div class="res-secondary-strip">
-          <div><span>최대 오버킬</span><b id="resOverkill">0연쇄</b></div>
-          <div><span>문양 스킬</span><b id="resRunes">0회</b></div>
-          <div><span>치명타</span><b id="resCrits">0회</b></div>
-          <div><span>약점 적중</span><b id="resWeaks">0회</b></div>
-        </div>
+      <!-- 2순위 세부 통계 -->
+      <div class="res-secondary-strip">
+        <div><span>최대 오버킬</span><b id="resOverkill">0연쇄</b></div>
+        <div><span>문양 스킬</span><b id="resRunes">0회</b></div>
+        <div><span>치명타</span><b id="resCrits">0회</b></div>
+        <div><span>약점 적중</span><b id="resWeaks">0회</b></div>
+      </div>
 
-        <div class="res-actions">
-          <button id="btnLab" class="ghost-btn"><span>강화탭 가기</span><i>Tab</i></button>
-          <button id="btnRetry" class="big-btn"><span>다시 도전</span><i>엔터</i></button>
-        </div>
+      <!-- P1-7: 승급 시련 개방 시 결산 화면에 직접 도전 버튼 고정 표시 -->
+      <div class="res-trial-cta hidden" id="resTrialCta">
+        <span id="resTrialCtaText">10R 승급 시련 개방!</span>
+        <button id="btnResTrialGo" class="trial-cta-btn">승급 시련 바로 도전</button>
+      </div>
+
+      <div class="res-actions">
+        <button id="btnResTitle" class="ghost-btn"><span>타이틀</span><i>Esc</i></button>
+        <button id="btnLab" class="ghost-btn"><span>강화탭 가기</span><i>Tab</i></button>
+        <button id="btnRetry" class="big-btn"><span id="btnRetryText">다시 도전</span><i>엔터</i></button>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 강화소 (5탭: 기본 강화 트리 · 문양 스킬 · 유물 · 환생 · 시련) ══════════ -->
+  <!-- ══════════ 강화소 (5탭) ══════════ -->
   <section id="lab" class="overlay lab hidden">
     <div class="lab-wrap">
       <header class="lab-head">
@@ -206,7 +205,7 @@
     </div>
   </section>
 
-  <!-- 환생 전용 풀스크린 차원 붕괴 이펙트 -->
+  <!-- 환생 풀스크린 차원 붕괴 이펙트 -->
   <div id="rebirthFx" class="rebirth-fx hidden">
     <div class="rfx-slash"></div>
     <div class="rfx-ring"></div>
@@ -214,11 +213,11 @@
   </div>
 
   <div id="tip" class="tip hidden"></div>
-  <div id="banner" class="banner hidden"><b id="bannerMain"></b><span id="bannerSub"></span></div>
-  <div id="toast" class="toast hidden"></div>
-  <div id="bigToast" class="big-toast hidden"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
+  <div id="banner" class="banner hidden" aria-live="polite"><b id="bannerMain"></b><span id="bannerSub"></span></div>
+  <div id="toast" class="toast hidden" aria-live="polite"></div>
+  <div id="bigToast" class="big-toast hidden" aria-live="polite"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261203v6"></script>
+<script type="module" src="./src/main.js?v=20261203v7"></script>
 </body>
 </html>

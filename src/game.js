@@ -1,26 +1,27 @@
-// MONOLITH BREAKER — 코어 게임 엔진 (v6 · 이슈 #2 2차 전면 개편)
+// MONOLITH BREAKER — 코어 게임 엔진 (v7 · 이슈 #3 10인 전문가 수정 + 좌클릭 직접 문양 + 처치 절단 소멸)
 //
-// · 참격 단일화 + 내부 쿨타임(초기 1.0초 → 업그레이드로 단축) + 중심 일섬 / 외곽 스침 / 약점 적중 차등
-// · 드래그 문양 스킬 4종(☆ 별 / ⚡ 번개 / ✕ 십자 / ○ 원형) — 참격 스택 차감 & 제스처 인식기
-// · 오버킬 데미지 이월 & 초고속 연쇄 처치(0.08~0.12초 템포)
-// · 8초 런 타이머 · 비선형 보스 HP · 5챕터 배경 특수효과 · 10R 단위 특수 스킬 보스
-// · 1회성 승급 시련 보스(10R/20R/30R/40R) · 유물 중복 레벨업+디메리트 · 환생 3갈래 패시브 특성 트리
+// · P0-1: 오버킬 이월 피해 final:true 처리로 dmgMul 중복 배율 폭주 완전 차단
+// · P0-2: break 상태에서도 런 타이머 정상 감소 (시간 무한 버그 제거)
+// · P0-3 / P2-11 / P2-13: TRIALS[].hp 직접 사용 + 순차 승급 시련 검증
+// · P0-4 / P0-5: cycleBestRound 분리로 환생 무한 파밍 차단 + 환생 시 런 상태 완벽 초기화
+// · P1-1 / P1-2: 런 시작 스택 2 · 처치/연쇄 스택 지급 · 오버킬 상한(5연쇄/200%)
+// · P1-5 / P1-7 / P1-8 / P1-10: 첫 유물 오표시 수정 · 시련 개방 결과 유지 · 배너 타이머 유예 · 5챕터 특수규칙
+// · ADD-1: 스킬 버튼 클릭 없이 전투 중 좌클릭 드래그 문양만으로 즉시 스킬 발동!
 
 import {
   BASE, TIERS, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
-  TRIALS, TRIAL_BY_ID, maxUnlockedRound, nextPendingTrial,
+  TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound,
   STARS, STAR_BY_ID, starCost, starUnlocked,
   RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked, prestigeGain,
   TABS, tabState, targetMaxHp, bossValue, coreGain, runTimeMax,
   isWallRound, tierForRound, chapterForRound, specialBossSpec,
-  createSave, loadSaveFrom, saveTo, clamp, mulberry32, freshMilestones, bossSilhouette,
-} from './config.js?v=20261203v6';
+  loadSaveFrom, saveTo, clamp, freshMilestones, bossSilhouette,
+} from './config.js?v=20261203v7';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.042;
 
-// ───────────────────────────────────────────────────────────── 선분-타원 교차 + 중심 거리(외곽 스침 판정)
 export function chordInfo(cx, cy, rx, ry, x1, y1, x2, y2) {
   const ax = (x1 - cx) / rx, ay = (y1 - cy) / ry;
   const bx = (x2 - cx) / rx, by = (y2 - cy) / ry;
@@ -44,7 +45,6 @@ export function chordInfo(cx, cy, rx, ry, x1, y1, x2, y2) {
   const through = !inside1 && !inside2 && t1 > 0 && t2 < 1;
   const chord = Math.hypot(ix2 - ix1, iy2 - iy1);
   const mx = (ix1 + ix2) / 2, my = (iy1 + iy2) / 2;
-  // 타원 중심으로부터 절단선 중점까지의 정규화 거리 (0 = 정중앙, 1 = 최외곽 모서리)
   const centerDist = Math.hypot((mx - cx) / rx, (my - cy) / ry);
   return {
     hit: true, through, inside1, inside2,
@@ -53,11 +53,7 @@ export function chordInfo(cx, cy, rx, ry, x1, y1, x2, y2) {
   };
 }
 
-// ───────────────────────────────────────────────────────────── 드래그 문양 제스처 인식기 (관대하고 쾌적한 기하 판정)
-// 별(☆): 방향 급전환(>=3회) 또는 충분한 다각 경로
-// 번개(⚡): 지그재그 꺾임(>=2회) + 세로/대각 전개
-// X자(✕): 2회 이상 교차/급반전 대각선 또는 V/X 궤적
-// 원형(○): 누적 회전각 >= 210° 또는 시작점 근접 회귀
+// ───────────────────────────────────────────────────────────── 드래그 문양 제스처 인식기 (직접 그리기 & 가이드 그리기 겸용)
 export function recognizeGesture(pts, targetSkillId = null) {
   if (!Array.isArray(pts) || pts.length < 4) return { matched: false, reason: 'short' };
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -72,9 +68,8 @@ export function recognizeGesture(pts, targetSkillId = null) {
   }
   const bw = maxX - minX, bh = maxY - minY;
   const diag = Math.hypot(bw, bh);
-  if (totalLen < 110 || diag < 45) return { matched: false, reason: 'too_small', totalLen, diag };
+  if (totalLen < 120 || diag < 48) return { matched: false, reason: 'too_small', totalLen, diag };
 
-  // 방향 급전환(코너) 횟수 및 누적 회전각 계산 (다운샘플링 18px)
   const simp = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     const prev = simp[simp.length - 1];
@@ -84,7 +79,6 @@ export function recognizeGesture(pts, targetSkillId = null) {
 
   let turns = 0;
   let sharpTurns = 0;
-  let totalAngle = 0;
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   let sweep = 0;
   for (let i = 1; i < simp.length; i++) {
@@ -102,12 +96,10 @@ export function recognizeGesture(pts, targetSkillId = null) {
     if (l1 < 8 || l2 < 8) continue;
     const dot = clamp((v1x * v2x + v1y * v2y) / (l1 * l2), -1, 1);
     const ang = Math.acos(dot);
-    totalAngle += ang;
     if (ang > 0.72) turns++;
     if (ang > 1.35) sharpTurns++;
   }
 
-  // 자가 교차 횟수
   let intersections = 0;
   const segInter = (a, b, c, d) => {
     const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
@@ -123,7 +115,6 @@ export function recognizeGesture(pts, targetSkillId = null) {
   const closedRatio = endDist / Math.max(1, diag);
   const absSweepDeg = Math.abs(sweep) * (180 / Math.PI);
 
-  // 지정 스킬이 조준(armed)되어 있으면 해당 문양 판정을 직관적이고 관대하게 통과
   if (targetSkillId === 'star') {
     const ok = turns >= 3 || intersections >= 1 || (totalLen > diag * 1.9 && turns >= 2);
     return { matched: ok, skillId: 'star', turns, intersections, totalLen };
@@ -141,15 +132,22 @@ export function recognizeGesture(pts, targetSkillId = null) {
     return { matched: ok, skillId: 'circle', absSweepDeg, closedRatio, totalLen };
   }
 
-  // 자유 그리기 자동 판별 우선순위
-  if (absSweepDeg >= 260 && intersections === 0 && closedRatio < 0.5) return { matched: true, skillId: 'circle' };
-  if (intersections >= 2 || turns >= 4) return { matched: true, skillId: 'star' };
-  if (intersections >= 1 && sharpTurns >= 1) return { matched: true, skillId: 'cross' };
-  if (turns >= 2) return { matched: true, skillId: 'lightning' };
-  return { matched: false, reason: 'no_match' };
+  // 자유 그리기 (좌클릭 드래그 즉시 인식 — 단순 직선은 절대 오인식하지 않도록 turns/교차/회전각 기준 적용)
+  if (absSweepDeg >= 230 && intersections === 0 && closedRatio < 0.52) {
+    return { matched: true, skillId: 'circle', absSweepDeg, closedRatio };
+  }
+  if (intersections >= 2 || turns >= 4) {
+    return { matched: true, skillId: 'star', turns, intersections };
+  }
+  if (intersections >= 1 && (sharpTurns >= 1 || turns >= 2)) {
+    return { matched: true, skillId: 'cross', intersections, sharpTurns };
+  }
+  if (turns >= 2 && totalLen > diag * 1.28) {
+    return { matched: true, skillId: 'lightning', turns, totalLen };
+  }
+  return { matched: false, reason: 'straight_or_short', turns, intersections, absSweepDeg };
 }
 
-// ───────────────────────────────────────────────────────────── 메인 게임 클래스
 export class MonolithBreaker {
   constructor(opts = {}) {
     this.rng = opts.rng || Math.random;
@@ -157,16 +155,17 @@ export class MonolithBreaker {
     this.save = opts.save ? opts.save : loadSaveFrom(this.storage);
     this.devSession = false;
 
-    this.mode = 'title';       // 'title' | 'run' | 'break' | 'ending' | 'results'
+    this.mode = 'title';
     this.paused = false;
     this.round = 1;
-    this.activeTrial = null;   // 3-C 승급 시련 진행 중이면 해당 TRIAL 객체
+    this.activeTrial = null;
 
     this.gold = this.save.gold || 0;
     this.stars = { ...(this.save.stars || {}) };
     this.timeLeft = BASE.runTime;
     this.timeMax = BASE.runTime;
-    this.freezeT = 0;          // 오각성 폭발 빙결(타이머·보스 패턴 정지)
+    this.bannerHold = 0;       // P1-8: 출격 배너 표시 중 타이머 유예
+    this.freezeT = 0;
     this.runTime = 0;
     this.damage = 0;
     this.goldBank = 0;
@@ -177,30 +176,30 @@ export class MonolithBreaker {
     this.weakHits = 0;
     this.runeCasts = 0;
     this.runMaxOverkill = 0;
+    this.pendingTrialReadyId = null;
     this.hitstop = 0;
     this.breakHold = 0;
     this.endHold = 0;
 
-    // 참격 단일화 & 스택 & 문양 스킬
-    this.slashCd = 0;          // 남은 참격 내부 쿨타임
+    this.slashCd = 0;
     this.slashCdLast = BASE.slashCd;
-    this.slashStacks = 0;      // 누적 참격 횟수 (문양 스킬 소모)
-    this.slashHitCounter = 0;  // 흑요석 심장(4회 폭발) 카운터
-    this.armedSkill = null;    // 현재 선택(그리기 대기) 중인 문양 스킬 id
+    this.slashStacks = 0;
+    this.slashHitCounter = 0;
+    this.armedSkill = null;
     this.skillCd = { star: 0, lightning: 0, cross: 0, circle: 0 };
-    this.gesturePts = [];      // 화면에 그려지는 드래그 궤적 잔상
+    this.gesturePts = [];
     this.gestureActive = false;
 
-    // 오버킬 이월 큐
-    this.overkill = null;      // { rem, chain, x1, y1, x2, y2, skillId }
+    this.overkill = null;
     this.nextFirstStrike = false;
     this.usedFirstStrikeOnBoss = false;
 
     this.pointer = { x: 0, y: 0 };
     this.stroke = null;
     this.seals = [];
-    this.sealCd = 1.6;
+    this.sealCd = 1.4;
     this.bossSkillCd = 4.5;
+    this.shieldRegenCd = 5.0;
     this.target = null;
     this.events = [];
     this.lastResult = null;
@@ -218,65 +217,36 @@ export class MonolithBreaker {
     this.refreshTabs(true);
   }
 
-  // ─────────────────────────────────────────────────────────── 스탯 합산 (기본 트리 + 유물(Lv.1~5 & 디메리트) + 환생 3갈래 특성)
   resetStats() {
     const s = {
-      powerMul: 1,
-      dmgMul: 1,
-      slashCdMul: 1,
-      iaiBonus: 0,
-      edgeMul: 1,
-      rangeMul: 1,
-      weakMax: 0,
-      weakMult: BASE.weakMult,
-      crit: BASE.crit,
-      critMult: BASE.critMult,
-      runeMul: 1,
-      runeCostReduce: 0,
-      runeForceCrit: false,
-      overkillMul: 1,
-      overkillSpeed: 1,
-      extraStackChance: 0,
-      goldMul: 1,
-      bossGoldMul: 1,
-      coreMul: 1,
-      startGold: 0,
-      timeLv: 0,
-      timeBonus: 0,
-      timePenalty: 0,
-      hpMul: 1,
-      bossShieldMul: 1,
-      afterFirstMul: 1,
-      relicDiscount: 0,
+      powerMul: 1, dmgMul: 1, slashCdMul: 1, iaiBonus: 0, edgeMul: 1, rangeMul: 1,
+      weakMax: 0, weakMult: BASE.weakMult, crit: BASE.crit, critMult: BASE.critMult,
+      runeMul: 1, runeCostReduce: 0, runeForceCrit: false,
+      overkillMul: 1, overkillSpeed: 1, extraStackChance: 0,
+      goldMul: 1, bossGoldMul: 1, coreMul: 1, startGold: 0,
+      timeLv: 0, timeBonus: 0, timePenalty: 0,
+      hpMul: 1, bossShieldMul: 1, afterFirstMul: 1, relicDiscount: 0,
       relicFlags: {},
     };
-
-    // 1) 기본 강화 스킬트리
     for (const [id, lv] of Object.entries(this.stars)) {
       const node = STAR_BY_ID[id];
       if (node && lv > 0) node.apply(s, lv);
     }
-
-    // 2) 장착 유물 (중복 레벨업 Lv.1~5 + 디메리트 동시 적용)
     for (const id of this.save.equipped || []) {
       const r = RELIC_BY_ID[id];
       const copies = (this.save.relicCopies && this.save.relicCopies[id]) || 0;
       const lv = relicLevelFromCopies(copies);
       if (r && lv > 0) r.apply(s, lv);
     }
-
-    // 3) 1-B 환생 3갈래 패시브 특성 트리 (단순 배율 없음!)
     for (const [id, lv] of Object.entries(this.save.prestigeTraits || {})) {
       const tr = PRESTIGE_TRAIT_BY_ID[id];
       if (tr && lv > 0) tr.apply(s, lv);
     }
-
     this.stats = s;
     this.timeMax = runTimeMax(s);
     return s;
   }
 
-  // 현재 챕터 / 배경 효과
   currentChapter() {
     if (this.activeTrial) {
       return CHAPTERS.find((c) => c.id === this.activeTrial.chapterId) || CHAPTERS[0];
@@ -284,7 +254,6 @@ export class MonolithBreaker {
     return chapterForRound(this.round);
   }
 
-  // 실제 참격 내부 쿨타임 (초기 1.0초 → 강화 시 최소 0.12초, 챕터/시련 빙결 효과 반영)
   effectiveSlashCd() {
     const ch = this.currentChapter();
     const bgMul = this.activeTrial && this.activeTrial.gimmick.slashCdMul
@@ -293,11 +262,11 @@ export class MonolithBreaker {
     return Math.max(BASE.slashCdMin, BASE.slashCd * this.stats.slashCdMul * bgMul);
   }
 
-  // 문양 스킬 실제 스택 소모량 (공허의 왕관 유물 감소 적용, 최소 2회)
   skillStackCost(skillId) {
     const sk = RUNE_SKILL_BY_ID[skillId];
     if (!sk) return 99;
-    return Math.max(2, sk.cost - (this.stats.runeCostReduce || 0));
+    const chAdd = this.currentChapter().runeCostAdd || 0;
+    return Math.max(2, sk.cost + chAdd - (this.stats.runeCostReduce || 0));
   }
 
   get power() { return BASE.power * this.stats.powerMul; }
@@ -319,7 +288,7 @@ export class MonolithBreaker {
     return { rx: this.baseR * s.x, ry: this.baseR * s.y };
   }
 
-  // ─────────────────────────────────────────────────────────── 런 시작 · 3-C 승급 시련 시작
+  // ─────────────────────────────────────────────────────────── 런 & 순차 3-C 승급 시련 시작
   startRun() {
     this.activeTrial = null;
     this.stars = { ...(this.save.stars || {}) };
@@ -331,6 +300,7 @@ export class MonolithBreaker {
     this.round = 1;
     this.timeMax = runTimeMax(this.stats);
     this.timeLeft = this.timeMax;
+    this.bannerHold = BASE.bannerGrace; // P1-8: 배너 유예(첫 참격 시 즉시 해제)
     this.freezeT = 0;
     this.runTime = 0;
     this.damage = 0;
@@ -342,12 +312,13 @@ export class MonolithBreaker {
     this.weakHits = 0;
     this.runeCasts = 0;
     this.runMaxOverkill = 0;
+    this.pendingTrialReadyId = null;
     this.hitstop = 0;
     this.breakHold = 0;
     this.endHold = 0;
 
     this.slashCd = 0;
-    this.slashStacks = 0;
+    this.slashStacks = 2; // P1-1: 런 시작 시 초기 스택 2 지급 (첫 런에서도 1회 베기로 ☆ 발동 가능!)
     this.slashHitCounter = 0;
     this.armedSkill = null;
     this.skillCd = { star: 0, lightning: 0, cross: 0, circle: 0 };
@@ -366,13 +337,12 @@ export class MonolithBreaker {
     this.events.push({ type: 'runStart', round: 1, chapter: this.currentChapter() });
   }
 
-  // 3-C: 1회성 승급 시련 보스 도전
+  // P2-11: 순차 승급 시련 검증 (prevTrial 클리어 필수) + P0-3 / P2-13: TRIALS[].hp 직접 사용
   startTrial(trialId) {
     const tr = TRIAL_BY_ID[trialId];
     if (!tr) return { ok: false, reason: 'invalid' };
     if ((this.save.trialsCleared || []).includes(trialId)) return { ok: false, reason: 'already_cleared' };
-    const best = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
-    if (best < tr.round) return { ok: false, reason: 'locked' };
+    if (!trialCanChallenge(tr, this.save, this.round)) return { ok: false, reason: 'locked' };
 
     this.activeTrial = tr;
     this.stars = { ...(this.save.stars || {}) };
@@ -384,6 +354,7 @@ export class MonolithBreaker {
     this.round = tr.round;
     this.timeMax = tr.timeLimit;
     this.timeLeft = tr.timeLimit;
+    this.bannerHold = BASE.bannerGrace;
     this.freezeT = 0;
     this.runTime = 0;
     this.damage = 0;
@@ -395,12 +366,13 @@ export class MonolithBreaker {
     this.weakHits = 0;
     this.runeCasts = 0;
     this.runMaxOverkill = 0;
+    this.pendingTrialReadyId = null;
     this.hitstop = 0;
     this.breakHold = 0;
     this.endHold = 0;
 
     this.slashCd = 0;
-    this.slashStacks = 3; // 시련 진입 시 초기 참격 스택 3 지원
+    this.slashStacks = 3;
     this.slashHitCounter = 0;
     this.armedSkill = null;
     this.skillCd = { star: 0, lightning: 0, cross: 0, circle: 0 };
@@ -421,27 +393,23 @@ export class MonolithBreaker {
 
   spawnTrialTarget(tr) {
     const tier = TIERS[tr.tierIdx] || TIERS[1];
-    const baseHp = Math.round(targetMaxHp(tr.round) * 1.15);
-    const maxHp = Math.round(baseHp * (this.stats.hpMul || 1));
-    const shieldPct = (tr.gimmick.shieldPct || 0.25) * (this.stats.bossShieldMul || 1);
+    // P0-3 / P2-13: TRIALS[].hp를 실제 체력으로 직접 사용!
+    const maxHp = Math.max(100, Math.round(tr.hp * (this.stats.hpMul || 1)));
+    const shieldPct = (tr.gimmick.shieldPct || 0.22) * (this.stats.bossShieldMul || 1);
     const maxShield = Math.round(maxHp * shieldPct);
     this.target = {
-      round: tr.round,
-      tier,
-      wall: true,
-      trial: tr,
+      round: tr.round, tier, wall: true, trial: tr,
       special: { name: tr.kr, desc: tr.gimmickDesc, ...tr.gimmick },
-      maxHp, hp: maxHp,
-      maxShield, shield: maxShield,
+      maxHp, hp: maxHp, maxShield, shield: maxShield,
       value: bossValue(tr.round) * 2,
       seed: (tr.round * 7919 + 4242) >>> 0,
-      stage: 0, phase: 0,
-      flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false,
+      stage: 0, phase: 0, flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false,
     };
     this.shape = this.shapeFor(tier);
     this.seals = [];
     this.sealCd = 0.8;
     this.bossSkillCd = tr.gimmick.drainEvery || 5.0;
+    this.shieldRegenCd = 5.0;
     if (this.stats.weakMax > 0) this.spawnSeal();
   }
 
@@ -457,24 +425,23 @@ export class MonolithBreaker {
 
     this.target = {
       round, tier, wall, trial: null, special,
-      maxHp, hp: maxHp,
-      maxShield, shield: maxShield,
+      maxHp, hp: maxHp, maxShield, shield: maxShield,
       value: Math.round(bossValue(round) * (wall ? this.stats.bossGoldMul : 1)),
       seed: (round * 2654435761 + 1013904223) >>> 0,
-      stage: 0, phase: 0,
-      flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false,
+      stage: 0, phase: 0, flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false,
     };
     this.shape = this.shapeFor(tier);
     this.seals = [];
     this.sealCd = 1.0;
     this.bossSkillCd = special && special.drainEvery ? special.drainEvery : 5.0;
+    this.shieldRegenCd = 5.0;
     this.usedFirstStrikeOnBoss = false;
     if (this.stats.weakMax > 0) this.spawnSeal();
   }
 
   setPointer(x, y) { this.pointer.x = x; this.pointer.y = y; }
 
-  // ─────────────────────────────────────────────────────────── 1. 참격 단일화 (내부 쿨타임 + 중심 일섬 / 외곽 스침 / 약점 적중)
+  // ─────────────────────────────────────────────────────────── 1. 참격 단일화
   chord(x1, y1, x2, y2) {
     const r = this.stats.rangeMul || 1;
     return chordInfo(this.cx, this.cy, this.shape.rx * r, this.shape.ry * r, x1, y1, x2, y2);
@@ -482,7 +449,7 @@ export class MonolithBreaker {
 
   slash(x1, y1, x2, y2) {
     if (this.mode !== 'run' || !this.target || this.target.broken) return 0;
-    if (this.armedSkill) return 0; // 문양 스킬 그리기 대기 중엔 기본 참격 차단
+    if (this.armedSkill) return 0;
     const len = Math.hypot(x2 - x1, y2 - y1);
     if (len < 3) return 0;
     this.events.push({ type: 'slash', x1, y1, x2, y2 });
@@ -498,7 +465,6 @@ export class MonolithBreaker {
     const c = this.chord(this.stroke.x1, this.stroke.y1, this.stroke.x2, this.stroke.y2);
     if (!c.hit) return 0;
 
-    // 보스 밖으로 빠져나간 순간 즉시 참격 실행
     const r = (this.stats.rangeMul || 1) * 1.08;
     const exited = Math.hypot((x2 - this.cx) / (this.shape.rx * r), (y2 - this.cy) / (this.shape.ry * r)) > 1;
     if (exited && this.stroke.len >= BASE.minStroke) {
@@ -520,7 +486,7 @@ export class MonolithBreaker {
   }
 
   executeSlash(c, stroke) {
-    // 내부 쿨타임 적용 (초기 1.0초 → 업그레이드로 단축)
+    this.bannerHold = 0; // 첫 참격 시 배너 유예 즉시 해제하고 전투 돌입
     const cd = this.effectiveSlashCd();
     this.slashCd = cd;
     this.slashCdLast = cd;
@@ -530,7 +496,6 @@ export class MonolithBreaker {
       ? this.activeTrial.gimmick.edgeMul
       : (ch.edgeMul || 1);
 
-    // 중심 관통(일섬) vs 중앙 베기 vs 외곽 모서리 스침 판정!
     const isOuterEdge = c.centerDist > 0.64;
     let kind = 'slash';
     let mult = 1.0;
@@ -549,17 +514,16 @@ export class MonolithBreaker {
     }
 
     let dmg = this.power * mult;
-
-    // 약점(빛나는 표식) 관통 시 대폭 추가 피해!
     const seal = this.sealNear(c.mx, c.my, 58) || this.sealAlong(stroke.x1, stroke.y1, stroke.x2, stroke.y2, 48);
-    if (seal) {
-      dmg = this.hitSeal(seal, dmg);
-    }
+    if (seal) dmg = this.hitSeal(seal, dmg);
 
-    // 참격 스택 적립 (+1, 확률적 추가 스택)
     this.addSlashStack(1);
-    if (this.stats.extraStackChance > 0 && this.rng() < this.stats.extraStackChance) {
-      this.addSlashStack(1);
+    if (this.stats.extraStackChance > 0 && this.rng() < this.stats.extraStackChance) this.addSlashStack(1);
+
+    // P2-8: 첫 판 튜토리얼 — 스택이 별 스킬 조건(3회)에 처음 도달하면 안내 이벤트 발송
+    if (this.save.tutorial && !this._tutShown && this.slashStacks >= this.skillStackCost('star')) {
+      this._tutShown = true;
+      this.events.push({ type: 'tutorialRune' });
     }
 
     const dealt = this.applyDamage(dmg, {
@@ -573,7 +537,6 @@ export class MonolithBreaker {
       mx: c.mx, my: c.my, frac: c.frac, dmg: dealt, seal: !!seal,
     });
 
-    // 유물: 흑요석 심장 (4회 참격마다 검기 폭발)
     if (this.stats.relicFlags.burst4Mul && this.target && !this.target.broken) {
       this.slashHitCounter++;
       if (this.slashHitCounter % 4 === 0) {
@@ -591,7 +554,7 @@ export class MonolithBreaker {
     this.slashStacks = Math.max(0, Math.min(99, (this.slashStacks | 0) + n));
   }
 
-  // ─────────────────────────────────────────────────────────── 2. 드래그 문양 스킬 시스템
+  // ─────────────────────────────────────────────────────────── 2. 좌클릭 직접 드래그 문양 스킬 발동 (ADD-1)
   canArmSkill(skillId) {
     const sk = RUNE_SKILL_BY_ID[skillId];
     if (!sk || this.mode !== 'run') return false;
@@ -637,6 +600,7 @@ export class MonolithBreaker {
     }
   }
 
+  // ADD-1: armedSkill 없이 좌클릭 드래그만으로도 문양 자동 인식 → 해금/스택 충족 시 즉시 발동!
   finishGesture() {
     if (!this.gestureActive) return { ok: false, reason: 'inactive' };
     const pts = this.gesturePts.slice();
@@ -646,13 +610,20 @@ export class MonolithBreaker {
     const targetId = this.armedSkill;
     const rec = recognizeGesture(pts, targetId);
     if (!rec.matched) {
-      this.events.push({ type: 'gestureFail', skillId: targetId, reason: rec.reason });
-      return { ok: false, reason: rec.reason || 'mismatch' };
+      if (targetId) this.events.push({ type: 'gestureFail', skillId: targetId, reason: rec.reason });
+      return { ok: false, reason: rec.reason || 'mismatch', pts, wasArmed: !!targetId };
     }
+
     const skillId = targetId || rec.skillId;
+    // 직접 그리기 시 잠긴 스킬 문양을 그렸다면 별(☆) 등 사용 가능한 유사 문양 체크 전에 정확한 피드백 제공
     if (!this.canArmSkill(skillId)) {
-      this.armedSkill = null;
-      return { ok: false, reason: 'cannot_cast' };
+      if (targetId) this.armedSkill = null;
+      const unlocked = runeSkillUnlocked(skillId, this.save);
+      return {
+        ok: false,
+        reason: unlocked ? 'no_stack_or_cd' : 'locked',
+        skillId, pts, wasArmed: !!targetId,
+      };
     }
     this.armedSkill = null;
     return this.castRuneSkill(skillId, pts);
@@ -664,10 +635,17 @@ export class MonolithBreaker {
     const cost = this.skillStackCost(skillId);
     if (this.slashStacks < cost || (this.skillCd[skillId] || 0) > 0) return { ok: false };
 
+    this.bannerHold = 0;
     this.slashStacks -= cost;
     this.skillCd[skillId] = sk.cd;
     this.runeCasts++;
     this.hitstop = Math.max(this.hitstop, 0.085);
+
+    // P2-8: 첫 문양 스킬 발동 완료 시 튜토리얼 소비
+    if (this.save.tutorial) {
+      this.save.tutorial = false;
+      this.saveGame();
+    }
 
     const forceCrit = !!this.stats.runeForceCrit || skillId === 'cross';
     const baseDmg = this.power * sk.dmgMul * this.stats.runeMul;
@@ -676,7 +654,6 @@ export class MonolithBreaker {
     this.events.push({ type: 'runeSkill', skillId, pts, x: this.cx, y: this.cy, color: sk.color });
 
     if (skillId === 'star') {
-      // 오각성 폭발: 460% 범위 폭발 + 2.2초 빙결(타이머·보스 패턴 정지)
       this.freezeT = Math.max(this.freezeT, 2.2);
       totalDealt = this.applyDamage(baseDmg, {
         source: 'rune', skillId, heavy: true, forceCrit, shieldMul: 1.5,
@@ -685,7 +662,6 @@ export class MonolithBreaker {
         x2: this.cx + this.shape.rx * 1.6, y2: this.cy - this.shape.ry * 0.4,
       });
     } else if (skillId === 'lightning') {
-      // 뇌전 연쇄참: 5연속 145% 참격 + 보호막 2.5배 파쇄
       const hits = sk.hits || 5;
       for (let i = 0; i < hits; i++) {
         if (!this.target || this.target.broken) break;
@@ -698,7 +674,6 @@ export class MonolithBreaker {
         });
       }
     } else if (skillId === 'cross') {
-      // 십자 대절단: 보호막 즉시 붕괴 + 980% 확정 치명타 대절단
       if (this.target.shield > 0) {
         this.target.shield = 0;
         this.events.push({ type: 'shieldBreak', x: this.cx, y: this.cy });
@@ -710,7 +685,6 @@ export class MonolithBreaker {
         x2: this.cx + this.shape.rx * 1.8, y2: this.cy + this.shape.ry * 1.2,
       });
     } else if (skillId === 'circle') {
-      // 만월 광역참: 1,220% 광역 회전참 + 약점 3개 강제 노출
       totalDealt = this.applyDamage(baseDmg, {
         source: 'rune', skillId, heavy: true, forceCrit, shieldMul: 1.8,
         x: this.cx, y: this.cy,
@@ -724,10 +698,16 @@ export class MonolithBreaker {
     return { ok: true, skillId, dmg: totalDealt };
   }
 
-  // ─────────────────────────────────────────────────────────── 약점 노출 시스템
+  // ─────────────────────────────────────────────────────────── 약점 노출 (Ch3 상한 반영)
+  effectiveWeakMax() {
+    const ch = this.currentChapter();
+    const raw = this.stats.weakMax || 0;
+    return ch.weakCap > 0 ? Math.min(raw, ch.weakCap) : raw;
+  }
+
   spawnSeal(force = false) {
     if (!this.target || this.target.broken) return;
-    const cap = force ? Math.max(3, this.stats.weakMax) : this.stats.weakMax;
+    const cap = force ? Math.max(3, this.effectiveWeakMax()) : this.effectiveWeakMax();
     if (cap <= 0 || this.seals.length >= cap) return;
     const a = this.rng() * TAU;
     const r = 0.22 + this.rng() * 0.45;
@@ -743,7 +723,6 @@ export class MonolithBreaker {
   sealWorld(seal) {
     return { x: this.cx + seal.nx * this.shape.rx * 0.72, y: this.cy + seal.ny * this.shape.ry * 0.72 };
   }
-
   sealNear(x, y, rad) {
     for (const s of this.seals) {
       if (s.dead) continue;
@@ -752,7 +731,6 @@ export class MonolithBreaker {
     }
     return null;
   }
-
   sealAlong(x1, y1, x2, y2, rad) {
     const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy;
     if (l2 < 1) return this.sealNear(x1, y1, rad);
@@ -764,51 +742,49 @@ export class MonolithBreaker {
     }
     return null;
   }
-
   hitSeal(seal, baseDmg) {
     seal.dead = true;
     this.weakHits++;
     const w = this.sealWorld(seal);
     this.events.push({ type: 'sealHit', x: w.x, y: w.y });
-    // 유물: 균열의 모래시계 (약점 적중 시 시간 연장)
     if (this.stats.relicFlags.weakTime) {
       this.timeLeft = Math.min(this.timeMax, this.timeLeft + this.stats.relicFlags.weakTime);
     }
     return baseDmg * this.stats.weakMult;
   }
 
-  // ─────────────────────────────────────────────────────────── 3. 피해 적용 + 오버킬 데미지 이월 큐
+  // ─────────────────────────────────────────────────────────── 3. 피해 적용 + P0-1 오버킬 이월(final:true)
   applyDamage(raw, opts = {}) {
     if (this.mode !== 'run' || !this.target || this.target.broken) return 0;
     if (!(raw > 0)) return 0;
 
     const t = this.target;
     const flags = this.stats.relicFlags || {};
-    let dmg = raw * this.stats.dmgMul;
+    // P0-1 핵심 수정: 오버킬 이월 피해(opts.final)에는 dmgMul/last3s/crit을 절대 재적용하지 않음!
+    let dmg = opts.final ? raw : raw * this.stats.dmgMul;
+    let crit = false;
 
-    // 유물: 심연의 눈 (남은 시간 3초 이하 치명타 100% + 배율)
-    const last3 = !!(flags.last3sMul && this.timeLeft <= 3.0);
-    // 유물: 균열의 검집 (보스 처치 후 다음 라운드 첫 참격 증폭 / 이후 디메리트)
-    if (!opts.proc && !opts.overkill) {
-      if (this.nextFirstStrike && flags.firstStrikeMul) {
-        this.nextFirstStrike = false;
-        this.usedFirstStrikeOnBoss = true;
-        dmg *= flags.firstStrikeMul;
-      } else if (this.usedFirstStrikeOnBoss && this.stats.afterFirstMul < 1) {
-        dmg *= this.stats.afterFirstMul;
+    if (!opts.final) {
+      const last3 = !!(flags.last3sMul && this.timeLeft <= 3.0);
+      if (!opts.proc && !opts.overkill) {
+        if (this.nextFirstStrike && flags.firstStrikeMul) {
+          this.nextFirstStrike = false;
+          this.usedFirstStrikeOnBoss = true;
+          dmg *= flags.firstStrikeMul;
+        } else if (this.usedFirstStrikeOnBoss && this.stats.afterFirstMul < 1) {
+          dmg *= this.stats.afterFirstMul;
+        }
       }
+      const critChance = clamp(this.stats.crit + (last3 ? 1 : 0), 0, 1);
+      crit = !!opts.forceCrit || (!opts.noCrit && this.rng() < critChance);
+      if (crit) {
+        dmg *= this.stats.critMult;
+        this.crits++;
+      }
+      if (last3) dmg *= flags.last3sMul;
     }
-
-    const critChance = clamp(this.stats.crit + (last3 ? 1 : 0), 0, 1);
-    const crit = !!opts.forceCrit || (!opts.noCrit && this.rng() < critChance);
-    if (crit) {
-      dmg *= this.stats.critMult;
-      this.crits++;
-    }
-    if (last3) dmg *= flags.last3sMul;
     dmg = Math.max(1, Math.round(dmg));
 
-    // 보호막 선차감 (문양 스킬은 shieldMul로 1.5~2.5배 파쇄)
     let rem = dmg;
     let shieldDealt = 0;
     if (t.shield > 0) {
@@ -835,7 +811,6 @@ export class MonolithBreaker {
     this.damage += real;
     this.hits += 1;
 
-    // 골드 지급 (보스 체력 감소 비율 + 오버킬 연쇄 황금 톱니바퀴 보너스)
     let gold = (hpDealt / Math.max(1, t.maxHp)) * t.value * this.stats.goldMul;
     if (opts.overkill && flags.overkillGold) gold *= 1 + flags.overkillGold;
     this.gold += gold;
@@ -856,7 +831,6 @@ export class MonolithBreaker {
       x1: opts.x1, y1: opts.y1, x2: opts.x2, y2: opts.y2,
     });
 
-    // 단계별 손상 & 10R 특수 보스 페이즈 보호막
     const stage = t.hp / t.maxHp <= 0.2 ? 4 : t.hp / t.maxHp <= 0.4 ? 3 : t.hp / t.maxHp <= 0.6 ? 2 : t.hp / t.maxHp <= 0.8 ? 1 : 0;
     if (stage > t.stage) {
       t.stage = stage;
@@ -864,19 +838,11 @@ export class MonolithBreaker {
     }
     if (t.wall && t.special && t.hp > 0) {
       const f = t.hp / t.maxHp;
-      if (t.phase === 0 && f <= 0.65) {
-        t.phase = 1;
-        this.triggerBossPhaseShield(t);
-      } else if (t.phase === 1 && f <= 0.30) {
-        t.phase = 2;
-        this.triggerBossPhaseShield(t);
-      }
+      if (t.phase === 0 && f <= 0.65) { t.phase = 1; this.triggerBossPhaseShield(t); }
+      else if (t.phase === 1 && f <= 0.30) { t.phase = 2; this.triggerBossPhaseShield(t); }
     }
 
-    // 보스 격파 & 오버킬 이월 큐 등록!
-    if (t.hp <= 0) {
-      this.onTargetBroken(excessRaw, opts);
-    }
+    if (t.hp <= 0) this.onTargetBroken(excessRaw, opts);
     return real;
   }
 
@@ -888,20 +854,31 @@ export class MonolithBreaker {
     this.events.push({ type: 'bossSkill', kind: 'shield', phase: t.phase, name: t.special.name || '보호막 전개', shield: sh });
   }
 
+  recordRoundPeak(round) {
+    if (round > (this.save.best.round || 0)) this.save.best.round = round;
+    if (round > (this.save.cycleBestRound || 0)) this.save.cycleBestRound = round;
+  }
+
   onTargetBroken(excessRaw, opts) {
     const t = this.target;
     t.broken = true;
     this.kills += 1;
     this.save.totalKills = (this.save.totalKills || 0) + 1;
 
-    // 유물: 균열의 검집 다음 라운드 첫 타격 충전
+    // P1-1: 보스 처치 / 오버킬 연쇄마다 참격 스택 +1 지급 (고화력 런에서도 문양 스킬 적극 활용!)
+    this.addSlashStack(1);
     if (this.stats.relicFlags.firstStrikeMul) this.nextFirstStrike = true;
-    // 광전사 특성 / 황금 톱니바퀴: 처치 시 추가 스택
     if (opts.overkill && this.stats.relicFlags.overkillStackChance && this.rng() < this.stats.relicFlags.overkillStackChance) {
       this.addSlashStack(1);
     }
 
-    // 3-C 승급 시련 보스 격파!
+    const cutCoords = {
+      x1: opts.x1 || (this.cx - this.shape.rx * 1.7),
+      y1: opts.y1 || (this.cy + this.shape.ry * 0.35),
+      x2: opts.x2 || (this.cx + this.shape.rx * 1.7),
+      y2: opts.y2 || (this.cy - this.shape.ry * 0.35),
+    };
+
     if (this.activeTrial) {
       const tr = this.activeTrial;
       if (!this.save.trialsCleared.includes(tr.id)) this.save.trialsCleared.push(tr.id);
@@ -913,73 +890,66 @@ export class MonolithBreaker {
       this.overkill = null;
       this.mode = 'ending';
       this.endHold = 1.05;
-      this.hitstop = Math.max(this.hitstop, 0.12);
-      this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: true, x: this.cx, y: this.cy, trial: tr });
+      this.hitstop = Math.max(this.hitstop, 0.11);
+      this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: true, x: this.cx, y: this.cy, trial: tr, ...cutCoords });
       this.events.push({ type: 'trialClear', trial: tr });
       this.saveGame();
       return;
     }
 
-    // 일반 보스 코어 지급
     const wallMul = t.wall ? 2.0 : 1.0;
     const cores = coreGain(t.round, this.stats.coreMul * wallMul);
     this.coresBank += cores;
     this.save.cores += cores;
     this.save.totalCores += cores;
-    if (t.round > (this.save.best.round || 0)) this.save.best.round = t.round;
+    this.recordRoundPeak(t.round);
     this.events.push({ type: 'core', amount: cores, round: t.round, wall: t.wall });
 
-    // 3-C: 미클리어 승급 시련 상한 라운드에 도달했으면 여기서 깔끔히 정지 + 알림
+    // 3-C 승급 시련 상한 라운드 돌파 시 결산에 시련 개방 안내 & 바로가기 버튼 전달 (P1-7)
     const cap = maxUnlockedRound(this.save);
     if (t.round >= cap) {
+      const trialObj = TRIALS.find((tr) => tr.round === cap);
+      this.pendingTrialReadyId = trialObj ? trialObj.id : null;
       this.overkill = null;
       this.mode = 'ending';
-      this.endHold = 0.9;
+      this.endHold = 1.1;
       this.hitstop = Math.max(this.hitstop, 0.1);
-      this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: t.wall, x: this.cx, y: this.cy });
-      this.events.push({ type: 'trialReady', round: t.round });
+      this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: t.wall, x: this.cx, y: this.cy, ...cutCoords });
+      this.events.push({ type: 'trialReady', round: t.round, trialId: this.pendingTrialReadyId });
       this.saveGame();
       return;
     }
 
-    // 오버킬 잔여 데미지 계산 및 초고속 연쇄 큐 설정!
+    // P0-1 / P1-2: 오버킬 이월 (최대 5연쇄 & 다음 보스 최대 HP의 200% 상한, dmgMul 재적용 금지!)
     const chain = (opts.chain || 0) + 1;
-    if (excessRaw >= 1) {
-      const carried = Math.round(excessRaw * (opts.overkill ? 1.0 : this.stats.overkillMul));
-      this.overkill = {
-        rem: carried,
-        chain,
-        x1: opts.x1 || (this.cx - this.shape.rx * 1.7),
-        y1: opts.y1 || (this.cy + this.shape.ry * 0.35),
-        x2: opts.x2 || (this.cx + this.shape.rx * 1.7),
-        y2: opts.y2 || (this.cy - this.shape.ry * 0.35),
-      };
+    if (excessRaw >= 1 && chain <= BASE.overkillMaxChain) {
+      const nextHpCap = Math.round(targetMaxHp(t.round + 1) * (this.stats.hpMul || 1) * BASE.overkillCarryCap);
+      const boosted = opts.overkill ? excessRaw : Math.round(excessRaw * this.stats.overkillMul);
+      const carried = Math.min(boosted, nextHpCap);
+      this.overkill = { rem: carried, chain, ...cutCoords };
       if (chain > this.runMaxOverkill) this.runMaxOverkill = chain;
       if (chain > (this.save.best.overkill || 0)) this.save.best.overkill = chain;
-      // 첫 번째 처치는 묵직한 짧은 히트스톱, 이어지는 연쇄는 0.08~0.11초 초고속 템포!
-      if (!opts.overkill) this.hitstop = Math.max(this.hitstop, 0.09);
-      this.breakHold = clamp(BASE.overkillHold / (this.stats.overkillSpeed || 1), 0.075, 0.13);
+      if (!opts.overkill) this.hitstop = Math.max(this.hitstop, 0.085);
+      this.breakHold = clamp(BASE.overkillHold / (this.stats.overkillSpeed || 1), 0.08, 0.13);
     } else {
       this.overkill = null;
-      this.breakHold = t.wall ? 0.62 : BASE.breakHold;
+      this.breakHold = t.wall ? 0.56 : BASE.breakHold;
       this.hitstop = Math.max(this.hitstop, t.wall ? 0.09 : 0.055);
     }
 
     this.mode = 'break';
-    this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: t.wall, x: this.cx, y: this.cy, overkill: !!this.overkill });
+    this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: t.wall, x: this.cx, y: this.cy, overkill: !!this.overkill, ...cutCoords });
     this.refreshTabs();
   }
 
-  // 다음 라운드 진입 & 오버킬 잔여 데미지 자동 고속 연쇄 타격
   advanceToNextRound() {
     this.round += 1;
-    if (this.round > (this.save.best.round || 0)) this.save.best.round = this.round;
+    this.recordRoundPeak(this.round);
     this.spawnTarget(this.round);
     this.mode = 'run';
     this.refreshTabs();
     this.events.push({ type: 'roundStart', round: this.round, chapter: this.currentChapter(), wall: this.target.wall });
 
-    // 오버킬 이월 데미지가 남아 있으면 즉시 고속 연쇄 참격 자동 발동!
     if (this.overkill && this.overkill.rem > 0) {
       const ok = this.overkill;
       this.overkill = null;
@@ -992,15 +962,16 @@ export class MonolithBreaker {
         x1: ok.x1, y1: ok.y1, x2: ok.x2, y2: ok.y2,
         mx: this.cx, my: this.cy, frac: 1.0, dmg: ok.rem,
       });
+      // P0-1 핵심: final: true 전달로 이월 피해에 dmgMul 재적용 완전 차단!
       this.applyDamage(ok.rem, {
-        source: 'overkill', overkill: true, heavy: true, noCrit: true,
+        source: 'overkill', overkill: true, final: true, heavy: true, noCrit: true,
         chain: ok.chain, x: this.cx, y: this.cy,
         x1: ok.x1, y1: ok.y1, x2: ok.x2, y2: ok.y2,
       });
     }
   }
 
-  // ─────────────────────────────────────────────────────────── 매 프레임 업데이트
+  // ─────────────────────────────────────────────────────────── 매 프레임 업데이트 (P0-2 break 타이머 감소 + P1-8 배너 유예)
   update(rawDt) {
     const dt = clamp(rawDt || 0, 0, 0.05);
     if (this.paused || this.mode === 'title' || this.mode === 'results') return;
@@ -1010,16 +981,9 @@ export class MonolithBreaker {
       return;
     }
 
-    // 문양 스킬 쿨타임 & 참격 내부 쿨타임 감소
     this.slashCd = Math.max(0, this.slashCd - dt);
     for (const id of Object.keys(this.skillCd)) {
       if (this.skillCd[id] > 0) this.skillCd[id] = Math.max(0, this.skillCd[id] - dt);
-    }
-
-    if (this.mode === 'break') {
-      this.breakHold -= dt;
-      if (this.breakHold <= 0) this.advanceToNextRound();
-      return;
     }
 
     if (this.mode === 'ending') {
@@ -1028,17 +992,31 @@ export class MonolithBreaker {
       return;
     }
 
-    // 런 진행 중
-    this.runTime += dt;
+    // P0-2 핵심: 'break' 상태에서도 런 타이머는 정상 감소한다 (빙결/배너 유예 제외)!
     const ch = this.currentChapter();
     const drainMul = this.activeTrial && this.activeTrial.gimmick.timeDrain
       ? this.activeTrial.gimmick.timeDrain
       : (ch.timeDrain || 1);
 
-    if (this.freezeT > 0) {
+    this.runTime += dt;
+    if (this.bannerHold > 0) {
+      this.bannerHold = Math.max(0, this.bannerHold - dt);
+    } else if (this.freezeT > 0) {
       this.freezeT = Math.max(0, this.freezeT - dt);
     } else {
       this.timeLeft = Math.max(0, this.timeLeft - dt * drainMul);
+    }
+
+    if (this.timeLeft <= 0) {
+      this.events.push({ type: 'timeUp' });
+      this.endRun();
+      return;
+    }
+
+    if (this.mode === 'break') {
+      this.breakHold -= dt;
+      if (this.breakHold <= 0) this.advanceToNextRound();
+      return;
     }
 
     if (this.target) {
@@ -1047,7 +1025,17 @@ export class MonolithBreaker {
       this.target.recoil = Math.max(0, this.target.recoil - dt * 6.0);
       this.target.rot += dt * 0.4;
 
-      // 10R 특수 보스 주기적 스킬 (참격 스택 흡수 등)
+      // P1-10: 4챕터 심해 용광로 보호막 주기 재생
+      if (this.freezeT <= 0 && !this.activeTrial && ch.shieldRegen > 0 && this.target.hp > 0) {
+        this.shieldRegenCd -= dt;
+        if (this.shieldRegenCd <= 0) {
+          this.shieldRegenCd = 5.0;
+          const add = Math.round(this.target.maxHp * ch.shieldRegen);
+          this.target.shield = Math.min(Math.round(this.target.maxHp * 0.25), this.target.shield + add);
+          this.target.maxShield = Math.max(this.target.maxShield, this.target.shield);
+        }
+      }
+
       if (this.freezeT <= 0 && this.target.special && this.target.special.drainEvery > 0) {
         this.bossSkillCd -= dt;
         if (this.bossSkillCd <= 0) {
@@ -1061,7 +1049,6 @@ export class MonolithBreaker {
       }
     }
 
-    // 약점(빛나는 표식) 갱신 & 이동
     const drift = !!(ch.sealDrift || (this.target && this.target.special && this.target.special.drift));
     for (let i = this.seals.length - 1; i >= 0; i--) {
       const s = this.seals[i];
@@ -1073,16 +1060,13 @@ export class MonolithBreaker {
       }
       if (s.dead || s.t >= s.life) this.seals.splice(i, 1);
     }
-    if (this.stats.weakMax > 0 && this.seals.length < this.stats.weakMax) {
+    const wMax = this.effectiveWeakMax();
+    if (wMax > 0 && this.seals.length < wMax) {
       this.sealCd -= dt;
       if (this.sealCd <= 0) {
         this.spawnSeal();
         this.sealCd = 1.6;
       }
-    }
-
-    if (this.timeLeft <= 0) {
-      this.endRun();
     }
   }
 
@@ -1113,12 +1097,20 @@ export class MonolithBreaker {
     const trialClearedNow = !!(this.activeTrial && this.target && this.target.broken);
     const trialInfo = this.activeTrial;
     if (!trialInfo) {
-      if (this.round > (this.save.best.round || 0)) this.save.best.round = this.round;
+      this.recordRoundPeak(this.round);
       if (this.damage > (this.save.best.damage || 0)) this.save.best.damage = this.damage;
     }
 
     const fresh = freshMilestones(this.save);
     for (const m of fresh) this.events.push({ type: 'milestone', milestone: m });
+
+    // P1-7: 현재 도전 가능한 승급 시련이 열려 있으면 결산 화면에 영구 표시!
+    let trialReadyId = this.pendingTrialReadyId;
+    if (!trialReadyId && !trialInfo) {
+      const cap = maxUnlockedRound(this.save);
+      const nextTr = TRIALS.find((t) => t.round === cap && trialCanChallenge(t, this.save, this.round));
+      if (nextTr) trialReadyId = nextTr.id;
+    }
 
     this.lastResult = {
       round: this.round,
@@ -1127,7 +1119,7 @@ export class MonolithBreaker {
       damage: this.damage,
       gold: Math.round(this.goldBank),
       cores: this.coresBank,
-      prestigePreview: prestigeGain(this.save.best.round || this.round),
+      prestigePreview: prestigeGain(this.cyclePeak()),
       maxOverkill: this.runMaxOverkill,
       runeCasts: this.runeCasts,
       crits: this.crits,
@@ -1135,37 +1127,30 @@ export class MonolithBreaker {
       time: this.runTime,
       trial: trialInfo,
       trialCleared: trialClearedNow,
+      trialReadyId,
     };
     this.activeTrial = null;
+    this.pendingTrialReadyId = null;
     this.saveGame();
     this.events.push({ type: 'results', result: this.lastResult });
     return this.lastResult;
   }
 
-  // ─────────────────────────────────────────────────────────── 기본 강화 (연결형 스킬트리 · 모든 모드에서 즉시 구매)
+  // ─────────────────────────────────────────────────────────── 기본 강화 (전 모드 즉시 구매)
   starLevel(id) { return (this.stars && this.stars[id]) || 0; }
-  starNextCost(id) {
-    const n = STAR_BY_ID[id];
-    return n ? starCost(n, this.starLevel(id)) : Infinity;
-  }
-  starUnlocked(id) {
-    const n = STAR_BY_ID[id];
-    return !!n && starUnlocked(n, this.stars);
-  }
+  starNextCost(id) { const n = STAR_BY_ID[id]; return n ? starCost(n, this.starLevel(id)) : Infinity; }
+  starUnlocked(id) { const n = STAR_BY_ID[id]; return !!n && starUnlocked(n, this.stars); }
   canBuyStar(id) {
     const n = STAR_BY_ID[id];
-    if (!n) return false;
-    if (!starUnlocked(n, this.stars)) return false;
+    if (!n || !starUnlocked(n, this.stars)) return false;
     const lv = this.starLevel(id);
-    if (lv >= n.max) return false;
-    return this.gold >= starCost(n, lv);
+    return lv < n.max && this.gold >= starCost(n, lv);
   }
   buyStar(id) {
     if (!this.canBuyStar(id)) return false;
     const n = STAR_BY_ID[id];
     const lv = this.starLevel(id);
-    const cost = starCost(n, lv);
-    this.gold -= cost;
+    this.gold -= starCost(n, lv);
     this.stars[id] = lv + 1;
     this.save.gold = Math.floor(this.gold);
     this.save.stars = { ...this.stars };
@@ -1179,14 +1164,11 @@ export class MonolithBreaker {
     return true;
   }
 
-  // ─────────────────────────────────────────────────────────── 유물 (3택 뽑기 + 중복 레벨업 Lv.1~5 + 디메리트)
+  // ─────────────────────────────────────────────────────────── 유물 (P1-5: 첫 획득은 승급 아님)
   relicCopies(id) { return (this.save.relicCopies && this.save.relicCopies[id]) || 0; }
   relicLevel(id) { return relicLevelFromCopies(this.relicCopies(id)); }
   ownedRelicIds() { return RELICS.map((r) => r.id).filter((id) => this.relicCopies(id) > 0); }
-
-  relicNextCost() {
-    return relicDrawCost(this.save, this.stats.relicDiscount || 0);
-  }
+  relicNextCost() { return relicDrawCost(this.save, this.stats.relicDiscount || 0); }
 
   startRelicDraft() {
     if (Array.isArray(this.save.relicDraft) && this.save.relicDraft.length) {
@@ -1227,15 +1209,15 @@ export class MonolithBreaker {
     this.save.relicDraft = null;
     this.resetStats();
     this.saveGame();
-    return { ok: true, relic: r, copies: this.save.relicCopies[id], beforeLv, afterLv, leveledUp: afterLv > beforeLv };
+    // P1-5: 0 → 1 첫 획득은 '신규 획득'이며, Lv.1 이상에서 올라갈 때만 leveledUp: true!
+    return { ok: true, relic: r, copies: this.save.relicCopies[id], beforeLv, afterLv, leveledUp: beforeLv >= 1 && afterLv > beforeLv };
   }
 
   toggleRelic(id) {
     if (this.relicCopies(id) <= 0) return false;
     const idx = this.save.equipped.indexOf(id);
-    if (idx >= 0) {
-      this.save.equipped.splice(idx, 1);
-    } else {
+    if (idx >= 0) this.save.equipped.splice(idx, 1);
+    else {
       if (this.save.equipped.length >= relicSlots(this.save)) return false;
       this.save.equipped.push(id);
     }
@@ -1254,15 +1236,20 @@ export class MonolithBreaker {
     return { ok: true, slots: relicSlots(this.save) };
   }
 
-  // ─────────────────────────────────────────────────────────── 1-B / 2-A: 환생 & 3갈래 패시브 특성 트리
+  // ─────────────────────────────────────────────────────────── P0-4 / P0-5: 환생 (무한 파밍 차단 + 상태 완벽 리셋)
+  cyclePeak() {
+    const inRun = this.mode === 'run' || this.mode === 'break';
+    return Math.max(this.save.cycleBestRound || 0, inRun && !this.activeTrial ? this.round : 0);
+  }
+
   canRebirth() {
-    const peak = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
-    return peak >= BASE.rebirthUnlock;
+    if (this.activeTrial) return false; // P0-5: 승급 시련 도중 환생 차단
+    return this.cyclePeak() >= BASE.rebirthUnlock;
   }
 
   rebirthPrestigeBonus() {
-    const peak = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
-    return prestigeGain(peak);
+    if (!this.canRebirth()) return 0;
+    return prestigeGain(this.cyclePeak());
   }
 
   rebirth() {
@@ -1272,17 +1259,30 @@ export class MonolithBreaker {
     this.save.totalPrestige = (this.save.totalPrestige || 0) + gained;
     this.save.rebirths = (this.save.rebirths || 0) + 1;
 
-    // 골드 · 기본 강화 스킬트리 · 현재 라운드(1R) 초기화 (환생 시작 골드 반영)
+    // P0-4 핵심: 이번 사이클 최고 라운드를 0으로 리셋 → 같은 기록으로 중복 환생 파밍 원천 차단!
+    this.save.cycleBestRound = 0;
+
+    // P0-5 핵심: 런/결산 상태를 타이틀·1R로 완전히 정리 (타이머 > 최대치, 유령 결산 차단)
     this.stars = {};
     this.save.stars = {};
     this.resetStats();
     this.gold = this.stats.startGold || 0;
     this.save.gold = Math.floor(this.gold);
+    this.mode = 'title';
+    this.paused = false;
     this.round = 1;
     this.activeTrial = null;
     this.overkill = null;
+    this.timeLeft = this.timeMax;
+    this.damage = 0;
+    this.kills = 0;
+    this.goldBank = 0;
+    this.coresBank = 0;
     this.slashStacks = 0;
     this.armedSkill = null;
+    this.gesturePts = [];
+    this.gestureActive = false;
+    this.lastResult = null;
     this.spawnTarget(1);
 
     const fresh = freshMilestones(this.save);
@@ -1295,25 +1295,21 @@ export class MonolithBreaker {
   prestigeTraitLevel(id) { return (this.save.prestigeTraits && this.save.prestigeTraits[id]) || 0; }
   canBuyPrestigeTrait(id) {
     const tr = PRESTIGE_TRAIT_BY_ID[id];
-    if (!tr) return false;
-    if (!prestigeTraitUnlocked(tr, this.save.prestigeTraits)) return false;
+    if (!tr || !prestigeTraitUnlocked(tr, this.save.prestigeTraits)) return false;
     const lv = this.prestigeTraitLevel(id);
-    if (lv >= tr.max) return false;
-    return (this.save.prestige || 0) >= prestigeTraitCost(tr, lv);
+    return lv < tr.max && (this.save.prestige || 0) >= prestigeTraitCost(tr, lv);
   }
   buyPrestigeTrait(id) {
     if (!this.canBuyPrestigeTrait(id)) return false;
     const tr = PRESTIGE_TRAIT_BY_ID[id];
     const lv = this.prestigeTraitLevel(id);
-    const cost = prestigeTraitCost(tr, lv);
-    this.save.prestige -= cost;
+    this.save.prestige -= prestigeTraitCost(tr, lv);
     this.save.prestigeTraits[id] = lv + 1;
     this.resetStats();
     this.saveGame();
     return true;
   }
 
-  // ─────────────────────────────────────────────────────────── 탭 알림 · 설정 · 저장
   refreshTabs(silent = false) {
     const best = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
     for (const t of TABS) {

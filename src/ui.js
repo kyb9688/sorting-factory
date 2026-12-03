@@ -1,21 +1,18 @@
-// MONOLITH BREAKER — RPG 2D 에셋 통합 UI (v6 · 이슈 #2 2차 전면 개편)
-// · 상단 통합 체력바+타이머 프레임(hud_boss_bar_frame.png) + 배경 특수효과 배지
-// · 하단 드래그 문양 스킬 4종(skill_star/lightning/cross/circle.png) + 참격 스택
-// · 결산 RPG 패널(panel_frame.png · 핵심 1순위 / 세부 2순위 시각 분리)
-// · 기본 강화: 연결형 노드 스킬 트리(Nodebuster 스타일)
-// · 유물 탭: 보유 유물만 표시(아이콘+명칭+레벨) · 호버 툴팁(효과+디메리트) · 3택 뽑기 + 중복 레벨업(Lv.1~5)
-// · 환생 탭: 1-B 3갈래 패시브 특성 트리(검성/광전사/탐욕) + 2-A 10R 자유 환생 + 풀스크린 환생 이펙트
-// · 시련 탭: 3-C 10R/20R/30R/40R 1회성 승급 시련 보스
+// MONOLITH BREAKER — RPG 2D 에셋 통합 UI (v7 · 이슈 #3 전면 보완)
+// · P2-5: 2단 보스바+타이머 · P2-12: HUD DOM 참조 캐싱 & diff 갱신
+// · ADD-1: 하단 문양 스킬 바(모양·스택·쿨타임 HUD 표시 · 버튼 클릭 없이 좌클릭 드래그 즉시 발동)
+// · P1-3/P1-4/P1-7/P2-14: 시련 재도전 · 타이틀 복귀 · 승급 시련 결산 배너/직행 · 시련 라벨 분기
+// · P1-6: 구매 후 툴팁 즉시 리셋 · P2-8: 첫 판 튜토리얼 펄스 안내 · P2-11: 순차 승급 시련 UI
 
 import {
-  BASE, CHAPTERS, TIERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
-  TRIALS, TRIAL_BY_ID, maxUnlockedRound,
+  BASE, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
+  TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound,
   STARS, STAR_BY_ID, starCost, starUnlocked, starReqText,
   RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   TABS, tabState, tierForRound, runTimeMax, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261203v6';
+} from './config.js?v=20261203v7';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -27,10 +24,10 @@ const el = (tag, cls, html) => {
 
 const TAB_GUIDE = {
   stars: '<b>골드</b>로 선으로 이어진 검술 스킬 트리를 확장한다. 일반 도전이 끝나도 골드와 강화는 <b>유지</b>되며 언제든 즉시 구매 가능하다.',
-  skills: '전투 중 <b>참격 스택</b>을 모아 스킬을 선택한 뒤, 화면에 <b>문양을 드래그</b>해 발동한다. 승급 시련 격파 시 상위 문양이 해금된다.',
+  skills: '전투 중 스킬 버튼을 누를 필요 없이 <b>좌클릭으로 문양(☆ ⚡ ✕ ○)을 드래그</b>하면 스택을 소모해 즉시 발동한다.',
   relics: '<b>보유 중인 유물만</b> 표시되며 마우스를 올리면 상세 효과와 <b>레벨업 디메리트</b>가 뜬다. 중복 획득 시 Lv.1→5로 승급한다.',
-  rebirth: '<b>10R 돌파</b> 시 언제든 자유롭게 환생해 <b>환생 포인트</b>를 획득한다. 골드·기본 트리·라운드가 1R로 초기화되며 3갈래 패시브 특성을 찍는다.',
-  trials: '<b>10R / 20R / 30R / 40R</b>마다 열리는 <b>1회성 승급 시련 보스</b>를 격파해야 다음 챕터 배경과 새 문양 스킬이 정식 해금된다.',
+  rebirth: '<b>이번 환생 사이클에서 10R 돌파</b> 시 자유롭게 환생해 <b>환생 포인트</b>를 얻는다. 환생 시 골드·기본 트리·사이클 기록이 초기화된다.',
+  trials: '<b>10R → 20R → 30R → 40R</b> 순서대로 <b>1회성 승급 시련 보스</b>를 격파해야 다음 챕터 배경과 새 문양 스킬이 정식 해금된다.',
 };
 
 export class UI {
@@ -45,10 +42,11 @@ export class UI {
     this.bigToastT = 0;
     this.lastMode = '';
     this.skillCards = {};
+    this._hudCache = {};
 
     this.dom = {
-      hud: $('hud'), roundNum: $('roundNum'), tierTag: $('tierTag'), nextWall: $('nextWall'),
-      bossFrameWrap: $('bossFrameWrap'), bossHpFill: $('bossHpFill'), bossShieldFill: $('bossShieldFill'),
+      hud: $('hud'), roundLabel: $('roundLabel'), tierTag: $('tierTag'), nextWall: $('nextWall'),
+      bossHpFill: $('bossHpFill'), bossShieldFill: $('bossShieldFill'),
       bossHpText: $('bossHpText'), timeText: $('timeText'), timeBar: $('timeBar'),
       chapterFxBadge: $('chapterFxBadge'), bossGimmickBadge: $('bossGimmickBadge'),
       goldText: $('goldText'), coreText: $('coreText'), prestigeText: $('prestigeText'),
@@ -56,9 +54,11 @@ export class UI {
       skillBar: $('skillBar'),
       title: $('title'), titleWallet: $('titleWallet'), titleRecord: $('titleRecord'),
       results: $('results'), resHeaderK: $('resHeaderK'), resTrialBadge: $('resTrialBadge'),
-      resRound: $('resRound'), resBestRound: $('resBestRound'), resDamage: $('resDamage'), resKills: $('resKills'),
-      resGold: $('resGold'), resCores: $('resCores'),
+      resRoundLabel: $('resRoundLabel'), resRound: $('resRound'), resBestRound: $('resBestRound'),
+      resDamage: $('resDamage'), resKills: $('resKills'), resGold: $('resGold'), resCores: $('resCores'),
       resOverkill: $('resOverkill'), resRunes: $('resRunes'), resCrits: $('resCrits'), resWeaks: $('resWeaks'),
+      resTrialCta: $('resTrialCta'), resTrialCtaText: $('resTrialCtaText'), btnResTrialGo: $('btnResTrialGo'),
+      btnRetryText: $('btnRetryText'),
       lab: $('lab'), labBody: $('labBody'), labGold: $('labGold'), labCores: $('labCores'), labPrestige: $('labPrestige'),
       labTabs: $('labTabs'), labHint: $('labHint'), labGuide: $('labGuide'),
       pause: $('pause'), codex: $('codex'), codexBody: $('codexBody'), codexSum: $('codexSum'),
@@ -76,7 +76,12 @@ export class UI {
 
   bind() {
     $('btnStart').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.startRun(); });
-    $('btnRetry').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.startRun(); });
+    $('btnRetry').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.retryFromResults(); });
+    $('btnResTitle').addEventListener('click', () => { this.audio.ui(); this.goTitle(); });
+    $('btnResTrialGo').addEventListener('click', () => {
+      const id = this.dom.btnResTrialGo.dataset.trial;
+      if (id) this.launchTrial(id);
+    });
     $('btnLabTitle').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.openLab('title'); });
     $('btnLab').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.openLab('results'); });
     $('btnLabClose').addEventListener('click', () => { this.audio.ui(); this.closeLab(); });
@@ -121,7 +126,6 @@ export class UI {
     });
 
     this.dom.labBody.addEventListener('click', (e) => {
-      // 1) 기본 강화 연결형 스킬 트리 (모든 모드에서 보유 골드로 즉시 구매!)
       const tNode = e.target.closest('.tree-node');
       if (tNode && this.tab === 'stars') {
         const id = tNode.dataset.id;
@@ -137,7 +141,6 @@ export class UI {
         return;
       }
 
-      // 2) 유물 탭 — 3택 뽑기 / 선택 / 슬롯 확장 / 장착 토글
       const draw = e.target.closest('#btnDraw');
       if (draw && this.tab === 'relics') {
         const r = this.game.startRelicDraft();
@@ -153,7 +156,7 @@ export class UI {
           this.renderLab();
           this.toast(r.leveledUp
             ? `유물 승급! ${r.relic.kr} Lv.${r.afterLv} (디메리트 주의)`
-            : `유물 획득 · ${r.relic.kr} (${r.copies}장)`, 1900);
+            : `신규 유물 획득 · ${r.relic.kr} Lv.${r.afterLv}`, 1900);
         } else this.audio.error();
         return;
       }
@@ -172,28 +175,27 @@ export class UI {
       const relic = e.target.closest('.relic-art-card');
       if (relic && this.tab === 'relics') {
         if (this.game.toggleRelic(relic.dataset.id)) { this.audio.ui(); this.renderLab(); }
-        else { this.audio.error(); this.bump(relic); this.toast('장착 슬롯이 가득 찼습니다 — 상단에서 해제하거나 확장하세요', 1600); }
+        else { this.audio.error(); this.bump(relic); this.toast('장착 슬롯이 가득 찼습니다', 1500); }
         return;
       }
 
-      // 3) 환생 탭 — 1-B 3갈래 패시브 특성 구매 & 2-A 수동 환생 실행 + 이펙트
       const pt = e.target.closest('.pt-node');
       if (pt && this.tab === 'rebirth') {
-        const id = pt.dataset.id;
-        if (this.game.buyPrestigeTrait(id)) {
-          this.audio.buy();
-          this.renderLab();
-        } else {
-          this.audio.error();
-          this.bump(pt);
-        }
+        if (this.game.buyPrestigeTrait(pt.dataset.id)) { this.audio.buy(); this.renderLab(); }
+        else { this.audio.error(); this.bump(pt); }
         return;
       }
       const rb = e.target.closest('#btnRebirth');
       if (rb && this.tab === 'rebirth') {
+        if (this.game.activeTrial) {
+          this.audio.error();
+          this.toast('승급 시련 도중에는 환생할 수 없습니다', 1600);
+          return;
+        }
         if (!this.game.canRebirth()) { this.audio.error(); return; }
         const res = this.game.rebirth();
         if (res) {
+          this.labFrom = 'title'; // P0-5: 환생 후 강화창을 닫으면 항상 타이틀로 깔끔 복귀
           this.audio.rebirth();
           this.playRebirthEffect(res);
           this.renderLab();
@@ -202,32 +204,18 @@ export class UI {
         return;
       }
 
-      // 4) 시련 탭 — 3-C 1회성 승급 시련 보스 도전
       const trBtn = e.target.closest('.trial-go-btn');
       if (trBtn && this.tab === 'trials') {
-        const id = trBtn.dataset.trial;
-        const r = this.game.startTrial(id);
-        if (r.ok) {
-          this.audio.ui();
-          this.hideAll();
-          this.dom.hud.classList.remove('hidden');
-          this.dom.hud.classList.add('show');
-          this.syncHud();
-          this.showBanner(r.trial.kr, r.trial.gimmickDesc, 1600);
-        } else {
-          this.audio.error();
-          this.toast(r.reason === 'already_cleared' ? '이미 승급을 완료한 시련입니다' : '해당 라운드 도달 시 개방됩니다', 1500);
-        }
+        this.launchTrial(trBtn.dataset.trial);
         return;
       }
     });
 
-    // 호버 툴팁 (보유 유물 카드, 잠긴 스킬 트리 노드, 환생 특성 모두 즉시 표시)
     this.dom.labBody.addEventListener('mousemove', (e) => {
       const host = e.target.closest('[data-tip]');
       if (!host) { this.hideTip(); return; }
       const html = host.getAttribute('data-tip');
-      const key = host.dataset.id || host.dataset.trial || html.slice(0, 28);
+      const key = `${host.dataset.id || ''}:${html.length}`;
       if (this.dom.tip.dataset.owner !== key) {
         this.dom.tip.innerHTML = html;
         this.dom.tip.dataset.owner = key;
@@ -259,8 +247,7 @@ export class UI {
     if (!this.dom.rebirthFx) return;
     this.dom.rfxMain.textContent = `환생 각성 · ${res.rebirths}회`;
     this.dom.rfxSub.textContent = `환생 포인트 +${fmt(res.gained)} 획득 · 1R부터 재출격`;
-    this.dom.rebirthFx.classList.remove('hidden');
-    this.dom.rebirthFx.classList.remove('play');
+    this.dom.rebirthFx.classList.remove('hidden', 'play');
     void this.dom.rebirthFx.offsetWidth;
     this.dom.rebirthFx.classList.add('play');
     clearTimeout(this._rfxTimer);
@@ -270,169 +257,243 @@ export class UI {
     }, 1450);
   }
 
+  launchTrial(trialId) {
+    const r = this.game.startTrial(trialId);
+    if (r.ok) {
+      this.audio.ui();
+      this.hideAll(true);
+      this.dom.hud.classList.remove('hidden');
+      this.dom.hud.classList.add('show');
+      this._hudCache = {};
+      this.syncHud();
+      this.showBanner(r.trial.kr, r.trial.gimmickDesc, 1600);
+    } else {
+      this.audio.error();
+      this.toast(r.reason === 'already_cleared' ? '이미 승급을 완료한 시련입니다' : '이전 시련 격파 및 해당 라운드 도달 필요', 1500);
+    }
+  }
+
+  // P1-3: 시련 실패 결산에서 '다시 도전' 누르면 해당 시련을 재시작!
+  retryFromResults() {
+    const res = this.game.lastResult;
+    if (res && res.trial && !res.trialCleared) {
+      this.launchTrial(res.trial.id);
+      return;
+    }
+    this.startRun();
+  }
+
+  // P1-4: 결산 화면에서 타이틀(도감·기록) 복귀
+  goTitle() {
+    this.hideAll(true);
+    this.game.mode = 'title';
+    this.game.paused = false;
+    this.game.spawnTarget(1);
+    this.dom.title.classList.remove('hidden');
+    this.renderTitleMeta();
+  }
+
   startRun() {
-    this.hideAll();
+    this.hideAll(true);
     this.game.startRun();
     this.dom.hud.classList.remove('hidden');
     this.dom.hud.classList.add('show');
+    this._hudCache = {};
     this.syncHud();
     const tier = tierForRound(this.game.round);
     const ch = this.game.currentChapter();
-    this.showBanner(`${this.game.round}라운드`, `${ch.kr} · ${tier.kr}`, 950);
+    this.showBanner(`${this.game.round}라운드`, `${ch.kr} · ${tier.kr}`, 850);
   }
 
-  hideAll() {
+  hideAll(clearBigToast = false) {
     for (const k of ['title', 'results', 'lab', 'pause', 'codex']) this.dom[k].classList.add('hidden');
-    if (this.dom.bigToast) this.dom.bigToast.classList.add('hidden');
-    this.bigToastT = 0;
+    if (clearBigToast && this.dom.bigToast) {
+      this.dom.bigToast.classList.add('hidden');
+      this.bigToastT = 0;
+    }
     this.dom.hud.classList.add('hidden');
     this.dom.hud.classList.remove('show');
     this.labOpen = false;
     this.hideTip();
   }
 
-  // ───────────────────────────────────────────── 하단 드래그 문양 스킬 4종 바
+  // ───────────────────────────────────────────── 하단 드래그 문양 스킬 4종 HUD (ADD-1 · P2-6 · P2-12)
   buildSkillBar() {
     this.dom.skillBar.innerHTML = '';
     RUNE_SKILLS.forEach((sk) => {
       const btn = el('button', 'skill-slot');
       btn.dataset.skill = sk.id;
+      btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
-        <span class="sk-key">${sk.key}</span>
+        <span class="sk-shape">${sk.glyph}</span>
         <img class="sk-img" src="${sk.icon}" alt="${sk.kr}" draggable="false" />
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
           <span class="sk-cost">⚔ ${sk.cost}</span>
         </div>
-        <span class="sk-lock-tag"></span>`;
+        <div class="sk-lock-tag">🔒<span></span></div>`;
+      // 버튼 클릭 없이도 좌클릭 드래그로 바로 발동 가능; 클릭 시에는 화면 가이드 스텐실만 토글
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this.game.mode !== 'run') return;
         const r = this.game.armSkill(sk.id);
         if (r.ok) {
           this.audio.ui();
-          if (r.armed) this.toast(`${sk.kr} 대기 — 화면에 ${sk.shapeKr}`, 1400);
+          if (r.armed) this.toast(`${sk.kr} 가이드 — 좌클릭으로 ${sk.shapeKr}`, 1200);
         } else {
           this.audio.error();
           this.bump(btn);
           const unlocked = runeSkillUnlocked(sk.id, this.game.save);
-          this.toast(unlocked ? `참격 스택 ${this.game.skillStackCost(sk.id)}회 필요 (또는 쿨타임)` : `${sk.needTrial.replace('trial', '')}R 승급 시련 격파 시 해금`, 1400);
+          this.toast(unlocked ? `참격 스택 ${this.game.skillStackCost(sk.id)}회 필요` : `${sk.needTrial.replace('trial', '')}R 승급 시련 해금`, 1300);
         }
         this.syncHud();
       });
       this.dom.skillBar.appendChild(btn);
-      this.skillCards[sk.id] = btn;
+      // P2-12: 자식 DOM 참조 캐싱 (매 프레임 querySelector 제거)
+      this.skillCards[sk.id] = {
+        btn,
+        costEl: btn.querySelector('.sk-cost'),
+        maskEl: btn.querySelector('.sk-cd-mask'),
+        lockSpan: btn.querySelector('.sk-lock-tag span'),
+        prevKey: '',
+      };
     });
   }
 
   syncSkillBar() {
     const g = this.game;
     for (const sk of RUNE_SKILLS) {
-      const card = this.skillCards[sk.id];
-      if (!card) continue;
+      const ref = this.skillCards[sk.id];
+      if (!ref) continue;
       const unlocked = runeSkillUnlocked(sk.id, g.save);
       const cost = g.skillStackCost(sk.id);
       const cd = g.skillCd[sk.id] || 0;
       const ready = unlocked && cd <= 0 && g.slashStacks >= cost;
       const armed = g.armedSkill === sk.id;
+      const cdTxt = cd > 0 ? cd.toFixed(1) : '';
+      const cdPct = cd > 0 ? Math.min(100, Math.round((cd / sk.cd) * 100)) : 0;
+      const tutPulse = !!(sk.id === 'star' && g.save.tutorial && ready);
+      const key = `${unlocked}|${cost}|${ready}|${armed}|${cdTxt}|${tutPulse}`;
+      if (ref.prevKey === key) continue;
+      ref.prevKey = key;
 
-      card.classList.toggle('locked', !unlocked);
-      card.classList.toggle('ready', ready);
-      card.classList.toggle('armed', armed);
-      card.classList.toggle('on-cd', unlocked && cd > 0);
-      card.querySelector('.sk-cost').textContent = armed ? '그리기!' : `⚔ ${cost}`;
-      const mask = card.querySelector('.sk-cd-mask');
-      if (cd > 0) {
-        mask.style.height = `${Math.min(100, (cd / sk.cd) * 100).toFixed(0)}%`;
-        mask.textContent = cd.toFixed(1);
-      } else {
-        mask.style.height = '0%';
-        mask.textContent = '';
-      }
-      const lockTag = card.querySelector('.sk-lock-tag');
-      lockTag.textContent = unlocked ? '' : `${sk.needTrial.replace('trial', '')}R 시련`;
+      ref.btn.classList.toggle('locked', !unlocked);
+      ref.btn.classList.toggle('ready', ready);
+      ref.btn.classList.toggle('armed', armed);
+      ref.btn.classList.toggle('tut-pulse', tutPulse);
+      ref.costEl.textContent = armed ? `${sk.glyph} 그리기` : ready ? `${sk.glyph} 가능` : `⚔ ${cost}`;
+      ref.maskEl.style.height = `${cdPct}%`;
+      ref.maskEl.textContent = cdTxt;
+      ref.lockSpan.textContent = unlocked ? '' : `${sk.needTrial.replace('trial', '')}R 시련`;
     }
   }
 
-  // ───────────────────────────────────────────── HUD 동기화 (통합 보스바+타이머 · 배경 특수효과 · 스택)
+  // ───────────────────────────────────────────── HUD 동기화 (P2-5 · P2-12 diff 캐싱 · P2-14 카피)
+  setTxt(key, domEl, val) {
+    if (this._hudCache[key] !== val) {
+      this._hudCache[key] = val;
+      domEl.textContent = val;
+    }
+  }
+
   syncHud() {
     const g = this.game;
     const t = g.target;
     const tier = t ? t.tier : tierForRound(g.round);
     const ch = g.currentChapter();
 
-    this.dom.roundNum.textContent = g.activeTrial ? `시련 ${g.activeTrial.round}` : g.round;
+    // P2-14: "시련 10R" / "라운드 N" 깔끔 표기
+    const rTxt = g.activeTrial ? `시련 ${g.activeTrial.round}R` : `라운드 ${g.round}`;
+    this.setTxt('round', this.dom.roundLabel, rTxt);
+
     const wall = t && t.wall;
-    this.dom.tierTag.textContent = g.activeTrial ? g.activeTrial.kr.split('·')[1].trim() : (wall ? `${tier.kr} · 특수 보스` : tier.kr);
+    const nameTxt = g.activeTrial ? g.activeTrial.kr.split('·')[1].trim() : (wall ? `${tier.kr} · 특수 보스` : tier.kr);
+    this.setTxt('tier', this.dom.tierTag, nameTxt);
     this.dom.tierTag.style.color = wall ? '#ffd166' : '';
 
-    if (this.dom.nextWall) {
-      const cap = maxUnlockedRound(g.save);
-      this.dom.nextWall.textContent = g.activeTrial
-        ? '승급 시험'
-        : wall ? '10R 특수 패턴'
-          : g.round === cap ? '승급 시련 직전' : ch.kr;
-      this.dom.nextWall.classList.toggle('wall', !!wall || !!g.activeTrial);
-    }
+    const cap = maxUnlockedRound(g.save);
+    const wallTxt = g.activeTrial ? '승급 시험' : wall ? '10R 특수' : g.round === cap ? '승급 직전' : ch.kr;
+    this.setTxt('wall', this.dom.nextWall, wallTxt);
+    this.dom.nextWall.classList.toggle('wall', !!wall || !!g.activeTrial);
 
-    // 통합 체력바 + 보호막 + 남은 시간
-    const hpPct = (g.hpFrac * 100).toFixed(1);
-    const shPct = (g.shieldFrac * 100).toFixed(1);
-    this.dom.bossHpFill.style.width = `${hpPct}%`;
-    this.dom.bossShieldFill.style.width = `${shPct}%`;
-    this.dom.bossHpFill.classList.toggle('rage', !!(t && t.wall && t.phase > 0));
     if (t) {
       const shTxt = t.shield > 0 ? ` (+막 ${fmt(t.shield)})` : '';
-      this.dom.bossHpText.textContent = `${fmt(t.hp)} / ${fmt(t.maxHp)}${shTxt}`;
+      this.setTxt('hp', this.dom.bossHpText, `${fmt(t.hp)} / ${fmt(t.maxHp)}${shTxt}`);
     }
+    const hpW = `${(g.hpFrac * 100).toFixed(1)}%`;
+    if (this._hudCache.hpW !== hpW) { this._hudCache.hpW = hpW; this.dom.bossHpFill.style.width = hpW; }
+    const shW = `${(g.shieldFrac * 100).toFixed(1)}%`;
+    if (this._hudCache.shW !== shW) { this._hudCache.shW = shW; this.dom.bossShieldFill.style.width = shW; }
+    this.dom.bossHpFill.classList.toggle('rage', !!(t && t.wall && t.phase > 0));
 
     const frozen = g.freezeT > 0;
-    this.dom.timeText.textContent = frozen ? `❄ ${g.timeLeft.toFixed(1)}초` : `${g.timeLeft.toFixed(1)}초`;
-    this.dom.timeText.classList.toggle('low', !frozen && g.timeLeft <= 2.6);
+    const tTxt = frozen ? `❄ ${g.timeLeft.toFixed(1)}초` : `${g.timeLeft.toFixed(1)}초`;
+    this.setTxt('time', this.dom.timeText, tTxt);
+    const tW = `${(g.timeFrac * 100).toFixed(1)}%`;
+    if (this._hudCache.tW !== tW) { this._hudCache.tW = tW; this.dom.timeBar.style.width = tW; }
+    const low = !frozen && g.timeLeft <= 2.6;
+    this.dom.timeText.classList.toggle('low', low);
     this.dom.timeText.classList.toggle('frozen', frozen);
-    this.dom.timeBar.style.width = `${(g.timeFrac * 100).toFixed(1)}%`;
-    this.dom.timeBar.classList.toggle('low', !frozen && g.timeLeft <= 2.6);
+    this.dom.timeBar.classList.toggle('low', low);
     this.dom.timeBar.classList.toggle('frozen', frozen);
 
-    // 챕터 배경 특수효과 배지 & 보스 기믹 배지
-    this.dom.chapterFxBadge.textContent = g.activeTrial ? `⚔ ${g.activeTrial.gimmickDesc}` : ch.fxBadge;
+    const fxTxt = g.activeTrial ? `⚔ ${g.activeTrial.gimmickDesc}` : ch.fxBadge;
+    this.setTxt('fx', this.dom.chapterFxBadge, fxTxt);
     this.dom.chapterFxBadge.classList.toggle('active-fx', ch.index > 0 || !!g.activeTrial);
+
     if (t && t.special && !g.activeTrial) {
-      this.dom.bossGimmickBadge.textContent = `⚠ ${t.special.name} · ${t.special.desc}`;
+      this.setTxt('gim', this.dom.bossGimmickBadge, `⚠ ${t.special.name} · ${t.special.desc}`);
       this.dom.bossGimmickBadge.classList.remove('hidden');
     } else {
       this.dom.bossGimmickBadge.classList.add('hidden');
     }
 
-    // 좌측 재화 + 참격 스택 + 내부 쿨타임
-    this.dom.goldText.textContent = fmt(g.gold);
-    this.dom.coreText.textContent = fmt(g.save.cores);
-    this.dom.prestigeText.textContent = fmt(g.save.prestige);
-    this.dom.stackNum.textContent = g.slashStacks;
+    this.setTxt('gold', this.dom.goldText, fmt(g.gold));
+    this.setTxt('core', this.dom.coreText, fmt(g.save.cores));
+    this.setTxt('pres', this.dom.prestigeText, fmt(g.save.prestige));
+    this.setTxt('stk', this.dom.stackNum, String(g.slashStacks));
     this.dom.stackCard.classList.toggle('ready', g.slashStacks >= g.skillStackCost('star'));
-    this.dom.slashCdText.textContent = `쿨 ${g.effectiveSlashCd().toFixed(2)}초`;
+    this.setTxt('cd', this.dom.slashCdText, `쿨 ${g.effectiveSlashCd().toFixed(2)}초`);
 
     this.syncSkillBar();
   }
 
-  // ───────────────────────────────────────────── 결산 RPG 패널 (핵심 / 세부 시각 분리)
+  // ───────────────────────────────────────────── 결산 RPG 패널 (P1-3 · P1-4 · P1-7 · P2-14)
   showResults(r) {
     const res = r || this.game.lastResult;
     if (!res) return;
-    this.hideAll();
+    // P1-7: bigToast를 강제로 지우지 않고 유지
+    this.hideAll(false);
     this.dom.results.classList.remove('hidden');
-    this.dom.resHeaderK.textContent = res.trial ? (res.trialCleared ? '승급 시련 돌파!' : '승급 시련 실패') : '작전 결산';
-    if (res.trial) {
+
+    const isTrial = !!res.trial;
+    this.dom.resHeaderK.textContent = isTrial ? (res.trialCleared ? '승급 시련 돌파!' : '승급 시련 실패') : '작전 결산';
+    this.dom.resRoundLabel.textContent = isTrial ? '도전 시련' : '도달 라운드';
+    this.dom.resRound.textContent = isTrial ? `시련 ${res.trial.round}R` : `${res.round}R`;
+
+    if (isTrial) {
       this.dom.resTrialBadge.classList.remove('hidden');
       this.dom.resTrialBadge.classList.toggle('ok', !!res.trialCleared);
       this.dom.resTrialBadge.textContent = res.trialCleared
-        ? `${res.trial.kr} 격파! 다음 챕터 배경 & 문양 스킬이 정식 해금되었습니다`
-        : `${res.trial.kr} 격파 실패 — 강화를 더 올린 뒤 재도전하세요`;
+        ? `${res.trial.kr} 격파! 다음 챕터 배경 & 문양 스킬 정식 해금`
+        : `${res.trial.kr} 격파 실패 — 강화 후 시련에 재도전하세요`;
+      this.dom.btnRetryText.textContent = res.trialCleared ? '일반 출격' : '시련 재도전';
     } else {
       this.dom.resTrialBadge.classList.add('hidden');
+      this.dom.btnRetryText.textContent = '다시 도전';
     }
-    this.dom.resRound.textContent = `${res.round}R`;
+
+    // P1-7: 승급 시련이 새로 열렸으면 결산 화면에 영구 배너 + 직행 버튼 표시!
+    if (res.trialReadyId && TRIAL_BY_ID[res.trialReadyId]) {
+      const tr = TRIAL_BY_ID[res.trialReadyId];
+      this.dom.resTrialCta.classList.remove('hidden');
+      this.dom.resTrialCtaText.textContent = `${tr.kr} 개방! 격파 시 다음 챕터·새 문양 해금`;
+      this.dom.btnResTrialGo.dataset.trial = tr.id;
+    } else {
+      this.dom.resTrialCta.classList.add('hidden');
+    }
+
     this.dom.resBestRound.textContent = `${res.bestRound}R`;
     this.dom.resDamage.textContent = fmt(res.damage);
     this.dom.resKills.textContent = `처치 ${res.kills}회`;
@@ -466,12 +527,12 @@ export class UI {
     this.labOpen = false;
     this.dom.lab.classList.add('hidden');
     this.hideTip();
-    if (this.game.mode === 'run' || this.game.mode === 'break') {
+    if ((this.game.mode === 'run' || this.game.mode === 'break') && this.labFrom === 'run') {
       this.game.paused = false;
       this.dom.hud.classList.remove('hidden');
       this.dom.hud.classList.add('show');
       this.syncHud();
-    } else if (this.game.mode === 'results') {
+    } else if (this.game.mode === 'results' && this.game.lastResult) {
       this.dom.results.classList.remove('hidden');
     } else {
       this.dom.title.classList.remove('hidden');
@@ -485,6 +546,7 @@ export class UI {
   }
 
   renderLab() {
+    this.hideTip(); // P1-6: 구매/리렌더 시 낡은 툴팁 즉시 제거
     const g = this.game;
     this.dom.labGold.textContent = fmt(g.gold);
     this.dom.labCores.textContent = fmt(g.save.cores);
@@ -519,12 +581,11 @@ export class UI {
     else this.renderTrials();
   }
 
-  // ── 1) 기본 강화: Nodebuster / To the Core 스타일 연결형 노드 스킬트리
+  // ── 1) 연결형 노드 스킬트리 (P2-3: 굵은 연결선 · 브랜치 띠 · 134px 확대 노드)
   renderSkillTree() {
     const g = this.game;
     let buyable = 0;
 
-    // SVG 연결선 (부모 req → 자식 노드)
     const lines = STARS.filter((n) => n.req && STAR_BY_ID[n.req.id]).map((n) => {
       const p = STAR_BY_ID[n.req.id];
       const unlocked = starUnlocked(n, g.stars);
@@ -567,18 +628,17 @@ export class UI {
     this.dom.labHint.textContent = `참격 쿨타임 ${g.effectiveSlashCd().toFixed(2)}초 · 제한시간 ${runTimeMax(g.stats).toFixed(1)}초 · 지금 강화 가능 ${buyable}개`;
     this.dom.labBody.innerHTML = `
       <div class="tree-stage">
-        <div class="tree-branch-labels">
-          <span style="left:14%">속도 · 쿨타임 축</span>
-          <span style="left:35%">일섬 · 오버킬 축</span>
-          <span style="left:65%">약점 · 치명 · 문양 축</span>
-          <span style="left:86%">시간 · 골드 축</span>
+        <div class="tree-bands">
+          <div class="tb-col" style="left:4%;width:21%"><span>속도 · 쿨타임 축</span></div>
+          <div class="tb-col" style="left:27%;width:21%"><span>일섬 · 오버킬 축</span></div>
+          <div class="tb-col" style="left:52%;width:21%"><span>약점 · 치명 · 문양 축</span></div>
+          <div class="tb-col" style="left:75%;width:21%"><span>시간 · 골드 축</span></div>
         </div>
         <svg class="tree-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
         ${nodes}
       </div>`;
   }
 
-  // ── 2) 드래그 문양 스킬 4종 안내 탭
   renderRuneSkillsTab() {
     const g = this.game;
     const cards = RUNE_SKILLS.map((sk) => {
@@ -587,7 +647,7 @@ export class UI {
       return `<div class="rune-info-card ${unlocked ? 'open' : 'locked'}">
         <div class="ri-img-wrap">
           <img src="${sk.icon}" alt="${sk.kr}" />
-          <span class="ri-key">${sk.key}</span>
+          <span class="ri-key">${sk.glyph}</span>
         </div>
         <div class="ri-body">
           <div class="ri-top">
@@ -595,7 +655,7 @@ export class UI {
             <span class="ri-tag ${unlocked ? 'ok' : 'lock'}">${unlocked ? '해금됨' : `${sk.needTrial.replace('trial', '')}R 승급 시련 해금`}</span>
           </div>
           <div class="ri-meta">
-            <span>문양: <b>${sk.shapeKr}</b></span>
+            <span>발동: <b>좌클릭 ${sk.shapeKr}</b></span>
             <span>소모: <b>참격 ${cost}회</b></span>
             <span>쿨타임: <b>${sk.cd}초</b></span>
           </div>
@@ -605,11 +665,10 @@ export class UI {
       </div>`;
     }).join('');
 
-    this.dom.labHint.textContent = '전투 중 1~4 키 또는 하단 스킬 아이콘 클릭 후 화면에 문양을 드래그하면 발동한다';
+    this.dom.labHint.textContent = '전투 중 버튼 클릭 없이 마우스 좌클릭으로 문양(☆ ⚡ ✕ ○)을 드래그하면 즉시 발동한다';
     this.dom.labBody.innerHTML = `<div class="rune-info-grid">${cards}</div>`;
   }
 
-  // ── 3) 유물 탭: 보유 유물만 표시 + 중복 레벨업(Lv.1~5) + 디메리트 툴팁 + RPG 아티팩트 카드
   renderRelics() {
     const g = this.game;
     const slots = relicSlots(g.save);
@@ -622,7 +681,6 @@ export class UI {
     const allMax = RELICS.every((r) => g.relicCopies(r.id) >= maxCopies);
     const drawable = !draft && !allMax && g.save.cores >= cost;
 
-    // 상단 장착 슬롯 바
     const eqSlots = Array.from({ length: slots }, (_, idx) => {
       const rid = g.save.equipped[idx];
       const r = rid ? RELIC_BY_ID[rid] : null;
@@ -638,17 +696,17 @@ export class UI {
       return `<div class="eq-slot empty"><span>빈 슬롯 ${idx + 1}</span></div>`;
     }).join('');
 
-    // 3택 뽑기 드래프트 패널 (중복 등장 → 레벨업 & 디메리트 미리보기!)
     let draftHtml = '';
     if (draft) {
       const choices = draft.map((id) => RELIC_BY_ID[id]).filter(Boolean).map((r) => {
         const curC = g.relicCopies(r.id);
         const curLv = relicLevelFromCopies(curC);
         const nextLv = relicLevelFromCopies(curC + 1);
-        const tag = curC === 0 ? '신규 아티팩트' : nextLv > curLv ? `승급! Lv.${curLv} → Lv.${nextLv}` : `중복 +1 (Lv.${curLv} · ${curC + 1}장)`;
+        const isLevelUp = curLv >= 1 && nextLv > curLv;
+        const tag = curC === 0 ? '신규 아티팩트' : isLevelUp ? `승급! Lv.${curLv} → Lv.${nextLv}` : `중복 +1 (Lv.${curLv} · ${curC + 1}장)`;
         const showLv = Math.max(1, nextLv);
         return `<button class="draft-card" data-id="${r.id}">
-          <span class="dc-k ${nextLv > curLv ? 'up' : ''}">${tag}</span>
+          <span class="dc-k ${isLevelUp ? 'up' : ''}">${tag}</span>
           <img class="dc-art" src="${r.icon}" alt="${r.kr}" />
           <b class="dc-name">${r.kr}</b>
           <span class="dc-desc">${r.effect(showLv)}</span>
@@ -657,12 +715,11 @@ export class UI {
         </button>`;
       }).join('');
       draftHtml = `<div class="draft-panel">
-        <div class="draft-head">아티팩트 3택 — 원하는 유물 1장을 선택하세요 (중복 선택 시 승급)</div>
+        <div class="draft-head">아티팩트 3택 — 원하는 유물 1장을 선택하세요 (중복 획득 시 승급)</div>
         <div class="draft-row">${choices}</div>
       </div>`;
     }
 
-    // 보유 유물만 표시! (아이콘 + 명칭 + 레벨만 깔끔하게, 호버 시 상세 효과 + 디메리트 툴팁)
     const ownedCards = ownedIds.length
       ? ownedIds.map((id) => {
         const r = RELIC_BY_ID[id];
@@ -717,12 +774,12 @@ export class UI {
       <div class="t-cost no">⚠ 디메리트 · ${r.demerit(lv)}</div>`;
   }
 
-  // ── 4) 환생 탭: 1-B 3갈래 패시브 특성 트리 + 2-A 10R 자유 환생
+  // ── 4) 환생 탭 (P0-4: 이번 사이클 최고 도달 기준 표시 · P0-5: 시련 중 비활성)
   renderRebirth() {
     const g = this.game;
     const canRb = g.canRebirth();
     const gain = g.rebirthPrestigeBonus();
-    const peak = Math.max(g.round, (g.save.best && g.save.best.round) || 0);
+    const cyclePeak = g.cyclePeak();
 
     const branchesHtml = PRESTIGE_BRANCHES.map((br) => {
       const list = PRESTIGE_TRAITS.filter((t) => t.branch === br.id);
@@ -753,41 +810,44 @@ export class UI {
       </div>`;
     }).join('');
 
-    this.dom.labHint.textContent = `환생 ${g.save.rebirths || 0}회 · 보유 환생 포인트 ${fmt(g.save.prestige)} P · 도달 라운드가 높을수록 포인트 급증`;
+    this.dom.labHint.textContent = `환생 ${g.save.rebirths || 0}회 · 보유 환생 포인트 ${fmt(g.save.prestige)} P · 이번 사이클 최고 ${cyclePeak}R`;
     this.dom.labBody.innerHTML = `
       <div class="rebirth-wrap">
         <div class="rb-banner">
           <div class="rb-info">
-            <div class="rb-title">2-A 자유 환생 · 최고 도달 <b>${peak}R</b> → 환생 시 <b class="p-val">+${fmt(gain)} P</b></div>
-            <div class="rb-sub">골드·기본 스킬 트리·현재 라운드가 1R로 초기화되며, <b>환생 포인트·패시브 특성·유물·코어·승급 시련</b>은 영구 보존됩니다.</div>
+            <div class="rb-title">이번 사이클 최고 도달 <b>${cyclePeak}R</b> → 환생 시 <b class="p-val">+${fmt(gain)} P</b></div>
+            <div class="rb-sub">환생 시 골드·기본 스킬 트리·사이클 최고 기록이 초기화되며, <b>환생 포인트·패시브 특성·유물·코어·승급 시련</b>은 영구 보존됩니다.</div>
           </div>
           <button id="btnRebirth" class="rb-btn" ${canRb ? '' : 'disabled'}>
             <img src="${ASSETS.currency.prestige}" alt="" />
-            ${canRb ? `환생하기 (+${fmt(gain)} P)` : `${BASE.rebirthUnlock}R 돌파 시 개방`}
+            ${g.activeTrial ? '시련 중 환생 불가' : canRb ? `환생하기 (+${fmt(gain)} P)` : `이번 사이클 ${BASE.rebirthUnlock}R 돌파 필요`}
           </button>
         </div>
         <div class="pt-grid">${branchesHtml}</div>
       </div>`;
   }
 
-  // ── 5) 시련 탭: 3-C 1회성 승급 시련 보스 (10R / 20R / 30R / 40R)
+  // ── 5) 시련 탭 (P2-11: 순차 승급 조건 일치)
   renderTrials() {
     const g = this.game;
-    const best = Math.max(g.round, (g.save.best && g.save.best.round) || 0);
     const cleared = g.save.trialsCleared || [];
 
     const cards = TRIALS.map((tr) => {
       const done = cleared.includes(tr.id);
-      const ready = !done && best >= tr.round;
+      const ready = !done && trialCanChallenge(tr, g.save, g.round);
+      const prevMissing = tr.prevTrial && !cleared.includes(tr.prevTrial);
       const sk = tr.unlockSkill ? RUNE_SKILL_BY_ID[tr.unlockSkill] : null;
       const ch = CHAPTERS.find((c) => c.id === tr.chapterId);
       const cls = done ? 'done' : ready ? 'ready' : 'locked';
+      const needTxt = prevMissing
+        ? `${TRIAL_BY_ID[tr.prevTrial].round}R 승급 먼저 필요`
+        : `${tr.round}R 도달 필요`;
       return `<div class="trial-card ${cls}">
         <div class="tr-bg" style="background-image:url('${tr.bg}')"></div>
         <div class="tr-content">
           <div class="tr-head">
             <span class="tr-r">${tr.round}R 승급 시험</span>
-            <span class="tr-state ${cls}">${done ? '승급 완료 ✓' : ready ? '도전 가능' : `${tr.round}R 도달 필요`}</span>
+            <span class="tr-state ${cls}">${done ? '승급 완료 ✓' : ready ? '도전 가능' : needTxt}</span>
           </div>
           <h3>${tr.kr}</h3>
           <p class="tr-sub">${tr.sub}</p>
@@ -797,7 +857,7 @@ export class UI {
             <span>보상: 코어 +${tr.rewardCores} · 환생 +${tr.rewardPrestige}P</span>
           </div>
           <button class="trial-go-btn" data-trial="${tr.id}" ${ready ? '' : 'disabled'}>
-            ${done ? '승급 완료' : ready ? '승급 시련 도전' : `${tr.round}R 돌파 후 도전`}
+            ${done ? '승급 완료' : ready ? '승급 시련 도전' : needTxt}
           </button>
         </div>
       </div>`;
@@ -807,7 +867,6 @@ export class UI {
     this.dom.labBody.innerHTML = `<div class="trials-grid">${cards}</div>`;
   }
 
-  // ───────────────────────────────────────────── 타이틀 / 도감 / 일시정지 / 배너·토스트
   renderTitleMeta() {
     const g = this.game;
     this.dom.titleWallet.textContent = `골드 ${fmt(g.gold)} · 코어 ${fmt(g.save.cores)}`;
@@ -848,18 +907,17 @@ export class UI {
     this.dom.codex.classList.add('hidden');
     this.dom.title.classList.remove('hidden');
   }
-
   isCodexOpen() { return !this.dom.codex.classList.contains('hidden'); }
 
+  openPause() {
+    this.game.paused = true;
+    this.syncToggles();
+    this.dom.pause.classList.remove('hidden');
+  }
   togglePause() {
     if (this.game.paused) this.closePause();
-    else {
-      this.game.paused = true;
-      this.syncToggles();
-      this.dom.pause.classList.remove('hidden');
-    }
+    else this.openPause();
   }
-
   closePause() {
     this.game.paused = false;
     this.dom.pause.classList.add('hidden');
@@ -881,13 +939,11 @@ export class UI {
     this.dom.banner.classList.remove('hidden');
     this.bannerT = ms / 1000;
   }
-
   toast(msg, ms = 1400) {
     this.dom.toast.textContent = msg;
     this.dom.toast.classList.remove('hidden');
     this.toastT = ms / 1000;
   }
-
   bigToast(main, sub, ms = 2400) {
     this.dom.bigToastMain.textContent = main;
     this.dom.bigToastSub.textContent = sub;
@@ -901,10 +957,12 @@ export class UI {
         const tier = tierForRound(ev.round);
         if (ev.wall) this.showBanner(`${ev.round}R 특수 보스`, tier.kr, 1200);
         else if (ev.round % 10 === 1 && ev.round > 1) this.showBanner(ev.chapter.kr, ev.chapter.fxDesc, 1500);
+      } else if (ev.type === 'tutorialRune') {
+        this.toast('참격 스택 충전! 좌클릭으로 화면에 별(☆)을 그려보세요', 2600);
       } else if (ev.type === 'bossSkill') {
         this.toast(`⚠ 보스 스킬 · ${ev.name}`, 1400);
       } else if (ev.type === 'trialReady') {
-        this.bigToast(`${ev.round}R 승급 시련 개방!`, '강화 → [시련] 탭에서 승급 보스를 격파해 다음 챕터를 해금하세요', 2600);
+        this.bigToast(`${ev.round}R 승급 시련 개방!`, '결산 화면 또는 강화 → [시련] 탭에서 바로 도전하세요', 2800);
       } else if (ev.type === 'trialClear') {
         this.bigToast(`${ev.trial.kr} 격파!`, `코어 +${ev.trial.rewardCores} · 환생 +${ev.trial.rewardPrestige}P`, 2600);
       } else if (ev.type === 'tabUnlock') {
