@@ -139,12 +139,13 @@ const VolumetricConeShader = {
   `,
 };
 
-// ─────────────────────────────────────────────── 일섬 절단면 속살 발광 캡 셰이더
+// ─────────────────────────────────────────────── 일섬 절단면 속살 발광 캡 셰이더 (시안-골드 오파츠 코어)
 const CutCapShader = {
   uniforms: {
     uHot: { value: 1.0 },
-    uColorA: { value: new THREE.Color('#fff5db') },
-    uColorB: { value: new THREE.Color('#ff6a24') },
+    uColorA: { value: new THREE.Color('#fff9e2') },
+    uColorB: { value: new THREE.Color('#22f3ff') },
+    uColorC: { value: new THREE.Color('#ffd166') },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -157,17 +158,58 @@ const CutCapShader = {
     uniform float uHot;
     uniform vec3 uColorA;
     uniform vec3 uColorB;
+    uniform vec3 uColorC;
     varying vec2 vUv;
     void main() {
       vec2 p = (vUv - 0.5) * 2.0;
       float d = length(p);
       if (d > 1.0) discard;
-      float core = smoothstep(1.0, 0.05, d);
-      float rim = smoothstep(1.0, 0.72, d) * smoothstep(0.45, 0.88, d);
-      vec3 col = mix(uColorB, uColorA, pow(core, 1.35)) * (1.2 + uHot * 1.4);
-      col += uColorB * rim * 0.9;
-      float alpha = smoothstep(1.0, 0.78, d) * (0.55 + uHot * 0.45);
+      float core = smoothstep(1.0, 0.04, d);
+      float rim = smoothstep(1.0, 0.72, d) * smoothstep(0.42, 0.88, d);
+      vec3 col = mix(uColorB, uColorA, pow(core, 1.25)) * (1.25 + uHot * 1.35);
+      col += uColorC * rim * 1.15;
+      float alpha = smoothstep(1.0, 0.76, d) * (0.62 + uHot * 0.38);
       gl_FragColor = vec4(col, alpha);
+    }
+  `,
+};
+
+// ─────────────────────────────────────────────── 바닥 원근 시안 좌표 그리드 셰이더
+const CoordGridShader = {
+  uniforms: {
+    uColor: { value: new THREE.Color('#22f3ff') },
+    uTime: { value: 0.0 },
+    uOpacity: { value: 0.42 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vWorldXZ;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldXZ = wp.xz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uColor;
+    uniform float uTime;
+    uniform float uOpacity;
+    varying vec2 vWorldXZ;
+
+    float gridLine(vec2 p, float scale, float width) {
+      vec2 g = abs(fract(p * scale - 0.5) - 0.5) / max(0.0001, fwidth(p.x * scale));
+      float line = min(g.x, g.y);
+      return 1.0 - smoothstep(0.0, width, line);
+    }
+
+    void main() {
+      float dist = length(vWorldXZ);
+      float fade = smoothstep(14.0, 1.2, dist);
+      float major = gridLine(vWorldXZ, 0.55, 1.35);
+      float minor = gridLine(vWorldXZ, 2.2, 1.05) * 0.34;
+      float centerGlow = smoothstep(3.6, 0.0, dist) * 0.16;
+      float alpha = (major * 0.78 + minor + centerGlow) * fade * uOpacity;
+      if (alpha < 0.004) discard;
+      gl_FragColor = vec4(uColor, alpha);
     }
   `,
 };
@@ -372,10 +414,10 @@ export class Renderer {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.info.autoReset = false;
 
-    // 씬 · 카메라
+    // 씬 · 카메라 (딥 네이비 보이드 #070c16)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#05070b');
-    this.scene.fog = new THREE.FogExp2('#05070b', 0.048);
+    this.scene.background = new THREE.Color('#070c16');
+    this.scene.fog = new THREE.FogExp2('#070c16', 0.044);
 
     this.fov = 38;
     this.baseCamZ = 10.0;
@@ -501,18 +543,17 @@ export class Renderer {
     this.lampMesh.position.set(0, 4.2, -0.4);
     this.scene.add(this.lampMesh);
 
-    // 2) 3D 반사 바닥 받침대 (부드러운 원형 페이드)
+    // 2) 딥 네이비 반사 바닥 + 원근 시안 좌표 그리드 (레퍼런스 스팀 인디 톤)
     const floorTex = createFloorTextures();
-    const floorGeo = new THREE.PlaneGeometry(11.5, 11.5);
+    const floorGeo = new THREE.PlaneGeometry(24, 24);
     this.floorMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#98a8be'),
-      map: floorTex.map,
+      color: new THREE.Color('#091322'),
       alphaMap: floorTex.alphaMap,
       transparent: true,
-      roughness: 0.24,
-      metalness: 0.72,
-      emissive: new THREE.Color('#182230'),
-      emissiveIntensity: 0.35,
+      roughness: 0.82,
+      metalness: 0.22,
+      emissive: new THREE.Color('#06101f'),
+      emissiveIntensity: 0.45,
     });
     this.floorMesh = new THREE.Mesh(floorGeo, this.floorMat);
     this.floorMesh.rotation.x = -Math.PI / 2;
@@ -520,19 +561,33 @@ export class Renderer {
     this.floorMesh.receiveShadow = true;
     this.scene.add(this.floorMesh);
 
-    // 바닥 반사광 풀 (모노리스 아래 은은한 방사형 컬러 반사 — 하드 경계 없음)
-    const reflGeo = new THREE.PlaneGeometry(5.6, 5.6);
+    // 미세 시안 좌표 그리드 평면
+    this.gridMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(CoordGridShader.uniforms),
+      vertexShader: CoordGridShader.vertexShader,
+      fragmentShader: CoordGridShader.fragmentShader,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(28, 28), this.gridMat);
+    this.gridMesh.rotation.x = -Math.PI / 2;
+    this.gridMesh.position.set(0, -1.735, 0);
+    this.scene.add(this.gridMesh);
+
+    // 바닥 반사광 풀 (모노리스 아래 은은한 시안 반사 — 하드 경계 없음)
+    const reflGeo = new THREE.PlaneGeometry(5.8, 5.8);
     this.floorGlowMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#6a98c8'),
+      color: new THREE.Color('#22f3ff'),
       map: floorTex.softGlow,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.16,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.floorGlow = new THREE.Mesh(reflGeo, this.floorGlowMat);
     this.floorGlow.rotation.x = -Math.PI / 2;
-    this.floorGlow.position.set(0, -1.73, 0);
+    this.floorGlow.position.set(0, -1.725, 0);
     this.scene.add(this.floorGlow);
 
     // 3) 벽 보스 전용 8분할 3D 발치 결계 고리
@@ -949,29 +1004,32 @@ export class Renderer {
     for (const [k, grp] of Object.entries(this.envGroups)) {
       grp.visible = k === kind;
     }
-    const accent = new THREE.Color(tier.accent || '#cfe0f2');
-    const accent2 = new THREE.Color(tier.accent2 || '#7f93a8');
+    const accent = new THREE.Color(kind === 'rock' || kind === 'monolith' ? '#22f3ff' : (tier.accent || '#22f3ff'));
+    const accent2 = new THREE.Color(kind === 'rock' ? '#ffd166' : (tier.accent2 || '#22f3ff'));
     this.rimLight.color.copy(accent);
     this.underLight.color.copy(accent2);
     this.floorGlowMat.color.copy(accent);
-    this.dustMat.uniforms.uColor.value.copy(new THREE.Color(tier.ember || tier.accent));
-    this.starsMat.uniforms.uColor.value.copy(new THREE.Color(tier.ember || '#ffffff'));
-    this.starsMat.uniforms.uOpacity.value = kind === 'monolith' ? 0.85 : 0.42;
+    this.dustMat.uniforms.uColor.value.copy(accent);
+    this.starsMat.uniforms.uColor.value.copy(new THREE.Color('#9eefff'));
+    this.starsMat.uniforms.uOpacity.value = kind === 'monolith' ? 0.72 : 0.44;
+    if (this.gridMat) {
+      this.gridMat.uniforms.uColor.value.set(kind === 'crystal' ? '#ff9d5c' : kind === 'vault' ? '#ffd166' : '#22f3ff');
+    }
 
+    // 전 티어 딥 네이비 보이드 통일 팔레트(#070c16 ~ #0b1426)
     const bgHex = {
-      rock: '#06080d',
-      vault: '#090604',
-      sphere: '#040910',
-      crystal: '#0c0508',
-      monolith: '#05040d',
-    }[kind] || '#05070b';
+      rock: '#070c16',
+      vault: '#090e18',
+      sphere: '#060e1c',
+      crystal: '#0b0c18',
+      monolith: '#070c18',
+    }[kind] || '#070c16';
     this.scene.background.set(bgHex);
     this.scene.fog.color.set(bgHex);
     this.coneMat.uniforms.uColor.value.copy(
-      kind === 'vault' ? new THREE.Color('#ffdcb0')
-        : kind === 'crystal' ? new THREE.Color('#ffbfa0')
-          : kind === 'monolith' ? new THREE.Color('#cfc4ff')
-            : new THREE.Color('#cfe6ff'),
+      kind === 'vault' ? new THREE.Color('#ffe0a8')
+        : kind === 'crystal' ? new THREE.Color('#ffba90')
+          : new THREE.Color('#6fefff'),
     );
   }
 
@@ -1183,15 +1241,16 @@ export class Renderer {
     halfA.add(cloneHalf(planeA));
     halfB.add(cloneHalf(planeB));
 
-    // 속살 발광 캡 (절단면에 맞춰 양쪽 반쪽에 배치)
+    // 속살 발광 캡 (시안-골드 오파츠 에너지 코어)
     const tier = game.target ? game.target.tier : tierForRound(game.round);
-    const capR = Math.max(0.65, Math.min(this.shape.rx, this.shape.ry) * this.pxToWorld(0) * 0.78);
+    const capR = Math.max(0.7, Math.min(this.shape.rx, this.shape.ry) * this.pxToWorld(0) * 0.84);
     const capGeo = new THREE.PlaneGeometry(capR * 2.0, capR * 2.0);
     const capMat = new THREE.ShaderMaterial({
       uniforms: {
         uHot: { value: 1.0 },
-        uColorA: { value: new THREE.Color('#fff8e6') },
-        uColorB: { value: new THREE.Color(tier.shape === 'sphere' ? '#5ae8ff' : tier.shape === 'monolith' ? '#b89eff' : '#ff6a22') },
+        uColorA: { value: new THREE.Color('#fff9e4') },
+        uColorB: { value: new THREE.Color(tier.shape === 'crystal' ? '#ff9442' : '#22f3ff') },
+        uColorC: { value: new THREE.Color('#ffd166') },
       },
       vertexShader: CutCapShader.vertexShader,
       fragmentShader: CutCapShader.fragmentShader,
@@ -1214,9 +1273,9 @@ export class Renderer {
       halfA, halfB, capA, capB, capGeo, capMat, clonedMats,
       planeA, planeB, mid, normal,
       basePos: this.bossContainer.position.clone(),
-      life: 0.48,
-      max: 0.48,
-      gap: 0.52,
+      life: 0.54,
+      max: 0.54,
+      gap: 0.62,
     };
   }
 
@@ -1294,8 +1353,17 @@ export class Renderer {
   addCut(ev, game) {
     const iai = ev.kind === 'iai';
     if (ev.combo >= 5) this.comboPop = 1;
-    this.spawnSlashRibbon3D(ev.x1, ev.y1, ev.x2, ev.y2, iai ? 0.105 : 0.08, iai ? 0.3 : 0.22, iai ? '#fff6dc' : '#c6ecff', false);
-    this.spawnRing3D(ev.mx, ev.my, 0.22, iai ? 1.65 : 0.95, iai ? 0.36 : 0.24, iai ? '#ffe9be' : '#9ee5ff', iai ? 0.042 : 0.025);
+    if (iai) {
+      // 일섬: 화면을 대각선으로 가르는 눈부신 시안 외곽 + 골드-화이트 코어 이중 검기
+      const dx = ev.x2 - ev.x1, dy = ev.y2 - ev.y1;
+      const ex1 = ev.x1 - dx * 0.25, ey1 = ev.y1 - dy * 0.25;
+      const ex2 = ev.x2 + dx * 0.25, ey2 = ev.y2 + dy * 0.25;
+      this.spawnSlashRibbon3D(ex1, ey1, ex2, ey2, 0.16, 0.38, '#22f3ff', false);
+      this.spawnSlashRibbon3D(ex1, ey1, ex2, ey2, 0.055, 0.34, '#fff4cc', false);
+    } else {
+      this.spawnSlashRibbon3D(ev.x1, ev.y1, ev.x2, ev.y2, 0.08, 0.22, '#4df7ff', false);
+    }
+    this.spawnRing3D(ev.mx, ev.my, 0.22, iai ? 1.75 : 0.95, iai ? 0.38 : 0.24, iai ? '#22f3ff' : '#7ff7ff', iai ? 0.036 : 0.022);
 
     if (iai) {
       this.shake = Math.min(2.2, this.shake + 0.58);
@@ -1303,13 +1371,18 @@ export class Renderer {
       this.zoom = Math.min(0.095, this.zoom + 0.055);
       this.chroma = Math.min(0.0085, this.chroma + 0.0055);
       this.triggerSplit3D(ev, game);
-      // 절단선에서 뿜어져 나오는 불꽃 스파크
+      // 절단선에서 뿜어져 나오는 시안/골드 불꽃 스파크 + 3D 파편
       const p1 = this.screenToWorld(ev.x1, ev.y1, 0.4);
       const p2 = this.screenToWorld(ev.x2, ev.y2, 0.4);
-      for (let i = 0; i < 24; i++) {
+      const tier = game.target ? game.target.tier : tierForRound(game.round);
+      for (let i = 0; i < 32; i++) {
         const f = Math.random();
         const px = lerp(p1.x, p2.x, f), py = lerp(p1.y, p2.y, f);
-        this.spawnSpark3D(px, py, 0.45, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, 1.5 + Math.random() * 3, '#ffe2a8', 0.45);
+        this.spawnSpark3D(px, py, 0.45, (Math.random() - 0.5) * 7.5, (Math.random() - 0.5) * 7.5, 1.5 + Math.random() * 3.5, i % 2 ? '#22f3ff' : '#ffd166', 0.48);
+      }
+      for (let i = 0; i < 12; i++) {
+        const f = 0.15 + Math.random() * 0.7;
+        this.spawnShard3D(lerp(p1.x, p2.x, f), lerp(p1.y, p2.y, f), 0.35, tier, 1.45);
       }
     }
   }
@@ -1878,13 +1951,17 @@ export class Renderer {
     const bx = (this.cx - this.w * 0.5) * k;
 
     this.floorMesh.position.set(bx, fy, 0);
-    this.floorGlow.position.set(bx, fy + 0.015, 0);
+    if (this.gridMesh) {
+      this.gridMesh.position.set(bx, fy + 0.012, 0);
+      this.gridMat.uniforms.uTime.value = this.t;
+    }
+    this.floorGlow.position.set(bx, fy + 0.02, 0);
     this.spotCone.position.set(bx, fy + 3.6, -0.35);
     this.spotLight.position.set(bx, fy + 7.6, 2.2);
     this.spotLight.target.position.set(bx, fy + 1.4, 0);
     this.lampMesh.position.set(bx, fy + 6.6, -0.35);
     this.coneMat.uniforms.uTime.value = this.t;
-    this.coneMat.uniforms.uOpacity.value = title ? 0.18 : 0.13;
+    this.coneMat.uniforms.uOpacity.value = title ? 0.13 : 0.09;
 
     // 3티어/4티어 바닥 프롭 높이 맞춤
     if (this.envGroups.sphere) this.envGroups.sphere.children[0].position.set(bx, fy + 0.02, 0);
@@ -2247,40 +2324,61 @@ export class Renderer {
   }
 
   drawIntegrity(c, game, tier) {
+    // 상단 중앙: 레퍼런스 20칸 분할 시안 체력바 + 우측 % + 하단 HP 수치 (보스명 .hud-boss-head 바로 아래)
     const frac = clamp(game.hpFrac, 0, 1);
-    const w = Math.min(this.w * 0.52, 820);
-    const y = 132;
+    const w = Math.min(this.w * 0.44, 600);
+    const h = 18;
+    const y = 56;
+    const x0 = this.cx - w / 2;
+    const isRage = !!(game.target && game.target.wall && game.target.phase > 0);
+    const fillCol = isRage ? '#ffd166' : '#22f3ff';
+
     c.save();
-    c.translate(this.cx, y);
-    c.fillStyle = 'rgba(255,255,255,0.07)';
-    roundRect(c, -w / 2, -5, w, 10, 5);
-    c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.16)';
+    // 1px 직각 외곽 프레임
+    c.fillStyle = 'rgba(7, 12, 22, 0.85)';
+    c.fillRect(x0, y, w, h);
+    c.strokeStyle = isRage ? 'rgba(255, 209, 102, 0.65)' : 'rgba(77, 247, 255, 0.45)';
     c.lineWidth = 1;
-    roundRect(c, -w / 2, -5, w, 10, 5);
-    c.stroke();
+    c.strokeRect(x0 + 0.5, y + 0.5, w - 1, h - 1);
 
-    const g = c.createLinearGradient(-w / 2, 0, w / 2, 0);
-    g.addColorStop(0, tier.accent);
-    g.addColorStop(1, tier.accent2);
-    c.fillStyle = g;
-    c.globalAlpha = 0.92;
-    roundRect(c, -w / 2, -5, Math.max(3, w * frac), 10, 5);
-    c.fill();
-    c.globalAlpha = 1;
-
-    c.strokeStyle = 'rgba(0,0,0,0.55)';
-    c.lineWidth = 1.4;
-    for (let i = 1; i < 5; i++) {
-      const x = -w / 2 + (w * i) / 5;
-      c.beginPath(); c.moveTo(x, -5); c.lineTo(x, 5); c.stroke();
+    // 20칸 분할 블록 게이지
+    const segs = 20;
+    const pad = 3;
+    const gap = 2;
+    const innerW = w - pad * 2;
+    const segW = (innerW - gap * (segs - 1)) / segs;
+    const filledExact = frac * segs;
+    for (let i = 0; i < segs; i++) {
+      const sx = x0 + pad + i * (segW + gap);
+      const sy = y + pad;
+      const sh = h - pad * 2;
+      const segFill = clamp(filledExact - i, 0, 1);
+      if (segFill > 0.01) {
+        c.fillStyle = fillCol;
+        c.globalAlpha = 0.92;
+        c.fillRect(sx, sy, segW * segFill, sh);
+        c.fillStyle = 'rgba(255,255,255,0.35)';
+        c.fillRect(sx, sy, segW * segFill, 2);
+        c.globalAlpha = 1;
+      } else {
+        c.fillStyle = 'rgba(77, 247, 255, 0.06)';
+        c.fillRect(sx, sy, segW, sh);
+      }
     }
-    c.font = '800 17px "IBM Plex Sans KR", sans-serif';
+
+    // 우측 % 수치
+    c.font = '700 16px "Space Grotesk", "IBM Plex Sans KR", sans-serif';
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillStyle = isRage ? '#ffd166' : '#7ff7ff';
+    c.fillText(`${(frac * 100).toFixed(1)}%`, x0 + w + 12, y + h * 0.5);
+
+    // 하단 중앙 체력 수치
+    c.font = '600 13px "Space Grotesk", "IBM Plex Sans KR", sans-serif';
     c.textAlign = 'center';
-    c.fillStyle = 'rgba(236,244,252,0.94)';
-    c.shadowColor = 'rgba(0,0,0,0.85)';
-    c.shadowBlur = 8;
-    c.fillText(`${Math.round(frac * 100)}%  ·  ${fmt(game.target.hp)}`, 0, -12);
+    c.textBaseline = 'top';
+    c.fillStyle = 'rgba(154, 178, 201, 0.88)';
+    c.fillText(`${fmt(game.target.hp)} / ${fmt(game.target.maxHp)}`, this.cx, y + h + 6);
     c.restore();
   }
 
@@ -2320,16 +2418,16 @@ export class Renderer {
     c.textAlign = 'center';
     for (const p of this.popups) {
       const a = clamp(p.life / p.max, 0, 1);
-      const punch = 1 + Math.max(0, (a - 0.82)) * 1.8;
-      const size = (p.core ? 30 : p.crit ? 30 : p.big ? 26 : p.gold ? 18 : 21) * (p.scale || 1) * punch;
+      const punch = 1 + Math.max(0, (a - 0.82)) * 1.6;
+      const size = (p.core ? 30 : p.crit ? 34 : p.big ? 28 : p.gold ? 18 : 22) * (p.scale || 1) * punch;
       c.globalAlpha = Math.min(1, a * 1.7);
-      c.font = `900 ${size.toFixed(1)}px "IBM Plex Sans KR", "Cinzel", sans-serif`;
-      const col = p.core ? '#d4c2ff' : p.gold ? '#ffd98a' : p.crit ? '#ffffff' : p.seal ? '#fff2cf' : '#ffe6bd';
-      c.lineJoin = 'round';
-      c.shadowColor = p.crit ? 'rgba(255,140,40,0.85)' : 'rgba(0,0,0,0.95)';
+      c.font = `800 ${size.toFixed(1)}px "Space Grotesk", "IBM Plex Sans KR", sans-serif`;
+      const col = p.core ? '#7ff7ff' : p.gold ? '#ffd166' : p.crit ? '#fff1c4' : p.seal ? '#22f3ff' : '#eef6ff';
+      c.lineJoin = 'miter';
+      c.shadowColor = p.crit ? 'rgba(255, 209, 102, 0.7)' : 'rgba(0,0,0,0.92)';
       c.shadowBlur = p.crit ? 14 : 4;
-      c.lineWidth = Math.max(4, size * 0.25);
-      c.strokeStyle = 'rgba(3,3,5,0.96)';
+      c.lineWidth = Math.max(4, size * 0.2);
+      c.strokeStyle = 'rgba(4, 8, 16, 0.96)';
       c.strokeText(p.text, p.x, p.y);
       c.shadowBlur = 0;
       c.fillStyle = col;

@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>MONOLITH BREAKER · 모노리스 브레이커</title>
 <meta name="description" content="거대한 하나를 부순다. 칼날로 가로질러 베고, 골드로 별을 켜고, 코어로 유물을 뽑는다 — MONOLITH BREAKER." />
-<meta name="theme-color" content="#07080b" />
+<meta name="theme-color" content="#070c16" />
 <meta property="og:title" content="MONOLITH BREAKER" />
 <meta property="og:description" content="거대한 하나를 부순다. 끝없이." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=IBM+Plex+Sans+KR:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@300;400;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./styles.css?v=20261203v4" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307080b'/%3E%3Cpath d='M32 8 L50 20 L46 52 L18 52 L14 20 Z' fill='%23293240' stroke='%23ffd98a' stroke-width='2'/%3E%3Cpath d='M32 16 L38 34 L34 46 L26 40 L28 28 Z' fill='none' stroke='%235fe6ff' stroke-width='1.6'/%3E%3C/svg%3E" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23070c16'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101d30' stroke='%2322f3ff' stroke-width='2'/%3E%3Cpath d='M10 42 L54 20' stroke='%23ffd166' stroke-width='2.4'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app">
@@ -20,58 +20,66 @@
     <canvas id="scene"></canvas>
   </main>
 
-  <!-- ══════════ 상단 HUD ══════════ -->
+  <!-- ══════════ 인게임 미니멀 HUD (좌 스탯 · 상단 체력바 · 우 리소스 · 하단 4무기) ══════════ -->
   <div id="hud" class="hidden" aria-live="polite">
-    <div class="hud-top">
-      <div class="cap round">
-        <span class="k">라운드</span>
-        <b id="roundNum">1</b>
-        <em id="tierTag">잔해 덩어리</em>
-        <span class="next-wall" id="nextWall"></span>
+    <!-- 상단 중앙 보스명 (20칸 분할 시안 체력바는 바로 아래 2D 오버레이에 정밀 정렬) -->
+    <div class="hud-boss-head">
+      <span class="bh-round">라운드 <b id="roundNum">1</b></span>
+      <span class="bh-sep">·</span>
+      <em id="tierTag">잔해 덩어리</em>
+      <span class="next-wall" id="nextWall"></span>
+    </div>
+
+    <!-- 좌측: 미니멀 수직 스탯 (배경 박스 없는 굵은 숫자 + 1px 헤어라인) -->
+    <aside class="hud-left">
+      <div class="stat-line power">
+        <span class="k">초당 피해</span>
+        <b id="dpsText">0</b>
       </div>
-      <div class="cap timer" id="timerCap">
+      <div class="stat-line timer" id="timerCap">
         <span class="k">남은 시간</span>
         <b id="timeText">12.0초</b>
         <span class="bar"><s id="timeBar"></s></span>
       </div>
-      <div class="cap power">
-        <span class="k">초당 피해</span>
-        <b id="dpsText">0</b>
+      <div class="combo-badge hidden" id="comboBadge">
+        <span class="k">연격</span>
+        <b id="comboNum">0</b>
       </div>
-      <div class="cap gold">
+    </aside>
+
+    <!-- 우측: 1px 시안/스틸 보더 직각 리소스 패널 -->
+    <aside class="hud-right">
+      <div class="res-box fever" id="feverWrap">
+        <span class="k" id="feverLabel">공명</span>
+        <b id="feverPct">0%</b>
+        <span class="res-bar"><s class="fever-fill" id="feverFill"></s></span>
+      </div>
+      <div class="res-box gold">
         <span class="k">골드</span>
         <b id="goldText">0</b>
       </div>
-      <div class="cap cores">
+      <div class="res-box cores">
         <span class="k">코어</span>
         <b id="coreText">0</b>
       </div>
-    </div>
-    <div class="fever" id="feverWrap">
-      <div class="fever-fill" id="feverFill"></div>
-      <span class="fever-label" id="feverLabel">공명</span>
-    </div>
-    <div class="combo-badge hidden" id="comboBadge">
-      <b id="comboNum">0</b><span>연격</span>
-    </div>
-    <div class="hud-bottom">
-      <div id="weaponBar" class="weapon-bar"></div>
-      <div class="hud-keys">
+      <div class="hud-keys-side">
         <span><b>Tab</b> 강화</span>
-        <i></i>
         <span><b>Esc</b> 멈춤</span>
-        <i></i>
         <span><b>M</b> 소리</span>
-        <i></i>
         <span><b>휠</b> 무기</span>
       </div>
+    </aside>
+
+    <!-- 하단 중앙: 1px 시안 테두리 4무기 슬롯 -->
+    <div class="hud-bottom">
+      <div id="weaponBar" class="weapon-bar"></div>
     </div>
   </div>
 
   <!-- ══════════ 타이틀 ══════════ -->
   <section id="title" class="overlay title">
     <div class="title-wrap">
-      <div class="kicker">하나를 부수는 게임</div>
+      <div class="kicker">초자연 오파츠 절단 프로젝트</div>
       <h1>MONOLITH<span>BREAKER</span></h1>
       <p class="tagline">거대한 하나를 가로질러 벤다.<br>벨수록 더 거대해진다.</p>
       <div class="title-actions">
@@ -92,9 +100,9 @@
   <!-- ══════════ 정산 ══════════ -->
   <section id="results" class="overlay results hidden">
     <div class="res-wrap">
-      <div class="res-k">결산</div>
+      <div class="res-k">작전 결산</div>
       <div class="res-round"><span>도달 라운드</span><b id="resRound">0</b></div>
-      <div class="res-best hidden" id="resBest">최고 기록 갱신!</div>
+      <div class="res-best hidden" id="resBest">최고 기록 갱신</div>
       <div class="res-reward"><i>❖</i><b id="resCores">0</b><span>코어 획득</span></div>
       <div class="res-spare" id="resSpare"></div>
       <div class="res-stats">
@@ -117,7 +125,7 @@
     <div class="lab-wrap">
       <header class="lab-head">
         <div class="lh-left">
-          <div class="lh-k">강화</div>
+          <div class="lh-k">시스템 개조</div>
           <h2>강화</h2>
         </div>
         <nav class="lab-tabs" id="labTabs"></nav>
@@ -140,7 +148,7 @@
     <div class="codex-wrap">
       <header class="codex-head">
         <div>
-          <div class="lh-k">도감</div>
+          <div class="lh-k">관측 기록</div>
           <h2>부순 것들</h2>
         </div>
         <div class="codex-sum" id="codexSum"></div>
@@ -153,7 +161,7 @@
   <!-- ══════════ 일시정지 ══════════ -->
   <section id="pause" class="overlay pause hidden">
     <div class="pause-wrap">
-      <div class="ph-k">멈춤</div>
+      <div class="ph-k">일시 정지</div>
       <h2>잠시 멈춤</h2>
       <div class="pause-actions">
         <button id="btnResume" class="big-btn"><span>계속</span><i>Esc</i></button>

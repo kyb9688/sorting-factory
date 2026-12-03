@@ -352,39 +352,48 @@ export function getTierTextures(THREE, shape) {
   ectx.fillRect(0, 0, S, S);
 
   if (shape === 'rock') {
-    // 1티어: 묵직한 현무암 + 은은한 광석 맥
+    // 1티어: 어두운 초자연 현무암 + 틈새에서 새어 나오는 시안/골드 오파츠 에너지 균열
     const aImg = actx.createImageData(S, S);
     const hImg = hctx.createImageData(S, S);
     const rImg = rctx.createImageData(S, S);
+    const eImg = ectx.createImageData(S, S);
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
         const u = x / S, v = y / S;
-        const nx = Math.cos(u * TAU) * 2.4, ny = Math.sin(u * TAU) * 2.4;
-        const nz = Math.cos(v * TAU) * 2.4, nw = Math.sin(v * TAU) * 2.4;
+        const nx = Math.cos(u * TAU) * 2.6, ny = Math.sin(u * TAU) * 2.6;
+        const nz = Math.cos(v * TAU) * 2.6, nw = Math.sin(v * TAU) * 2.6;
         const n1 = fbm3(nx + 4.1, ny + 7.2, nz + nw * 0.7 + 1.3, 4);
-        const n2 = fbm3(nx * 3.1 + 11.4, ny * 3.1 + 2.7, nz * 3.1 + 5.9, 3);
+        const n2 = fbm3(nx * 3.2 + 11.4, ny * 3.2 + 2.7, nz * 3.2 + 5.9, 3);
         const cr = Math.abs(fbm3(nx * 2.2 + 2.1, nz * 2.2 + 8.3, ny * 2.2, 3) - 0.5);
-        const vein = cr < 0.022 ? (1 - cr / 0.022) : 0;
-        const hVal = Math.max(0, Math.min(1, n1 * 0.65 + n2 * 0.35 - vein * 0.22));
+        const fissure = cr < 0.032 ? Math.pow(1 - cr / 0.032, 1.8) : 0;
+        const goldSpark = cr < 0.012 ? (1 - cr / 0.012) : 0;
+        const hVal = Math.max(0, Math.min(1, n1 * 0.65 + n2 * 0.35 - fissure * 0.45));
         const idx = (y * S + x) * 4;
-        const base = 44 + hVal * 58;
-        aImg.data[idx] = Math.min(255, base * 0.92 + vein * 42);
-        aImg.data[idx + 1] = Math.min(255, base * 0.98 + vein * 54);
-        aImg.data[idx + 2] = Math.min(255, base * 1.08 + vein * 68);
+        const base = 18 + hVal * 34;
+        aImg.data[idx] = Math.min(255, base * 0.85);
+        aImg.data[idx + 1] = Math.min(255, base * 1.02);
+        aImg.data[idx + 2] = Math.min(255, base * 1.24);
         aImg.data[idx + 3] = 255;
 
         const hv = (hVal * 255) | 0;
         hImg.data[idx] = hImg.data[idx + 1] = hImg.data[idx + 2] = hv;
         hImg.data[idx + 3] = 255;
 
-        const rv = ((0.95 - n2 * 0.18 - vein * 0.45) * 255) | 0;
-        rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = Math.max(50, Math.min(255, rv));
+        const rv = ((0.92 - n2 * 0.22 - fissure * 0.45) * 255) | 0;
+        rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = Math.max(45, Math.min(255, rv));
         rImg.data[idx + 3] = 255;
+
+        // 틈새 내부 발광: 시안(#22f3ff) 코어 + 미세 골드(#ffd166)
+        eImg.data[idx] = Math.min(255, (fissure * 34 + goldSpark * 220) | 0);
+        eImg.data[idx + 1] = Math.min(255, (fissure * 238 + goldSpark * 190) | 0);
+        eImg.data[idx + 2] = Math.min(255, (fissure * 255 + goldSpark * 60) | 0);
+        eImg.data[idx + 3] = 255;
       }
     }
     actx.putImageData(aImg, 0, 0);
     hctx.putImageData(hImg, 0, 0);
     rctx.putImageData(rImg, 0, 0);
+    ectx.putImageData(eImg, 0, 0);
   } else if (shape === 'vault') {
     // 2티어: 황동·강철 메탈릭 판재 + 리벳 + 용접 이음매
     actx.fillStyle = '#4e3518';
@@ -540,18 +549,18 @@ export function getTierTextures(THREE, shape) {
       rctx.stroke();
     }
   } else {
-    // 5티어(monolith): 심연의 공허 석주 + 4면 정중앙 불규칙 룬 새김
-    actx.fillStyle = '#171230';
+    // 5티어(monolith): 다크 슬레이트 오파츠 석주 + 4면 정중앙 시안/골드 에너지 균열 룬
+    actx.fillStyle = '#0f1828';
     actx.fillRect(0, 0, S, S);
     hctx.fillStyle = '#888888';
     hctx.fillRect(0, 0, S, S);
-    rctx.fillStyle = '#3c3c3c';
+    rctx.fillStyle = '#444444';
     rctx.fillRect(0, 0, S, S);
 
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 480; i++) {
       const x = Math.random() * S, y = Math.random() * S;
-      const w = 14 + Math.random() * 60, h = 2 + Math.random() * 6;
-      actx.fillStyle = Math.random() > 0.5 ? 'rgba(110,92,190,0.09)' : 'rgba(5,3,14,0.16)';
+      const w = 14 + Math.random() * 54, h = 2 + Math.random() * 6;
+      actx.fillStyle = Math.random() > 0.5 ? 'rgba(34,243,255,0.06)' : 'rgba(4,8,16,0.22)';
       actx.fillRect(x, y, w, h);
     }
 
@@ -563,24 +572,22 @@ export function getTierTextures(THREE, shape) {
       const fx = face * fw;
       const cx = fx + fw * 0.5;
 
-      // 면 가장자리 어두운 베벨
-      actx.strokeStyle = 'rgba(6,4,16,0.75)';
+      actx.strokeStyle = 'rgba(4,8,16,0.85)';
       actx.lineWidth = 5;
       actx.strokeRect(fx + 2, 2, fw - 4, S - 4);
 
-      // 정중앙 세로 룬 홈
       hctx.strokeStyle = '#101010';
-      hctx.lineWidth = 6;
-      hctx.beginPath(); hctx.moveTo(cx, S * 0.08); hctx.lineTo(cx, S * 0.92); hctx.stroke();
+      hctx.lineWidth = 7;
+      hctx.beginPath(); hctx.moveTo(cx, S * 0.07); hctx.lineTo(cx, S * 0.93); hctx.stroke();
 
-      ectx.strokeStyle = 'rgba(165,142,255,0.52)';
-      ectx.lineWidth = 7;
-      ectx.beginPath(); ectx.moveTo(cx, S * 0.08); ectx.lineTo(cx, S * 0.92); ectx.stroke();
-      ectx.strokeStyle = '#f2edff';
+      // 중심 에너지 균열 (시안 외곽 + 골드-화이트 코어)
+      ectx.strokeStyle = 'rgba(34,243,255,0.62)';
+      ectx.lineWidth = 9;
+      ectx.beginPath(); ectx.moveTo(cx, S * 0.07); ectx.lineTo(cx, S * 0.93); ectx.stroke();
+      ectx.strokeStyle = '#ffe9a8';
       ectx.lineWidth = 2.4;
       ectx.stroke();
 
-      // 불규칙 가로 룬 획
       for (let i = 0; i < RY.length; i++) {
         const y = S * RY[i];
         const hw = fw * RW[i] * 0.54;
@@ -588,11 +595,11 @@ export function getTierTextures(THREE, shape) {
         hctx.lineWidth = 4;
         hctx.beginPath(); hctx.moveTo(cx - hw + ox, y); hctx.lineTo(cx + hw + ox, y); hctx.stroke();
 
-        ectx.strokeStyle = 'rgba(186,164,255,0.68)';
-        ectx.lineWidth = 4.5;
+        ectx.strokeStyle = 'rgba(34,243,255,0.68)';
+        ectx.lineWidth = 4.2;
         ectx.beginPath(); ectx.moveTo(cx - hw + ox, y); ectx.lineTo(cx + hw + ox, y); ectx.stroke();
-        ectx.strokeStyle = '#ffffff';
-        ectx.lineWidth = 1.6;
+        ectx.strokeStyle = '#e8fcff';
+        ectx.lineWidth = 1.4;
         ectx.stroke();
       }
     }
@@ -630,19 +637,20 @@ export function buildBoss3D(THREE, tier, seed, rng) {
   const trackMat = (m) => { disposablesMat.push(m); materials.push(m); return m; };
 
   if (shape === 'rock') {
-    // ── 1티어: 잔해 덩어리 (Subdiv-2 다면 현무암 + 광석 결정 클러스터)
+    // ── 1티어: 잔해 덩어리 (어두운 현무암 오파츠 + 틈새 시안/골드 에너지 균열)
     const data = rockData(r, 2);
     const geo = trackGeo(dataToGeometry(THREE, data, true));
     const mat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#7f8c9a'),
+      color: new THREE.Color('#4d6078'),
       map: maps.map,
       normalMap: maps.normalMap,
-      normalScale: new THREE.Vector2(1.25, 1.25),
+      normalScale: new THREE.Vector2(1.35, 1.35),
       roughnessMap: maps.roughnessMap,
-      roughness: 0.92,
-      metalness: 0.14,
-      emissive: new THREE.Color('#281408'),
-      emissiveIntensity: 0.0,
+      roughness: 0.86,
+      metalness: 0.24,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveMap: maps.emissiveMap,
+      emissiveIntensity: 0.95,
       flatShading: true,
     }));
     hitMesh = new THREE.Mesh(geo, mat);
@@ -650,13 +658,13 @@ export function buildBoss3D(THREE, tier, seed, rng) {
     hitMesh.receiveShadow = true;
     group.add(hitMesh);
 
-    // 암석 속에 박힌 어두운 금속 광석 결정
+    // 암석 틈새에 박힌 시안 에너지 광석 결정
     const oreMat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#5a7288'),
-      roughness: 0.34,
-      metalness: 0.78,
-      emissive: new THREE.Color('#4278a8'),
-      emissiveIntensity: 0.18,
+      color: new THREE.Color('#1d3548'),
+      roughness: 0.28,
+      metalness: 0.82,
+      emissive: new THREE.Color('#22f3ff'),
+      emissiveIntensity: 0.72,
       flatShading: true,
     }));
     const oreGeo = trackGeo(new THREE.OctahedronGeometry(0.105, 0));
@@ -956,22 +964,22 @@ export function buildBoss3D(THREE, tier, seed, rng) {
       });
     }
   } else {
-    // ── 5티어: 공허 모노리스 (부유 룬 석주 + 4면 정중앙 불규칙 룬 + 궤도 파편 + 발치 결계)
+    // ── 5티어: 공허 모노리스 (초자연 오파츠 석주 + 4면 정중앙 시안/골드 룬 + 궤도 파편 + 시안 결계)
     const data = monolithData(r);
     const geo = trackGeo(dataToGeometry(THREE, data, true));
     const monoMat = trackMat(new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#221a42'),
+      color: new THREE.Color('#19253a'),
       map: maps.map,
       normalMap: maps.normalMap,
-      normalScale: new THREE.Vector2(1.15, 1.15),
+      normalScale: new THREE.Vector2(1.25, 1.25),
       roughnessMap: maps.roughnessMap,
-      roughness: 0.46,
-      metalness: 0.34,
-      clearcoat: 0.25,
-      clearcoatRoughness: 0.3,
-      emissive: new THREE.Color('#9578f5'),
+      roughness: 0.44,
+      metalness: 0.38,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.28,
+      emissive: new THREE.Color('#ffffff'),
       emissiveMap: maps.emissiveMap,
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 0.95,
       flatShading: true,
     }));
     hitMesh = new THREE.Mesh(geo, monoMat);
@@ -981,10 +989,10 @@ export function buildBoss3D(THREE, tier, seed, rng) {
 
     const apexGeo = trackGeo(new THREE.OctahedronGeometry(0.13, 0));
     const apexMat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#e8e0ff'),
-      emissive: new THREE.Color('#a890ff'),
-      emissiveIntensity: 1.25,
-      roughness: 0.14,
+      color: new THREE.Color('#e6fcff'),
+      emissive: new THREE.Color('#22f3ff'),
+      emissiveIntensity: 1.35,
+      roughness: 0.12,
     }));
     innerCore = new THREE.Mesh(apexGeo, apexMat);
     innerCore.position.set(0, 1.38, 0);
@@ -992,11 +1000,11 @@ export function buildBoss3D(THREE, tier, seed, rng) {
 
     const runeShardGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.26, 0.055));
     const runeShardMat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#3b2e6e'),
-      roughness: 0.26,
-      metalness: 0.65,
-      emissive: new THREE.Color('#b69eff'),
-      emissiveIntensity: 1.0,
+      color: new THREE.Color('#152236'),
+      roughness: 0.32,
+      metalness: 0.72,
+      emissive: new THREE.Color('#22f3ff'),
+      emissiveIntensity: 0.65,
     }));
     for (let i = 0; i < 7; i++) {
       const m = new THREE.Mesh(runeShardGeo, runeShardMat);
@@ -1009,9 +1017,9 @@ export function buildBoss3D(THREE, tier, seed, rng) {
 
     const footGrp = new THREE.Group();
     const fMat = trackMat(new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#bca8ff'),
+      color: new THREE.Color('#22f3ff'),
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.62,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,

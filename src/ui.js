@@ -41,7 +41,7 @@ export class UI {
       hud: $('hud'), roundNum: $('roundNum'), tierTag: $('tierTag'),
       timeText: $('timeText'), timeBar: $('timeBar'), timerCap: $('timerCap'),
       dpsText: $('dpsText'), goldText: $('goldText'), coreText: $('coreText'),
-      feverWrap: $('feverWrap'), feverFill: $('feverFill'), feverLabel: $('feverLabel'),
+      feverWrap: $('feverWrap'), feverFill: $('feverFill'), feverLabel: $('feverLabel'), feverPct: $('feverPct'),
       weaponBar: $('weaponBar'),
       title: $('title'), titleCores: $('titleCores'), titleRecord: $('titleRecord'),
       results: $('results'), resRound: $('resRound'), resCores: $('resCores'),
@@ -228,15 +228,24 @@ export class UI {
   // ───────────────────────────────────────────── HUD
   buildWeaponBar() {
     this.dom.weaponBar.innerHTML = '';
+    // 선형 SVG 무기 아이콘 (미니멀 라인 아트)
+    const ICONS = {
+      blade: '<svg viewBox="0 0 36 36"><path d="M7 29 L29 7 M22 7 L29 7 L29 14 M11 21 L15 25 M5 31 L11 25"/></svg>',
+      hammer: '<svg viewBox="0 0 36 36"><path d="M16 12 L24 4 L32 12 L24 20 Z M19 17 L7 29 M11 25 L14 28"/></svg>',
+      drill: '<svg viewBox="0 0 36 36"><path d="M6 30 L28 8 M20 6 L30 6 L30 16 M12 18 L18 24 M16 14 L22 20 M20 10 L26 16"/></svg>',
+      orbital: '<svg viewBox="0 0 36 36"><polygon points="18,4 21,15 32,18 21,21 18,32 15,21 4,18 15,15"/><circle cx="18" cy="18" r="3"/></svg>',
+    };
     const defs = [...WEAPON_ORDER, 'orbital'];
-    for (const id of defs) {
+    defs.forEach((id, idx) => {
       const isOrb = id === 'orbital';
       const w = isOrb ? ORBITAL : WEAPONS[id];
+      const keyNum = isOrb ? '4' : (w.key || String(idx + 1));
       const card = el('div', 'wcard');
       card.dataset.id = id;
       card.innerHTML = `
-        <div class="wc-top"><span class="key">${w.key || '—'}</span><span class="glyph">${w.glyph}</span><span class="name">${w.kr}</span></div>
-        <span class="en">${isOrb ? '주위를 돈다' : w.hint}</span>
+        <span class="key">${keyNum}</span>
+        <span class="w-icon">${ICONS[id] || ''}</span>
+        <div class="wc-top"><span class="name">${w.kr}</span><span class="en">${isOrb ? '자동 궤도' : w.hint}</span></div>
         <div class="lvl"></div>`;
       if (!isOrb) {
         card.addEventListener('click', () => {
@@ -246,7 +255,7 @@ export class UI {
       }
       this.dom.weaponBar.appendChild(card);
       this.weaponCards[id] = card;
-    }
+    });
   }
 
   syncWeaponBar() {
@@ -315,8 +324,10 @@ export class UI {
     const f = g.feverOn ? 100 : g.fever;
     this.dom.feverFill.style.width = f.toFixed(1) + '%';
     this.dom.feverWrap.classList.toggle('on', g.feverOn);
-    const feverTxt = g.feverOn ? '공명 폭주' : `공명 ${Math.round(f)}%`;
+    const feverTxt = g.feverOn ? '공명 폭주' : '공명';
+    const feverPctTxt = g.feverOn ? '폭주' : `${Math.round(f)}%`;
     if (this._feverTxt !== feverTxt) { this._feverTxt = feverTxt; this.dom.feverLabel.textContent = feverTxt; }
+    if (this.dom.feverPct && this._feverPct !== feverPctTxt) { this._feverPct = feverPctTxt; this.dom.feverPct.textContent = feverPctTxt; }
     // 연격은 5부터 화면에 — 숫자가 커질수록 한 번 튄다
     if (this.dom.comboBadge) {
       const show = g.combo >= 5;
@@ -455,10 +466,10 @@ export class UI {
     const inRun = g.mode === 'run' || g.mode === 'break';
     // 별자리는 네 계열로 나뉜다 — 색으로 '무엇을 올리는 별'인지 바로 읽히게
     const CATS = {
-      attack: { kr: '공격', color: '#ffb347' },
-      speed: { kr: '속도', color: '#5fe6ff' },
-      econ: { kr: '경제', color: '#8fe3a8' },
-      special: { kr: '특수', color: '#b8a6ff' },
+      attack: { kr: '공격', color: '#ffd166' },
+      speed: { kr: '속도', color: '#22f3ff' },
+      econ: { kr: '경제', color: '#70f0b4' },
+      special: { kr: '특수', color: '#9ab6ff' },
     };
     const catOf = (id) => (
       ['power', 'edge', 'weight', 'heat', 'mark'].includes(id) ? 'attack'
