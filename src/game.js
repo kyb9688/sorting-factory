@@ -9,15 +9,17 @@
 // · ADD-1: 스킬 버튼 클릭 없이 전투 중 좌클릭 드래그 문양만으로 즉시 스킬 발동!
 
 import {
-  BASE, TIERS, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
+  BASE, BALANCE, TIERS, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound,
-  STARS, STAR_BY_ID, starCost, starUnlocked,
+  STARS, STAR_BY_ID, starCost, starUnlocked, starBulkPlan,
   RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked, prestigeGain,
   TABS, tabState, targetMaxHp, bossValue, coreGain, runTimeMax,
-  isWallRound, tierForRound, chapterForRound, specialBossSpec,
-  loadSaveFrom, saveTo, clamp, freshMilestones, bossSilhouette,
-} from './config.js?v=20261203v7';
+  isWallRound, isAnyBarrier, tierForRound, chapterForRound, specialBossSpec,
+  loadSaveFrom, saveTo, clamp, safeNum, freshMilestones, bossSilhouette,
+  asymptoticCooldown, effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
+  effectiveKillTimeBonus, computeEffectiveDps,
+} from './config.js?v=20261203v9';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.042;
@@ -200,6 +202,7 @@ export class MonolithBreaker {
     this.sealCd = 1.4;
     this.bossSkillCd = 4.5;
     this.shieldRegenCd = 5.0;
+    this.autoCutterCd = 0;
     this.target = null;
     this.events = [];
     this.lastResult = null;
@@ -219,12 +222,20 @@ export class MonolithBreaker {
 
   resetStats() {
     const s = {
-      powerMul: 1, dmgMul: 1, slashCdMul: 1, iaiBonus: 0, edgeMul: 1, rangeMul: 1,
-      weakMax: 0, weakMult: BASE.weakMult, crit: BASE.crit, critMult: BASE.critMult,
-      runeMul: 1, runeCostReduce: 0, runeForceCrit: false,
-      overkillMul: 1, overkillSpeed: 1, extraStackChance: 0,
-      goldMul: 1, bossGoldMul: 1, coreMul: 1, startGold: 0,
-      timeLv: 0, timeBonus: 0, timePenalty: 0,
+      powerMul: 1, dmgMul: 1, prestigeDmgMul: 1,
+      hasteLv: 0, slashCdMul: 1, multiCut: 1,
+      iaiBonus: 0, edgeMul: 1, rangeMul: 1,
+      weakMax: 0, weakMult: BALANCE.weakMult,
+      crit: BALANCE.critBase, critMult: BALANCE.critMultBase,
+      stackK: BALANCE.stackKBase,
+      runeMul: 1, runeCdMul: 1, runeCostReduce: 0, runeForceCrit: false,
+      overkillRatio: BALANCE.overkillRatioBase,
+      overkillDecay: BALANCE.overkillDecayBase,
+      overkillSpeed: 1, extraStackChance: 0,
+      goldMul: 1, bossGoldMul: 1, coreMul: 1,
+      rebirthStartGold: 0, startSectorSkip: 0,
+      timeLv: 0, timeBonus: 0, timePenalty: 0, killTimeBonus: 0,
+      autoCutterLv: 0, last3sMul: 1,
       hpMul: 1, bossShieldMul: 1, afterFirstMul: 1, relicDiscount: 0,
       relicFlags: {},
     };
@@ -254,12 +265,24 @@ export class MonolithBreaker {
     return chapterForRound(this.round);
   }
 
+  // 3.3 점근선 쿨타임 공식: T_cd(n) = T_min + (T_base - T_min) / (1 + k * n)
   effectiveSlashCd() {
     const ch = this.currentChapter();
     const bgMul = this.activeTrial && this.activeTrial.gimmick.slashCdMul
       ? this.activeTrial.gimmick.slashCdMul
       : (ch.slashCdMul || 1);
-    return Math.max(BASE.slashCdMin, BASE.slashCd * this.stats.slashCdMul * bgMul);
+    const asym = asymptoticCooldown(this.stats.hasteLv || 0);
+    return Math.max(BALANCE.slashCdMin, safeNum(asym * this.stats.slashCdMul * bgMul, BALANCE.slashCdBase));
+  }
+
+  effectiveAutoCutterInterval() {
+    const lv = this.stats.autoCutterLv || 0;
+    if (lv <= 0) return Infinity;
+    return asymptoticCooldown(lv - 1, BALANCE.autoCutterBaseInterval, BALANCE.autoCutterMinInterval, BALANCE.autoCutterK);
+  }
+
+  effectiveDps() {
+    return computeEffectiveDps(this.stats, Math.max(2, this.slashStacks));
   }
 
   skillStackCost(skillId) {
@@ -269,7 +292,7 @@ export class MonolithBreaker {
     return Math.max(2, sk.cost + chAdd - (this.stats.runeCostReduce || 0));
   }
 
-  get power() { return BASE.power * this.stats.powerMul; }
+  get power() { return safeNum(BALANCE.basePower * this.stats.powerMul * this.stats.prestigeDmgMul, BALANCE.basePower); }
   get hpFrac() { return this.target ? clamp(this.target.hp / Math.max(1, this.target.maxHp), 0, 1) : 0; }
   get shieldFrac() { return this.target && this.target.maxShield > 0 ? clamp(this.target.shield / this.target.maxShield, 0, 1) : 0; }
   get timeFrac() { return clamp(this.timeLeft / Math.max(1, this.timeMax), 0, 1); }
@@ -297,10 +320,13 @@ export class MonolithBreaker {
 
     this.mode = 'run';
     this.paused = false;
-    this.round = 1;
+    // 환생 메타 가속: 시작 섹터 도약 (승급 해금 상한 이내)
+    const cap = maxUnlockedRound(this.save);
+    const startSec = Math.min(cap, 1 + Math.max(0, Math.floor(this.stats.startSectorSkip || 0)));
+    this.round = startSec;
     this.timeMax = runTimeMax(this.stats);
     this.timeLeft = this.timeMax;
-    this.bannerHold = BASE.bannerGrace; // P1-8: 배너 유예(첫 참격 시 즉시 해제)
+    this.bannerHold = BASE.bannerGrace;
     this.freezeT = 0;
     this.runTime = 0;
     this.damage = 0;
@@ -318,8 +344,9 @@ export class MonolithBreaker {
     this.endHold = 0;
 
     this.slashCd = 0;
-    this.slashStacks = 2; // P1-1: 런 시작 시 초기 스택 2 지급 (첫 런에서도 1회 베기로 ☆ 발동 가능!)
+    this.slashStacks = BALANCE.startStacks;
     this.slashHitCounter = 0;
+    this.autoCutterCd = this.stats.autoCutterLv > 0 ? this.effectiveAutoCutterInterval() * 0.5 : 0;
     this.armedSkill = null;
     this.skillCd = { star: 0, lightning: 0, cross: 0, circle: 0 };
     this.gesturePts = [];
@@ -332,9 +359,9 @@ export class MonolithBreaker {
     this.lastResult = null;
     this.events = [];
 
-    this.spawnTarget(1);
+    this.spawnTarget(startSec);
     this.refreshTabs(true);
-    this.events.push({ type: 'runStart', round: 1, chapter: this.currentChapter() });
+    this.events.push({ type: 'runStart', round: startSec, chapter: this.currentChapter() });
   }
 
   // P2-11: 순차 승급 시련 검증 (prevTrial 클리어 필수) + P0-3 / P2-13: TRIALS[].hp 직접 사용
@@ -503,14 +530,14 @@ export class MonolithBreaker {
 
     if (isOuterEdge) {
       kind = 'edge';
-      mult = BASE.edgeMult * this.stats.edgeMul * chEdge;
+      mult = BALANCE.edgeMult * this.stats.edgeMul * chEdge;
     } else if (c.through && c.frac >= 0.45) {
       kind = 'iai';
-      mult = BASE.iaiMult + (this.stats.iaiBonus || 0);
+      mult = Math.min(BALANCE.iaiMultCap, BALANCE.iaiMult + (this.stats.iaiBonus || 0));
       forceCrit = true;
     } else {
       kind = 'slash';
-      mult = 0.85 + Math.min(0.45, c.frac * 0.4);
+      mult = BALANCE.normalMult + Math.min(0.35, c.frac * 0.3);
     }
 
     let dmg = this.power * mult;
@@ -526,11 +553,19 @@ export class MonolithBreaker {
       this.events.push({ type: 'tutorialRune' });
     }
 
-    const dealt = this.applyDamage(dmg, {
-      source: 'slash', kind, heavy: kind === 'iai', forceCrit,
-      x: c.mx, y: c.my, x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
-      seal: !!seal, edge: kind === 'edge',
-    });
+    // 3.2 N_hit 다중 위상 절단 버킷: 코어 노드로 1회 참격당 2~4타격 발동!
+    const nHits = Math.max(1, Math.floor(this.stats.multiCut || 1));
+    let dealt = 0;
+    for (let h = 0; h < nHits; h++) {
+      if (!this.target || this.target.broken) break;
+      dealt += this.applyDamage(dmg, {
+        source: 'slash', kind, heavy: kind === 'iai' && h === 0, forceCrit,
+        x: c.mx + (h > 0 ? (this.rng() - 0.5) * 44 : 0),
+        y: c.my + (h > 0 ? (this.rng() - 0.5) * 44 : 0),
+        x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
+        seal: !!seal && h === 0, edge: kind === 'edge',
+      });
+    }
 
     this.events.push({
       type: 'cut', kind, x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
@@ -637,7 +672,7 @@ export class MonolithBreaker {
 
     this.bannerHold = 0;
     this.slashStacks -= cost;
-    this.skillCd[skillId] = sk.cd;
+    this.skillCd[skillId] = safeNum(sk.cd * (this.stats.runeCdMul || 1), sk.cd);
     this.runeCasts++;
     this.hitstop = Math.max(this.hitstop, 0.085);
 
@@ -654,7 +689,7 @@ export class MonolithBreaker {
     this.events.push({ type: 'runeSkill', skillId, pts, x: this.cx, y: this.cy, color: sk.color });
 
     if (skillId === 'star') {
-      this.freezeT = Math.max(this.freezeT, 2.2);
+      this.freezeT = Math.max(this.freezeT, 1.6);
       totalDealt = this.applyDamage(baseDmg, {
         source: 'rune', skillId, heavy: true, forceCrit, shieldMul: 1.5,
         x: this.cx, y: this.cy,
@@ -753,19 +788,23 @@ export class MonolithBreaker {
     return baseDmg * this.stats.weakMult;
   }
 
-  // ─────────────────────────────────────────────────────────── 3. 피해 적용 + P0-1 오버킬 이월(final:true)
+  // ─────────────────────────────────────────────────────────── 3. 피해 적용 (독립 곱연산 버킷 + NaN 가드)
   applyDamage(raw, opts = {}) {
     if (this.mode !== 'run' || !this.target || this.target.broken) return 0;
-    if (!(raw > 0)) return 0;
+    const rawSafe = safeNum(raw, 0);
+    if (!(rawSafe > 0)) return 0;
 
     const t = this.target;
     const flags = this.stats.relicFlags || {};
-    // P0-1 핵심 수정: 오버킬 이월 피해(opts.final)에는 dmgMul/last3s/crit을 절대 재적용하지 않음!
-    let dmg = opts.final ? raw : raw * this.stats.dmgMul;
+    // P0-1 핵심: 오버킬 이월 피해(opts.final)에는 dmgMul/M_crit/M_stack/last3s를 절대 재적용하지 않음!
+    let dmg = opts.final ? rawSafe : rawSafe * safeNum(this.stats.dmgMul, 1);
     let crit = false;
 
     if (!opts.final) {
-      const last3 = !!(flags.last3sMul && this.timeLeft <= 3.0);
+      // M_stack 독립 곱연산 버킷 (소프트캡 2.8배)
+      dmg *= effectiveStackMul(this.slashStacks, this.stats.stackK);
+
+      const last3On = this.timeLeft <= 3.0 && (this.stats.last3sMul > 1 || !!flags.last3sMul);
       if (!opts.proc && !opts.overkill) {
         if (this.nextFirstStrike && flags.firstStrikeMul) {
           this.nextFirstStrike = false;
@@ -775,15 +814,18 @@ export class MonolithBreaker {
           dmg *= this.stats.afterFirstMul;
         }
       }
-      const critChance = clamp(this.stats.crit + (last3 ? 1 : 0), 0, 1);
-      crit = !!opts.forceCrit || (!opts.noCrit && this.rng() < critChance);
+      // M_crit 독립 곱연산 버킷 (100% 초과 치명 확률 → 치명타 배율로 자동 전환!)
+      const critSpec = effectiveCritSpec(this.stats.crit, this.stats.critMult);
+      crit = !!opts.forceCrit || (!opts.noCrit && this.rng() < critSpec.chance);
       if (crit) {
-        dmg *= this.stats.critMult;
+        dmg *= critSpec.mult;
         this.crits++;
       }
-      if (last3) dmg *= flags.last3sMul;
+      if (last3On) {
+        dmg *= safeNum(this.stats.last3sMul, 1) * safeNum(flags.last3sMul, 1);
+      }
     }
-    dmg = Math.max(1, Math.round(dmg));
+    dmg = Math.max(1, Math.round(safeNum(dmg, 1)));
 
     let rem = dmg;
     let shieldDealt = 0;
@@ -811,11 +853,11 @@ export class MonolithBreaker {
     this.damage += real;
     this.hits += 1;
 
-    let gold = (hpDealt / Math.max(1, t.maxHp)) * t.value * this.stats.goldMul;
+    let gold = safeNum((hpDealt / Math.max(1, t.maxHp)) * t.value * this.stats.goldMul, 0);
     if (opts.overkill && flags.overkillGold) gold *= 1 + flags.overkillGold;
-    this.gold += gold;
+    this.gold = safeNum(this.gold + gold, this.gold);
     this.save.gold = Math.floor(this.gold);
-    this.goldBank += gold;
+    this.goldBank = safeNum(this.goldBank + gold, this.goldBank);
 
     t.flash = Math.min(1, t.flash + (opts.heavy ? 1 : 0.55));
     t.recoil = Math.min(1.4, t.recoil + (opts.heavy ? 0.95 : 0.35));
@@ -897,13 +939,23 @@ export class MonolithBreaker {
       return;
     }
 
-    const wallMul = t.wall ? 2.0 : 1.0;
-    const cores = coreGain(t.round, this.stats.coreMul * wallMul);
-    this.coresBank += cores;
-    this.save.cores += cores;
-    this.save.totalCores += cores;
+    // 3.5 파괴 시 잔여 시간 연장 (+t_kill, 소프트캡 적용)
+    const killTimeAdd = effectiveKillTimeBonus(this.stats.killTimeBonus || 0);
+    if (killTimeAdd > 0) {
+      this.timeLeft = Math.min(this.timeMax, safeNum(this.timeLeft + killTimeAdd, this.timeLeft));
+    }
+
+    const firstPeak = t.round > (this.save.best.round || 0);
+    const chainNow = (opts.chain || 0) + 1;
+    const cores = coreGain(t.round, this.stats.coreMul, {
+      firstPeak,
+      overkillChain: opts.overkill ? chainNow : 0,
+    });
+    this.coresBank = safeNum(this.coresBank + cores, this.coresBank);
+    this.save.cores = safeNum((this.save.cores || 0) + cores, this.save.cores || 0);
+    this.save.totalCores = safeNum((this.save.totalCores || 0) + cores, this.save.totalCores || 0);
     this.recordRoundPeak(t.round);
-    this.events.push({ type: 'core', amount: cores, round: t.round, wall: t.wall });
+    this.events.push({ type: 'core', amount: cores, round: t.round, wall: isAnyBarrier(t.round) });
 
     // 3-C 승급 시련 상한 라운드 돌파 시 결산에 시련 개방 안내 & 바로가기 버튼 전달 (P1-7)
     const cap = maxUnlockedRound(this.save);
@@ -920,12 +972,13 @@ export class MonolithBreaker {
       return;
     }
 
-    // P0-1 / P1-2: 오버킬 이월 (최대 5연쇄 & 다음 보스 최대 HP의 200% 상한, dmgMul 재적용 금지!)
+    // 3.5 감쇠형 오버킬 이월: D_carry = (D_hit - HP_remain) * p_overkill * (d_decay ^ c)
     const chain = (opts.chain || 0) + 1;
-    if (excessRaw >= 1 && chain <= BASE.overkillMaxChain) {
-      const nextHpCap = Math.round(targetMaxHp(t.round + 1) * (this.stats.hpMul || 1) * BASE.overkillCarryCap);
-      const boosted = opts.overkill ? excessRaw : Math.round(excessRaw * this.stats.overkillMul);
-      const carried = Math.min(boosted, nextHpCap);
+    const nextMaxHp = Math.round(targetMaxHp(t.round + 1) * (this.stats.hpMul || 1));
+    const carried = chain <= BALANCE.overkillMaxChain
+      ? overkillCarryDamage(excessRaw, this.stats.overkillRatio, this.stats.overkillDecay, chain - 1, nextMaxHp)
+      : 0;
+    if (carried >= 1) {
       this.overkill = { rem: carried, chain, ...cutCoords };
       if (chain > this.runMaxOverkill) this.runMaxOverkill = chain;
       if (chain > (this.save.best.overkill || 0)) this.save.best.overkill = chain;
@@ -933,8 +986,8 @@ export class MonolithBreaker {
       this.breakHold = clamp(BASE.overkillHold / (this.stats.overkillSpeed || 1), 0.08, 0.13);
     } else {
       this.overkill = null;
-      this.breakHold = t.wall ? 0.56 : BASE.breakHold;
-      this.hitstop = Math.max(this.hitstop, t.wall ? 0.09 : 0.055);
+      this.breakHold = t.wall ? 0.52 : BASE.breakHold;
+      this.hitstop = Math.max(this.hitstop, t.wall ? 0.085 : 0.05);
     }
 
     this.mode = 'break';
@@ -1033,6 +1086,26 @@ export class MonolithBreaker {
           const add = Math.round(this.target.maxHp * ch.shieldRegen);
           this.target.shield = Math.min(Math.round(this.target.maxHp * 0.25), this.target.shield + add);
           this.target.maxShield = Math.max(this.target.maxShield, this.target.shield);
+        }
+      }
+
+      // 2.3 불편함 해소(Friction -> Automation): 에너지 코어 자동 보조 절단기!
+      if (this.stats.autoCutterLv > 0 && this.target.hp > 0 && !this.target.broken) {
+        this.autoCutterCd -= dt;
+        if (this.autoCutterCd <= 0) {
+          this.autoCutterCd = this.effectiveAutoCutterInterval();
+          const ang = (this.rng() - 0.5) * 1.4;
+          const rad = Math.max(this.shape.rx, this.shape.ry) * 1.45;
+          const x1 = this.cx - Math.cos(ang) * rad, y1 = this.cy - Math.sin(ang) * rad;
+          const x2 = this.cx + Math.cos(ang) * rad, y2 = this.cy + Math.sin(ang) * rad;
+          const autoMult = Math.min(BALANCE.iaiMultCap, BALANCE.iaiMult + (this.stats.iaiBonus || 0)) * 0.85;
+          this.addSlashStack(1);
+          const dealt = this.applyDamage(this.power * autoMult, {
+            source: 'auto', kind: 'iai', heavy: false, forceCrit: false,
+            x: this.cx, y: this.cy, x1, y1, x2, y2,
+          });
+          this.events.push({ type: 'proc', kind: 'afterimage', x: this.cx, y: this.cy });
+          this.events.push({ type: 'cut', kind: 'slash', x1, y1, x2, y2, mx: this.cx, my: this.cy, frac: 0.9, dmg: dealt });
         }
       }
 
@@ -1136,23 +1209,56 @@ export class MonolithBreaker {
     return this.lastResult;
   }
 
-  // ─────────────────────────────────────────────────────────── 기본 강화 (전 모드 즉시 구매)
+  // ─────────────────────────────────────────────────────────── 기본 강화 + 코어 규칙변경 (3중 재화 + O(1) 다중 구매)
   starLevel(id) { return (this.stars && this.stars[id]) || 0; }
   starNextCost(id) { const n = STAR_BY_ID[id]; return n ? starCost(n, this.starLevel(id)) : Infinity; }
   starUnlocked(id) { const n = STAR_BY_ID[id]; return !!n && starUnlocked(n, this.stars); }
-  canBuyStar(id) {
-    const n = STAR_BY_ID[id];
-    if (!n || !starUnlocked(n, this.stars)) return false;
-    const lv = this.starLevel(id);
-    return lv < n.max && this.gold >= starCost(n, lv);
+  starBudget(node) {
+    if (!node) return 0;
+    return node.currency === 'cores' ? safeNum(this.save.cores, 0) : safeNum(this.gold, 0);
   }
-  buyStar(id) {
-    if (!this.canBuyStar(id)) return false;
+  getBuyMode() { return ['x1', 'x10', 'max'].includes(this.save.buyMode) ? this.save.buyMode : 'x1'; }
+  setBuyMode(mode) {
+    if (!['x1', 'x10', 'max'].includes(mode)) return;
+    this.save.buyMode = mode;
+    this.saveGame();
+  }
+  /** 단일 진실 공급원: UI 툴팁과 실제 구매가 동일한 O(1) starBulkPlan 사용 */
+  starBuyPreview(id, mode = null) {
     const n = STAR_BY_ID[id];
     const lv = this.starLevel(id);
-    this.gold -= starCost(n, lv);
-    this.stars[id] = lv + 1;
-    this.save.gold = Math.floor(this.gold);
+    if (!n) return { count: 0, cost: 0, nextLevel: lv, canBuy: false, currency: 'gold' };
+    const m = mode || this.getBuyMode();
+    const budget = this.starBudget(n);
+    const plan = starBulkPlan(n, lv, budget, m);
+    const unlocked = starUnlocked(n, this.stars);
+    const canBuy = unlocked && lv < n.max && plan.count > 0 && budget >= plan.cost;
+    return {
+      ...plan,
+      currency: n.currency || 'gold',
+      unlocked,
+      isMax: lv >= n.max,
+      canBuy,
+      curEffect: n.effect(lv),
+      nextEffect: n.effect(Math.min(n.max, plan.nextLevel)),
+    };
+  }
+  canBuyStar(id, mode = 'x1') {
+    return this.starBuyPreview(id, mode).canBuy;
+  }
+  buyStar(id, mode = 'x1') {
+    const n = STAR_BY_ID[id];
+    if (!n) return false;
+    const prev = this.starBuyPreview(id, mode);
+    if (!prev.canBuy || prev.count <= 0) return false;
+    const lv = this.starLevel(id);
+    if (n.currency === 'cores') {
+      this.save.cores = Math.max(0, safeNum(this.save.cores - prev.cost, 0));
+    } else {
+      this.gold = Math.max(0, safeNum(this.gold - prev.cost, 0));
+      this.save.gold = Math.floor(this.gold);
+    }
+    this.stars[id] = Math.min(n.max, lv + prev.count);
     this.save.stars = { ...this.stars };
     const prevMax = this.timeMax;
     this.resetStats();
@@ -1160,7 +1266,7 @@ export class MonolithBreaker {
       this.timeLeft = Math.min(this.timeMax, this.timeLeft + (this.timeMax - prevMax));
     }
     this.saveGame();
-    this.events.push({ type: 'starBuy', id, lv: lv + 1 });
+    this.events.push({ type: 'starBuy', id, lv: this.stars[id], bought: prev.count, currency: n.currency || 'gold' });
     return true;
   }
 
@@ -1262,11 +1368,16 @@ export class MonolithBreaker {
     // P0-4 핵심: 이번 사이클 최고 라운드를 0으로 리셋 → 같은 기록으로 중복 환생 파밍 원천 차단!
     this.save.cycleBestRound = 0;
 
-    // P0-5 핵심: 런/결산 상태를 타이틀·1R로 완전히 정리 (타이머 > 최대치, 유령 결산 차단)
-    this.stars = {};
-    this.save.stars = {};
+    // P0-5 + 3.4 3중 재화 분리: 가공 자금 노드만 초기화하고, 에너지 코어 규칙변경 노드는 영구 보존!
+    const keptCoreStars = {};
+    for (const [id, lv] of Object.entries(this.stars)) {
+      const node = STAR_BY_ID[id];
+      if (node && node.currency === 'cores' && lv > 0) keptCoreStars[id] = lv;
+    }
+    this.stars = keptCoreStars;
+    this.save.stars = { ...keptCoreStars };
     this.resetStats();
-    this.gold = this.stats.startGold || 0;
+    this.gold = safeNum(this.stats.rebirthStartGold, 0);
     this.save.gold = Math.floor(this.gold);
     this.mode = 'title';
     this.paused = false;

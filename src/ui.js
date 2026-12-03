@@ -12,7 +12,7 @@ import {
   relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   TABS, tabState, tierForRound, runTimeMax, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261203v7';
+} from './config.js?v=20261203v9';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -126,10 +126,19 @@ export class UI {
     });
 
     this.dom.labBody.addEventListener('click', (e) => {
+      const bm = e.target.closest('.buy-mode-btn');
+      if (bm && this.tab === 'stars') {
+        this.game.setBuyMode(bm.dataset.mode);
+        this.audio.ui();
+        this.renderLab();
+        return;
+      }
+
       const tNode = e.target.closest('.tree-node');
       if (tNode && this.tab === 'stars') {
         const id = tNode.dataset.id;
-        if (this.game.buyStar(id)) {
+        const mode = this.game.getBuyMode();
+        if (this.game.buyStar(id, mode)) {
           this.audio.buy();
           this.renderLab();
           this.syncHud();
@@ -581,9 +590,10 @@ export class UI {
     else this.renderTrials();
   }
 
-  // ── 1) 연결형 노드 스킬트리 (P2-3: 굵은 연결선 · 브랜치 띠 · 134px 확대 노드)
+  // ── 1) 해체 기술 회로 (3중 재화 분리 · O(1) x1/x10/MAX 다중구매 · 단일 진실 공급원 툴팁)
   renderSkillTree() {
     const g = this.game;
+    const mode = g.getBuyMode();
     let buyable = 0;
 
     const lines = STARS.filter((n) => n.req && STAR_BY_ID[n.req.id]).map((n) => {
@@ -596,46 +606,60 @@ export class UI {
 
     const nodes = STARS.map((n) => {
       const lv = g.starLevel(n.id);
-      const maxed = lv >= n.max;
-      const unlocked = starUnlocked(n, g.stars);
-      const cost = starCost(n, lv);
-      const canBuy = unlocked && !maxed && g.gold >= cost;
-      if (canBuy) buyable++;
-      const cls = maxed ? 'max' : !unlocked ? 'locked' : canBuy ? 'can-buy' : 'poor';
+      const prev = g.starBuyPreview(n.id, mode);
+      const isCore = prev.currency === 'cores';
+      const currLbl = isCore ? '코어' : '자금';
+      if (prev.canBuy) buyable++;
+      const cls = prev.isMax ? 'max' : !prev.unlocked ? 'locked' : prev.canBuy ? 'can-buy' : 'poor';
       const reqTxt = starReqText(n);
-      const nextLv = Math.min(n.max, lv + 1);
+      const showQty = prev.count > 1 ? ` (+${prev.count})` : '';
 
-      const tip = !unlocked
-        ? `<div class="t-name">🔒 ${n.kr}</div>
-           <div class="t-role">${n.role}</div>
+      const tip = !prev.unlocked
+        ? `<div class="t-name">잠김 · ${n.kr}</div>
+           <div class="t-role">[${n.bucket} · ${currLbl}] ${n.role}</div>
            <div class="t-cost no">해금 조건 · ${reqTxt}</div>
            <div class="t-next">Lv.1 효과 · ${n.effect(1)}</div>`
-        : `<div class="t-name">${n.kr} <span style="font-size:13px;color:var(--faint)">Lv.${lv}/${n.max}</span></div>
-           <div class="t-role">${n.role}</div>
-           <div class="t-now">현재 · ${lv > 0 ? n.effect(lv) : '미강화'}</div>
-           ${maxed ? '<div class="t-max">최대 레벨 달성</div>' : `<div class="t-next">다음 · ${n.effect(nextLv)}</div>
-             <div class="t-cost ${canBuy ? '' : 'no'}">비용 · ${fmt(cost)} 골드${canBuy ? ' (클릭 즉시 강화)' : ' · 골드 부족'}</div>`}`;
+        : `<div class="t-name">${n.kr} <span style="font-size:12.5px;color:var(--faint)">Lv.${lv}/${n.max}</span></div>
+           <div class="t-role">[버킷: ${n.bucket} · ${currLbl}] ${n.role}</div>
+           <div class="t-now">현재 · ${lv > 0 ? prev.curEffect : '미강화'}</div>
+           ${prev.isMax
+             ? '<div class="t-max">최대 레벨 달성 (MAX)</div>'
+             : `<div class="t-next">다음 (+${prev.previewCount || prev.count || 1}Lv) · ${prev.curEffect} → ${prev.nextEffect}</div>
+                <div class="t-cost ${prev.canBuy ? '' : 'no'}">비용 · ${fmt(prev.cost)} ${currLbl}${prev.canBuy ? ` (클릭 즉시 +${prev.count}Lv)` : ` · ${currLbl} 부족`}</div>`}`;
 
-      return `<button class="tree-node ${cls}" data-id="${n.id}" style="left:${n.x}%;top:${n.y}%" data-tip="${escapeAttr(tip)}">
-        ${canBuy ? '<span class="tn-dot"></span>' : ''}
-        <span class="tn-glyph">${unlocked ? n.glyph : '🔒'}</span>
+      return `<button class="tree-node ${cls} ${isCore ? 'core-node' : ''}" data-id="${n.id}" style="left:${n.x}%;top:${n.y}%" data-tip="${escapeAttr(tip)}">
+        ${prev.canBuy ? '<span class="tn-dot"></span>' : ''}
+        ${isCore ? '<span class="tn-curr">코어</span>' : ''}
+        <span class="tn-glyph">${prev.unlocked ? n.glyph : '🔒'}</span>
         <b class="tn-name">${n.kr}</b>
         <span class="tn-lv">${lv}/${n.max}</span>
-        <span class="tn-cost">${maxed ? 'MAX' : !unlocked ? '잠김' : fmt(cost)}</span>
+        <span class="tn-cost">${prev.isMax ? 'MAX' : !prev.unlocked ? '잠김' : `${fmt(prev.cost)}${showQty}`}</span>
       </button>`;
     }).join('');
 
-    this.dom.labHint.textContent = `참격 쿨타임 ${g.effectiveSlashCd().toFixed(2)}초 · 제한시간 ${runTimeMax(g.stats).toFixed(1)}초 · 지금 강화 가능 ${buyable}개`;
+    const dps = g.effectiveDps();
+    this.dom.labHint.textContent = `유효 DPS ${fmt(dps.dps)} · 쿨 ${dps.tCd.toFixed(2)}초 · 회당 ${dps.nHit}타 · 시간 ${runTimeMax(g.stats).toFixed(1)}초 · 구매 가능 ${buyable}개`;
     this.dom.labBody.innerHTML = `
-      <div class="tree-stage">
-        <div class="tree-bands">
-          <div class="tb-col" style="left:4%;width:21%"><span>속도 · 쿨타임 축</span></div>
-          <div class="tb-col" style="left:27%;width:21%"><span>일섬 · 오버킬 축</span></div>
-          <div class="tb-col" style="left:52%;width:21%"><span>약점 · 치명 · 문양 축</span></div>
-          <div class="tb-col" style="left:75%;width:21%"><span>시간 · 골드 축</span></div>
+      <div class="tree-wrap">
+        <div class="tree-toolbar">
+          <span class="tt-legend"><b>가공 자금</b> 기본 수치 · <em class="c-core">에너지 코어</em> 규칙 변경 · 자동화</span>
+          <div class="buy-mode-group" role="group" aria-label="다중 구매 수량">
+            <span class="bm-lbl">구매 배수</span>
+            <button class="buy-mode-btn ${mode === 'x1' ? 'on' : ''}" data-mode="x1">x1</button>
+            <button class="buy-mode-btn ${mode === 'x10' ? 'on' : ''}" data-mode="x10">x10</button>
+            <button class="buy-mode-btn ${mode === 'max' ? 'on' : ''}" data-mode="max">MAX</button>
+          </div>
         </div>
-        <svg class="tree-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
-        ${nodes}
+        <div class="tree-stage">
+          <div class="tree-bands">
+            <div class="tb-col" style="left:4%;width:21%"><span>속도 · 점근쿨 · 다중절단</span></div>
+            <div class="tb-col" style="left:27%;width:21%"><span>일섬 · 오버킬 · 자동절단</span></div>
+            <div class="tb-col" style="left:52%;width:21%"><span>약점 · 치명 · 문양 공명</span></div>
+            <div class="tb-col" style="left:75%;width:21%"><span>제한시간 · 자금 · 시간환원</span></div>
+          </div>
+          <svg class="tree-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
+          ${nodes}
+        </div>
       </div>`;
   }
 
