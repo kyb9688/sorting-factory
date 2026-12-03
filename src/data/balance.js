@@ -4,8 +4,8 @@
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261203v10';
-export const VERSION = '8.1.0';
+export const CACHE = '20261203v11';
+export const VERSION = '8.2.0';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
 export const BALANCE = {
@@ -32,8 +32,16 @@ export const BALANCE = {
   // 4) 기본 전투 스탯 & 독립 곱연산 버킷 파라미터
   basePower: 18,             // D_base 초기 절단력 (1판 3타에 섹터 1 해체)
   slashCdBase: 1.0,          // T_base (초)
-  slashCdMin: 0.14,          // T_min 점근 하한선 (초)
+  slashCdMin: 0.22,          // T_min 점근 하한선 (0.20s ~ 0.25s, 빠른 베기 손맛 유지)
   slashCdK: 0.28,            // 점근 감소 계수 k (T_cd = T_min + (T_base - T_min) / (1 + k*n))
+  runeGcdBase: 2.0,          // 패턴 공통 글로벌 쿨다운(GCD) 기본 (초)
+  runeGcdMin: 1.6,           // 패턴 공통 GCD 하한선 고정 (1.5s ~ 2.0s, 연속 패턴 도배 방지)
+  runeGcdK: 0.18,            // 패턴 공통 GCD 점근 계수
+  runeCdK: 0.22,             // 패턴 개별 쿨타임 점근 감소 계수 (개별 하한 4.0~8.0s)
+  synergyMaxStacks: 10,      // 참격 -> 패턴 예열 최대 스택
+  synergyDmgPerStack: 0.10,  // 예열 스택당 다음 패턴 피해 +10% (최대 +100%)
+  synergyCdReduceSlash: 0.25,// 일반 참격 적중 시 패턴 잔여 쿨 -0.25초
+  synergyCdReduceIai: 0.60,  // 중심 일섬 적중 시 패턴 잔여 쿨 -0.60초 (+예열 2스택)
   edgeMult: 0.45,            // M_precision 외곽 스침 (0.4 ~ 0.6)
   normalMult: 1.0,           // M_precision 일반 참격
   iaiMult: 1.60,             // M_precision 중심 일섬 기본 (1.5 ~ 3.0)
@@ -78,8 +86,10 @@ export const BALANCE = {
   relicSlotMaxBuys: 3,
   relicSlotBaseCost: 35,
   relicSlotGrowth: 2.1,
-  breakHold: 0.38,
-  overkillHold: 0.095,
+  breakHold: 0.36,
+  overkillHold: 0.10,        // 연쇄 파괴 큐 순차 간격 (80ms ~ 120ms)
+  overkillStepInterval: 0.10,
+  inputBufferTtl: 1.4,       // 섹터 전환/연쇄 중 패턴 입력 버퍼 유지 시간 (초)
   endHold: 0.65,
   sealLife: 3.6,
   minStroke: 36,
@@ -113,6 +123,22 @@ export function asymptoticCooldown(level, tBase = BALANCE.slashCdBase, tMin = BA
   const n = Math.max(0, safeNum(level, 0));
   const val = tMin + (tBase - tMin) / (1 + Math.max(0, k) * n);
   return clamp(val, tMin, Math.max(tBase, tMin));
+}
+
+/** 패턴 개별 쿨타임 (점근선 하한 4.0~8.0s 엄격 보장) */
+export function effectivePatternCooldown(cdBase, cdMin, cdLv = 0, cdMul = 1) {
+  const base = Math.max(cdMin, safeNum(cdBase, 5.5));
+  const minCap = Math.max(4.0, safeNum(cdMin, 4.0));
+  const asym = asymptoticCooldown(cdLv, base, minCap, BALANCE.runeCdK);
+  return Math.max(minCap, safeNum(asym * safeNum(cdMul, 1), base));
+}
+
+/** 패턴 공통 글로벌 쿨다운(GCD) (1.6s ~ 2.0s 엄격 고정) */
+export function effectivePatternGcd(cdLv = 0) {
+  return Math.max(
+    BALANCE.runeGcdMin,
+    asymptoticCooldown(cdLv, BALANCE.runeGcdBase, BALANCE.runeGcdMin, BALANCE.runeGcdK),
+  );
 }
 
 /** 소프트캡 감쇠 공식: v <= v_cap ? v : v_cap * (v / v_cap)^alpha */

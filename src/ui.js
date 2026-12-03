@@ -11,8 +11,8 @@ import {
   relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   TABS, tabState, tierForRound, runTimeMax, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261203v10';
-import { svgIcon } from './icons.js?v=20261203v10';
+} from './config.js?v=20261203v11';
+import { svgIcon, patternEmblemSvg } from './icons.js?v=20261203v11';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -40,6 +40,7 @@ export class UI {
     this.labFrom = 'title';
     this.tab = 'stars';
     this.bannerT = 0;
+    this.trialToastT = 0;
     this.toastT = 0;
     this.bigToastT = 0;
     this.lastMode = '';
@@ -54,7 +55,7 @@ export class UI {
       bossHpText: $('bossHpText'), timeText: $('timeText'), timeBar: $('timeBar'),
       chapterFxBadge: $('chapterFxBadge'), bossGimmickBadge: $('bossGimmickBadge'),
       goldText: $('goldText'), coreText: $('coreText'), prestigeText: $('prestigeText'),
-      stackCard: $('stackCard'), stackNum: $('stackNum'), slashCdText: $('slashCdText'),
+      stackCard: $('stackCard'), stackNum: $('stackNum'), synergyText: $('synergyText'), slashCdText: $('slashCdText'),
       skillBar: $('skillBar'),
       title: $('title'), titleWallet: $('titleWallet'), titleRecord: $('titleRecord'),
       results: $('results'), resHeaderK: $('resHeaderK'), resTrialBadge: $('resTrialBadge'),
@@ -69,7 +70,7 @@ export class UI {
       codex: $('codex'), codexBody: $('codexBody'), codexSum: $('codexSum'),
       rebirthFx: $('rebirthFx'), rfxMain: $('rfxMain'), rfxSub: $('rfxSub'),
       banner: $('banner'), bannerMain: $('bannerMain'), bannerSub: $('bannerSub'),
-      toast: $('toast'), tip: $('tip'),
+      trialToast: $('trialToast'), toast: $('toast'), tip: $('tip'),
       bigToast: $('bigToast'), bigToastMain: $('bigToastMain'), bigToastSub: $('bigToastSub'),
       btnHover: $('btnHover'), btnShake: $('btnShake'), btnReduce: $('btnReduce'),
       btnDmgNums: $('btnDmgNums'), btnSound: $('btnSound'),
@@ -470,13 +471,17 @@ export class UI {
       this.dom.bigToast.classList.add('hidden');
       this.bigToastT = 0;
     }
+    if (clearBigToast && this.dom.trialToast) {
+      this.dom.trialToast.classList.add('hidden');
+      this.trialToastT = 0;
+    }
     this.dom.hud.classList.add('hidden');
     this.dom.hud.classList.remove('show');
     this.labOpen = false;
     this.hideTip();
   }
 
-  // ───────────────────────────────────────────── 하단 패턴 해체 알고리즘 1~4 HUD (SVG 아이콘)
+  // ───────────────────────────────────────────── 하단 패턴 해체 알고리즘 1~4 HUD (1획 홀로그램 SVG 엠블럼)
   buildSkillBar() {
     this.dom.skillBar.innerHTML = '';
     RUNE_SKILLS.forEach((sk) => {
@@ -485,7 +490,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}" alt="${sk.kr}" draggable="false" />
+        ${patternEmblemSvg(sk.id, sk.color, sk.color2)}
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
@@ -494,16 +499,23 @@ export class UI {
         <div class="sk-lock-tag">${svgIcon('lock', 16)}<span></span></div>`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (this.game.mode !== 'run') return;
+        if (!this.game.isCombatActive()) return;
         const r = this.game.armSkill(sk.id);
         if (r.ok) {
           this.audio.ui();
-          if (r.armed) this.toast(`${sk.kr} 가이드 — 좌클릭으로 ${sk.shapeKr}`, 1200);
+          if (r.armed) this.toast(`${sk.kr} 가이드 — 한 붓으로 ${sk.shapeKr}`, 1200);
         } else {
           this.audio.error();
           this.bump(btn);
           const unlocked = runeSkillUnlocked(sk.id, this.game.save);
-          this.toast(unlocked ? `참격 스택 ${this.game.skillStackCost(sk.id)}회 필요` : `섹터 ${sk.needTrial.replace('trial', '')} 격벽 시련 해금`, 1300);
+          const msg = !unlocked
+            ? `섹터 ${sk.needTrial.replace('trial', '')} 격벽 시련 해금`
+            : this.game.runeGcd > 0
+              ? `패턴 공통 쿨타임 (${this.game.runeGcd.toFixed(1)}초)`
+              : (this.game.skillCd[sk.id] || 0) > 0
+                ? `${sk.kr} 쿨타임 ${(this.game.skillCd[sk.id] || 0).toFixed(1)}초`
+                : `참격 스택 ${this.game.skillStackCost(sk.id)}회 필요`;
+          this.toast(msg, 1300);
         }
         this.syncHud();
       });
@@ -520,26 +532,34 @@ export class UI {
 
   syncSkillBar() {
     const g = this.game;
+    const gcd = g.runeGcd || 0;
+    const gcdMax = Math.max(0.1, g.runeGcdLast || g.effectiveRuneGcd());
     for (const sk of RUNE_SKILLS) {
       const ref = this.skillCards[sk.id];
       if (!ref) continue;
       const unlocked = runeSkillUnlocked(sk.id, g.save);
       const cost = g.skillStackCost(sk.id);
-      const cd = g.skillCd[sk.id] || 0;
-      const ready = unlocked && cd <= 0 && g.slashStacks >= cost;
+      const indCd = g.skillCd[sk.id] || 0;
+      const isGcdOnly = gcd > 0 && gcd >= indCd;
+      const effCd = Math.max(indCd, gcd);
+      const maxCd = isGcdOnly ? gcdMax : Math.max(1, g.effectiveRuneCd(sk.id));
+      const ready = unlocked && effCd <= 0 && g.slashStacks >= cost;
       const armed = g.armedSkill === sk.id;
-      const cdTxt = cd > 0 ? cd.toFixed(1) : '';
-      const cdPct = cd > 0 ? Math.min(100, Math.round((cd / sk.cd) * 100)) : 0;
-      const tutPulse = !!(sk.id === 'star' && g.save.tutorial && ready);
-      const key = `${unlocked}|${cost}|${ready}|${armed}|${cdTxt}|${tutPulse}`;
+      const buffered = !!(g.bufferedPattern && g.bufferedPattern.skillId === sk.id);
+      const cdTxt = effCd > 0 ? (isGcdOnly ? `공통 ${effCd.toFixed(1)}` : effCd.toFixed(1)) : '';
+      const cdPct = effCd > 0 ? Math.min(100, Math.round((effCd / maxCd) * 100)) : 0;
+      const tutPulse = !!(sk.id === 'circle' && g.save.tutorial && ready);
+      const key = `${unlocked}|${cost}|${ready}|${armed}|${buffered}|${isGcdOnly}|${cdTxt}|${tutPulse}`;
       if (ref.prevKey === key) continue;
       ref.prevKey = key;
 
       ref.btn.classList.toggle('locked', !unlocked);
       ref.btn.classList.toggle('ready', ready);
       ref.btn.classList.toggle('armed', armed);
+      ref.btn.classList.toggle('buffered', buffered);
+      ref.btn.classList.toggle('gcd', isGcdOnly && unlocked);
       ref.btn.classList.toggle('tut-pulse', tutPulse);
-      ref.costEl.textContent = armed ? `패턴 ${sk.key} 입력` : ready ? `발동 가능` : `스택 ${cost}`;
+      ref.costEl.textContent = buffered ? '예약됨' : armed ? `패턴 ${sk.key} 입력` : ready ? '발동 가능' : `스택 ${cost}`;
       ref.maskEl.style.height = `${cdPct}%`;
       ref.maskEl.textContent = cdTxt;
       ref.lockSpan.textContent = unlocked ? '' : `S-${sk.needTrial.replace('trial', '')} 시련`;
@@ -582,8 +602,10 @@ export class UI {
     if (this._hudCache.shW !== shW) { this._hudCache.shW = shW; this.dom.bossShieldFill.style.width = shW; }
     this.dom.bossHpFill.classList.toggle('rage', !!(t && t.wall && t.phase > 0));
 
-    const frozen = g.freezeT > 0;
-    const tTxt = frozen ? `동결 ${g.timeLeft.toFixed(1)}초` : `${g.timeLeft.toFixed(1)}초`;
+    const frozen = g.freezeT > 0 || g.overkillChainActive;
+    const tTxt = g.overkillChainActive
+      ? `연쇄 정지 ${g.timeLeft.toFixed(1)}초`
+      : g.freezeT > 0 ? `동결 ${g.timeLeft.toFixed(1)}초` : `${g.timeLeft.toFixed(1)}초`;
     this.setTxt('time', this.dom.timeText, tTxt);
     const tW = `${(g.timeFrac * 100).toFixed(1)}%`;
     if (this._hudCache.tW !== tW) { this._hudCache.tW = tW; this.dom.timeBar.style.width = tW; }
@@ -617,7 +639,12 @@ export class UI {
     this.setTxt('core', this.dom.coreText, fmt(g.save.cores));
     this.setTxt('pres', this.dom.prestigeText, fmt(g.save.prestige));
     this.setTxt('stk', this.dom.stackNum, String(g.slashStacks));
-    this.dom.stackCard.classList.toggle('ready', g.slashStacks >= g.skillStackCost('star'));
+    this.dom.stackCard.classList.toggle('ready', g.slashStacks >= g.skillStackCost('circle'));
+    const synPct = Math.round((g.synergyDamageMul() - 1) * 100);
+    if (this.dom.synergyText) {
+      this.setTxt('syn', this.dom.synergyText, `예열 +${synPct}%`);
+      this.dom.synergyText.classList.toggle('charged', synPct > 0);
+    }
     this.setTxt('cd', this.dom.slashCdText, `쿨 ${g.effectiveSlashCd().toFixed(2)}초`);
 
     this.syncSkillBar();
@@ -680,6 +707,7 @@ export class UI {
     this.dom.title.classList.add('hidden');
     this.dom.results.classList.add('hidden');
     this.dom.pause.classList.add('hidden');
+    if (this.dom.trialToast) { this.dom.trialToast.classList.add('hidden'); this.trialToastT = 0; }
     this.dom.lab.classList.remove('hidden');
     this.hideTip();
     this.renderLab();
@@ -818,23 +846,25 @@ export class UI {
 
   renderRuneSkillsTab() {
     const g = this.game;
+    const gcd = g.effectiveRuneGcd();
     const cards = RUNE_SKILLS.map((sk) => {
       const unlocked = runeSkillUnlocked(sk.id, g.save);
       const cost = g.skillStackCost(sk.id);
+      const effCd = g.effectiveRuneCd(sk.id);
       return `<div class="rune-info-card ${unlocked ? 'open' : 'locked'}">
         <div class="ri-img-wrap">
-          <img src="${sk.icon}" alt="${sk.kr}" />
+          ${patternEmblemSvg(sk.id, sk.color, sk.color2)}
           <span class="ri-key">${sk.key} ${svgIcon(sk.iconId, 12)}</span>
         </div>
         <div class="ri-body">
           <div class="ri-top">
             <h3>${sk.kr}</h3>
-            <span class="ri-tag ${unlocked ? 'ok' : 'lock'}">${unlocked ? '활성화됨' : `섹터 ${sk.needTrial.replace('trial', '')} 격벽 시련 해금`}</span>
+            <span class="ri-tag ${unlocked ? 'ok' : 'lock'}">${unlocked ? (sk.tierLabel || '활성화됨') : `섹터 ${sk.needTrial.replace('trial', '')} 격벽 시련 해금`}</span>
           </div>
           <div class="ri-meta">
             <span>입력: <b>좌클릭 ${sk.shapeKr}</b></span>
             <span>소모: <b>참격 ${cost}스택</b></span>
-            <span>쿨타임: <b>${sk.cd}초</b></span>
+            <span>쿨타임: <b>${effCd.toFixed(1)}초 (하한 ${sk.cdMin}초 · 공통 GCD ${gcd.toFixed(1)}초)</b></span>
           </div>
           <p class="ri-eff">${sk.effectShort}</p>
           <p class="ri-desc">${sk.desc}</p>
@@ -842,7 +872,7 @@ export class UI {
       </div>`;
     }).join('');
 
-    this.dom.labHint.textContent = '작업 중 버튼 클릭 없이 마우스 좌클릭으로 패턴(1~4)을 드래그하면 즉시 발동한다';
+    this.dom.labHint.textContent = '한 붓 패턴 4단계(○ → △ → ⧖ → ★) · 참격(일섬) 적중 시 예열 증폭 + 개별 쿨타임 단축';
     this.dom.labBody.innerHTML = `<div class="rune-info-grid">${cards}</div>`;
   }
 
@@ -1129,6 +1159,12 @@ export class UI {
     this.dom.banner.classList.remove('hidden');
     this.bannerT = ms / 1000;
   }
+  showTrialToast(msg, ms = 1500) {
+    if (!this.dom.trialToast) return;
+    this.dom.trialToast.textContent = msg;
+    this.dom.trialToast.classList.remove('hidden');
+    this.trialToastT = ms / 1000;
+  }
   toast(msg, ms = 1400) {
     this.dom.toast.textContent = msg;
     this.dom.toast.classList.remove('hidden');
@@ -1145,15 +1181,18 @@ export class UI {
     for (const ev of events) {
       if (ev.type === 'roundStart') {
         const tier = tierForRound(ev.round);
-        if (ev.wall) this.showBanner(`SECTOR ${padSec(ev.round)} 대격벽`, tier.kr, 1200);
-        else if (ev.round % 5 === 0) this.showBanner(`SECTOR ${padSec(ev.round)} 소격벽`, tier.kr, 950);
-        else if (ev.round % 10 === 1 && ev.round > 1) this.showBanner(ev.chapter.kr, ev.chapter.fxDesc, 1500);
+        if (!ev.overkillSlide) {
+          if (ev.wall) this.showBanner(`SECTOR ${padSec(ev.round)} 대격벽`, tier.kr, 1200);
+          else if (ev.round % 5 === 0) this.showBanner(`SECTOR ${padSec(ev.round)} 소격벽`, tier.kr, 950);
+          else if (ev.round % 10 === 1 && ev.round > 1) this.showBanner(ev.chapter.kr, ev.chapter.fxDesc, 1500);
+        }
       } else if (ev.type === 'tutorialRune') {
-        this.toast('참격 스택 충전 완료 — 좌클릭으로 별 패턴(1)을 그려보세요', 2600);
+        this.toast('참격 스택 충전 완료 — 좌클릭 한 붓으로 원(○) 패턴을 그려보세요', 2600);
       } else if (ev.type === 'bossSkill') {
         this.toast(`경고 · 모노리스 패턴 발동: ${ev.name}`, 1400);
       } else if (ev.type === 'trialReady') {
-        this.bigToast(`SECTOR ${padSec(ev.round)} 격벽 시련 개방`, '보고서 화면 또는 [격벽 시련] 탭에서 즉시 투입 가능', 2800);
+        // #18: 시련 해금 섹터 도달 시 전투를 멈추지 않고 상단 1.5초 논블로킹 토스트만 표시!
+        this.showTrialToast(`▲ SECTOR ${padSec(ev.round)} 격벽 시련 개방`, 1500);
       } else if (ev.type === 'trialClear') {
         this.bigToast(`${ev.trial.kr} 해체 완료`, `에너지 코어 +${ev.trial.rewardCores} · 환생 +${ev.trial.rewardPrestige} RP`, 2600);
       } else if (ev.type === 'tabUnlock') {
@@ -1170,6 +1209,10 @@ export class UI {
     if (this.bannerT > 0) {
       this.bannerT -= dt;
       if (this.bannerT <= 0) this.dom.banner.classList.add('hidden');
+    }
+    if (this.trialToastT > 0) {
+      this.trialToastT -= dt;
+      if (this.trialToastT <= 0 && this.dom.trialToast) this.dom.trialToast.classList.add('hidden');
     }
     if (this.toastT > 0) {
       this.toastT -= dt;

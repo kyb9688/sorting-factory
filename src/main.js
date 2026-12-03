@@ -5,11 +5,11 @@
 //   (단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백)
 // · P1-9: 탭 전환/창 비활성 시 자동 일시정지로 타이머 왜곡 차단
 
-import { Renderer } from './render.js?v=20261203v10';
-import { AudioEngine } from './audio.js?v=20261203v10';
-import { MonolithBreaker } from './game.js?v=20261203v10';
-import { UI } from './ui.js?v=20261203v10';
-import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v10';
+import { Renderer } from './render.js?v=20261203v11';
+import { AudioEngine } from './audio.js?v=20261203v11';
+import { MonolithBreaker } from './game.js?v=20261203v11';
+import { UI } from './ui.js?v=20261203v11';
+import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v11';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -78,7 +78,13 @@ let lastPt = null;
 let lastMoveAt = 0;
 
 function canPlayInput() {
-  return game.mode === 'run' && !game.paused && !ui.labOpen && !ui.isCodexOpen();
+  return game.mode === 'run' && !game.paused && !ui.labOpen && !ui.isCodexOpen() && !ui.isSettingsOpen();
+}
+
+// #22 핵심: 보스 연속 처치 / break / 오버킬 연쇄 / 히트스톱 전환 중에도 드로잉 수집 절대 끊기지 않음!
+function canAcceptDrawingInput() {
+  return (game.mode === 'run' || game.mode === 'break')
+    && !game.paused && !ui.labOpen && !ui.isCodexOpen() && !ui.isSettingsOpen();
 }
 
 function feedSlashSteps(ax, ay, bx, by) {
@@ -97,9 +103,9 @@ function feedSlashSteps(ax, ay, bx, by) {
 canvas.addEventListener('pointerdown', (e) => {
   audio.resume();
   if (e.button === 2) {
-    if (game.armedSkill) {
+    if (game.armedSkill || game.bufferedPattern) {
       game.cancelArmedSkill();
-      ui.toast('문양 가이드 닫기', 800);
+      ui.toast('패턴 가이드 닫기', 800);
       ui.syncHud();
     }
     return;
@@ -110,9 +116,9 @@ canvas.addEventListener('pointerdown', (e) => {
   lastMoveAt = performance.now();
   dragging = true;
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
-  if (!canPlayInput()) return;
+  if (!canAcceptDrawingInput()) return;
 
-  // ADD-1 핵심: 스킬 버튼을 누르지 않아도 좌클릭 드래그로 즉시 문양 그리기 시작!
+  // #22: 전투 중('run' 또는 'break' 전환 중) 좌클릭 드래그로 즉시 패턴 그리기 시작
   game.stroke = null;
   game.beginGesture(p.x, p.y);
 });
@@ -122,15 +128,16 @@ canvas.addEventListener('pointermove', (e) => {
   game.setPointer(p.x, p.y);
   const now = performance.now();
 
-  if (!canPlayInput() || e.target !== canvas) {
+  // #22: 좌클릭 드래그 중에는 섹터 전환/오버킬 연쇄/히트스톱 중에도 끊김 없이 점 수집!
+  if (dragging && canAcceptDrawingInput()) {
+    if (!game.gestureActive) game.beginGesture(p.x, p.y);
+    else game.moveGesture(p.x, p.y);
     lastPt = p;
     lastMoveAt = now;
     return;
   }
 
-  // 좌클릭 드래그 중: 문양 잔상 기록 (스킬 버튼 클릭 불필요!)
-  if (dragging && game.gestureActive) {
-    game.moveGesture(p.x, p.y);
+  if (!canPlayInput() || e.target !== canvas) {
     lastPt = p;
     lastMoveAt = now;
     return;
@@ -162,33 +169,52 @@ function releasePointer(e) {
   if (game.gestureActive) {
     const r = game.finishGesture();
     if (r.ok) {
+      if (r.buffered) {
+        const sk = RUNE_SKILL_BY_ID[r.skillId];
+        audio.ui();
+        ui.toast(`${sk ? sk.kr : '패턴'} 예약 완료 — 다음 대상 출현 즉시 발동`, 950);
+      }
       ui.syncHud();
       return;
     }
-    // 문양은 맞았으나 스택/쿨타임/잠김 상태인 경우 명확히 안내
+    if (r.reason === 'gcd' && r.skillId) {
+      const sk = RUNE_SKILL_BY_ID[r.skillId];
+      audio.error();
+      ui.toast(`패턴 공통 재사용 대기 (${game.runeGcd.toFixed(1)}초) — 참격으로 예열하세요`, 1150);
+      ui.syncHud();
+      return;
+    }
+    if (r.reason === 'cooldown' && r.skillId) {
+      const sk = RUNE_SKILL_BY_ID[r.skillId];
+      const rem = (game.skillCd[r.skillId] || 0).toFixed(1);
+      audio.error();
+      ui.toast(`${sk ? sk.kr : '패턴'} 쿨타임 ${rem}초 — 일섬 적중 시 쿨 단축`, 1200);
+      ui.syncHud();
+      return;
+    }
     if (r.reason === 'no_stack_or_cd' && r.skillId) {
       const sk = RUNE_SKILL_BY_ID[r.skillId];
       audio.error();
-      ui.toast(`${sk ? sk.kr : '문양 스킬'} — 참격 스택 ${game.skillStackCost(r.skillId)}회 필요 (또는 쿨타임)`, 1200);
+      ui.toast(`${sk ? sk.kr : '패턴 알고리즘'} — 참격 스택 ${game.skillStackCost(r.skillId)}회 필요`, 1200);
       ui.syncHud();
       return;
     }
     if (r.reason === 'locked' && r.skillId) {
       const sk = RUNE_SKILL_BY_ID[r.skillId];
       audio.error();
-      ui.toast(`${sk ? sk.kr : '문양'} — ${sk && sk.needTrial ? sk.needTrial.replace('trial', '') + 'R 승급 시련' : ''} 격파 시 해금`, 1300);
+      ui.toast(`${sk ? sk.kr : '패턴'} — ${sk && sk.needTrial ? '섹터 ' + sk.needTrial.replace('trial', '') + ' 격벽 시련' : ''} 격파 시 해금`, 1300);
       ui.syncHud();
       return;
     }
-    // 단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백! (클릭-드래그 조작 모드 완벽 지원)
+    // 단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백!
     const pts = r.pts || [];
-    if (!r.wasArmed && pts.length >= 2) {
+    if (!r.wasArmed && pts.length >= 2 && game.mode === 'run') {
       const p0 = pts[0], p1 = pts[pts.length - 1];
       game.stroke = { x1: p0.x, y1: p0.y, x2: p0.x, y2: p0.y, len: 0 };
       feedSlashSteps(p0.x, p0.y, p1.x, p1.y);
       game.endStroke();
     } else if (r.wasArmed) {
-      ui.toast('문양이 너무 작거나 일치하지 않습니다 — 크게 다시 그려주세요', 1200);
+      ui.toast('패턴이 너무 작거나 일치하지 않습니다 — 크게 한 붓으로 다시 그려주세요', 1200);
     }
     ui.syncHud();
     return;
@@ -237,7 +263,7 @@ window.addEventListener('keydown', (e) => {
     if (game.mode === 'title' && !ui.labOpen && !ui.isCodexOpen() && !ui.isSettingsOpen()) { e.preventDefault(); ui.startRun(); return; }
     if (game.mode === 'results' && !ui.labOpen && !ui.isSettingsOpen()) { e.preventDefault(); ui.retryFromResults(); return; }
   }
-  if (game.mode === 'run' && !game.paused && !ui.labOpen) {
+  if (game.isCombatActive() && !game.paused && !ui.labOpen && !ui.isSettingsOpen()) {
     const idx = ['1', '2', '3', '4'].indexOf(k);
     if (idx >= 0 && RUNE_SKILLS[idx]) {
       const sk = RUNE_SKILLS[idx];
@@ -247,7 +273,12 @@ window.addEventListener('keydown', (e) => {
         if (r.armed) ui.toast(`${sk.kr} 가이드 표시 — 좌클릭으로 ${sk.shapeKr}`, 1300);
       } else {
         audio.error();
-        ui.toast(`참격 스택 ${game.skillStackCost(sk.id)}회 필요 (또는 쿨타임/잠김)`, 1200);
+        const msg = game.runeGcd > 0
+          ? `패턴 공통 재사용 대기 (${game.runeGcd.toFixed(1)}초)`
+          : (game.skillCd[sk.id] || 0) > 0
+            ? `${sk.kr} 쿨타임 ${(game.skillCd[sk.id] || 0).toFixed(1)}초`
+            : `참격 스택 ${game.skillStackCost(sk.id)}회 필요 (또는 잠김)`;
+        ui.toast(msg, 1200);
       }
       ui.syncHud();
       return;

@@ -196,6 +196,11 @@ html, body {
 .stack-card b { font-family: var(--display); font-size: 32px; line-height: 1; color: var(--ink); }
 .stack-card.ready { border-color: var(--cyan-line); border-top-color: var(--cyan); box-shadow: 0 0 18px rgba(0, 229, 255, 0.25); }
 .stack-card.ready b { color: var(--cyan); }
+.stack-card .sc-syn {
+  font-family: var(--display); font-size: 11px; font-weight: 700;
+  color: var(--dim); letter-spacing: 0.03em; margin-top: 2px;
+}
+.stack-card .sc-syn.charged { color: var(--orange-hi); text-shadow: 0 0 8px rgba(255, 107, 0, 0.45); }
 .stack-card .sc-cd { font-size: 11px; color: var(--faint); font-weight: 600; }
 
 .hud-right { position: absolute; right: 20px; top: 14px; display: flex; flex-direction: column; gap: 6px; }
@@ -228,7 +233,8 @@ html, body {
   cursor: pointer; pointer-events: auto; overflow: hidden;
   transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
-.skill-slot .sk-img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.72; }
+.skill-slot .sk-img, .skill-slot .sk-emblem { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.82; }
+.ri-img-wrap .sk-emblem { width: 100%; height: 100%; display: block; }
 .skill-slot .sk-shape {
   position: absolute; top: 4px; left: 4px; z-index: 3;
   display: inline-flex; align-items: center; gap: 3px;
@@ -258,10 +264,12 @@ html, body {
 .skill-slot.locked .sk-lock-tag { display: flex; }
 .skill-slot.locked { filter: grayscale(0.85); opacity: 0.62; }
 .skill-slot.ready { border-color: var(--cyan); box-shadow: 0 0 16px rgba(0, 229, 255, 0.42); }
-.skill-slot.ready .sk-img { opacity: 1; }
+.skill-slot.ready .sk-img, .skill-slot.ready .sk-emblem { opacity: 1; }
 .skill-slot.ready .sk-cost { color: var(--cyan-soft); }
 .skill-slot.ready .sk-shape { border-color: var(--cyan-line); color: var(--cyan); }
 .skill-slot.armed { border-color: var(--orange); transform: translateY(-4px); box-shadow: 0 0 22px rgba(255, 107, 0, 0.62); }
+.skill-slot.buffered { border-color: var(--orange-hi); box-shadow: 0 0 18px rgba(255, 176, 32, 0.65); }
+.skill-slot.gcd .sk-cd-mask { background: rgba(24, 18, 12, 0.78); color: var(--orange-hi); font-size: 14px; }
 .skill-slot.tut-pulse { animation: tutPulse 1.05s ease-in-out infinite; }
 @keyframes tutPulse {
   0%, 100% { box-shadow: 0 0 10px rgba(0, 229, 255, 0.45); transform: translateY(0); }
@@ -839,6 +847,16 @@ html, body {
   position: absolute; left: 50%; bottom: 146px; transform: translateX(-50%);
   padding: 9px 20px; border: 1px solid var(--cyan-line); background: var(--panel-solid);
   color: var(--ink); font-size: 13.5px; font-weight: 700; pointer-events: none; z-index: 15;
+}
+/* #18: 시련 개방 논블로킹 1.5초 상단 토스트 배너 */
+.trial-toast {
+  position: absolute; left: 50%; top: 186px; transform: translateX(-50%);
+  padding: 8px 22px; z-index: 24; pointer-events: none;
+  border: 1px solid var(--orange); border-left: 4px solid var(--orange);
+  background: rgba(16, 24, 34, 0.94);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 18px rgba(255, 107, 0, 0.35);
+  font-family: var(--display), var(--sans); font-size: 14px; font-weight: 800;
+  color: var(--orange-hi); letter-spacing: 0.04em; white-space: nowrap;
 }
 .big-toast {
   position: absolute; left: 50%; top: 18%; transform: translateX(-50%);

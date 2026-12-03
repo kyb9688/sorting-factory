@@ -10,13 +10,14 @@ import {
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked, prestigeGain,
   TABS, tabState, SAVE_KEY, CACHE, VERSION,
   targetMaxHp, bossValue, coreGain, runTimeMax, isWallRound, isSubBarrierSector, tierForRound, chapterForRound, specialBossSpec,
-  asymptoticCooldown, softCap, levelCost, bulkCost, maxAffordableCount,
+  asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
+  softCap, levelCost, bulkCost, maxAffordableCount,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage, effectiveKillTimeBonus, computeEffectiveDps, safeNum,
   createSave, normalizeSave, serializableSave, loadSaveFrom, exportSaveBase64, importSaveBase64, fmt, mulberry32,
-} from '../src/config.js?v=20261203v10';
-import { buildMesh } from '../src/solid.js?v=20261203v10';
-import { MonolithBreaker, chordInfo, recognizeGesture } from '../src/game.js?v=20261203v10';
-import { svgIcon } from '../src/icons.js?v=20261203v10';
+} from '../src/config.js?v=20261203v11';
+import { buildMesh } from '../src/solid.js?v=20261203v11';
+import { MonolithBreaker, chordInfo, recognizeGesture } from '../src/game.js?v=20261203v11';
+import { svgIcon, patternEmblemSvg } from '../src/icons.js?v=20261203v11';
 
 let pass = 0;
 const fails = [];
@@ -47,10 +48,10 @@ function edgeSlash(g) {
 
 // ══════════════════════════════════ 1. 수학·경제 공식 (3.1 ~ 3.5 단일 진실 공급원 검증)
 {
-  eq(CACHE, '20261203v10', 'version: 캐시버스터 20261203v10');
-  eq(VERSION, '8.1.0', 'version: 버전 8.1.0');
+  eq(CACHE, '20261203v11', 'version: 캐시버스터 20261203v11');
+  eq(VERSION, '8.2.0', 'version: 버전 8.2.0');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 호환');
-  ok(svgIcon('blade', 16).includes('<svg') && svgIcon('lock', 16).includes('stroke-width="1.75"'), 'icons: 통일 1.75px SVG 아이콘 모듈 동작');
+  ok(svgIcon('blade', 16).includes('<svg') && patternEmblemSvg('hourglass').includes('<svg'), 'icons: 통일 SVG 아이콘 및 1획 패턴 엠블럼 동작');
 
   // 3.1 g_hp / g_r 비율 규칙 검증 (g_r < g_hp, 85%~92%)
   ok(BALANCE.gHp >= 1.28 && BALANCE.gHp <= 1.40, 'math: g_hp 권장 구간(1.28~1.40)', `${BALANCE.gHp}`);
@@ -228,56 +229,153 @@ function edgeSlash(g) {
   ok(g.hits > hitsBefore, 'automation: 마우스 입력 없이도 자동 보조 절단기가 보스를 자동 타격', `hits=${hitsBefore}->${g.hits}`);
 }
 
-// ══════════════════════════════════ 5. 드래그 문양 스킬 4종 (ADD-1 버튼 없이 좌클릭 직발동)
+// ══════════════════════════════════ 5. #19 $1 1획 4패턴(○/△/⧖/★) · #20 하한/GCD/시너지 · #22 입력 버퍼링
 {
+  const circleCw = Array.from({ length: 28 }, (_, i) => {
+    const a = (i / 27) * Math.PI * 2;
+    return { x: 300 + Math.cos(a) * 110, y: 220 + Math.sin(a) * 110 };
+  });
+  const circleCcw = [...circleCw].reverse();
+  const triPts = [
+    { x: 300, y: 110 }, { x: 400, y: 290 }, { x: 200, y: 290 }, { x: 300, y: 110 },
+  ];
+  const triCcw = [...triPts].reverse();
+  const hgPts = [
+    { x: 220, y: 120 }, { x: 380, y: 120 }, { x: 220, y: 310 }, { x: 380, y: 310 }, { x: 220, y: 120 },
+  ];
   const starPts = [
     { x: 300, y: 100 }, { x: 360, y: 300 }, { x: 200, y: 180 },
     { x: 400, y: 180 }, { x: 240, y: 300 }, { x: 300, y: 100 },
   ];
-  const boltPts = [
-    { x: 340, y: 100 }, { x: 240, y: 210 }, { x: 350, y: 220 }, { x: 250, y: 340 },
+  const starStartShift = [starPts[2], starPts[3], starPts[4], starPts[0], starPts[1], starPts[2]];
+  const straightLine = [
+    { x: 120, y: 220 }, { x: 220, y: 222 }, { x: 320, y: 224 }, { x: 440, y: 225 },
   ];
-  const crossPts = [
-    { x: 200, y: 120 }, { x: 400, y: 320 }, { x: 400, y: 120 }, { x: 200, y: 320 },
-  ];
-  const circlePts = Array.from({ length: 24 }, (_, i) => {
-    const a = (i / 23) * Math.PI * 2;
-    return { x: 300 + Math.cos(a) * 110, y: 220 + Math.sin(a) * 110 };
-  });
 
-  eq(recognizeGesture(starPts, 'star').matched, true, 'gesture: 별(☆) 인식');
-  eq(recognizeGesture(boltPts, 'lightning').matched, true, 'gesture: 번개(⚡) 인식');
-  eq(recognizeGesture(crossPts, 'cross').matched, true, 'gesture: X자(✕) 인식');
-  eq(recognizeGesture(circlePts, 'circle').matched, true, 'gesture: 원형(○) 인식');
+  eq(recognizeGesture(circleCw).skillId, 'circle', '#19 $1: 원(○) 시계방향 자유 인식');
+  eq(recognizeGesture(circleCcw).skillId, 'circle', '#19 $1: 원(○) 반시계방향 자유 인식');
+  eq(recognizeGesture(triPts).skillId, 'triangle', '#19 $1: 삼각형(△) 시계방향 자유 인식');
+  eq(recognizeGesture(triCcw).skillId, 'triangle', '#19 $1: 삼각형(△) 반시계방향 자유 인식');
+  eq(recognizeGesture(hgPts).skillId, 'hourglass', '#19 $1: 모래시계(⧖) 한 붓 자유 인식');
+  eq(recognizeGesture(starPts).skillId, 'star', '#19 $1: 오각별(★) 한 붓 자유 인식');
+  eq(recognizeGesture(starStartShift).skillId, 'star', '#19 $1: 오각별 다른 시작 꼭짓점 인식');
+  eq(recognizeGesture(straightLine).matched, false, '#19 $1: 일반 직선 참격 오인식 차단');
 
+  // #20 하한선 검증: 참격 >= 0.22s, 패턴 개별 >= 4.0~8.0s, 공통 GCD >= 1.6s
+  ok(BALANCE.slashCdMin >= 0.20 && BALANCE.slashCdMin <= 0.25, '#20: 참격 쿨타임 하한 0.20~0.25s', `${BALANCE.slashCdMin}`);
+  ok(effectivePatternGcd(999) >= 1.5 && effectivePatternGcd(999) <= 2.0, '#20: 패턴 공통 GCD 하한 1.5~2.0s 고정');
+  for (const sk of RUNE_SKILLS) {
+    ok(effectivePatternCooldown(sk.cd, sk.cdMin, 999, 0.2) >= sk.cdMin, `#20: ${sk.id} 개별 쿨 하한 ${sk.cdMin}s 보장`);
+  }
+
+  // #20 참격→패턴 예열 시너지 + 공통 GCD 연타 차단 검증
   const g = mk({ rng: NO_CRIT });
   g.save.trialsCleared = ['trial10', 'trial20', 'trial30'];
   g.startRun();
+  g.bannerHold = 0;
   g.target.hp = 500000; g.target.maxHp = 500000;
-  g.slashStacks = 3;
-  g.beginGesture(starPts[0].x, starPts[0].y);
-  for (let i = 1; i < starPts.length; i++) g.moveGesture(starPts[i].x, starPts[i].y);
-  const directStar = g.finishGesture();
-  eq(directStar.ok, true, 'ADD-1: 버튼 없이 ☆ 좌클릭 드래그 직발동');
-  eq(directStar.skillId, 'star', 'ADD-1: 별 문양 자동 판별');
-  eq(g.slashStacks, 0, 'skill: 스택 3 차감');
-  ok(g.freezeT >= 1.5, 'skill: 오각성 빙결 적용');
+  g.slashStacks = 10;
+  centerSlash(g); // 중심 일섬 -> 예열 +2스택
+  ok(g.synergyStacks >= 2, '#20: 중심 일섬 적중 시 패턴 예열 스택 누적', `syn=${g.synergyStacks}`);
+  const expectedSynMul = g.synergyDamageMul();
+  ok(expectedSynMul > 1.15, '#20: 예열 스택에 따른 패턴 피해 증폭 계수 활성화');
+
+  g.beginGesture(circleCw[0].x, circleCw[0].y);
+  for (let i = 1; i < circleCw.length; i++) g.moveGesture(circleCw[i].x, circleCw[i].y);
+  const cast1 = g.finishGesture();
+  eq(cast1.ok, true, '#19: 버튼 없이 원(○) 좌클릭 드래그 직발동');
+  eq(cast1.skillId, 'circle', '#19: 1번 패턴 원형 동결장 판별');
+  eq(g.synergyStacks, 0, '#20: 패턴 발동 시 예열 스택 소비');
+  ok(g.runeGcd >= BALANCE.runeGcdMin - 0.01, '#20: 패턴 발동 후 공통 GCD 적용', `gcd=${g.runeGcd}`);
+  ok(g.freezeT >= 1.4, '#19: 원형 동결장 1.5초 동결 적용');
+
+  // 공통 GCD 중 다른 패턴 연타 차단
+  eq(g.canArmSkill('triangle'), false, '#20: 공통 GCD 중 다른 패턴 연타 차단');
+
+  // 중심 일섬 적중 시 패턴 개별 잔여 쿨타임 단축
+  const circleCdBefore = g.skillCd.circle;
+  g.slashCd = 0;
+  g.hitstop = 0;
+  centerSlash(g);
+  ok(g.skillCd.circle < circleCdBefore - 0.4, '#20: 중심 일섬 적중 시 패턴 잔여 개별 쿨타임 단축', `${circleCdBefore} -> ${g.skillCd.circle}`);
+
+  // #22: 보스 연속 처치(break) 도중 드로잉 끊김 없이 입력 버퍼링 → 다음 보스 출현 즉시 자동 발동!
+  g.runeGcd = 0;
+  g.skillCd.triangle = 0;
+  g.slashStacks = 10;
+  g.hitstop = 0;
+  g.target.hp = 10;
+  g.applyDamage(10, { source: 'slash', final: true, heavy: false }); // 정확히 처치 → mode === 'break'
+  eq(g.mode, 'break', '#22: 처치 후 전환(break) 상태 진입');
+  g.beginGesture(triPts[0].x, triPts[0].y);
+  for (let i = 1; i < triPts.length; i++) g.moveGesture(triPts[i].x, triPts[i].y);
+  eq(g.gestureActive, true, '#22: break 전환 중 드로잉 상태 유지');
+  const bufRes = g.finishGesture();
+  eq(bufRes.ok && bufRes.buffered, true, '#22: 전환 중 완성한 패턴을 입력 버퍼에 예약');
+  const castsBeforeFlush = g.runeCasts;
+  advance(g, 0.55);
+  ok(g.runeCasts === castsBeforeFlush + 1 && !g.bufferedPattern, '#22: 다음 보스 피격 가능 시점에 예약 패턴 즉시 자동 발동', `casts=${castsBeforeFlush}->${g.runeCasts}`);
 }
 
-// ══════════════════════════════════ 6. 오버킬 감쇠 · break 타이머 · 무한 환생 차단 · 시작 섹터 도약
+// ══════════════════════════════════ 6. #21 오버킬 연쇄 큐+타이머 Freeze · #18 시련 논블로킹 · 환생/도약
 {
   const g = mk({ rng: NO_CRIT });
   g.save.trialsCleared = ['trial10', 'trial20', 'trial30', 'trial40'];
   g.startRun();
   g.bannerHold = 0;
-  const t0 = g.timeLeft;
-  g.applyDamage(1e9, { source: 'slash', heavy: true, noCrit: true, final: true });
-  eq(g.mode, 'break', 'overkill: 처치 후 break 진입');
+
+  // 일반 break (오버킬 없음)에서는 런 타이머 정상 감소
+  const tNormal0 = g.timeLeft;
+  g.target.hp = 10;
+  g.applyDamage(10, { source: 'slash', heavy: false, noCrit: true, final: true });
+  eq(g.overkillChainActive, false, '#21: 초과 피해 없을 때 일반 break');
   g.hitstop = 0;
-  advance(g, 0.08);
-  ok(g.timeLeft < t0, 'time: break 상태에서도 런 타이머 정상 감소');
+  advance(g, 0.12);
+  ok(g.timeLeft < tNormal0, 'time: 일반 break 상태에서는 런 타이머 정상 감소');
+
+  // #21: 대형 오버킬 → 1프레임 스킵 없이 순차 큐(100ms 간격) 실행 + 연출 중 타이머 Freeze!
+  g.startRun();
+  g.bannerHold = 0;
+  const tFreeze0 = g.timeLeft;
+  g.applyDamage(1e9, { source: 'slash', heavy: true, noCrit: true, final: true });
+  eq(g.mode, 'break', '#21: 대형 오버킬 후 break + 연쇄 큐 진입');
+  eq(g.overkillChainActive, true, '#21: 오버킬 연쇄 큐 활성화');
+  eq(g.round, 1, '#21: 1프레임 만에 섹터가 건너뛰지 않음 (큐 대기)');
+  g.hitstop = 0;
+  // 100ms(0.10s)씩 순차 진행하면서 타이머 Freeze 확인
+  advance(g, 0.12);
+  ok(g.round === 2, '#21: 100ms 경과 후 1스텝(섹터 2) 순차 진행', `round=${g.round}`);
+  near(g.timeLeft, tFreeze0, 0.02, '#21: 오버킬 연쇄 파괴 연출 재생 중 격리 타이머 일시 정지(Freeze)');
   advance(g, 2.0);
-  ok(g.runMaxOverkill <= BALANCE.overkillMaxChain, 'overkill: 감쇠 및 안전 상한 내 종료', `chain=${g.runMaxOverkill}`);
+  ok(g.runMaxOverkill <= BALANCE.overkillMaxChain && g.round > 2, '#21: 연쇄 큐 순차 완료 및 안전 상한 준수', `chain=${g.runMaxOverkill}, round=${g.round}`);
+
+  // #18: 시련 해금 섹터(섹터 10) 도달/돌파 시 전투 강제 중단 금지 + 논블로킹 trialReady 1회 발행
+  const gTrial = mk({ rng: NO_CRIT });
+  gTrial.startRun();
+  gTrial.bannerHold = 0;
+  gTrial.round = 9;
+  gTrial.spawnTarget(9);
+  gTrial.target.hp = 10;
+  gTrial.applyDamage(10, { source: 'slash', final: true });
+  gTrial.drainEvents();
+  gTrial.hitstop = 0;
+  let sawTrialReady = 0;
+  for (let i = 0; i < 40; i++) {
+    gTrial.update(1 / 60);
+    for (const ev of gTrial.drainEvents()) if (ev.type === 'trialReady') sawTrialReady++;
+  }
+  eq(gTrial.round, 10, '#18: 섹터 10 도달');
+  eq(gTrial.mode, 'run', '#18: 시련 해금 섹터 도달 시 전투 강제 중단 없음');
+  eq(sawTrialReady, 1, '#18: 도달 순간 논블로킹 trialReady 토스트 이벤트 1회 발행');
+  // 섹터 10 처치해도 런이 강제 종료(ending)되지 않음!
+  gTrial.target.hp = 10;
+  gTrial.applyDamage(10, { source: 'slash', final: true });
+  ok(gTrial.mode !== 'ending' && gTrial.mode !== 'results', '#18: 섹터 10 처치 시에도 잔여 시간 전투 지속', `mode=${gTrial.mode}`);
+  // 런 종료 후 결산 보고서에 trialReadyId 전달
+  gTrial.timeLeft = 0.01;
+  advance(gTrial, 1.0);
+  eq(gTrial.mode, 'results', '#18: 타이머 자연 만료 후 결산 진입');
+  eq(gTrial.lastResult && gTrial.lastResult.trialReadyId, 'trial10', '#18: 결산 보고서에 시련 도전 버튼용 trialReadyId 제공');
 
   // 환생: 코어 규칙변경 노드 보존 + 가공 자금 노드 초기화 + 시작 섹터 도약
   const g2 = mk();

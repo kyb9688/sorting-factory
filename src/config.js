@@ -8,13 +8,14 @@
 export {
   SAVE_KEY, CACHE, VERSION, BALANCE,
   safeNum, clamp, lerp,
-  asymptoticCooldown, softCap, levelCost, bulkCost, maxAffordableCount,
+  asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
+  softCap, levelCost, bulkCost, maxAffordableCount,
   isSubBarrierSector, isWallRound, isAnyBarrier, bossMultiplier,
   targetMaxHp, bossValue, coreGain, prestigeGain,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261203v10';
+} from './data/balance.js?v=20261203v11';
 
 export {
   STARS, STAR_BY_ID, starUnlocked, starReqText, starCost, starBulkPlan,
@@ -22,14 +23,14 @@ export {
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261203v10';
+} from './data/upgrades.js?v=20261203v11';
 
 import {
   SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
-} from './data/balance.js?v=20261203v10';
+} from './data/balance.js?v=20261203v11';
 import {
   STARS, PRESTIGE_TRAITS, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261203v10';
+} from './data/upgrades.js?v=20261203v11';
 
 export const rebirthCores = prestigeGain;
 
@@ -183,43 +184,47 @@ export const ASSETS = {
   },
 };
 
-// ───────────────────────────────────────────────────────────── 패턴 해체 알고리즘 (Pattern Glyphs 1~4)
+// ───────────────────────────────────────────────────────────── 패턴 해체 알고리즘 (한 붓 그리기 4단계 재편: ○ → △ → ⧖ → ★)
 export const RUNE_SKILLS = [
   {
-    id: 'star', key: '1', kr: '오각성 폭발', iconId: 'star', shapeKr: '별(1) 드래그',
-    icon: './assets/icons/skills/skill_star.png',
-    cost: 3, cd: 4.5, dmgMul: 4.0,
-    color: '#00e5ff', color2: '#ff6b00',
+    id: 'circle', key: '1', kr: '원형 동결장', iconId: 'circle', shapeKr: '원(○) 한 붓 드래그',
+    tierLabel: '1단계 · 최저 난이도',
+    icon: './assets/icons/skills/skill_circle.png',
+    cost: 3, cd: 5.5, cdMin: 4.0, dmgMul: 4.2,
+    color: '#00e5ff', color2: '#7ceaff',
     needTrial: null,
-    effectShort: '400% 범위 폭발 + 1.6초 격리 시간 동결',
-    desc: '좌클릭으로 화면에 별 패턴을 그리면 즉시 발동. 400% 위상 폭발과 함께 1.6초간 타이머와 모노리스 패턴을 동결한다.',
+    effectShort: '420% 광역 절단 + 1.5초 격리 시간 동결',
+    desc: '좌클릭 한 붓으로 원(○)을 그리면 즉시 발동. 420% 위상 절단과 함께 1.5초간 타이머와 모노리스 패턴을 동결한다.',
   },
   {
-    id: 'lightning', key: '2', kr: '뇌전 연쇄참', iconId: 'lightning', shapeKr: '번개(2) 드래그',
+    id: 'triangle', key: '2', kr: '삼각 위상 연쇄', iconId: 'triangle', shapeKr: '삼각형(△) 한 붓 드래그',
+    tierLabel: '2단계 · 중하 난이도',
     icon: './assets/icons/skills/skill_lightning.png',
-    cost: 4, cd: 4.5, dmgMul: 1.55, hits: 5,
+    cost: 4, cd: 6.5, cdMin: 5.0, dmgMul: 2.5, hits: 3,
     color: '#7ceaff', color2: '#ff6b00',
     needTrial: 'trial10',
-    effectShort: '5연속 155% 연쇄 절단 + 보호막 2.5배 파쇄',
-    desc: '좌클릭으로 화면에 Z자 번개 패턴을 그리면 즉시 발동. 5연속 고속 아크 절단(총 775%)으로 보호막을 2.5배 파쇄한다.',
+    effectShort: '3연속 250% 삼각 절단(총 750%) + 보호막 2.5배 파쇄',
+    desc: '좌클릭 한 붓으로 삼각형(△)을 그리면 즉시 발동. 3연속 고속 삼각 위상 절단으로 보호막을 2.5배 파쇄한다.',
   },
   {
-    id: 'cross', key: '3', kr: '십자 대절단', iconId: 'cross', shapeKr: 'X자(3) 드래그',
+    id: 'hourglass', key: '3', kr: '모래시계 대절단', iconId: 'hourglass', shapeKr: '모래시계(⧖) 한 붓 드래그',
+    tierLabel: '3단계 · 중상 난이도',
     icon: './assets/icons/skills/skill_cross.png',
-    cost: 6, cd: 5.5, dmgMul: 10.5,
-    color: '#ff6b00', color2: '#e2e8f0',
+    cost: 6, cd: 8.0, cdMin: 6.5, dmgMul: 11.0,
+    color: '#ff6b00', color2: '#00e5ff',
     needTrial: 'trial20',
-    effectShort: '1,050% 확정 치명 대절단 + 보호막 즉시 붕괴',
-    desc: '좌클릭으로 화면에 X자 패턴을 그리면 즉시 발동. 1,050% 확정 치명 절단으로 모노리스 보호막을 즉시 붕괴시킨다.',
+    effectShort: '1,100% 확정 치명 대절단 + 보호막 즉시 붕괴 + 약점 2개 탐지',
+    desc: '좌클릭 한 붓으로 모래시계(⧖)를 그리면 즉시 발동. 교차 절단으로 보호막을 즉시 붕괴시키고 약점 2개를 노출한다.',
   },
   {
-    id: 'circle', key: '4', kr: '만월 광역참', iconId: 'circle', shapeKr: '원형(4) 드래그',
-    icon: './assets/icons/skills/skill_circle.png',
-    cost: 8, cd: 6.5, dmgMul: 13.5,
-    color: '#00e5ff', color2: '#ff6b00',
+    id: 'star', key: '4', kr: '오각성 초신성', iconId: 'star', shapeKr: '오각별(★) 한 붓 드래그',
+    tierLabel: '4단계 · 최종 필살기',
+    icon: './assets/icons/skills/skill_star.png',
+    cost: 8, cd: 10.0, cdMin: 8.0, dmgMul: 16.5, rewardBonus: 0.5,
+    color: '#ffb020', color2: '#00e5ff',
     needTrial: 'trial30',
-    effectShort: '1,350% 광역 회전 절단 + 약점 3개 강제 탐지',
-    desc: '좌클릭으로 모노리스 주위를 원형으로 그리면 즉시 발동. 1,350% 광역 회전 절단과 함께 약점 3개를 강제 탐지한다.',
+    effectShort: '1,650% 최종 필살 붕괴 + 2.0초 동결 + 약점 3개 + 처치 보상 +50%',
+    desc: '좌클릭 한 붓으로 오각별(★)을 그리면 최종 필살기 발동. 압도적 1,650% 확정 치명 피해와 2.0초 동결, 약점 3개 탐지 및 처치 시 보상 +50%를 부여한다.',
   },
 ];
 export const RUNE_SKILL_BY_ID = Object.fromEntries(RUNE_SKILLS.map((s) => [s.id, s]));

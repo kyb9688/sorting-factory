@@ -7,7 +7,7 @@ import {
   BALANCE, levelCost, bulkCost, maxAffordableCount,
   asymptoticCooldown, effectiveKillTimeBonus, effectiveCritSpec, softCap,
   safeNum, fmt,
-} from './balance.js?v=20261203v10';
+} from './balance.js?v=20261203v11';
 
 // ───────────────────────────────────────────────────────────── 해체 기술 회로 (14노드 · 4축 · 통일 SVG 아이콘 ID)
 // currency: 'gold' (가공 자금 — 기본 수치) | 'cores' (에너지 코어 — 규칙 변경 · 질적 변화 전용)
@@ -32,7 +32,7 @@ export const STARS = [
   {
     id: 'haste1', x: 16, y: 28, kr: '위상 가속', icon: 'accel',
     currency: 'gold', bucket: 'T_cd', max: 12, cost: 65, growth: 1.58, req: { id: 'power', lv: 1 },
-    role: '점근선 공식으로 참격 쿨타임 단축 (하한 0.14초)',
+    role: '점근선 공식으로 참격 쿨타임 단축 (하한 0.22초 고정)',
     effect: (l) => `기본 쿨 ${asymptoticCooldown(l).toFixed(2)}초`,
     apply: (s, l) => { s.hasteLv += l; },
   },
@@ -99,9 +99,9 @@ export const STARS = [
   {
     id: 'rune_amp', x: 62, y: 84, kr: '패턴 알고리즘 공명', icon: 'star',
     currency: 'cores', bucket: 'M_glyph', max: 8, cost: 12, growth: 2.2, req: { id: 'crit', lv: 2 },
-    role: '[코어 · 격벽 돌파] 패턴 해체 알고리즘(1~4) 피해 배율 강화',
-    effect: (l) => `알고리즘 피해 ×${(1 + l * 0.28).toFixed(2)}`,
-    apply: (s, l) => { s.runeMul *= 1 + 0.28 * l; },
+    role: '[코어 · 시너지/위력] 패턴 위력·예열 효율 증폭 + 점근 쿨감(하한 4~8초)',
+    effect: (l) => `패턴 ×${(1 + l * 0.30).toFixed(2)} · 예열 +${l * 2}%/스택`,
+    apply: (s, l) => { s.runeMul *= 1 + 0.30 * l; s.runeCdLv += l; s.synergyBonus += 0.02 * l; },
   },
 
   // ── 4축 (우측): 제한 시간(상한) · 파괴 시간 연장 · 가공 자금 · 초월 출력
@@ -192,10 +192,10 @@ export const PRESTIGE_TRAITS = [
     desc: (l) => `문양 확정 치명 · 일섬 배율 +${l * 24}%`,
     apply: (s, l) => { if (l > 0) s.runeForceCrit = true; s.iaiBonus += 0.24 * l; } },
 
-  // 섹터 도약 (황금률: 이전 회차 10분 구간을 1~2분에 돌파!)
+  // 섹터 도약 (황금률: 이전 회차 10분 구간을 1~2분에 돌파! 쿨감은 점근 하한 준수 + 초과분 패턴위력·연쇄 전환)
   { id: 'bz_cd', branch: 'berserker', tier: 1, kr: '초기 섹터 도약', max: 8, cost: 10, growth: 1.95, req: null,
-    desc: (l) => `시작 섹터 +${l * 2} (섹터 ${1 + l * 2}부터 출격) · 쿨 -${l * 5}%`,
-    apply: (s, l) => { s.startSectorSkip += l * 2; s.slashCdMul *= Math.pow(0.95, l); } },
+    desc: (l) => `시작 섹터 +${l * 2} (섹터 ${1 + l * 2} 출격) · 가속 +${l} · 패턴 +${l * 12}%`,
+    apply: (s, l) => { s.startSectorSkip += l * 2; s.hasteLv += l; s.runeMul *= 1 + 0.12 * l; s.overkillDecay += 0.01 * l; } },
   { id: 'bz_overkill', branch: 'berserker', tier: 2, kr: '오버킬 폭주 회로', max: 5, cost: 30, growth: 2.1, req: { id: 'bz_cd', lv: 1 },
     desc: (l) => `이월률 +${l * 15}% · 처치 시간 +${(l * 0.22).toFixed(2)}초`,
     apply: (s, l) => { s.overkillRatio += l * 0.15; s.killTimeBonus += l * 0.22; } },
@@ -324,42 +324,42 @@ export function relicSlotExpandCost(save) {
 
 // ───────────────────────────────────────────────────────────── 순차 1회성 승급 시련 보스 (섹터 10 / 20 / 30 / 40)
 // HP는 원본 HP(r) 수식 기반 + 시련 전용 계수로 산출 (하드코딩 매직 넘버 제거!)
-import { targetMaxHp } from './balance.js?v=20261203v10';
+import { targetMaxHp } from './balance.js?v=20261203v11';
 
 export const TRIALS = [
   {
     id: 'trial10', round: 10, prevTrial: null,
     kr: '섹터 10 격벽 시련 · 빙결 프리즘',
-    sub: '격파 시 격리실 02(극저온 격리실) 개방 + [뇌전 연쇄참] 해금',
+    sub: '격파 시 격리실 02(극저온 격리실) 개방 + [삼각 위상 연쇄 △] 해금',
     gimmickDesc: '빙결 보호막 22% 전개 · 제한시간 14초 내 해체',
     tierIdx: 1, bg: './assets/bg/bg_02_frost_peak.png',
     hpMul: 1.15, timeLimit: 14,
     get hp() { return Math.round(targetMaxHp(10) * this.hpMul); },
-    unlockChapter: '극저온 격리실 (섹터 11~20)', unlockSkill: 'lightning',
+    unlockChapter: '극저온 격리실 (섹터 11~20)', unlockSkill: 'triangle',
     rewardCores: 15, rewardPrestige: 12,
     gimmick: { shieldPct: 0.22, drainEvery: 0, slashCdMul: 1.08 },
   },
   {
     id: 'trial20', round: 20, prevTrial: 'trial10',
     kr: '섹터 20 격벽 시련 · 가압 금고 코어',
-    sub: '격파 시 격리실 03(고열 레이저 해체실) 개방 + [십자 대절단] 해금',
+    sub: '격파 시 격리실 03(고열 레이저 해체실) 개방 + [모래시계 대절단 ⧖] 해금',
     gimmickDesc: '보호막 22% · 5초마다 참격 스택 2회 흡수 · 제한시간 18초',
     tierIdx: 2, bg: './assets/bg/bg_03_twilight_ruins.png',
     hpMul: 1.10, timeLimit: 18,
     get hp() { return Math.round(targetMaxHp(20) * this.hpMul); },
-    unlockChapter: '고열 레이저 해체실 (섹터 21~30)', unlockSkill: 'cross',
+    unlockChapter: '고열 레이저 해체실 (섹터 21~30)', unlockSkill: 'hourglass',
     rewardCores: 35, rewardPrestige: 40,
     gimmick: { shieldPct: 0.22, drainEvery: 5.0, drainAmt: 2, edgeMul: 0.65 },
   },
   {
     id: 'trial30', round: 30, prevTrial: 'trial20',
     kr: '섹터 30 격벽 시련 · 자기장 오벨리스크',
-    sub: '격파 시 격리실 04(심층 자기장 격납고) 개방 + [만월 광역참] 해금',
+    sub: '격파 시 격리실 04(심층 자기장 격납고) 개방 + [오각성 초신성 ★] 해금',
     gimmickDesc: '자기장 보호막 24% · 이동 약점 · 제한시간 22초',
     tierIdx: 3, bg: './assets/bg/bg_04_abyss_forge.png',
     hpMul: 0.95, timeLimit: 22,
     get hp() { return Math.round(targetMaxHp(30) * this.hpMul); },
-    unlockChapter: '심층 자기장 격납고 (섹터 31~40)', unlockSkill: 'circle',
+    unlockChapter: '심층 자기장 격납고 (섹터 31~40)', unlockSkill: 'star',
     rewardCores: 75, rewardPrestige: 120,
     gimmick: { shieldPct: 0.24, drainEvery: 0, sealDrift: true },
   },

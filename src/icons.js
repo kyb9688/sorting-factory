@@ -16,9 +16,10 @@ const PATHS = {
   core:      '<polygon points="12,2 20,7 20,17 12,22 4,17 4,7"/><polygon points="12,7 16,9.5 16,14.5 12,17 8,14.5 8,9.5"/>',
   reset:     '<path d="M4 12a8 8 0 1 1 2.3 5.6"/><path d="M4 18v-5h5"/>',
   star:      '<polygon points="12,2.5 14.9,8.7 21.5,9.5 16.6,14.1 17.9,20.7 12,17.4 6.1,20.7 7.4,14.1 2.5,9.5 9.1,8.7"/>',
+  triangle:  '<polygon points="12,3.5 21,19.5 3,19.5"/>',
   lightning: '<polygon points="13,2 4.5,13.5 11.5,13.5 10.5,22 19.5,10.5 12.5,10.5"/>',
   cross:     '<path d="M5 5l14 14M19 5L5 19"/>',
-  circle:    '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+  circle:    '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>',
   lock:      '<rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   warn:      '<polygon points="12,3 22,20 2,20"/><path d="M12 9.5v4.5M12 17v.5"/>',
   shield:    '<path d="M12 3l8 3v6c0 4.5-3.4 7.8-8 9-4.6-1.2-8-4.5-8-9V6l8-3z"/>',
@@ -41,4 +42,37 @@ const PATHS = {
 export function svgIcon(name, size = 16, cls = '') {
   const body = PATHS[name] || PATHS.crosshair;
   return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
+}
+
+/** 1획 패턴 해체 알고리즘 4종 전용 홀로그램 SF 엠블럼 (달/2획 X 혼동 완전 제거) */
+export function patternEmblemSvg(id, color = '#00e5ff', color2 = '#ff6b00') {
+  let shape = '';
+  if (id === 'circle') {
+    shape = `
+      <circle cx="50" cy="50" r="28" stroke="${color}" stroke-width="3.6" fill="none"/>
+      <circle cx="50" cy="50" r="20" stroke="${color}" stroke-width="1" stroke-dasharray="4 4" opacity="0.55" fill="none"/>
+      <circle cx="50" cy="22" r="3.4" fill="${color2}"/>`;
+  } else if (id === 'triangle') {
+    shape = `
+      <polygon points="50,20 79,72 21,72" stroke="${color}" stroke-width="3.6" fill="none" stroke-linejoin="miter"/>
+      <polygon points="50,33 67,65 33,65" stroke="${color2}" stroke-width="1.2" opacity="0.65" fill="none"/>
+      <circle cx="50" cy="20" r="3.4" fill="${color2}"/>`;
+  } else if (id === 'hourglass') {
+    shape = `
+      <polygon points="24,22 76,22 24,78 76,78" stroke="${color}" stroke-width="3.4" fill="none" stroke-linejoin="miter"/>
+      <line x1="24" y1="22" x2="24" y2="22" stroke="${color2}" stroke-width="4"/>
+      <circle cx="50" cy="50" r="4.2" fill="${color2}"/>
+      <circle cx="24" cy="22" r="3.2" fill="${color2}"/>`;
+  } else {
+    shape = `
+      <polyline points="50,17 69,78 19,40 81,40 31,78 50,17" stroke="${color}" stroke-width="3.2" fill="none" stroke-linejoin="miter"/>
+      <circle cx="50" cy="51" r="4.5" fill="${color2}"/>
+      <circle cx="50" cy="17" r="3.2" fill="${color2}"/>`;
+  }
+  return `<svg class="sk-emblem" viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="4" y="4" width="92" height="92" fill="#0b0e14" stroke="#243548" stroke-width="2"/>
+    <path d="M14 4h-10v10M86 4h10v10M14 96h-10v-10M86 96h10v-10" stroke="${color}" stroke-width="2.2" fill="none" opacity="0.85"/>
+    <path d="M50 8v84M8 50h84" stroke="#1e2d3e" stroke-width="1" opacity="0.65"/>
+    ${shape}
+  </svg>`;
 }

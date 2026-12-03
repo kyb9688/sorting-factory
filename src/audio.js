@@ -232,43 +232,44 @@ export class AudioEngine {
     }
   }
 
-  // 오버킬 고속 연쇄 처치 (체인이 쌓일수록 피치 상승!)
+  // 오버킬 고속 연쇄 처치 (체인이 쌓일수록 피치 상승! priority: true로 순차 음 보장)
   overkill(ev) {
-    const ch = Math.min(8, ev.chain || 1);
-    const pitch = 1 + (ch - 1) * 0.13;
-    this.noise(0.12, { gain: 0.34, hp: 1800, lp: 9500 });
-    this.tone(240 * pitch, 0.16, { type: 'sawtooth', gain: 0.24, to: 90 * pitch });
-    this.tone(760 * pitch, 0.14, { type: 'triangle', gain: 0.26, to: 1240 * pitch, delay: 0.02 });
+    const ch = Math.min(10, ev.chain || 1);
+    const pitch = 1 + (ch - 1) * 0.14;
+    this.noise(0.11, { gain: 0.34, hp: 1800, lp: 9500, priority: true });
+    this.tone(240 * pitch, 0.15, { type: 'sawtooth', gain: 0.24, to: 110 * pitch, priority: true });
+    this.tone(720 * pitch, 0.14, { type: 'triangle', gain: 0.28, to: 1280 * pitch, delay: 0.015, priority: true });
   }
 
-  // 드래그 문양 스킬 4종 전용 시그니처 사운드
+  // 한 붓 패턴 해체 알고리즘 4종 전용 시그니처 사운드 (○ → △ → ⧖ → ★)
   runeSkill(ev) {
     const id = ev.skillId;
-    if (id === 'star') {
-      // 오각성 폭발 + 빙결 차임
-      this.tone(150, 0.38, { type: 'sine', gain: 0.46, to: 42 });
-      this.noise(0.28, { gain: 0.4, hp: 1200, lp: 8500 });
-      [880, 1175, 1568, 2093].forEach((f, i) => {
-        this.tone(f, 0.24, { type: 'triangle', gain: 0.22, delay: i * 0.04 });
+    if (id === 'circle') {
+      // 원형 동결장: 회전 스윕 + 빙결 차임
+      this.tone(240, 0.36, { type: 'sine', gain: 0.44, to: 72, priority: true });
+      this.noise(0.24, { gain: 0.36, hp: 1400, lp: 8400, priority: true });
+      [880, 1175, 1568].forEach((f, i) => {
+        this.tone(f, 0.22, { type: 'triangle', gain: 0.22, delay: i * 0.04, priority: true });
       });
-    } else if (id === 'lightning') {
-      // 뇌전 5연쇄 크랙클
-      for (let i = 0; i < 5; i++) {
-        this.noise(0.06, { gain: 0.32, hp: 2200, lp: 10000, delay: i * 0.055 });
-        this.tone(980 + i * 190, 0.08, { type: 'sawtooth', gain: 0.2, to: 280, delay: i * 0.055 });
+    } else if (id === 'triangle') {
+      // 삼각 위상 연쇄: 3연속 고속 상승 아크
+      for (let i = 0; i < 3; i++) {
+        this.noise(0.07, { gain: 0.34, hp: 2200, lp: 10000, delay: i * 0.06, priority: true });
+        this.tone(860 + i * 260, 0.10, { type: 'sawtooth', gain: 0.22, to: 290, delay: i * 0.06, priority: true });
       }
-    } else if (id === 'cross') {
-      // 십자 대절단 (2단 중첩 베기 + 묵직한 저음 폭발)
-      this.noise(0.18, { gain: 0.44, hp: 1500, lp: 9800, delay: 0 });
-      this.noise(0.22, { gain: 0.48, hp: 1200, lp: 9800, delay: 0.07 });
-      this.tone(1600, 0.2, { type: 'sawtooth', gain: 0.26, to: 180, delay: 0 });
-      this.tone(110, 0.42, { type: 'sine', gain: 0.52, to: 32, delay: 0.06 });
+    } else if (id === 'hourglass') {
+      // 모래시계 대절단: 2단 교차 베기 + 중저음 보호막 붕괴
+      this.noise(0.18, { gain: 0.44, hp: 1500, lp: 9800, delay: 0, priority: true });
+      this.noise(0.22, { gain: 0.48, hp: 1200, lp: 9800, delay: 0.07, priority: true });
+      this.tone(1620, 0.2, { type: 'sawtooth', gain: 0.26, to: 180, delay: 0, priority: true });
+      this.tone(110, 0.42, { type: 'sine', gain: 0.52, to: 32, delay: 0.06, priority: true });
     } else {
-      // 만월 광역참 (회전 스윕 + 공명 울림)
-      this.tone(280, 0.45, { type: 'sawtooth', gain: 0.24, to: 1120 });
-      this.noise(0.32, { gain: 0.38, hp: 900, lp: 8000 });
-      this.tone(130, 0.45, { type: 'sine', gain: 0.48, to: 38, delay: 0.05 });
-      this.tone(1320, 0.35, { type: 'triangle', gain: 0.24, to: 1760, delay: 0.1 });
+      // 오각성 초신성 (최종 필살기): 묵직한 초신성 폭발 + 5음 화음
+      this.tone(135, 0.52, { type: 'sine', gain: 0.54, to: 34, priority: true });
+      this.noise(0.36, { gain: 0.46, hp: 900, lp: 9200, priority: true });
+      [523, 659, 784, 1046, 1568].forEach((f, i) => {
+        this.tone(f, 0.28, { type: 'triangle', gain: 0.22, delay: i * 0.04, priority: true });
+      });
     }
   }
 
