@@ -6,8 +6,17 @@ export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.master = 1.18;
+    this.master = 1.1;
+    this.sfxVol = 0.8;
+    this.bgmVol = 0.25;
     this.lastHit = 0;
+    this.lastCueAt = {};
+    this.throttleMs = 38;     // 동일 효과음 최소 재생 간격 (30~50ms)
+    this.maxVoices = 14;      // 최대 동시 발음 수 (Polyphony Cap)
+    this.activeVoices = 0;
+    this.sfxBus = null;
+    this.bgmBus = null;
+    this.bgmNodes = null;
     this.noiseBuf = null;
     this.pending = [];
   }
@@ -18,12 +27,82 @@ export class AudioEngine {
       try {
         this.ctx = new Ctx();
         this.noiseBuf = this.makeNoise(this.ctx);
+        // 클리핑 방지 마스터 컴프레서 + SFX / BGM 분리 버스
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -10;
+        comp.knee.value = 18;
+        comp.ratio.value = 8;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.14;
+        comp.connect(this.ctx.destination);
+
+        this.sfxBus = this.ctx.createGain();
+        this.sfxBus.gain.value = this.muted ? 0 : this.sfxVol;
+        this.sfxBus.connect(comp);
+
+        this.bgmBus = this.ctx.createGain();
+        this.bgmBus.gain.value = this.muted ? 0 : this.bgmVol * 0.18;
+        this.bgmBus.connect(comp);
+        this.ensureBgm();
       } catch (e) { return null; }
     }
     if (this.ctx.state === 'suspended') {
       try { this.ctx.resume().catch(() => {}); } catch (e) { /* noop */ }
     }
     return this.ctx;
+  }
+
+  ensureBgm() {
+    if (!this.ctx || !this.bgmBus || this.bgmNodes) return;
+    try {
+      const c = this.ctx;
+      const filt = c.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 180;
+      filt.Q.value = 2.0;
+      filt.connect(this.bgmBus);
+
+      const o1 = c.createOscillator();
+      o1.type = 'sawtooth';
+      o1.frequency.value = 55;
+      const g1 = c.createGain();
+      g1.gain.value = 0.35;
+      o1.connect(g1).connect(filt);
+
+      const o2 = c.createOscillator();
+      o2.type = 'triangle';
+      o2.frequency.value = 82.41; // E2 industrial drone fifth
+      const g2 = c.createGain();
+      g2.gain.value = 0.22;
+      o2.connect(g2).connect(filt);
+
+      o1.start();
+      o2.start();
+      this.bgmNodes = { o1, o2, filt };
+    } catch (e) { /* noop */ }
+  }
+
+  setVolumes(sfxPct, bgmPct) {
+    if (sfxPct != null && Number.isFinite(Number(sfxPct))) {
+      this.sfxVol = Math.max(0, Math.min(1, Number(sfxPct) / 100));
+    }
+    if (bgmPct != null && Number.isFinite(Number(bgmPct))) {
+      this.bgmVol = Math.max(0, Math.min(1, Number(bgmPct) / 100));
+    }
+    if (this.ctx && this.sfxBus) {
+      this.sfxBus.gain.setTargetAtTime(this.muted ? 0 : this.sfxVol, this.ctx.currentTime, 0.02);
+    }
+    if (this.ctx && this.bgmBus) {
+      this.bgmBus.gain.setTargetAtTime(this.muted ? 0 : this.bgmVol * 0.18, this.ctx.currentTime, 0.04);
+    }
+  }
+
+  allowCue(key, ms = this.throttleMs) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const prev = this.lastCueAt[key] || 0;
+    if (now - prev < ms) return false;
+    this.lastCueAt[key] = now;
+    return true;
   }
 
   ensureRunning() {
@@ -40,6 +119,7 @@ export class AudioEngine {
   setMuted(m) {
     this.muted = !!m;
     if (!this.muted) this.ensureRunning();
+    this.setVolumes(this.sfxVol * 100, this.bgmVol * 100);
   }
 
   makeNoise(c) {
@@ -50,10 +130,11 @@ export class AudioEngine {
     return buf;
   }
 
-  tone(freq, dur, { type = 'triangle', gain = 0.28, to = null, delay = 0, attack = 0.004 } = {}) {
-    if (this.muted) return;
+  tone(freq, dur, { type = 'triangle', gain = 0.28, to = null, delay = 0, attack = 0.004, priority = false } = {}) {
+    if (this.muted || this.sfxVol <= 0.001) return;
+    if (!priority && this.activeVoices >= this.maxVoices) return;
     const c = this.ensureRunning();
-    if (!c) return;
+    if (!c || !this.sfxBus) return;
     const t0 = c.currentTime + delay;
     const osc = c.createOscillator();
     const g = c.createGain();
@@ -61,17 +142,20 @@ export class AudioEngine {
     osc.frequency.setValueAtTime(Math.max(20, freq), t0);
     if (to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur);
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(Math.min(0.95, gain * this.master), t0 + attack);
+    g.gain.linearRampToValueAtTime(Math.min(0.85, gain * this.master), t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    osc.connect(g).connect(c.destination);
+    osc.connect(g).connect(this.sfxBus);
+    this.activeVoices++;
+    osc.onended = () => { this.activeVoices = Math.max(0, this.activeVoices - 1); };
     osc.start(t0);
     osc.stop(t0 + dur + 0.02);
   }
 
-  noise(dur, { gain = 0.28, hp = 900, lp = 7200, delay = 0 } = {}) {
-    if (this.muted) return;
+  noise(dur, { gain = 0.28, hp = 900, lp = 7200, delay = 0, priority = false } = {}) {
+    if (this.muted || this.sfxVol <= 0.001) return;
+    if (!priority && this.activeVoices >= this.maxVoices) return;
     const c = this.ensureRunning();
-    if (!c || !this.noiseBuf) return;
+    if (!c || !this.noiseBuf || !this.sfxBus) return;
     const t0 = c.currentTime + delay;
     const src = c.createBufferSource();
     src.buffer = this.noiseBuf;
@@ -79,9 +163,11 @@ export class AudioEngine {
     const l = c.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = lp;
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(Math.min(0.95, gain * this.master), t0 + 0.004);
+    g.gain.linearRampToValueAtTime(Math.min(0.85, gain * this.master), t0 + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(h).connect(l).connect(g).connect(c.destination);
+    src.connect(h).connect(l).connect(g).connect(this.sfxBus);
+    this.activeVoices++;
+    src.onended = () => { this.activeVoices = Math.max(0, this.activeVoices - 1); };
     src.start(t0);
     src.stop(t0 + dur + 0.02);
   }
@@ -90,7 +176,10 @@ export class AudioEngine {
     if (this.muted || !events || !events.length) return;
     this.ensureRunning();
     for (const ev of events) {
-      switch (ev.type) {
+      const t = ev.type;
+      // 38ms 스로틀 적용(고빈도 타격·참격·이펙트 클리핑 방지)
+      if ((t === 'hit' || t === 'cut' || t === 'proc' || t === 'core') && !this.allowCue(t)) continue;
+      switch (t) {
         case 'cut': this.cut(ev); break;
         case 'hit': this.hit(ev); break;
         case 'overkill': this.overkill(ev); break;

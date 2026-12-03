@@ -7,16 +7,16 @@ import {
   BALANCE, levelCost, bulkCost, maxAffordableCount,
   asymptoticCooldown, effectiveKillTimeBonus, effectiveCritSpec, softCap,
   safeNum, fmt,
-} from './balance.js?v=20261203v9';
+} from './balance.js?v=20261203v10';
 
-// ───────────────────────────────────────────────────────────── 기본 강화 + 에너지 코어 규칙변경 트리 (14노드 · 4축)
+// ───────────────────────────────────────────────────────────── 해체 기술 회로 (14노드 · 4축 · 통일 SVG 아이콘 ID)
 // currency: 'gold' (가공 자금 — 기본 수치) | 'cores' (에너지 코어 — 규칙 변경 · 질적 변화 전용)
 export const STARS = [
   // 루트 (중앙 상단) — 1판 직후 즉시 구매 가능 (C_base=50 <= R1~2 보상)
   {
-    id: 'power', x: 50, y: 12, kr: '절단 출력', glyph: '⚔',
+    id: 'power', x: 50, y: 12, kr: '절단 출력', icon: 'blade',
     currency: 'gold', bucket: 'D_base', max: 25, cost: 50, growth: 1.62, req: null,
-    role: '기본 절단력(D_base)을 강화 (5레벨마다 구간 증폭 ×1.22)',
+    role: '기본 절단력(D_base) 강화 (5레벨마다 구간 증폭 ×1.22)',
     effect: (l) => {
       const tiers = Math.floor(l / 5);
       const mul = (1 + 0.16 * l) * Math.pow(1.22, tiers);
@@ -30,21 +30,21 @@ export const STARS = [
 
   // ── 1축 (좌측): 속도 · 점근 쿨타임 · 다중 절단 (N_hit / T_cd + M_stack)
   {
-    id: 'haste1', x: 16, y: 28, kr: '위상 가속', glyph: '»',
+    id: 'haste1', x: 16, y: 28, kr: '위상 가속', icon: 'accel',
     currency: 'gold', bucket: 'T_cd', max: 12, cost: 65, growth: 1.58, req: { id: 'power', lv: 1 },
     role: '점근선 공식으로 참격 쿨타임 단축 (하한 0.14초)',
     effect: (l) => `기본 쿨 ${asymptoticCooldown(l).toFixed(2)}초`,
     apply: (s, l) => { s.hasteLv += l; },
   },
   {
-    id: 'stack_amp', x: 16, y: 52, kr: '리듬 공명', glyph: '≡',
+    id: 'stack_amp', x: 16, y: 52, kr: '리듬 공명', icon: 'wave',
     currency: 'gold', bucket: 'M_stack', max: 10, cost: 160, growth: 1.62, req: { id: 'haste1', lv: 2 },
     role: '누적 참격 스택당 추가 피해 배율 강화 (소프트캡 2.4배)',
     effect: (l) => `스택당 +${((BALANCE.stackKBase + l * 0.02) * 100).toFixed(1)}%`,
     apply: (s, l) => { s.stackK += l * 0.02; },
   },
   {
-    id: 'multicut', x: 16, y: 78, kr: '다중 위상 절단', glyph: '⫘',
+    id: 'multicut', x: 16, y: 78, kr: '다중 위상 절단', icon: 'multicut',
     currency: 'cores', bucket: 'N_hit', max: 3, cost: 16, growth: 2.7, req: { id: 'haste1', lv: 4 },
     role: '[코어 · 질적 변화] 1회 참격 시 다중 위상 타격(N_hit) 발동',
     effect: (l) => `회당 타격 ${1 + l}회 (×${1 + l})`,
@@ -53,14 +53,14 @@ export const STARS = [
 
   // ── 2축 (중앙 좌): 일섬 · 오버킬 감쇠 해방 · 자동 보조 절단
   {
-    id: 'iai', x: 38, y: 34, kr: '중심 일섬 보정', glyph: '◈',
+    id: 'iai', x: 38, y: 34, kr: '중심 일섬 보정', icon: 'crosshair',
     currency: 'gold', bucket: 'M_precision', max: 10, cost: 90, growth: 1.58, req: { id: 'power', lv: 2 },
     role: '중심 관통 일섬 배율 및 절단 범위 강화 (상한 3.0배)',
     effect: (l) => `일섬 ×${Math.min(BALANCE.iaiMultCap, BALANCE.iaiMult + l * 0.14).toFixed(2)} · 범위 +${l * 4}%`,
     apply: (s, l) => { s.iaiBonus += 0.14 * l; s.rangeMul *= 1 + 0.04 * l; },
   },
   {
-    id: 'overkill', x: 38, y: 58, kr: '오버킬 이월 회로', glyph: '⇶',
+    id: 'overkill', x: 38, y: 58, kr: '오버킬 이월 회로', icon: 'chain',
     currency: 'cores', bucket: 'Overkill', max: 6, cost: 8, growth: 2.25, req: { id: 'iai', lv: 2 },
     role: '[코어 · 규칙 변경] 초과 피해 이월률(p)과 연쇄 유지율(d) 해방',
     effect: (l) => {
@@ -71,23 +71,23 @@ export const STARS = [
     apply: (s, l) => { s.overkillRatio += l * 0.14; s.overkillDecay += l * 0.035; },
   },
   {
-    id: 'auto_cutter', x: 38, y: 84, kr: '자동 보조 절단기', glyph: '⚙',
+    id: 'auto_cutter', x: 38, y: 84, kr: '자동 보조 절단기', icon: 'cog',
     currency: 'cores', bucket: 'Automation', max: 5, cost: 18, growth: 2.5, req: { id: 'overkill', lv: 2 },
     role: '[코어 · 자동화] 일정 주기마다 모노리스 중심을 자동 정밀 절단',
     effect: (l) => l <= 0 ? '비활성' : `${asymptoticCooldown(l - 1, BALANCE.autoCutterBaseInterval, BALANCE.autoCutterMinInterval, BALANCE.autoCutterK).toFixed(2)}초마다 자동 일섬`,
     apply: (s, l) => { s.autoCutterLv += l; },
   },
 
-  // ── 3축 (중앙 우): 약점 · 치명타(초과 전환) · 문양 공명 · 초월 공명
+  // ── 3축 (중앙 우): 약점 · 치명타(초과 전환) · 패턴 공명
   {
-    id: 'weak_reveal', x: 62, y: 34, kr: '약점 좌표 탐지', glyph: '◎',
+    id: 'weak_reveal', x: 62, y: 34, kr: '약점 좌표 탐지', icon: 'crosshair',
     currency: 'cores', bucket: 'M_precision', max: 5, cost: 6, growth: 2.2, req: { id: 'power', lv: 1 },
     role: '[코어 · 규칙 변경] 모노리스 표면에 약점을 생성하고 관통 피해 증폭',
     effect: (l) => `약점 최대 ${l}개 · 약점 ×${(BALANCE.weakMult + l * 0.35).toFixed(2)}`,
     apply: (s, l) => { s.weakMax += l; s.weakMult += 0.35 * l; },
   },
   {
-    id: 'crit', x: 62, y: 58, kr: '급소 치명 연산', glyph: '✶',
+    id: 'crit', x: 62, y: 58, kr: '급소 치명 연산', icon: 'crit',
     currency: 'gold', bucket: 'M_crit', max: 15, cost: 130, growth: 1.60, req: { id: 'weak_reveal', lv: 1 },
     role: '치명 확률·배율 증가 (100% 초과 확률은 치명 배율로 자동 전환)',
     effect: (l) => {
@@ -97,37 +97,37 @@ export const STARS = [
     apply: (s, l) => { s.crit += 0.07 * l; s.critMult += 0.20 * l; },
   },
   {
-    id: 'rune_amp', x: 62, y: 84, kr: '패턴 알고리즘 공명', glyph: '☆',
+    id: 'rune_amp', x: 62, y: 84, kr: '패턴 알고리즘 공명', icon: 'star',
     currency: 'cores', bucket: 'M_glyph', max: 8, cost: 12, growth: 2.2, req: { id: 'crit', lv: 2 },
-    role: '[코어 · 격벽 돌파] 문양 스킬(1~4) 피해 배율 및 보호막 파쇄 강화',
-    effect: (l) => `문양 피해 ×${(1 + l * 0.28).toFixed(2)}`,
+    role: '[코어 · 격벽 돌파] 패턴 해체 알고리즘(1~4) 피해 배율 강화',
+    effect: (l) => `알고리즘 피해 ×${(1 + l * 0.28).toFixed(2)}`,
     apply: (s, l) => { s.runeMul *= 1 + 0.28 * l; },
   },
 
   // ── 4축 (우측): 제한 시간(상한) · 파괴 시간 연장 · 가공 자금 · 초월 출력
   {
-    id: 'time1', x: 84, y: 28, kr: '격리 시간 연장', glyph: '⏣',
+    id: 'time1', x: 84, y: 28, kr: '격리 시간 연장', icon: 'clock',
     currency: 'gold', bucket: 'Time', max: 6, cost: 80, growth: 1.65, req: { id: 'power', lv: 1 },
     role: '기본 제한시간(8초)을 연장 (기본 상한 14.0초)',
     effect: (l) => `기본 시간 +${(l * BALANCE.runTimeNodeStep).toFixed(1)}초`,
     apply: (s, l) => { s.timeLv += l; },
   },
   {
-    id: 'greed', x: 84, y: 50, kr: '가공 자금 회수', glyph: '✦',
+    id: 'greed', x: 84, y: 50, kr: '가공 자금 회수', icon: 'credit',
     currency: 'gold', bucket: 'Economy', max: 12, cost: 110, growth: 1.58, req: { id: 'time1', lv: 1 },
     role: '섹터 돌파 가공 자금(Credit) 획득 배율 강화',
-    effect: (l) => `자금 획득 ×${(1 + l * 0.22).toFixed(2)}`,
+    effect: (l) => `가공 자금 ×${(1 + l * 0.22).toFixed(2)}`,
     apply: (s, l) => { s.goldMul *= 1 + 0.22 * l; },
   },
   {
-    id: 'kill_time', x: 84, y: 72, kr: '파괴 시간 환원', glyph: '⧖',
+    id: 'kill_time', x: 84, y: 72, kr: '파괴 시간 환원', icon: 'hourglass',
     currency: 'cores', bucket: 'Time_Kill', max: 6, cost: 10, growth: 2.3, req: { id: 'time1', lv: 2 },
     role: '[코어 · 생존 확장] 모노리스 해체 시 잔여 시간 연장 (소프트캡 적용)',
-    effect: (l) => `처치당 +${effectiveKillTimeBonus(l * 0.36).toFixed(2)}초`,
+    effect: (l) => `해체당 +${effectiveKillTimeBonus(l * 0.36).toFixed(2)}초`,
     apply: (s, l) => { s.killTimeBonus += l * 0.36; },
   },
   {
-    id: 'power2', x: 50, y: 90, kr: '초월 출력 코어', glyph: '✜',
+    id: 'power2', x: 50, y: 90, kr: '초월 출력 코어', icon: 'core',
     currency: 'gold', bucket: 'D_base', max: 25, cost: 620, growth: 1.65, req: { id: 'crit', lv: 3 },
     role: '고섹터 격벽 돌파용 독립 출력 증폭 배수',
     effect: (l) => `출력 ×${Math.pow(1.22, l).toFixed(2)}`,
@@ -175,9 +175,9 @@ export function starBulkPlan(node, curLevel, budget, mode = 'x1') {
 
 // ───────────────────────────────────────────────────────────── 환생 3갈래 패시브 특성 트리 (메타 가속 전용)
 export const PRESTIGE_BRANCHES = [
-  { id: 'sword_saint', kr: '출력 가속', sub: '전역 배수 · 문양 · 약점 증폭', color: '#5ce1e6', glyph: '⚔' },
-  { id: 'berserker',   kr: '섹터 도약', sub: '시작 섹터 스킵 · 가속 · 자동화', color: '#f07167', glyph: '»' },
-  { id: 'greed_lord',  kr: '자원 증폭', sub: '코어 배율 · 자금 · 시작 자금', color: '#dec694', glyph: '✦' },
+  { id: 'sword_saint', kr: '출력 가속', sub: '전역 배수 · 알고리즘 · 약점 증폭', color: '#00e5ff', icon: 'blade' },
+  { id: 'berserker',   kr: '섹터 도약', sub: '시작 섹터 스킵 · 가속 · 자동화', color: '#ff6b00', icon: 'accel' },
+  { id: 'greed_lord',  kr: '자원 증폭', sub: '코어 배율 · 자금 · 시작 자금', color: '#ffb020', icon: 'core' },
 ];
 
 export const PRESTIGE_TRAITS = [
@@ -324,54 +324,54 @@ export function relicSlotExpandCost(save) {
 
 // ───────────────────────────────────────────────────────────── 순차 1회성 승급 시련 보스 (섹터 10 / 20 / 30 / 40)
 // HP는 원본 HP(r) 수식 기반 + 시련 전용 계수로 산출 (하드코딩 매직 넘버 제거!)
-import { targetMaxHp } from './balance.js?v=20261203v9';
+import { targetMaxHp } from './balance.js?v=20261203v10';
 
 export const TRIALS = [
   {
     id: 'trial10', round: 10, prevTrial: null,
-    kr: '섹터 10 승급 시련 · 서리 수호자',
-    sub: '격파 시 2챕터(설산 유적) 개방 + [뇌전 연쇄참] 해금',
-    gimmickDesc: '빙결 보호막 22% 전개 · 제한시간 14초 내 격파',
+    kr: '섹터 10 격벽 시련 · 빙결 프리즘',
+    sub: '격파 시 격리실 02(극저온 격리실) 개방 + [뇌전 연쇄참] 해금',
+    gimmickDesc: '빙결 보호막 22% 전개 · 제한시간 14초 내 해체',
     tierIdx: 1, bg: './assets/bg/bg_02_frost_peak.png',
     hpMul: 1.15, timeLimit: 14,
     get hp() { return Math.round(targetMaxHp(10) * this.hpMul); },
-    unlockChapter: '설산 고대 유적 (섹터 11~20)', unlockSkill: 'lightning',
+    unlockChapter: '극저온 격리실 (섹터 11~20)', unlockSkill: 'lightning',
     rewardCores: 15, rewardPrestige: 12,
     gimmick: { shieldPct: 0.22, drainEvery: 0, slashCdMul: 1.08 },
   },
   {
     id: 'trial20', round: 20, prevTrial: 'trial10',
-    kr: '섹터 20 승급 시련 · 황혼 심판관',
-    sub: '격파 시 3챕터(황혼 신전) 개방 + [십자 대절단] 해금',
+    kr: '섹터 20 격벽 시련 · 가압 금고 코어',
+    sub: '격파 시 격리실 03(고열 레이저 해체실) 개방 + [십자 대절단] 해금',
     gimmickDesc: '보호막 22% · 5초마다 참격 스택 2회 흡수 · 제한시간 18초',
     tierIdx: 2, bg: './assets/bg/bg_03_twilight_ruins.png',
     hpMul: 1.10, timeLimit: 18,
     get hp() { return Math.round(targetMaxHp(20) * this.hpMul); },
-    unlockChapter: '황혼 거석 신전 (섹터 21~30)', unlockSkill: 'cross',
+    unlockChapter: '고열 레이저 해체실 (섹터 21~30)', unlockSkill: 'cross',
     rewardCores: 35, rewardPrestige: 40,
     gimmick: { shieldPct: 0.22, drainEvery: 5.0, drainAmt: 2, edgeMul: 0.65 },
   },
   {
     id: 'trial30', round: 30, prevTrial: 'trial20',
-    kr: '섹터 30 승급 시련 · 용광로 군주',
-    sub: '격파 시 4챕터(심해 용광로) 개방 + [만월 광역참] 해금',
-    gimmickDesc: '화염 보호막 24% · 이동 약점 · 제한시간 22초',
+    kr: '섹터 30 격벽 시련 · 자기장 오벨리스크',
+    sub: '격파 시 격리실 04(심층 자기장 격납고) 개방 + [만월 광역참] 해금',
+    gimmickDesc: '자기장 보호막 24% · 이동 약점 · 제한시간 22초',
     tierIdx: 3, bg: './assets/bg/bg_04_abyss_forge.png',
     hpMul: 0.95, timeLimit: 22,
     get hp() { return Math.round(targetMaxHp(30) * this.hpMul); },
-    unlockChapter: '심해 용광로 (섹터 31~40)', unlockSkill: 'circle',
+    unlockChapter: '심층 자기장 격납고 (섹터 31~40)', unlockSkill: 'circle',
     rewardCores: 75, rewardPrestige: 120,
     gimmick: { shieldPct: 0.24, drainEvery: 0, sealDrift: true },
   },
   {
     id: 'trial40', round: 40, prevTrial: 'trial30',
-    kr: '섹터 40 승급 시련 · 공허 지배자',
-    sub: '격파 시 최종 5챕터(공허 성소 · 무한 섹터) 완전 해방',
+    kr: '섹터 40 격벽 시련 · 공허 모노리스',
+    sub: '격파 시 격리실 05(최심부 공허 격리구 · 무한 섹터) 완전 해방',
     gimmickDesc: '보호막 26% · 시간 왜곡 +10% · 스택 흡수 · 제한시간 26초',
     tierIdx: 4, bg: './assets/bg/bg_05_void_sanctum.png',
     hpMul: 0.85, timeLimit: 26,
     get hp() { return Math.round(targetMaxHp(40) * this.hpMul); },
-    unlockChapter: '공허 성소 (섹터 41+ 무한 돌파)', unlockSkill: null,
+    unlockChapter: '최심부 공허 격리구 (섹터 41+ 무한 해체)', unlockSkill: null,
     rewardCores: 150, rewardPrestige: 320,
     gimmick: { shieldPct: 0.26, drainEvery: 5.5, drainAmt: 2, timeDrain: 1.10, sealDrift: true },
   },

@@ -1,0 +1,44 @@
+// MONOLITH BREAKER — 선 굵기 통일(1.75px) 브루탈리즘 SF 계측기 SVG 아이콘 라이브러리
+// 시스템 이모지 사용 전면 금지 · 모든 UI/HUD/회로/설정은 이 모듈의 벡터 아이콘만 사용한다.
+
+const PATHS = {
+  blade:     '<path d="M19 5L9 15M19 5l-5 1-8 8 4 4 8-8 1-5zM6 18l-2 2M8 14l2 2"/>',
+  accel:     '<path d="M5 7l5 5-5 5M12 7l5 5-5 5M19 6v12"/>',
+  wave:      '<path d="M3 12h3l2-5 3 10 3-8 2 3h5"/>',
+  multicut:  '<path d="M4 18L18 4M4 12L12 4M10 20L20 10"/>',
+  crosshair: '<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+  chain:     '<path d="M4 12h6M14 12h6M10 8l4 4-4 4M15 8l4 4-4 4"/>',
+  cog:       '<circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>',
+  crit:      '<path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/>',
+  clock:     '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+  hourglass: '<path d="M6 3h12M6 21h12M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4"/>',
+  credit:    '<rect x="4" y="6" width="16" height="12"/><path d="M4 10h16M8 14h3"/>',
+  core:      '<polygon points="12,2 20,7 20,17 12,22 4,17 4,7"/><polygon points="12,7 16,9.5 16,14.5 12,17 8,14.5 8,9.5"/>',
+  reset:     '<path d="M4 12a8 8 0 1 1 2.3 5.6"/><path d="M4 18v-5h5"/>',
+  star:      '<polygon points="12,2.5 14.9,8.7 21.5,9.5 16.6,14.1 17.9,20.7 12,17.4 6.1,20.7 7.4,14.1 2.5,9.5 9.1,8.7"/>',
+  lightning: '<polygon points="13,2 4.5,13.5 11.5,13.5 10.5,22 19.5,10.5 12.5,10.5"/>',
+  cross:     '<path d="M5 5l14 14M19 5L5 19"/>',
+  circle:    '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+  lock:      '<rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  warn:      '<polygon points="12,3 22,20 2,20"/><path d="M12 9.5v4.5M12 17v.5"/>',
+  shield:    '<path d="M12 3l8 3v6c0 4.5-3.4 7.8-8 9-4.6-1.2-8-4.5-8-9V6l8-3z"/>',
+  settings:  '<path d="M4 7h16M4 12h16M4 17h16"/><rect x="7" y="5" width="3" height="4" fill="currentColor"/><rect x="14" y="10" width="3" height="4" fill="currentColor"/><rect x="9" y="15" width="3" height="4" fill="currentColor"/>',
+  terminal:  '<rect x="3" y="4" width="18" height="16"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+  export:    '<path d="M12 15V4M8 8l4-4 4 4M4 15v5h16v-5"/>',
+  import:    '<path d="M12 4v11M8 11l4 4 4-4M4 15v5h16v-5"/>',
+  trash:     '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  book:      '<path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 0-3 3V4z"/><path d="M8 8h6M8 12h6"/>',
+  relic:     '<polygon points="12,3 21,12 12,21 3,12"/><rect x="9" y="9" width="6" height="6"/>',
+  trial:     '<path d="M12 2l3 6 6 1-4.5 4.2L17.8 20 12 16.8 6.2 20l1.3-6.8L3 9l6-1z"/>',
+  lab:       '<path d="M9 3h6M10 3v6l-5.5 9.5A1.5 1.5 0 0 0 5.8 21h12.4a1.5 1.5 0 0 0 1.3-2.5L14 9V3"/>',
+  frost:     '<path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1"/>',
+  flame:     '<path d="M12 3c3 4 6 6.5 6 11a6 6 0 1 1-12 0c0-2.5 1.2-4.6 3-6.5.2 2 1.2 3 2.5 3.5-.3-2.8.1-5.5.5-8z"/>',
+  magnet:    '<path d="M6 4v8a6 6 0 0 0 12 0V4M6 8h3M15 8h3"/>',
+  void:      '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16M4 12h16"/>',
+  check:     '<path d="M4 12.5l5 5L20 6.5"/>',
+};
+
+export function svgIcon(name, size = 16, cls = '') {
+  const body = PATHS[name] || PATHS.crosshair;
+  return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
+}

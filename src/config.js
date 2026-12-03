@@ -1,9 +1,9 @@
-// MONOLITH BREAKER — v8 설정 파사드 (data/balance.js + data/upgrades.js 통합 내보내기)
+// MONOLITH BREAKER — v8.1 설정 파사드 (초자연 격리소: 오파츠 해체 공장 · 용어 통일 · 설정/Base64 세이브)
 //
 // 단일 진실 공급원(Single Source of Truth):
-// · 모든 수학 공식·곡선·상수는 src/data/balance.js 에서 선언
-// · 모든 업그레이드·코어 노드·유물·환생·시련은 src/data/upgrades.js 에서 선언
-// · 이 파일은 챕터·티어·문양 스킬·세이브 마이그레이션(Deep Merge + NaN 가드)을 관리한다.
+// · 수학 공식·곡선·상수: src/data/balance.js
+// · 업그레이드·코어 노드·유물·프로토콜 초기화·시련: src/data/upgrades.js
+// · 통일 SVG 아이콘: src/icons.js (시스템 이모지 전면 금지)
 
 export {
   SAVE_KEY, CACHE, VERSION, BALANCE,
@@ -14,7 +14,7 @@ export {
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261203v9';
+} from './data/balance.js?v=20261203v10';
 
 export {
   STARS, STAR_BY_ID, starUnlocked, starReqText, starCost, starBulkPlan,
@@ -22,18 +22,17 @@ export {
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261203v9';
+} from './data/upgrades.js?v=20261203v10';
 
 import {
-  SAVE_KEY, BALANCE, safeNum, prestigeGain,
-} from './data/balance.js?v=20261203v9';
+  SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
+} from './data/balance.js?v=20261203v10';
 import {
   STARS, PRESTIGE_TRAITS, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261203v9';
+} from './data/upgrades.js?v=20261203v10';
 
 export const rebirthCores = prestigeGain;
 
-// 기존 참조 호환용 BASE 뷰 (원본 값은 BALANCE에서 단일 관리)
 export const BASE = {
   power: BALANCE.basePower,
   slashCd: BALANCE.slashCdBase,
@@ -77,54 +76,54 @@ export const HP = {
   bossMul10: BALANCE.bossMul10,
 };
 
-// ───────────────────────────────────────────────────────────── 5챕터 배경 & 체감 배경 특수효과
+// ───────────────────────────────────────────────────────────── 5개 격리실(챕터) · 산업용 오파츠 연구소 에셋 v3 매칭
 export const CHAPTERS = [
   {
-    id: 'ch1', index: 0, from: 1, to: 10,
-    kr: '백색 성소', bg: './assets/bg/bg_01_bright_lab.png',
+    id: 'ch1', index: 0, from: 1, to: 10, icon: 'lab',
+    kr: '격리 홀 01', bg: './assets/bg/bg_01_bright_lab.png',
     tone: 'bright',
-    fxTitle: '백색 회랑',
-    fxDesc: '특수 페널티 없음 · 기본 참격·문양 훈련 구간',
-    fxBadge: '백색 성소 · 표준 환경',
+    fxTitle: '표준 격리 환경',
+    fxDesc: '특수 페널티 없음 · 기본 참격·패턴 해체 훈련 구역',
+    fxBadge: '격리 홀 01 · 표준 환경',
     slashCdMul: 1.0, edgeMul: 1.0, shieldFrac: 0, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
     needTrial: null,
   },
   {
-    id: 'ch2', index: 1, from: 11, to: 20,
-    kr: '설산 고대 유적', bg: './assets/bg/bg_02_frost_peak.png',
+    id: 'ch2', index: 1, from: 11, to: 20, icon: 'frost',
+    kr: '극저온 격리실', bg: './assets/bg/bg_02_frost_peak.png',
     tone: 'frost',
-    fxTitle: '빙결 한기',
-    fxDesc: '혹한으로 참격 쿨타임 +15% 증가',
-    fxBadge: '빙결 한기 · 참격 쿨 +15%',
+    fxTitle: '극저온 냉각 간섭',
+    fxDesc: '극저온 냉각으로 참격 쿨타임 +15% 증가',
+    fxBadge: '극저온 간섭 · 쿨타임 +15%',
     slashCdMul: 1.15, edgeMul: 1.0, shieldFrac: 0, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
     needTrial: 'trial10',
   },
   {
-    id: 'ch3', index: 2, from: 21, to: 30,
-    kr: '황혼 거석 신전', bg: './assets/bg/bg_03_twilight_ruins.png',
+    id: 'ch3', index: 2, from: 21, to: 30, icon: 'flame',
+    kr: '고열 레이저 해체실', bg: './assets/bg/bg_03_twilight_ruins.png',
     tone: 'twilight',
-    fxTitle: '황혼의 장막',
+    fxTitle: '고열 복사 장막',
     fxDesc: '외곽 스침 -35% · 동시 약점 최대 2개 제한 · 보호막 8%',
-    fxBadge: '황혼 장막 · 외곽 -35% · 약점 2제한',
+    fxBadge: '고열 장막 · 외곽 -35% · 약점 2제한',
     slashCdMul: 1.0, edgeMul: 0.65, shieldFrac: 0.08, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 2, runeCostAdd: 0,
     needTrial: 'trial20',
   },
   {
-    id: 'ch4', index: 3, from: 31, to: 40,
-    kr: '심해 용광로', bg: './assets/bg/bg_04_abyss_forge.png',
+    id: 'ch4', index: 3, from: 31, to: 40, icon: 'magnet',
+    kr: '심층 자기장 격납고', bg: './assets/bg/bg_04_abyss_forge.png',
     tone: 'forge',
-    fxTitle: '용광로 화염막',
-    fxDesc: '모든 보스 18% 화염 보호막 전개 · 5초마다 보호막 소폭 재생',
-    fxBadge: '용광로 화염막 · 보호막 18%·재생',
+    fxTitle: '전자기 방어막',
+    fxDesc: '모든 모노리스 18% 자기장 보호막 전개 · 5초마다 보호막 재생',
+    fxBadge: '전자기 방어막 · 보호막 18%·재생',
     slashCdMul: 1.0, edgeMul: 1.0, shieldFrac: 0.18, shieldRegen: 0.06, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
     needTrial: 'trial30',
   },
   {
-    id: 'ch5', index: 4, from: 41, to: 9999,
-    kr: '공허 성소', bg: './assets/bg/bg_05_void_sanctum.png',
+    id: 'ch5', index: 4, from: 41, to: 9999, icon: 'void',
+    kr: '최심부 공허 격리구', bg: './assets/bg/bg_05_void_sanctum.png',
     tone: 'void',
-    fxTitle: '공허 시간 왜곡',
-    fxDesc: '타이머 소모 +15% · 약점 이동 · 문양 스택 소모 +1',
+    fxTitle: '공허 시공간 왜곡',
+    fxDesc: '타이머 소모 +15% · 약점 이동 · 패턴 알고리즘 스택 소모 +1',
     fxBadge: '공허 왜곡 · 시간 +15% · 약점이동 · 스택+1',
     slashCdMul: 1.05, edgeMul: 0.85, shieldFrac: 0.10, shieldRegen: 0, timeDrain: 1.15, sealDrift: true, weakCap: 0, runeCostAdd: 1,
     needTrial: 'trial40',
@@ -137,13 +136,13 @@ export function chapterForRound(round) {
   return CHAPTERS[CHAPTERS.length - 1];
 }
 
-// 3D 보스 조형 티어 (HP는 data/balance.js의 단일 수식 HP(r)로 통일)
+// 3D 보스 조형 티어 (assets/boss_concepts 5종 명칭 통일)
 export const TIERS = [
-  { id: 'rubble',   kr: '성소 광석핵',   from: 1,  to: 10,   shape: 'rock',     body: '#6e86a4', shade: '#2c3d56', hi: '#e8f4ff', accent: '#5ce1e6', accent2: '#a8f3f6', ember: '#dec694', desc: '백색 성소 중앙에 봉인된 청록 수정 내포 현무암핵.' },
-  { id: 'vault',    kr: '빙결 금고',     from: 11, to: 20,   shape: 'vault',    body: '#9a7a42', shade: '#4d3a1a', hi: '#ffe5a8', accent: '#5ce1e6', accent2: '#dec694', ember: '#7ceaff', desc: '설산 유적에 묻힌 황동·강철 장갑의 고대 금고.' },
-  { id: 'reactor',  kr: '황혼 융합로',   from: 21, to: 30,   shape: 'sphere',   body: '#6e8ba8', shade: '#2a3d52', hi: '#dff4ff', accent: '#ff8a4c', accent2: '#5ce1e6', ember: '#ff9642', desc: '황혼 신전 중앙에서 자이로 링이 회전하는 에너지 핵.' },
-  { id: 'obsidian', kr: '흑요석 거신',   from: 31, to: 40,   shape: 'crystal',  body: '#2c1e28', shade: '#120a10', hi: '#ff9e70', accent: '#f07167', accent2: '#dec694', ember: '#ff4818', desc: '심해 용광로의 마그마를 품은 고광택 흑요석 거신.' },
-  { id: 'void',     kr: '공허 오벨리스크', from: 41, to: 9999, shape: 'monolith', body: '#1a233a', shade: '#090e1c', hi: '#a8f3f6', accent: '#5ce1e6', accent2: '#a98cff', ember: '#a98cff', desc: '심연 성소에서 시공간을 왜곡하는 최종 공허 석주.' },
+  { id: 'rubble',   kr: '잔해 덩어리',      from: 1,  to: 10,   shape: 'rock',     body: '#5c7088', shade: '#1e2b3c', hi: '#d6e6f5', accent: '#00e5ff', accent2: '#7ceaff', ember: '#ff6b00', desc: '격리 홀 01 중앙에 봉인된 고밀도 광석 잔해 모노리스.' },
+  { id: 'vault',    kr: '빙결 프리즘',      from: 11, to: 20,   shape: 'vault',    body: '#6e88a2', shade: '#243548', hi: '#e2f4ff', accent: '#00e5ff', accent2: '#ff6b00', ember: '#7ceaff', desc: '극저온 격리실의 냉각 장갑과 강철 클램프로 감싼 프리즘.' },
+  { id: 'reactor',  kr: '가압 금고 코어',   from: 21, to: 30,   shape: 'sphere',   body: '#60748a', shade: '#202d3c', hi: '#dcebf8', accent: '#ff6b00', accent2: '#00e5ff', ember: '#ff6b00', desc: '고열 레이저 해체실 중앙에서 자이로 링이 회전하는 가압 코어.' },
+  { id: 'obsidian', kr: '자기장 오벨리스크', from: 31, to: 40,  shape: 'crystal',  body: '#222b38', shade: '#0e141c', hi: '#ff965a', accent: '#ff6b00', accent2: '#00e5ff', ember: '#ff2a4b', desc: '심층 자기장 격납고의 고전압 코일에 묶인 흑요석 오벨리스크.' },
+  { id: 'void',     kr: '공허 모노리스',    from: 41, to: 9999, shape: 'monolith', body: '#151e2c', shade: '#090d14', hi: '#7ceaff', accent: '#00e5ff', accent2: '#ff6b00', ember: '#ff6b00', desc: '최심부 공허 격리구에서 시공간을 왜곡하는 최종 오파츠 석주.' },
 ];
 
 export function tierForRound(round) {
@@ -154,12 +153,12 @@ export function tierForRound(round) {
 export function tierIndex(tier) { return TIERS.findIndex((t) => t.id === (tier && tier.id)); }
 
 export const SPECIAL_BOSS_GIMMICKS = {
-  5:  { name: '강화 외피', desc: '5의 배수 소격벽 · 보호막 12% 전개', shieldPct: 0.12, drainEvery: 0, drift: false },
+  5:  { name: '강화 외피', desc: '5배수 소격벽 · 보호막 12% 전개', shieldPct: 0.12, drainEvery: 0, drift: false },
   10: { name: '빙결 방벽', desc: '내구도 65%·30%에서 보호막 전개', shieldPct: 0.22, drainEvery: 0, drift: false },
-  20: { name: '서리 마력 흡수', desc: '4.5초마다 참격 스택 2회 흡수 + 보호막', shieldPct: 0.20, drainEvery: 4.5, drainAmt: 2, drift: false },
-  30: { name: '황혼의 이동 표식', desc: '약점이 빠르게 이동 + 보호막 전개', shieldPct: 0.22, drainEvery: 0, drift: true },
-  40: { name: '용광로 열기 장벽', desc: '화염 보호막 + 5초마다 스택 2회 소각', shieldPct: 0.26, drainEvery: 5.0, drainAmt: 2, drift: false },
-  50: { name: '공허 차원 붕괴', desc: '보호막 + 스택 흡수 + 이동 약점 복합', shieldPct: 0.28, drainEvery: 4.0, drainAmt: 2, drift: true },
+  20: { name: '출력 흡수', desc: '4.5초마다 참격 스택 2회 흡수 + 보호막', shieldPct: 0.20, drainEvery: 4.5, drainAmt: 2, drift: false },
+  30: { name: '이동 표식', desc: '약점이 빠르게 이동 + 보호막 전개', shieldPct: 0.22, drainEvery: 0, drift: true },
+  40: { name: '자기장 장벽', desc: '보호막 26% + 5초마다 스택 2회 소각', shieldPct: 0.26, drainEvery: 5.0, drainAmt: 2, drift: false },
+  50: { name: '공허 붕괴', desc: '보호막 + 스택 흡수 + 이동 약점 복합', shieldPct: 0.28, drainEvery: 4.0, drainAmt: 2, drift: true },
 };
 
 export function specialBossSpec(round) {
@@ -184,43 +183,43 @@ export const ASSETS = {
   },
 };
 
-// ───────────────────────────────────────────────────────────── 드래그 문양 스킬 4종 (패턴 해체 알고리즘 1~4)
+// ───────────────────────────────────────────────────────────── 패턴 해체 알고리즘 (Pattern Glyphs 1~4)
 export const RUNE_SKILLS = [
   {
-    id: 'star', key: '1', kr: '오각성 폭발', glyph: '☆', shapeKr: '별(☆) 드래그',
+    id: 'star', key: '1', kr: '오각성 폭발', iconId: 'star', shapeKr: '별(1) 드래그',
     icon: './assets/icons/skills/skill_star.png',
     cost: 3, cd: 4.5, dmgMul: 4.0,
-    color: '#5ce1e6', color2: '#dec694',
+    color: '#00e5ff', color2: '#ff6b00',
     needTrial: null,
-    effectShort: '400% 범위 폭발 + 1.6초 시간 빙결',
-    desc: '좌클릭으로 화면에 별(☆)을 그리면 즉시 발동! 400% 검기 폭발과 함께 1.6초간 타이머와 보스 패턴을 빙결한다.',
+    effectShort: '400% 범위 폭발 + 1.6초 격리 시간 동결',
+    desc: '좌클릭으로 화면에 별 패턴을 그리면 즉시 발동. 400% 위상 폭발과 함께 1.6초간 타이머와 모노리스 패턴을 동결한다.',
   },
   {
-    id: 'lightning', key: '2', kr: '뇌전 연쇄참', glyph: '⚡', shapeKr: '번개(Z) 드래그',
+    id: 'lightning', key: '2', kr: '뇌전 연쇄참', iconId: 'lightning', shapeKr: '번개(2) 드래그',
     icon: './assets/icons/skills/skill_lightning.png',
     cost: 4, cd: 4.5, dmgMul: 1.55, hits: 5,
-    color: '#7ef3ff', color2: '#dec694',
+    color: '#7ceaff', color2: '#ff6b00',
     needTrial: 'trial10',
-    effectShort: '5연속 155% 연쇄 참격 + 보호막 2.5배 파쇄',
-    desc: '좌클릭으로 화면에 번개(Z자)를 그리면 즉시 발동! 5연속 고속 뇌전 참격(총 775%)으로 보호막을 2.5배 파쇄한다.',
+    effectShort: '5연속 155% 연쇄 절단 + 보호막 2.5배 파쇄',
+    desc: '좌클릭으로 화면에 Z자 번개 패턴을 그리면 즉시 발동. 5연속 고속 아크 절단(총 775%)으로 보호막을 2.5배 파쇄한다.',
   },
   {
-    id: 'cross', key: '3', kr: '십자 대절단', glyph: '✕', shapeKr: 'X자(✕) 드래그',
+    id: 'cross', key: '3', kr: '십자 대절단', iconId: 'cross', shapeKr: 'X자(3) 드래그',
     icon: './assets/icons/skills/skill_cross.png',
     cost: 6, cd: 5.5, dmgMul: 10.5,
-    color: '#dec694', color2: '#e2e8f0',
+    color: '#ff6b00', color2: '#e2e8f0',
     needTrial: 'trial20',
     effectShort: '1,050% 확정 치명 대절단 + 보호막 즉시 붕괴',
-    desc: '좌클릭으로 화면에 X자(✕)를 그리면 즉시 발동! 1,050% 확정 치명타로 보스 보호막을 즉시 붕괴시킨다.',
+    desc: '좌클릭으로 화면에 X자 패턴을 그리면 즉시 발동. 1,050% 확정 치명 절단으로 모노리스 보호막을 즉시 붕괴시킨다.',
   },
   {
-    id: 'circle', key: '4', kr: '만월 광역참', glyph: '○', shapeKr: '원형(○) 드래그',
+    id: 'circle', key: '4', kr: '만월 광역참', iconId: 'circle', shapeKr: '원형(4) 드래그',
     icon: './assets/icons/skills/skill_circle.png',
     cost: 8, cd: 6.5, dmgMul: 13.5,
-    color: '#a8f3f6', color2: '#a98cff',
+    color: '#00e5ff', color2: '#ff6b00',
     needTrial: 'trial30',
-    effectShort: '1,350% 광역 회전참 + 약점 3개 강제 노출',
-    desc: '좌클릭으로 보스 주위를 원형(○)으로 그리면 즉시 발동! 1,350% 광역 회전 참격과 함께 약점 3개를 강제 노출한다.',
+    effectShort: '1,350% 광역 회전 절단 + 약점 3개 강제 탐지',
+    desc: '좌클릭으로 모노리스 주위를 원형으로 그리면 즉시 발동. 1,350% 광역 회전 절단과 함께 약점 3개를 강제 탐지한다.',
   },
 ];
 export const RUNE_SKILL_BY_ID = Object.fromEntries(RUNE_SKILLS.map((s) => [s.id, s]));
@@ -232,13 +231,13 @@ export function runeSkillUnlocked(skillId, save) {
   return !!(save && Array.isArray(save.trialsCleared) && save.trialsCleared.includes(sk.needTrial));
 }
 
-// ───────────────────────────────────────────────────────────── 강화소 5탭
+// ───────────────────────────────────────────────────────────── 연구소 5탭 (SVG 아이콘 ID 통일)
 export const TABS = [
-  { id: 'stars',   kr: '해체 회로',  sub: '자금·코어',   glyph: '⚔', check: () => true, need: '' },
-  { id: 'skills',  kr: '문양 스킬',  sub: '좌클릭 드래그', glyph: '☆', check: () => true, need: '' },
-  { id: 'relics',  kr: '유물',       sub: '보유·3택',    glyph: '▣', check: (s) => (s.cores || 0) > 0 || (s.relicDraws || 0) > 0 || (s.best && s.best.round >= 2), need: '코어 획득 시 개방' },
-  { id: 'rebirth', kr: '환생',       sub: '메타 가속',   glyph: '◎', check: (s) => (s.rebirths || 0) > 0 || (s.best && s.best.round >= 10), need: '섹터 10 도달 시 개방' },
-  { id: 'trials',  kr: '시련',       sub: '승급 시험',   glyph: '✦', check: (s) => (s.trialsCleared && s.trialsCleared.length > 0) || (s.best && s.best.round >= 8), need: '섹터 8 도달 시 개방' },
+  { id: 'stars',   kr: '해체 기술 회로',  sub: '자금·코어',     icon: 'blade', check: () => true, need: '' },
+  { id: 'skills',  kr: '패턴 알고리즘',   sub: '드로잉 1~4',   icon: 'star',  check: () => true, need: '' },
+  { id: 'relics',  kr: '오파츠 장비',     sub: '보유·3택',     icon: 'relic', check: (s) => (s.cores || 0) > 0 || (s.relicDraws || 0) > 0 || (s.best && s.best.round >= 2), need: '에너지 코어 획득 시 개방' },
+  { id: 'rebirth', kr: '프로토콜 초기화', sub: '메타 가속',    icon: 'reset', check: (s) => (s.rebirths || 0) > 0 || (s.best && s.best.round >= 10), need: '섹터 10 도달 시 개방' },
+  { id: 'trials',  kr: '격벽 시련',       sub: '승급 시험',    icon: 'trial', check: (s) => (s.trialsCleared && s.trialsCleared.length > 0) || (s.best && s.best.round >= 8), need: '섹터 8 도달 시 개방' },
 ];
 
 export function tabState(id, save) {
@@ -248,16 +247,16 @@ export function tabState(id, save) {
 }
 
 export const MILESTONES = [
-  { id: 'r5',   kr: '첫 소격벽 해체',    desc: '섹터 5 격벽 돌파',        check: (s) => s.best.round >= 5 },
-  { id: 'r10',  kr: '대격벽 돌파',       desc: '섹터 10 격벽 돌파',       check: (s) => s.best.round >= 10 },
-  { id: 't10',  kr: '설산 유적 개방',    desc: '섹터 10 승급 시련 격파',  check: (s) => (s.trialsCleared || []).includes('trial10') },
-  { id: 'r20',  kr: '황혼 신전 입장',    desc: '섹터 20 승급 시련 격파',  check: (s) => (s.trialsCleared || []).includes('trial20') },
-  { id: 'r30',  kr: '심해 용광로 입장',  desc: '섹터 30 승급 시련 격파',  check: (s) => (s.trialsCleared || []).includes('trial30') },
-  { id: 'r40',  kr: '공허 성소 해방',    desc: '섹터 40 승급 시련 격파',  check: (s) => (s.trialsCleared || []).includes('trial40') },
-  { id: 'ok4',  kr: '초고속 연쇄 절단',  desc: '단일 일격 오버킬 4연쇄',  check: (s) => (s.best.overkill || 0) >= 4 },
-  { id: 'rl2',  kr: '유물 각성',         desc: '아무 유물 Lv.2 이상 승급', check: (s) => Object.values(s.relicCopies || {}).some((c) => c >= 3) },
-  { id: 'rb1',  kr: '첫 프로토콜 초기화', desc: '환생 1회 달성',           check: (s) => (s.rebirths || 0) >= 1 },
-  { id: 'rb3',  kr: '초월 해체자',       desc: '환생 3회 달성',           check: (s) => (s.rebirths || 0) >= 3 },
+  { id: 'r5',   kr: '첫 소격벽 해체',    desc: '섹터 5 격벽 돌파',         check: (s) => s.best.round >= 5 },
+  { id: 'r10',  kr: '대격벽 돌파',       desc: '섹터 10 격벽 돌파',        check: (s) => s.best.round >= 10 },
+  { id: 't10',  kr: '극저온실 개방',     desc: '섹터 10 격벽 시련 격파',   check: (s) => (s.trialsCleared || []).includes('trial10') },
+  { id: 'r20',  kr: '고열 해체실 개방',  desc: '섹터 20 격벽 시련 격파',   check: (s) => (s.trialsCleared || []).includes('trial20') },
+  { id: 'r30',  kr: '자기장 격납고 개방', desc: '섹터 30 격벽 시련 격파',  check: (s) => (s.trialsCleared || []).includes('trial30') },
+  { id: 'r40',  kr: '공허 격리구 해방',  desc: '섹터 40 격벽 시련 격파',   check: (s) => (s.trialsCleared || []).includes('trial40') },
+  { id: 'ok4',  kr: '초고속 연쇄 절단',  desc: '단일 일격 오버킬 4연쇄',   check: (s) => (s.best.overkill || 0) >= 4 },
+  { id: 'rl2',  kr: '오파츠 오버클럭',   desc: '아무 장비 Lv.2 이상 승급', check: (s) => Object.values(s.relicCopies || {}).some((c) => c >= 3) },
+  { id: 'rb1',  kr: '첫 프로토콜 초기화', desc: '프로토콜 초기화 1회 달성', check: (s) => (s.rebirths || 0) >= 1 },
+  { id: 'rb3',  kr: '수석 해체 엔지니어', desc: '프로토콜 초기화 3회 달성', check: (s) => (s.rebirths || 0) >= 3 },
 ];
 
 export function freshMilestones(save) {
@@ -288,11 +287,19 @@ export function bossSilhouette(tier) {
   return { x: 1.04, y: 0.92 };
 }
 
-// ───────────────────────────────────────────────────────────── 세이브 스키마 & Deep Merge 마이그레이션
+// ───────────────────────────────────────────────────────────── 세이브 스키마 · 설정 · Base64 Export/Import
+export const DEFAULT_SETTINGS = {
+  shake: true,
+  lowFx: false,
+  showDmgNums: true,
+  sfxVol: 80,
+  bgmVol: 25,
+};
+
 export function createSave() {
   return {
     v: 2,
-    saveVersion: 8,
+    saveVersion: 9,
     gold: 0,
     cores: 0,
     totalCores: 0,
@@ -314,6 +321,7 @@ export function createSave() {
     trialsCleared: [],
     best: { round: 0, damage: 0, overkill: 0 },
     milestones: {},
+    settings: { ...DEFAULT_SETTINGS },
     hoverAttack: true,
     muted: false,
     reduced: false,
@@ -392,7 +400,6 @@ export function normalizeSave(raw) {
     s.cycleBestRound = Math.min(s.best.round, 10);
   }
 
-  // 레거시 세이브 정합성 보정
   if (s.best.round > 10 && s.trialsCleared.length === 0 && !('cycleBestRound' in raw)) {
     for (const tr of TRIALS) {
       if (s.best.round > tr.round) s.trialsCleared.push(tr.id);
@@ -406,14 +413,59 @@ export function normalizeSave(raw) {
   if (raw.milestones && typeof raw.milestones === 'object') {
     for (const m of MILESTONES) if (raw.milestones[m.id]) s.milestones[m.id] = true;
   }
+
+  // Deep Merge settings
+  const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  s.settings = {
+    shake: rs.shake !== false && !raw.reduced,
+    lowFx: typeof rs.lowFx === 'boolean' ? rs.lowFx : !!raw.reduced,
+    showDmgNums: rs.showDmgNums !== false,
+    sfxVol: Math.round(clamp(rs.sfxVol != null ? rs.sfxVol : (raw.muted ? 0 : DEFAULT_SETTINGS.sfxVol), 0, 100)),
+    bgmVol: Math.round(clamp(rs.bgmVol != null ? rs.bgmVol : DEFAULT_SETTINGS.bgmVol, 0, 100)),
+  };
+
   s.hoverAttack = raw.hoverAttack !== false;
   s.muted = !!raw.muted;
-  s.reduced = !!raw.reduced;
+  s.reduced = !!s.settings.lowFx;
   s.tutorial = raw.tutorial !== false;
   return s;
 }
 
 export function serializableSave(save) { return JSON.stringify(save); }
+
+/** UTF-8 안전 Base64 세이브 내보내기 (브라우저 + Node 공용) */
+export function exportSaveBase64(save) {
+  const json = serializableSave(normalizeSave(save));
+  if (typeof Buffer !== 'undefined') return Buffer.from(json, 'utf8').toString('base64');
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+/** UTF-8 안전 Base64 세이브 불러오기 (유효성 검증 + Deep Merge) */
+export function importSaveBase64(b64) {
+  try {
+    if (typeof b64 !== 'string' || !b64.trim()) return { ok: false, reason: 'empty' };
+    const clean = b64.trim().replace(/\s+/g, '');
+    let json = '';
+    if (typeof Buffer !== 'undefined') {
+      json = Buffer.from(clean, 'base64').toString('utf8');
+    } else {
+      const bin = atob(clean);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      json = new TextDecoder().decode(bytes);
+    }
+    const parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, reason: 'format' };
+    if (!('v' in parsed) && !('gold' in parsed) && !('best' in parsed)) return { ok: false, reason: 'schema' };
+    return { ok: true, save: normalizeSave(parsed) };
+  } catch (e) {
+    return { ok: false, reason: 'decode_error' };
+  }
+}
+
 export function loadSaveFrom(storage) {
   try {
     const raw = storage && storage.getItem(SAVE_KEY);

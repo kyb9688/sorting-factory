@@ -14,8 +14,8 @@ import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 
-import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v9';
-import { buildBoss3D } from './solid.js?v=20261203v9';
+import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v10';
+import { buildBoss3D } from './solid.js?v=20261203v10';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1588,10 +1588,11 @@ export class Renderer {
     // 충격파 링
     this.spawnRing3D(x, y, heavy ? 0.18 : 0.1, heavy ? 1.45 : 0.82, heavy ? 0.38 : 0.24, heavy ? '#ffd898' : tier.accent, heavy ? 0.048 : 0.025);
 
-    // 피해 숫자 (약점/오버킬/외곽 스침 명확히 구분)
+    // 피해 숫자 (설정 showDmgNums 반영 + 동시 표시 상한 48개)
+    const showNums = !(game.save && game.save.settings && game.save.settings.showDmgNums === false);
     const maxHp = t.maxHp || 1000;
     const minPop = maxHp * BASE.popupMinFrac;
-    if (this.popups.length < 24 && (ev.dmg >= minPop || ev.crit || ev.heavy || ev.seal || ev.edge || ev.overkill)) {
+    if (showNums && this.popups.length < 48 && (ev.dmg >= minPop || ev.crit || ev.heavy || ev.seal || ev.edge || ev.overkill)) {
       const scale = ev.edge ? 0.72 : popupScale(ev.dmg, maxHp);
       const prefix = ev.overkill ? `연쇄×${(ev.chain || 1) + 1} ` : ev.seal ? '약점! ' : ev.edge ? '스침 ' : ev.crit ? '치명 ' : '';
       this.popups.push({
@@ -2477,8 +2478,11 @@ export class Renderer {
   }
 
   updateCameraAndPostFX(game, tier, title, dt) {
-    const calm = game.save && game.save.reduced ? 0.32 : 1;
-    const sh = this.shake * calm;
+    const st = (game.save && game.save.settings) || {};
+    const lowFx = !!(st.lowFx || (game.save && game.save.reduced));
+    const shakeOn = st.shake !== false;
+    const calm = lowFx ? 0.25 : 1;
+    const sh = shakeOn ? this.shake * calm : 0;
     this.shake = Math.max(0, this.shake - dt * 3.6);
 
     const sx = ((Math.random() - 0.5) * 0.24 + (this.shakeDirX || 0) * 0.1) * sh;
@@ -2516,7 +2520,7 @@ export class Renderer {
     const targetExp = title ? 1.08 : isBright ? 0.96 : 1.04;
     this.gl.toneMappingExposure = lerp(this.gl.toneMappingExposure, targetExp, Math.min(1, dt * 6));
     this.bloomPass.threshold = isBright ? 1.08 : 0.92;
-    this.bloomPass.strength = isBright ? 0.16 : 0.28;
+    this.bloomPass.strength = lowFx ? 0.04 : (isBright ? 0.16 : 0.28);
 
     this.fxPass.uniforms.uChroma.value = this.chroma * calm;
     this.fxPass.uniforms.uFlash.value = this.flash * calm;

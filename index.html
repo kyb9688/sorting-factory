@@ -3,37 +3,37 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>MONOLITH BREAKER · 모노리스 브레이커</title>
-<meta name="description" content="참격으로 베고, 좌클릭 드래그 문양으로 폭발시키며, 오버킬 연쇄로 끝없이 돌파한다 — MONOLITH BREAKER." />
-<meta name="theme-color" content="#141a24" />
+<title>PROJECT: MONOLITH BREAKER · 초자연 격리소 오파츠 해체 공장</title>
+<meta name="description" content="초자연 격리소: 오파츠 해체 공장 — 참격과 패턴 해체 알고리즘(1~4), 오버킬 연쇄로 모노리스를 해체하고 해체 기술 회로를 확장하라." />
+<meta name="theme-color" content="#0b0e14" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261203v9" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23141a24'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%231e2430' stroke='%23e2e8f0' stroke-width='2'/%3E%3Cpath d='M10 42 L54 20' stroke='%235ce1e6' stroke-width='2.5'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./styles.css?v=20261203v10" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0e14'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101822' stroke='%23ff6b00' stroke-width='2.2'/%3E%3Cpath d='M10 42 L54 20' stroke='%2300e5ff' stroke-width='2.5'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app">
-  <main id="stage" aria-label="모노리스 브레이커 플레이 화면">
+  <main id="stage" aria-label="모노리스 브레이커 해체 작업 화면">
     <canvas id="scene"></canvas>
   </main>
 
-  <!-- ══════════ 인게임 전투 HUD (스팀 인디 미니멀 · hud_boss_bar_frame.png 1584×392 정밀 매칭) ══════════ -->
+  <!-- ══════════ 인게임 SF 계측기 HUD (hud_boss_bar_frame.png 1584×392 정밀 매칭) ══════════ -->
   <div id="hud" class="hidden">
     <div class="hud-top-center">
       <div class="boss-frame-wrap" id="bossFrameWrap">
         <img class="boss-frame-img" src="./assets/ui/hud_boss_bar_frame.png" alt="" draggable="false" />
-        <!-- 상단 슬레이트 헤더 베이 (x 11.7~88.3%, y 11~42%) -->
+        <!-- 상단 텔레메트리 헤더 베이 (x 12.2~87.8%, y 14~43%) -->
         <div class="hud-boss-head">
           <div class="bh-left">
-            <span class="bh-round" id="roundLabel">라운드 1</span>
-            <span class="bh-sep">·</span>
-            <em id="tierTag">성소 광석핵</em>
+            <span class="bh-round" id="roundLabel">SECTOR 01</span>
+            <span class="bh-sep">//</span>
+            <em id="tierTag">잔해 덩어리</em>
             <span class="next-wall" id="nextWall"></span>
           </div>
-          <span class="bh-hp-num" id="bossHpText">97 / 97</span>
+          <span class="bh-hp-num" id="bossHpText">내구도 240 / 240</span>
         </div>
-        <!-- 중앙 파인 체력바 홈 (x 11.7~88.3%, y 46.2~68.4%) -->
+        <!-- 중앙 파인 내구도 슬롯 (x 11.7~88.3%, y 46.2~68.4%) -->
         <div class="boss-slot">
           <div class="boss-hp-row">
             <div class="boss-hp-fill" id="bossHpFill"></div>
@@ -41,24 +41,24 @@
             <div class="boss-hp-ticks" aria-hidden="true"></div>
           </div>
         </div>
-        <!-- 하단 타이머 눈금 베이 (x 11.7~88.3%, y 72~90%) -->
+        <!-- 하단 타이머 계측 베이 (x 11.9~88.1%, y 70.5~86.5%) -->
         <div class="boss-time-row">
           <div class="boss-time-track"><s id="timeBar"></s></div>
           <span class="bs-timer" id="timeText">8.0초</span>
         </div>
       </div>
       <div class="hud-sub-badges">
-        <span class="ch-fx-badge" id="chapterFxBadge">☀ 백색 성소 · 표준 환경</span>
+        <span class="ch-fx-badge" id="chapterFxBadge">격리 홀 01 · 표준 환경</span>
         <span class="boss-gimmick-badge hidden" id="bossGimmickBadge"></span>
       </div>
     </div>
 
-    <!-- 좌측 상단: 재화 + 참격 스택 -->
+    <!-- 좌측 상단: 3중 재화 계측 + 참격 스택 -->
     <aside class="hud-left">
       <div class="hud-curr-list">
-        <div class="curr-pill gold"><img src="./assets/icons/currency/icon_gold.png" alt="골드" /><b id="goldText">0</b></div>
-        <div class="curr-pill core"><img src="./assets/icons/currency/icon_core.png" alt="코어" /><b id="coreText">0</b></div>
-        <div class="curr-pill prestige"><img src="./assets/icons/currency/icon_prestige.png" alt="환생 포인트" /><b id="prestigeText">0</b></div>
+        <div class="curr-pill gold" title="가공 자금 (Credit)"><img src="./assets/icons/currency/icon_gold.png" alt="가공 자금" /><b id="goldText">0</b></div>
+        <div class="curr-pill core" title="에너지 코어 (Energy Core)"><img src="./assets/icons/currency/icon_core.png" alt="에너지 코어" /><b id="coreText">0</b></div>
+        <div class="curr-pill prestige" title="환생 포인트 (RP)"><img src="./assets/icons/currency/icon_prestige.png" alt="환생 포인트" /><b id="prestigeText">0</b></div>
       </div>
       <div class="stack-card" id="stackCard">
         <span class="sc-k">참격 스택</span>
@@ -67,62 +67,63 @@
       </div>
     </aside>
 
-    <!-- 우측 상단: 빠른 메뉴 -->
+    <!-- 우측 상단: 빠른 제어 -->
     <aside class="hud-right">
-      <button id="btnHudLab" class="hud-mini-btn"><b>Tab</b> 강화</button>
-      <button id="btnHudPause" class="hud-mini-btn"><b>Esc</b> 멈춤</button>
+      <button id="btnHudLab" class="hud-mini-btn"><b>Tab</b> 회로</button>
+      <button id="btnHudPause" class="hud-mini-btn"><b>Esc</b> 설정</button>
     </aside>
 
-    <!-- 하단 중앙: 드래그 문양 스킬 4종 HUD (버튼 클릭 불필요 — 좌클릭 드래그로 즉시 발동) -->
+    <!-- 하단 중앙: 패턴 해체 알고리즘 1~4 HUD -->
     <div class="hud-bottom">
-      <div class="skill-bar-hint">좌클릭 드래그로 문양(☆ ⚡ ✕ ○)을 그리면 즉시 발동</div>
+      <div class="skill-bar-hint">좌클릭 드래그로 패턴 해체 알고리즘(1~4)을 그리면 즉시 발동</div>
       <div id="skillBar" class="skill-bar"></div>
     </div>
   </div>
 
-  <!-- ══════════ 타이틀 ══════════ -->
+  <!-- ══════════ 타이틀 (초자연 격리소: 오파츠 해체 공장) ══════════ -->
   <section id="title" class="overlay title">
     <div class="title-wrap">
-      <div class="kicker">초자연 오파츠 절단 프로젝트</div>
+      <div class="kicker">SUBNATURAL CONTAINMENT // 초자연 격리소: 오파츠 해체 공장</div>
       <h1>MONOLITH<span>BREAKER</span></h1>
-      <p class="tagline">마우스 스와이프로 베고, 좌클릭 드래그 문양으로 폭발시키며,<br>오버킬 연쇄로 끝없이 돌파한다.</p>
+      <p class="tagline">8.0초 격리 주기 안에 오파츠 모노리스를 참격과 패턴 알고리즘으로 해체하고,<br>오버킬 연쇄와 해체 기술 회로로 더 깊은 섹터를 돌파하라.</p>
       <div class="title-actions">
-        <button id="btnStart" class="big-btn"><span>출격</span><i>엔터</i></button>
-        <button id="btnLabTitle" class="ghost-btn"><span>강화</span><i id="titleWallet">골드 0</i></button>
-        <button id="btnCodex" class="ghost-btn"><span>도감</span><i>기록</i></button>
+        <button id="btnStart" class="big-btn"><span>해체 개시</span><i>ENTER</i></button>
+        <button id="btnLabTitle" class="ghost-btn"><span>해체 회로</span><i id="titleWallet">자금 0</i></button>
+        <button id="btnCodex" class="ghost-btn"><span>관측 기록</span><i>LOG</i></button>
+        <button id="btnSettingsTitle" class="ghost-btn"><span>설정</span><i>CFG</i></button>
       </div>
-      <div class="record" id="titleRecord">최고 기록 · 0라운드</div>
+      <div class="record" id="titleRecord">최고 도달 · SECTOR 00</div>
       <div class="controls">
         <span><b>마우스 이동</b> 참격(중심 일섬 · 외곽 스침)</span><i></i>
-        <span><b>좌클릭 드래그</b> 문양(☆ ⚡ ✕ ○) 즉시 발동</span><i></i>
-        <span><b>Tab</b> 강화·시련</span>
+        <span><b>좌클릭 드래그</b> 패턴 해체 알고리즘(1~4) 즉발</span><i></i>
+        <span><b>Tab</b> 해체 기술 회로</span><i></i>
+        <span><b>F9</b> DEV 패널</span>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 결산 RPG 패널 (P2-1: 9-슬라이스 border-image · P1-3/P1-4/P1-7 버튼 및 시련 배너) ══════════ -->
+  <!-- ══════════ 결산 보고 패널 (panel_frame.png 9-slice 220/42px 해저드 캡 매칭) ══════════ -->
   <section id="results" class="overlay results hidden">
     <div class="rpg-panel-9s res-rpg-panel">
-      <div class="res-k" id="resHeaderK">작전 결산</div>
+      <div class="res-k" id="resHeaderK">해체 작업 보고서</div>
       <div class="res-trial-badge hidden" id="resTrialBadge"></div>
 
-      <!-- 1순위 핵심 정보 -->
       <div class="res-primary-grid">
         <div class="res-cell main">
-          <span id="resRoundLabel">도달 라운드</span>
-          <b id="resRound">1R</b>
+          <span id="resRoundLabel">도달 섹터</span>
+          <b id="resRound">S-01</b>
         </div>
         <div class="res-cell best-cell">
-          <span>최고 라운드</span>
-          <b id="resBestRound">1R</b>
+          <span>최고 섹터</span>
+          <b id="resBestRound">S-01</b>
         </div>
         <div class="res-cell">
-          <span>처치 / 누적 피해</span>
+          <span>해체 / 누적 피해</span>
           <b id="resDamage">0</b>
-          <em id="resKills">처치 0회</em>
+          <em id="resKills">해체 0회</em>
         </div>
         <div class="res-cell gold-cell">
-          <span>획득 골드 / 코어</span>
+          <span>획득 가공 자금 / 코어</span>
           <div class="res-earn-row">
             <span><img src="./assets/icons/currency/icon_gold.png" alt="" /><b id="resGold">+0</b></span>
             <span><img src="./assets/icons/currency/icon_core.png" alt="" /><b id="resCores">+0</b></span>
@@ -130,59 +131,57 @@
         </div>
       </div>
 
-      <!-- 2순위 세부 통계 -->
       <div class="res-secondary-strip">
         <div><span>최대 오버킬</span><b id="resOverkill">0연쇄</b></div>
-        <div><span>문양 스킬</span><b id="resRunes">0회</b></div>
+        <div><span>패턴 알고리즘</span><b id="resRunes">0회</b></div>
         <div><span>치명타</span><b id="resCrits">0회</b></div>
-        <div><span>약점 적중</span><b id="resWeaks">0회</b></div>
+        <div><span>약점 관통</span><b id="resWeaks">0회</b></div>
       </div>
 
-      <!-- P1-7: 승급 시련 개방 시 결산 화면에 직접 도전 버튼 고정 표시 -->
       <div class="res-trial-cta hidden" id="resTrialCta">
-        <span id="resTrialCtaText">10R 승급 시련 개방!</span>
-        <button id="btnResTrialGo" class="trial-cta-btn">승급 시련 바로 도전</button>
+        <span id="resTrialCtaText">섹터 10 격벽 시련 개방</span>
+        <button id="btnResTrialGo" class="trial-cta-btn">격벽 시련 바로 도전</button>
       </div>
 
       <div class="res-actions">
         <button id="btnResTitle" class="ghost-btn"><span>타이틀</span><i>Esc</i></button>
-        <button id="btnLab" class="ghost-btn"><span>강화탭 가기</span><i>Tab</i></button>
-        <button id="btnRetry" class="big-btn"><span id="btnRetryText">다시 도전</span><i>엔터</i></button>
+        <button id="btnLab" class="ghost-btn"><span>해체 회로</span><i>Tab</i></button>
+        <button id="btnRetry" class="big-btn"><span id="btnRetryText">재투입</span><i>ENTER</i></button>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 강화소 (5탭) ══════════ -->
+  <!-- ══════════ 연구소 제어반 (5탭) ══════════ -->
   <section id="lab" class="overlay lab hidden">
     <div class="lab-wrap">
       <header class="lab-head">
         <div class="lh-left">
-          <div class="lh-k">오파츠 공방</div>
-          <h2>강화</h2>
+          <div class="lh-k">OOPART DISMANTLING LAB</div>
+          <h2>해체 연구소</h2>
         </div>
         <nav class="lab-tabs" id="labTabs"></nav>
         <div class="lh-right">
-          <span class="wallet gold"><img src="./assets/icons/currency/icon_gold.png" alt="골드" /><b id="labGold">0</b><em>골드</em></span>
-          <span class="wallet core"><img src="./assets/icons/currency/icon_core.png" alt="코어" /><b id="labCores">0</b><em>코어</em></span>
-          <span class="wallet prestige"><img src="./assets/icons/currency/icon_prestige.png" alt="환생 포인트" /><b id="labPrestige">0</b><em>환생</em></span>
+          <span class="wallet gold"><img src="./assets/icons/currency/icon_gold.png" alt="가공 자금" /><b id="labGold">0</b><em>자금</em></span>
+          <span class="wallet core"><img src="./assets/icons/currency/icon_core.png" alt="에너지 코어" /><b id="labCores">0</b><em>코어</em></span>
+          <span class="wallet prestige"><img src="./assets/icons/currency/icon_prestige.png" alt="환생 포인트" /><b id="labPrestige">0</b><em>RP</em></span>
         </div>
       </header>
-      <div class="lab-guide" id="labGuide">골드로 연결된 검술 스킬 트리를 확장한다.</div>
+      <div class="lab-guide" id="labGuide">가공 자금과 에너지 코어로 해체 기술 회로를 확장한다.</div>
       <div class="lab-body" id="labBody"></div>
       <footer class="lab-foot">
-        <span class="lab-hint" id="labHint">노드를 눌러 즉시 강화할 수 있다</span>
-        <button id="btnLabClose" class="ghost-btn"><span>돌아가기</span><i>Esc</i></button>
+        <span class="lab-hint" id="labHint">노드를 클릭해 즉시 업그레이드할 수 있다</span>
+        <button id="btnLabClose" class="ghost-btn"><span>닫기</span><i>Esc</i></button>
       </footer>
     </div>
   </section>
 
-  <!-- ══════════ 도감 · 기록 ══════════ -->
+  <!-- ══════════ 관측 기록 (도감) ══════════ -->
   <section id="codex" class="overlay codex hidden">
     <div class="codex-wrap">
       <header class="codex-head">
         <div>
-          <div class="lh-k">관측 기록</div>
-          <h2>부순 것들</h2>
+          <div class="lh-k">TELEMETRY ARCHIVE</div>
+          <h2>관측 기록</h2>
         </div>
         <div class="codex-sum" id="codexSum"></div>
         <button id="btnCodexClose" class="ghost-btn"><span>닫기</span><i>Esc</i></button>
@@ -191,29 +190,106 @@
     </div>
   </section>
 
-  <!-- ══════════ 일시정지 ══════════ -->
+  <!-- ══════════ 일시정지 · 시스템 설정 · Base64 세이브 관리 ══════════ -->
   <section id="pause" class="overlay pause hidden">
-    <div class="pause-wrap">
-      <div class="ph-k">일시 정지</div>
-      <h2>잠시 멈춤</h2>
-      <div class="pause-actions">
-        <button id="btnResume" class="big-btn"><span>계속</span><i>Esc</i></button>
-        <button id="btnQuit" class="ghost-btn"><span>포기하고 결산</span><i>Q</i></button>
+    <div class="pause-wrap settings-modal">
+      <div class="ph-k">SYSTEM TELEMETRY // SETTINGS</div>
+      <h2 id="pauseTitle">시스템 설정</h2>
+
+      <div class="set-section">
+        <div class="set-sec-title">전투 조작 및 시각 연출</div>
+        <div class="pause-toggles">
+          <button id="btnHover" class="toggle-btn">조작 · 무클릭 스와이프</button>
+          <button id="btnShake" class="toggle-btn">화면 흔들림 · 켜짐</button>
+          <button id="btnReduce" class="toggle-btn">Low FX · 꺼짐</button>
+          <button id="btnDmgNums" class="toggle-btn">데미지 숫자 · 켜짐</button>
+          <button id="btnSound" class="toggle-btn">전체 음소거 · 꺼짐</button>
+        </div>
       </div>
-      <div class="pause-toggles">
-        <button id="btnHover" class="toggle-btn">조작 · 무클릭 스와이프</button>
-        <button id="btnSound" class="toggle-btn">소리 · 켜짐</button>
-        <button id="btnReduce" class="toggle-btn">화면 연출 · 보통</button>
+
+      <div class="set-section">
+        <div class="set-sec-title">오디오 출력 (SFX / BGM)</div>
+        <div class="set-sliders">
+          <label class="slider-row">
+            <span>SFX 효과음</span>
+            <input type="range" id="rngSfx" min="0" max="100" value="80" />
+            <b id="valSfx">80%</b>
+          </label>
+          <label class="slider-row">
+            <span>BGM 격리실 드론</span>
+            <input type="range" id="rngBgm" min="0" max="100" value="25" />
+            <b id="valBgm">25%</b>
+          </label>
+        </div>
       </div>
-      <div class="pause-note">포기해도 골드·기본 강화·코어·환생 포인트는 그대로 유지된다.</div>
+
+      <div class="set-section">
+        <div class="set-sec-title">세이브 데이터 관리 (Base64 Export / Import)</div>
+        <textarea id="saveB64Box" class="save-b64-box" rows="2" placeholder="내보내기 클릭 시 Base64 코드 생성 · 불러올 코드를 붙여넣기"></textarea>
+        <div class="save-io-row">
+          <button id="btnSaveExport" class="ghost-btn sm"><span>내보내기 (복사)</span></button>
+          <button id="btnSaveImport" class="ghost-btn sm"><span>불러오기</span></button>
+          <button id="btnHardReset" class="danger-btn sm"><span>데이터 영구 초기화</span></button>
+        </div>
+      </div>
+
+      <div class="pause-actions-row">
+        <button id="btnResume" class="big-btn"><span id="btnResumeText">계속</span><i>Esc</i></button>
+        <button id="btnQuit" class="ghost-btn"><span>작업 중단 및 보고</span><i>Q</i></button>
+        <button id="btnToggleDev" class="ghost-btn sm"><span>DEV 패널</span><i>F9</i></button>
+      </div>
+      <div class="pause-note">작업을 중단해도 가공 자금·해체 회로·에너지 코어·환생 포인트는 그대로 유지된다.</div>
     </div>
   </section>
 
-  <!-- 환생 풀스크린 차원 붕괴 이펙트 -->
+  <!-- ══════════ 내장 DEV_MODE 디버그 패널 (F9 / Ctrl+Shift+D) ══════════ -->
+  <aside id="devPanel" class="dev-panel hidden" aria-label="DEV_MODE 디버그 패널">
+    <div class="dev-head">
+      <span>DEV_MODE // TELEMETRY CONSOLE</span>
+      <button id="btnDevClose" class="dev-close">X</button>
+    </div>
+    <div class="dev-stat-line" id="devStatLine">SECTOR 01 · DPS 0 · 1x</div>
+    <div class="dev-group">
+      <label>재화 지급</label>
+      <div class="dev-row">
+        <button data-dev="gold10k">+10K 자금</button>
+        <button data-dev="core100">+100 코어</button>
+        <button data-dev="rp200">+200 RP</button>
+      </div>
+    </div>
+    <div class="dev-group">
+      <label>섹터 점프</label>
+      <div class="dev-row">
+        <button data-dev="sec+1">S+1</button>
+        <button data-dev="sec+5">S+5</button>
+        <button data-dev="sec10">S10</button>
+        <button data-dev="sec20">S20</button>
+        <button data-dev="sec30">S30</button>
+        <button data-dev="sec40">S40</button>
+      </div>
+    </div>
+    <div class="dev-group">
+      <label>배속 (dt 클램프 서브스텝)</label>
+      <div class="dev-row">
+        <button data-dev="spd1" class="dev-spd on">1x</button>
+        <button data-dev="spd2" class="dev-spd">2x</button>
+        <button data-dev="spd5" class="dev-spd">5x</button>
+      </div>
+    </div>
+    <div class="dev-group">
+      <label>프로토콜 / 세이브</label>
+      <div class="dev-row">
+        <button data-dev="forceReset" class="warn">강제 프로토콜 초기화</button>
+        <button data-dev="hardReset" class="danger">세이브 리셋</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 프로토콜 초기화 풀스크린 차원 붕괴 이펙트 -->
   <div id="rebirthFx" class="rebirth-fx hidden">
     <div class="rfx-slash"></div>
     <div class="rfx-ring"></div>
-    <div class="rfx-label"><b id="rfxMain">환생 각성</b><span id="rfxSub"></span></div>
+    <div class="rfx-label"><b id="rfxMain">프로토콜 초기화</b><span id="rfxSub"></span></div>
   </div>
 
   <div id="tip" class="tip hidden"></div>
@@ -222,6 +298,6 @@
   <div id="bigToast" class="big-toast hidden" aria-live="polite"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261203v9"></script>
+<script type="module" src="./src/main.js?v=20261203v10"></script>
 </body>
 </html>

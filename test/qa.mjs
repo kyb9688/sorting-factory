@@ -12,10 +12,11 @@ import {
   targetMaxHp, bossValue, coreGain, runTimeMax, isWallRound, isSubBarrierSector, tierForRound, chapterForRound, specialBossSpec,
   asymptoticCooldown, softCap, levelCost, bulkCost, maxAffordableCount,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage, effectiveKillTimeBonus, computeEffectiveDps, safeNum,
-  createSave, normalizeSave, serializableSave, loadSaveFrom, fmt, mulberry32,
-} from '../src/config.js?v=20261203v9';
-import { buildMesh } from '../src/solid.js?v=20261203v9';
-import { MonolithBreaker, chordInfo, recognizeGesture } from '../src/game.js?v=20261203v9';
+  createSave, normalizeSave, serializableSave, loadSaveFrom, exportSaveBase64, importSaveBase64, fmt, mulberry32,
+} from '../src/config.js?v=20261203v10';
+import { buildMesh } from '../src/solid.js?v=20261203v10';
+import { MonolithBreaker, chordInfo, recognizeGesture } from '../src/game.js?v=20261203v10';
+import { svgIcon } from '../src/icons.js?v=20261203v10';
 
 let pass = 0;
 const fails = [];
@@ -46,9 +47,10 @@ function edgeSlash(g) {
 
 // ══════════════════════════════════ 1. 수학·경제 공식 (3.1 ~ 3.5 단일 진실 공급원 검증)
 {
-  eq(CACHE, '20261203v9', 'version: 캐시버스터 20261203v9');
-  eq(VERSION, '8.0.0', 'version: 버전 8.0.0');
+  eq(CACHE, '20261203v10', 'version: 캐시버스터 20261203v10');
+  eq(VERSION, '8.1.0', 'version: 버전 8.1.0');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 호환');
+  ok(svgIcon('blade', 16).includes('<svg') && svgIcon('lock', 16).includes('stroke-width="1.75"'), 'icons: 통일 1.75px SVG 아이콘 모듈 동작');
 
   // 3.1 g_hp / g_r 비율 규칙 검증 (g_r < g_hp, 85%~92%)
   ok(BALANCE.gHp >= 1.28 && BALANCE.gHp <= 1.40, 'math: g_hp 권장 구간(1.28~1.40)', `${BALANCE.gHp}`);
@@ -105,9 +107,38 @@ function edgeSlash(g) {
 {
   const s = createSave();
   eq(s.v, 2, 'save: 버전 2 호환');
-  eq(s.saveVersion, 8, 'save: saveVersion 8');
+  eq(s.saveVersion, 9, 'save: saveVersion 9');
   eq(s.buyMode, 'x1', 'save: 기본 구매 모드 x1');
   eq(s.cycleBestRound, 0, 'save: cycleBestRound 0 시작');
+  eq(s.settings.shake, true, 'settings: 기본 화면 흔들림 ON');
+  eq(s.settings.sfxVol, 80, 'settings: 기본 SFX 볼륨 80');
+
+  // Base64 Export / Import 왕복 + 잘못된 코드 거부 + 2중 확인용 hardReset + DEV API
+  const mem2 = { d: {}, getItem(k) { return this.d[k] || null; }, setItem(k, v) { this.d[k] = v; }, removeItem(k) { delete this.d[k]; } };
+  const gB64 = mk({ storage: mem2 });
+  gB64.devGrant({ gold: 12345, cores: 88, prestige: 55 });
+  gB64.setSetting('shake', false);
+  gB64.setSetting('showDmgNums', false);
+  gB64.setSetting('sfxVol', 42);
+  const b64 = gB64.exportSaveString();
+  ok(typeof b64 === 'string' && b64.length > 20, 'save: Base64 Export 생성');
+  eq(gB64.importSaveString('!!!invalid-base64!!!').ok, false, 'save: 잘못된 Base64 Import 차단');
+
+  gB64.hardReset();
+  eq(gB64.gold, 0, 'save: Hard Reset 시 가공 자금 0 초기화');
+  eq(gB64.save.cores, 0, 'save: Hard Reset 시 코어 0 초기화');
+
+  const imp = gB64.importSaveString(b64);
+  eq(imp.ok, true, 'save: Base64 Import 복원 성공');
+  eq(gB64.gold, 12345, 'save: Base64 Import 가공 자금 복원');
+  eq(gB64.save.cores, 88, 'save: Base64 Import 코어 복원');
+  eq(gB64.getSettings().shake, false, 'settings: Base64 Import 설정(shake=false) 복원');
+  eq(gB64.getSettings().sfxVol, 42, 'settings: Base64 Import 설정(sfxVol=42) 복원');
+
+  // DEV_MODE 점프 & 배속 검증
+  eq(gB64.devJumpSector(20), 20, 'dev: 섹터 20 점프');
+  eq(gB64.round, 20, 'dev: 현재 섹터 20 반영');
+  eq(gB64.setDevSpeed(5), 5, 'dev: 5x 배속 전환');
 
   const legacy = normalizeSave({ best: { round: 25, kills: 120 }, gold: NaN });
   eq(legacy.gold, 0, 'save: NaN 골드 0 복구');

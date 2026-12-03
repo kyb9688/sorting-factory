@@ -5,11 +5,11 @@
 //   (단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백)
 // · P1-9: 탭 전환/창 비활성 시 자동 일시정지로 타이머 왜곡 차단
 
-import { Renderer } from './render.js?v=20261203v9';
-import { AudioEngine } from './audio.js?v=20261203v9';
-import { MonolithBreaker } from './game.js?v=20261203v9';
-import { UI } from './ui.js?v=20261203v9';
-import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v9';
+import { Renderer } from './render.js?v=20261203v10';
+import { AudioEngine } from './audio.js?v=20261203v10';
+import { MonolithBreaker } from './game.js?v=20261203v10';
+import { UI } from './ui.js?v=20261203v10';
+import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v10';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -204,9 +204,19 @@ window.addEventListener('click', () => audio.resume(), { passive: true });
 
 // ────────────────────────────────────────────── 키보드 단축키
 window.addEventListener('keydown', (e) => {
+  // 텍스트 입력창(Base64 세이브 입력) 포커스 시 단축키 간섭 금지
+  if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) {
+    if (e.key === 'Escape') e.target.blur();
+    return;
+  }
   if (e.repeat) return;
   audio.resume();
   const k = e.key;
+  if (k === 'F9' || (e.ctrlKey && e.shiftKey && (k === 'D' || k === 'd'))) {
+    e.preventDefault();
+    ui.toggleDevPanel();
+    return;
+  }
   if (k === 'Tab') {
     e.preventDefault();
     if (ui.isCodexOpen()) { ui.closeCodex(); return; }
@@ -216,20 +226,20 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'Escape') {
     if (game.armedSkill) { game.cancelArmedSkill(); ui.syncHud(); return; }
+    if (ui.isSettingsOpen()) { ui.closePause(); return; }
     if (ui.isCodexOpen()) { ui.closeCodex(); return; }
     if (ui.labOpen) { ui.closeLab(); return; }
-    if (game.mode === 'results') { ui.goTitle(); return; } // P1-4: 결산에서 Esc로 타이틀 복귀
+    if (game.mode === 'results') { ui.goTitle(); return; }
     if (game.mode === 'run' || game.mode === 'break') ui.togglePause();
     return;
   }
   if (k === 'Enter' || k === ' ') {
-    if (game.mode === 'title' && !ui.labOpen && !ui.isCodexOpen()) { e.preventDefault(); ui.startRun(); return; }
-    if (game.mode === 'results' && !ui.labOpen) { e.preventDefault(); ui.retryFromResults(); return; }
+    if (game.mode === 'title' && !ui.labOpen && !ui.isCodexOpen() && !ui.isSettingsOpen()) { e.preventDefault(); ui.startRun(); return; }
+    if (game.mode === 'results' && !ui.labOpen && !ui.isSettingsOpen()) { e.preventDefault(); ui.retryFromResults(); return; }
   }
   if (game.mode === 'run' && !game.paused && !ui.labOpen) {
     const idx = ['1', '2', '3', '4'].indexOf(k);
     if (idx >= 0 && RUNE_SKILLS[idx]) {
-      // 선택적 가이드 토글 (버튼 클릭 없이도 좌클릭 드래그로 바로 발동 가능!)
       const sk = RUNE_SKILLS[idx];
       const r = game.armSkill(sk.id);
       if (r.ok) {
@@ -249,8 +259,9 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// ────────────────────────────────────────────── 메인 루프
+// ────────────────────────────────────────────── 메인 루프 (dt 클램핑 + DEV 배속 서브스텝 + 주기적 자동 저장)
 let lastTs = performance.now();
+let autoSaveT = 0;
 function loop(ts) {
   const dt = clamp((ts - lastTs) / 1000, 0, 0.05);
   lastTs = ts;
@@ -259,12 +270,21 @@ function loop(ts) {
     game.endStroke();
   }
 
-  game.update(dt);
-  const events = game.drainEvents();
-  if (events.length) {
-    audio.handle(events);
-    renderer.burst(events, game);
-    ui.onEvents(events);
+  const steps = Math.max(1, Math.min(5, game.devSpeed || 1));
+  for (let s = 0; s < steps; s++) {
+    game.update(dt);
+    const events = game.drainEvents();
+    if (events.length) {
+      audio.handle(events);
+      renderer.burst(events, game);
+      ui.onEvents(events);
+    }
+  }
+
+  autoSaveT += dt;
+  if (autoSaveT >= 15) {
+    autoSaveT = 0;
+    game.saveGame();
   }
 
   renderer.draw(game, dt);
@@ -273,6 +293,8 @@ function loop(ts) {
 }
 
 measure();
+const initSet = game.getSettings();
+audio.setVolumes(initSet.sfxVol, initSet.bgmVol);
 audio.setMuted(!!game.save.muted);
 ui.syncToggles();
 ui.renderTitleMeta();

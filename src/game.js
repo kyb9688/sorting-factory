@@ -16,10 +16,11 @@ import {
   PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked, prestigeGain,
   TABS, tabState, targetMaxHp, bossValue, coreGain, runTimeMax,
   isWallRound, isAnyBarrier, tierForRound, chapterForRound, specialBossSpec,
-  loadSaveFrom, saveTo, clamp, safeNum, freshMilestones, bossSilhouette,
+  createSave, loadSaveFrom, saveTo, exportSaveBase64, importSaveBase64, DEFAULT_SETTINGS, SAVE_KEY,
+  clamp, safeNum, freshMilestones, bossSilhouette,
   asymptoticCooldown, effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps,
-} from './config.js?v=20261203v9';
+} from './config.js?v=20261203v10';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.042;
@@ -156,6 +157,7 @@ export class MonolithBreaker {
     this.storage = opts.storage === undefined ? null : opts.storage;
     this.save = opts.save ? opts.save : loadSaveFrom(this.storage);
     this.devSession = false;
+    this.devSpeed = 1;
 
     this.mode = 'title';
     this.paused = false;
@@ -1434,7 +1436,118 @@ export class MonolithBreaker {
 
   setHoverAttack(on) { this.save.hoverAttack = !!on; this.saveGame(); }
   setMuted(m) { this.save.muted = !!m; this.saveGame(); }
-  setReduced(r) { this.save.reduced = !!r; this.saveGame(); }
+  setReduced(r) {
+    this.save.reduced = !!r;
+    if (!this.save.settings) this.save.settings = { ...DEFAULT_SETTINGS };
+    this.save.settings.lowFx = !!r;
+    this.saveGame();
+  }
+  getSettings() {
+    if (!this.save.settings) this.save.settings = { ...DEFAULT_SETTINGS };
+    return this.save.settings;
+  }
+  setSetting(key, val) {
+    const s = this.getSettings();
+    if (key === 'shake' || key === 'lowFx' || key === 'showDmgNums') {
+      s[key] = !!val;
+      if (key === 'lowFx') this.save.reduced = !!val;
+    } else if (key === 'sfxVol' || key === 'bgmVol') {
+      s[key] = Math.round(clamp(val, 0, 100));
+    } else {
+      return false;
+    }
+    this.saveGame();
+    return true;
+  }
+
+  // ── Base64 세이브 Export / Import / Hard Reset
+  exportSaveString() {
+    this.save.gold = Math.floor(safeNum(this.gold, 0));
+    this.save.stars = { ...this.stars };
+    return exportSaveBase64(this.save);
+  }
+  importSaveString(b64) {
+    const r = importSaveBase64(b64);
+    if (!r.ok) return r;
+    this.save = r.save;
+    this.gold = this.save.gold || 0;
+    this.stars = { ...(this.save.stars || {}) };
+    this.activeTrial = null;
+    this.overkill = null;
+    this.mode = 'title';
+    this.paused = false;
+    this.round = 1;
+    this.resetStats();
+    this.spawnTarget(1);
+    this.seenTabs = new Set(['stars', 'skills']);
+    this.refreshTabs(true);
+    this.saveGame();
+    return { ok: true, save: this.save };
+  }
+  hardReset() {
+    try { if (this.storage && this.storage.removeItem) this.storage.removeItem(SAVE_KEY); } catch (e) { /* noop */ }
+    this.save = createSave();
+    this.gold = 0;
+    this.stars = {};
+    this.activeTrial = null;
+    this.overkill = null;
+    this.mode = 'title';
+    this.paused = false;
+    this.round = 1;
+    this.damage = 0;
+    this.kills = 0;
+    this.goldBank = 0;
+    this.coresBank = 0;
+    this.slashStacks = 0;
+    this.lastResult = null;
+    this.resetStats();
+    this.spawnTarget(1);
+    this.seenTabs = new Set(['stars', 'skills']);
+    this.refreshTabs(true);
+    this.saveGame();
+    return true;
+  }
+
+  // ── DEV_MODE 디버그 패널 API
+  setDevSpeed(mult) {
+    this.devSpeed = [1, 2, 5].includes(mult) ? mult : 1;
+    return this.devSpeed;
+  }
+  devGrant({ gold = 0, cores = 0, prestige = 0 } = {}) {
+    if (gold > 0) { this.gold = safeNum(this.gold + gold, this.gold); this.save.gold = Math.floor(this.gold); }
+    if (cores > 0) { this.save.cores = safeNum((this.save.cores || 0) + cores, this.save.cores || 0); }
+    if (prestige > 0) { this.save.prestige = safeNum((this.save.prestige || 0) + prestige, this.save.prestige || 0); }
+    this.refreshTabs(true);
+    this.saveGame();
+  }
+  devJumpSector(targetSector) {
+    const sec = Math.max(1, Math.floor(safeNum(targetSector, 1)));
+    this.activeTrial = null;
+    this.round = sec;
+    this.recordRoundPeak(sec);
+    for (const tr of TRIALS) {
+      if (sec > tr.round && !this.save.trialsCleared.includes(tr.id)) {
+        this.save.trialsCleared.push(tr.id);
+      }
+    }
+    this.spawnTarget(sec);
+    if (this.mode !== 'run') {
+      this.mode = 'run';
+      this.paused = false;
+      this.timeLeft = this.timeMax;
+      this.bannerHold = 0;
+    }
+    this.refreshTabs(true);
+    this.saveGame();
+    return sec;
+  }
+  devForceReset() {
+    this.activeTrial = null;
+    this.save.cycleBestRound = Math.max(this.save.cycleBestRound || 0, 15);
+    this.save.best.round = Math.max(this.save.best.round || 0, 15);
+    return this.rebirth();
+  }
+
   saveGame() { if (this.devSession) return false; return saveTo(this.storage, this.save); }
   drainEvents() { const out = this.events; this.events = []; return out; }
 }
