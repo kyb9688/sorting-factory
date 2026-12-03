@@ -1,103 +1,114 @@
-// MONOLITH BREAKER — 수학 · 경제 · 밸런스 단일 진실 공급원 (Single Source of Truth)
+// MONOLITH BREAKER — 수학 · 경제 · 밸런스 단일 진실 공급원 (v8.3 · 2단계 1:1 재화 분리 + 24 방사형 회로 + 12 유물 + 7 환생)
 //
 // 모든 수치는 매직 넘버 대신 원본 수식과 파라미터 변수(BALANCE)로 선언한다.
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261203v11';
-export const VERSION = '8.2.0';
+export const CACHE = '20261203v12';
+export const VERSION = '8.3.0';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
 export const BALANCE = {
   // 1) 섹터 내구도 곡선: HP(r) = HP_base * g_hp^(r-1) * M_boss(r)
-  hpBase: 240,
-  gHp: 1.40,                 // 권장 상한 1.40 (10섹터당 ~28.9배, 5/10 격벽 확실한 체감)
-  bossMul5: 2.4,             // 5의 배수 소격벽 (2.0 ~ 3.0)
+  hpBase: 310,
+  gHp: 1.40,                 // 권장 상한 1.40 (초·중반 2~3판당 섹터 돌파 + 첫 환생 10~15분 페이싱)
+  bossMul5: 2.5,             // 5의 배수 소격벽 (2.0 ~ 3.0)
   bossMul10: 3.0,            // 10의 배수 대격벽 (2.0 ~ 3.0)
 
   // 2) 섹터 보상 곡선: Reward(r) = R_base * g_r^(r-1) * M_bossReward(r)
-  rewardBase: 55,
-  gReward: 1.24,             // g_r < g_hp, 비율 1.24/1.40 = 88.6% (권장 85~92%)
+  rewardBase: 36,
+  gReward: 1.21,             // g_r < g_hp, 비율 1.21/1.40 = 86.4% (권장 85~92%)
   bossRewardMul5: 1.5,
   bossRewardMul10: 2.2,
 
-  // 3) 에너지 코어 지급 (격벽 돌파 / 첫 처치 / 고연쇄 오버킬)
+  // 3) 에너지 코어 지급 (패턴 강화 & 유물 전용 1:1 재화)
   coreBasePerKill: 1,
-  coreBarrier5Bonus: 3,
-  coreBarrier10Bonus: 6,
+  coreBarrier5Bonus: 4,
+  coreBarrier10Bonus: 8,
   coreFirstPeakBonus: 2,
   coreOverkillThreshold: 2,
   coreOverkillBonus: 1,
 
-  // 4) 기본 전투 스탯 & 독립 곱연산 버킷 파라미터
-  basePower: 18,             // D_base 초기 절단력 (1판 3타에 섹터 1 해체)
+  // 4) 기본 전투 스탯 & 독립 곱연산 버킷 (#13/#14 초반 치명/약점 하향 + 공통 GCD 삭제)
+  basePower: 13,             // D_base 초기 절단력 (1판 직후 1~2노드 즉시 구매)
   slashCdBase: 1.0,          // T_base (초)
-  slashCdMin: 0.22,          // T_min 점근 하한선 (0.20s ~ 0.25s, 빠른 베기 손맛 유지)
-  slashCdK: 0.28,            // 점근 감소 계수 k (T_cd = T_min + (T_base - T_min) / (1 + k*n))
-  runeGcdBase: 2.0,          // 패턴 공통 글로벌 쿨다운(GCD) 기본 (초)
-  runeGcdMin: 1.6,           // 패턴 공통 GCD 하한선 고정 (1.5s ~ 2.0s, 연속 패턴 도배 방지)
-  runeGcdK: 0.18,            // 패턴 공통 GCD 점근 계수
-  runeCdK: 0.22,             // 패턴 개별 쿨타임 점근 감소 계수 (개별 하한 4.0~8.0s)
-  synergyMaxStacks: 10,      // 참격 -> 패턴 예열 최대 스택
-  synergyDmgPerStack: 0.10,  // 예열 스택당 다음 패턴 피해 +10% (최대 +100%)
-  synergyCdReduceSlash: 0.25,// 일반 참격 적중 시 패턴 잔여 쿨 -0.25초
-  synergyCdReduceIai: 0.60,  // 중심 일섬 적중 시 패턴 잔여 쿨 -0.60초 (+예열 2스택)
-  edgeMult: 0.45,            // M_precision 외곽 스침 (0.4 ~ 0.6)
+  slashCdMin: 0.22,          // T_min 점근 하한선 (0.20s ~ 0.25s)
+  slashCdK: 0.26,            // 점근 감소 계수 k
+  runeGcdBase: 0,            // 공통 쿨타임 삭제 (개별 쿨타임 소폭 상향으로 대체)
+  runeGcdMin: 0,
+  runeCdK: 0.20,             // 패턴 개별 쿨타임 점근 감소 계수
+  edgeMult: 0.45,            // M_precision 외곽 스침
   normalMult: 1.0,           // M_precision 일반 참격
-  iaiMult: 1.60,             // M_precision 중심 일섬 기본 (1.5 ~ 3.0)
-  iaiMultCap: 3.0,           // 중심 일섬 상한
-  weakMult: 2.0,             // 약점 적중 기본 배율
-  critBase: 0.10,            // P_crit 기본 10%
-  critMultBase: 1.75,        // M_cdmg 기본 1.75배
-  critOverflowConv: 1.5,     // 100% 초과 치명 확률 → 치명 배율 전환 계수
-  stackKBase: 0.035,         // M_stack 기본 스택당 보너스 (1 + k * S_stack)
-  stackSoftCap: 2.4,         // M_stack 소프트캡 임계값
-  stackSoftAlpha: 0.48,      // M_stack 소프트캡 지수 감쇠 (0 < alpha < 1)
+  iaiMult: 1.55,             // M_precision 중심 일섬 기본
+  iaiMultCap: 3.4,           // 중심 일섬 상한
+  iaiCenterDistBase: 0.64,   // 중심 판정 폭 기본
+  iaiCenterDistMax: 0.86,    // 중심 판정 폭 최대 확장
+  weakChanceBase: 0.0,       // #14: 기본 약점 노출 확률 0% (회로 해금 시 6%부터 시작)
+  weakChanceUnlock: 0.06,    // 약점 탐지 해금 시 초기 6% (권장 5~8%)
+  weakChanceBaseCap: 0.35,   // 기본 약점 노출 확률 상한 (한계 돌파로 확장)
+  weakMult: 1.85,            // 약점 적중 기본 배율
+  critBase: 0.05,            // #13: 기본 치명타 확률 5%
+  critMultBase: 1.50,        // #13: 기본 치명타 배율 1.5x
+  critOverflowConv: 1.5,     // 100% 초과 치명 확률 → 치명 배율 전환 기본 계수
+  stackKBase: 0.03,          // M_stack 기본 스택당 보너스
+  stackSoftCap: 2.6,         // M_stack 소프트캡 임계값
+  stackSoftAlpha: 0.50,      // M_stack 소프트캡 지수 감쇠
+  maxStacksBase: 30,         // 참격 스택 기본 상한
+  synergyMaxStacks: 10,      // 참격 -> 패턴 예열 최대 스택
+  synergyDmgPerStack: 0.10,  // 예열 스택당 패턴 피해 +10%
+  synergyCdReduceSlash: 0.25,// 일반 참격 시 패턴 개별 잔여 쿨 -0.25초
+  synergyCdReduceIai: 0.60,  // 중심 일섬 시 패턴 개별 잔여 쿨 -0.60초
 
-  // 5) 제한 시간 통제 & 파괴 시 시간 연장 (+t_kill)
+  // 5) 제한 시간 통제 & 파괴 시 시간 연장 (+t_kill, 런당 상한으로 시간 원점 리셋 원천 차단)
   runTimeBase: 8.0,          // 기본 8.0초
-  runTimeNodeStep: 1.0,      // 기본 시간 노드 레벨당 +1.0초
+  runTimeNodeStep: 0.8,      // 시간 노드 레벨당 +0.8초
   runTimeBaseCap: 14.0,      // 기본 시간 업그레이드 엄격 상한
   runTimeHardCap: 22.0,      // 유물·환생 포함 절대 상한
-  killTimeSoftCap: 1.6,      // 파괴 시 연장 시간 소프트캡 임계값 (초)
-  killTimeSoftAlpha: 0.55,   // 파괴 시 연장 시간 감쇠 지수
-  bannerGrace: 0.85,         // 시작 배너 유예(첫 참격 즉시 해제)
+  killTimeSoftCap: 0.65,     // 1회 직접 처치당 연장 소프트캡
+  killTimeSoftAlpha: 0.55,
+  killTimeRunCap: 3.0,       // 런당 처치 시간 연장 누적 상한 (시간 원점 리셋 방지!)
+  runeTimeRunCap: 2.5,       // 패턴 발동 시간 연장 유물 런당 상한
+  bannerGrace: 0.75,         // 시작 배너 유예(첫 참격 즉시 해제)
 
   // 6) 오버킬 이월 감쇠: D_carry = (D_hit - HP_remain) * p_overkill * (d_decay ^ c)
-  overkillRatioBase: 0.50,   // p_overkill 기본 50%
-  overkillRatioSoftCap: 1.2, // p_overkill 소프트캡
+  overkillRatioBase: 0.48,   // p_overkill 기본 48%
+  overkillRatioSoftCap: 1.25,
   overkillRatioAlpha: 0.55,
-  overkillDecayBase: 0.66,   // d_decay 기본 연쇄 감쇠율 (< 1)
-  overkillDecayMax: 0.88,    // d_decay 절대 상한 (< 1 보장)
-  overkillMaxChain: 10,      // 무한 루프 안전 상한
+  overkillDecayBase: 0.64,   // d_decay 기본 연쇄 감쇠율 (< 1)
+  overkillDecayMax: 0.88,    // d_decay 절대 상한
+  overkillMaxChain: 10,      // 안전 상한
   overkillCarryHpCap: 2.5,   // 다음 보스 최대 내구도 대비 이월 상한
+  overkillFreezeMinKills: 2, // 2회 이상 연속 처치 시에만 타이머 일시 정지 발동!
 
   // 7) 환생 포인트(RP) 공식: RP = floor(max(0, (R_max - R_th) / S_div) ^ p)
   rebirthUnlockSector: 10,
-  rpThreshold: 9,            // R_th: 섹터 10부터 RP 지급 개시
-  rpDivisor: 0.30,           // S_div
-  rpExponent: 1.65,          // p (1.5 ~ 2.0)
+  rpThreshold: 9,
+  rpDivisor: 0.30,
+  rpExponent: 1.65,
 
   // 8) 기타 엔진 상수
   startStacks: 2,
-  relicDrawBase: 8,
-  relicDrawGrowth: 1.28,
+  relicDrawBase: 12,
+  relicDrawGrowth: 1.32,
   relicSlotBase: 3,
   relicSlotMaxBuys: 3,
-  relicSlotBaseCost: 35,
+  relicSlotBaseCost: 40,
   relicSlotGrowth: 2.1,
-  breakHold: 0.36,
-  overkillHold: 0.10,        // 연쇄 파괴 큐 순차 간격 (80ms ~ 120ms)
-  overkillStepInterval: 0.10,
-  inputBufferTtl: 1.4,       // 섹터 전환/연쇄 중 패턴 입력 버퍼 유지 시간 (초)
+  patternUpgradeBaseCost: 10,
+  patternUpgradeGrowth: 1.95,
+  patternUpgradeMax: 5,
+  breakHold: 0.34,
+  overkillHold: 0.10,
+  overkillStepInterval: 0.10, // 80ms ~ 120ms 순차 연쇄 간격
+  inputBufferTtl: 1.4,
   endHold: 0.65,
-  sealLife: 3.6,
+  sealLife: 4.0,
   minStroke: 36,
   popupMinFrac: 0.008,
   popupScaleFrac: 0.14,
-  autoCutterBaseInterval: 2.4,
+  autoCutterBaseInterval: 2.5,
   autoCutterMinInterval: 0.55,
-  autoCutterK: 0.55,
+  autoCutterK: 0.52,
   dtClamp: 0.05,
 };
 
@@ -116,7 +127,7 @@ export function lerp(a, b, t) {
   return safeNum(a) + (safeNum(b) - safeNum(a)) * clamp(t, 0, 1);
 }
 
-// ───────────────────────────────────────────────────────────── 3.3 점근선 · 소프트캡 · O(1) 등비수열 다중구매
+// ───────────────────────────────────────────────────────────── 점근선 · 소프트캡 · O(1) 등비수열 다중구매
 
 /** 점근선 쿨타임 공식: T_cd(n) = T_min + (T_base - T_min) / (1 + k * n) */
 export function asymptoticCooldown(level, tBase = BALANCE.slashCdBase, tMin = BALANCE.slashCdMin, k = BALANCE.slashCdK) {
@@ -125,20 +136,17 @@ export function asymptoticCooldown(level, tBase = BALANCE.slashCdBase, tMin = BA
   return clamp(val, tMin, Math.max(tBase, tMin));
 }
 
-/** 패턴 개별 쿨타임 (점근선 하한 4.0~8.0s 엄격 보장) */
+/** 패턴 개별 쿨타임 (점근선 하한 4.5~9.0s 엄격 보장, 공통 GCD 삭제 반영) */
 export function effectivePatternCooldown(cdBase, cdMin, cdLv = 0, cdMul = 1) {
-  const base = Math.max(cdMin, safeNum(cdBase, 5.5));
-  const minCap = Math.max(4.0, safeNum(cdMin, 4.0));
+  const minCap = Math.max(4.0, safeNum(cdMin, 4.5));
+  const base = Math.max(minCap, safeNum(cdBase, 6.5));
   const asym = asymptoticCooldown(cdLv, base, minCap, BALANCE.runeCdK);
   return Math.max(minCap, safeNum(asym * safeNum(cdMul, 1), base));
 }
 
-/** 패턴 공통 글로벌 쿨다운(GCD) (1.6s ~ 2.0s 엄격 고정) */
-export function effectivePatternGcd(cdLv = 0) {
-  return Math.max(
-    BALANCE.runeGcdMin,
-    asymptoticCooldown(cdLv, BALANCE.runeGcdBase, BALANCE.runeGcdMin, BALANCE.runeGcdK),
-  );
+/** 패턴 공통 GCD — 요청에 따라 완전 삭제(항상 0 반환) */
+export function effectivePatternGcd() {
+  return 0;
 }
 
 /** 소프트캡 감쇠 공식: v <= v_cap ? v : v_cap * (v / v_cap)^alpha */
@@ -157,8 +165,7 @@ export function levelCost(cBase, growth, level) {
   return Math.max(1, Math.ceil(safeNum(raw, 1)));
 }
 
-/** O(1) 등비수열 N개 다중 구매 총비용 (반복문 금지):
- *  Cost(k, N) = C_0 * (r^k) * ((r^N - 1) / (r - 1)) */
+/** O(1) 등비수열 N개 다중 구매 총비용 */
 export function bulkCost(cBase, growth, curLevel, count) {
   const n = Math.max(0, Math.floor(safeNum(count, 0)));
   if (n <= 0) return 0;
@@ -172,8 +179,7 @@ export function bulkCost(cBase, growth, curLevel, count) {
   return Math.max(1, Math.ceil(raw));
 }
 
-/** O(1) 등비수열 최대 구매 가능 개수 (반복문 금지):
- *  N_max = floor(log_r((M * (r - 1)) / (C_0 * r^k) + 1)) */
+/** O(1) 등비수열 최대 구매 가능 개수 */
 export function maxAffordableCount(cBase, growth, curLevel, budget, maxRemain = Infinity) {
   const rem = Math.max(0, Number.isFinite(maxRemain) ? Math.floor(maxRemain) : 100000);
   if (rem <= 0) return 0;
@@ -192,13 +198,12 @@ export function maxAffordableCount(cBase, growth, curLevel, budget, maxRemain = 
 
   let n = Math.floor(Math.log(inside) / Math.log(r));
   n = Math.max(0, Math.min(rem, n));
-  // IEEE-754 ceil 경계 1회 보정 (O(1))
   if (n < rem && bulkCost(c0, r, k, n + 1) <= M) n += 1;
   if (n > 0 && bulkCost(c0, r, k, n) > M) n -= 1;
   return Math.max(0, n);
 }
 
-// ───────────────────────────────────────────────────────────── 3.1 섹터 곡선 (내구도 · 자금 · 코어 · RP)
+// ───────────────────────────────────────────────────────────── 섹터 곡선 (내구도 · 자금 · 코어 · RP)
 
 export function isSubBarrierSector(sector) {
   const r = Math.max(1, Math.floor(safeNum(sector, 1)));
@@ -259,15 +264,15 @@ export function prestigeGain(peakSector) {
   return Math.max(0, safeNum(raw, 0));
 }
 
-// ───────────────────────────────────────────────────────────── 3.2 독립 곱연산 버킷 계산 (전투/툴팁 공용)
+// ───────────────────────────────────────────────────────────── 독립 곱연산 버킷 계산 (전투/툴팁 공용)
 
 /** 초과 치명 확률(100% 이상)을 치명타 배율로 전환한 유효 치명 스펙 반환 */
-export function effectiveCritSpec(rawCrit, rawCritMult) {
+export function effectiveCritSpec(rawCrit, rawCritMult, overflowConv = BALANCE.critOverflowConv) {
   const pRaw = Math.max(0, safeNum(rawCrit, BALANCE.critBase));
   const mRaw = Math.max(1.1, safeNum(rawCritMult, BALANCE.critMultBase));
   const effChance = Math.min(1.0, pRaw);
   const overflow = Math.max(0, pRaw - 1.0);
-  const effMult = mRaw + overflow * BALANCE.critOverflowConv;
+  const effMult = mRaw + overflow * safeNum(overflowConv, BALANCE.critOverflowConv);
   const expectedMul = 1 + effChance * (effMult - 1);
   return { chance: effChance, overflow, mult: effMult, expectedMul };
 }
@@ -307,12 +312,11 @@ export function runTimeMax(stats = {}) {
   return clamp(Math.round(total * 10) / 10, 4.0, BALANCE.runTimeHardCap);
 }
 
-/** 유효 DPS 요약 (독립 곱연산 6버킷):
- *  DPS_eff = D_base * M_precision * M_crit * M_stack * M_glyph_factor * (N_hit / T_cd) */
+/** 유효 DPS 요약 (독립 곱연산 버킷) */
 export function computeEffectiveDps(stats = {}, avgStacks = 3) {
   const dBase = safeNum(BALANCE.basePower * safeNum(stats.powerMul, 1) * safeNum(stats.dmgMul, 1) * safeNum(stats.prestigeDmgMul, 1), BALANCE.basePower);
   const mPrecision = clamp(BALANCE.iaiMult + safeNum(stats.iaiBonus, 0), BALANCE.iaiMult, BALANCE.iaiMultCap);
-  const crit = effectiveCritSpec(stats.crit, stats.critMult);
+  const crit = effectiveCritSpec(stats.crit, stats.critMult, stats.critOverflowConv || BALANCE.critOverflowConv);
   const mStack = effectiveStackMul(avgStacks, stats.stackK);
   const tCd = Math.max(
     BALANCE.slashCdMin,

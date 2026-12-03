@@ -15,22 +15,23 @@ export {
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261203v11';
+} from './data/balance.js?v=20261203v12';
 
 export {
-  STARS, STAR_BY_ID, starUnlocked, starReqText, starCost, starBulkPlan,
-  PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
+  CIRCUIT_AXES, STARS, STAR_BY_ID, LEGACY_STAR_MAP, starUnlocked, starReqText, starCost, starBulkPlan,
+  patternUpgradeCost,
+  PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, LEGACY_PRESTIGE_MAP, prestigeTraitCost, prestigeTraitUnlocked,
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261203v11';
+} from './data/upgrades.js?v=20261203v12';
 
 import {
   SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
-} from './data/balance.js?v=20261203v11';
+} from './data/balance.js?v=20261203v12';
 import {
-  STARS, PRESTIGE_TRAITS, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261203v11';
+  STARS, LEGACY_STAR_MAP, PRESTIGE_TRAITS, LEGACY_PRESTIGE_MAP, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
+} from './data/upgrades.js?v=20261203v12';
 
 export const rebirthCores = prestigeGain;
 
@@ -153,6 +154,47 @@ export function tierForRound(round) {
 }
 export function tierIndex(tier) { return TIERS.findIndex((t) => t.id === (tier && tier.id)); }
 
+// ───────────────────────────────────────────────────────────── 20종 보스 3D GLB 매핑 (assets/models/README.md 1:1 매칭)
+export const BOSS_MODELS = [
+  // 1챕터 · 잔해 (1~10R)
+  { id: 'boss_01_debris',        from: 1,  to: 2,    kr: '잔해 덩어리',      glb: './assets/models/boss_01_debris.glb' },
+  { id: 'boss_01b_scrap_cluster',from: 3,  to: 5,    kr: '폐철 덩어리',      glb: './assets/models/boss_01b_scrap_cluster.glb' },
+  { id: 'boss_02b_lab_sentinel', from: 6,  to: 9,    kr: '연구소 파수 포탑', glb: './assets/models/boss_02b_lab_sentinel.glb' },
+  { id: 'boss_02_lab_warden',    from: 10, to: 10,   kr: '연구소 감시체',    glb: './assets/models/boss_02_lab_warden.glb', trialId: 'trial10' },
+  // 2챕터 · 빙결 (11~20R)
+  { id: 'boss_03_frost_shard',   from: 11, to: 11,   kr: '빙결 파편체',      glb: './assets/models/boss_03_frost_shard.glb' },
+  { id: 'boss_03b_glacier_spike',from: 12, to: 15,   kr: '빙결 쌍둥이 첨탑', glb: './assets/models/boss_03b_glacier_spike.glb' },
+  { id: 'boss_04b_cryo_core',    from: 16, to: 19,   kr: '냉동 코어',        glb: './assets/models/boss_04b_cryo_core.glb' },
+  { id: 'boss_04_frost_prism',   from: 20, to: 20,   kr: '빙결 프리즘',      glb: './assets/models/boss_04_frost_prism.glb', trialId: 'trial20' },
+  // 3챕터 · 고열 (21~30R)
+  { id: 'boss_05_thermal_slab',  from: 21, to: 21,   kr: '고열 장갑 석주',   glb: './assets/models/boss_05_thermal_slab.glb' },
+  { id: 'boss_05b_slag_monolith',from: 22, to: 25,   kr: '용암 현무암주',    glb: './assets/models/boss_05b_slag_monolith.glb' },
+  { id: 'boss_06b_furnace_ring', from: 26, to: 29,   kr: '용광로 링 코어',   glb: './assets/models/boss_06b_furnace_ring.glb' },
+  { id: 'boss_06_vault_core',    from: 30, to: 30,   kr: '가압 금고 코어',   glb: './assets/models/boss_06_vault_core.glb', trialId: 'trial30' },
+  // 4챕터 · 자기장 (31~40R)
+  { id: 'boss_07_mag_pillar',    from: 31, to: 31,   kr: '자기장 석주',      glb: './assets/models/boss_07_mag_pillar.glb' },
+  { id: 'boss_07b_coil_totem',   from: 32, to: 35,   kr: '전자기 코일 토템', glb: './assets/models/boss_07b_coil_totem.glb' },
+  { id: 'boss_08b_arc_prisma',   from: 36, to: 39,   kr: '아크 프리즘',      glb: './assets/models/boss_08b_arc_prisma.glb' },
+  { id: 'boss_08_mag_obelisk',   from: 40, to: 40,   kr: '자기장 오벨리스크', glb: './assets/models/boss_08_mag_obelisk.glb', trialId: 'trial40' },
+  // 5챕터 · 공허 (41~50R+)
+  { id: 'boss_09_void_shard',    from: 41, to: 41,   kr: '공허 파편체',      glb: './assets/models/boss_09_void_shard.glb' },
+  { id: 'boss_09b_rift_crown',   from: 42, to: 45,   kr: '균열 왕관체',      glb: './assets/models/boss_09b_rift_crown.glb' },
+  { id: 'boss_10b_singularity',  from: 46, to: 49,   kr: '특이점 모노리스',  glb: './assets/models/boss_10b_singularity.glb' },
+  { id: 'boss_10_void_monolith', from: 50, to: 9999, kr: '공허 모노리스',    glb: './assets/models/boss_10_void_monolith.glb' },
+];
+
+export function bossModelSpec(round, trial = null) {
+  if (trial && trial.id) {
+    const m = BOSS_MODELS.find((x) => x.trialId === trial.id);
+    if (m) return m;
+  }
+  const r = Math.max(1, Math.floor(safeNum(round, 1)));
+  for (const m of BOSS_MODELS) {
+    if (r >= m.from && r <= m.to) return m;
+  }
+  return BOSS_MODELS[BOSS_MODELS.length - 1];
+}
+
 export const SPECIAL_BOSS_GIMMICKS = {
   5:  { name: '강화 외피', desc: '5배수 소격벽 · 보호막 12% 전개', shieldPct: 0.12, drainEvery: 0, drift: false },
   10: { name: '빙결 방벽', desc: '내구도 65%·30%에서 보호막 전개', shieldPct: 0.22, drainEvery: 0, drift: false },
@@ -184,43 +226,43 @@ export const ASSETS = {
   },
 };
 
-// ───────────────────────────────────────────────────────────── 패턴 해체 알고리즘 (한 붓 그리기 4단계 재편: ○ → △ → ⧖ → ★)
+// ───────────────────────────────────────────────────────────── 패턴 해체 알고리즘 (한 붓 그리기 4단계 · 공통 GCD 삭제, 개별 쿨 소폭 상향 · 코어 강화 전용)
 export const RUNE_SKILLS = [
   {
-    id: 'circle', key: '1', kr: '원형 동결장', iconId: 'circle', shapeKr: '원(○) 한 붓 드래그',
+    id: 'circle', key: '1', tierIdx: 0, kr: '원형 동결장', iconId: 'circle', shapeKr: '원(○) 한 붓 드래그',
     tierLabel: '1단계 · 최저 난이도',
     icon: './assets/icons/skills/skill_circle.png',
-    cost: 3, cd: 5.5, cdMin: 4.0, dmgMul: 4.2,
+    cost: 3, cd: 6.5, cdMin: 4.5, dmgMul: 4.2,
     color: '#00e5ff', color2: '#7ceaff',
     needTrial: null,
     effectShort: '420% 광역 절단 + 1.5초 격리 시간 동결',
     desc: '좌클릭 한 붓으로 원(○)을 그리면 즉시 발동. 420% 위상 절단과 함께 1.5초간 타이머와 모노리스 패턴을 동결한다.',
   },
   {
-    id: 'triangle', key: '2', kr: '삼각 위상 연쇄', iconId: 'triangle', shapeKr: '삼각형(△) 한 붓 드래그',
+    id: 'triangle', key: '2', tierIdx: 1, kr: '삼각 위상 연쇄', iconId: 'triangle', shapeKr: '삼각형(△) 한 붓 드래그',
     tierLabel: '2단계 · 중하 난이도',
     icon: './assets/icons/skills/skill_lightning.png',
-    cost: 4, cd: 6.5, cdMin: 5.0, dmgMul: 2.5, hits: 3,
+    cost: 4, cd: 8.0, cdMin: 5.5, dmgMul: 2.5, hits: 3,
     color: '#7ceaff', color2: '#ff6b00',
     needTrial: 'trial10',
     effectShort: '3연속 250% 삼각 절단(총 750%) + 보호막 2.5배 파쇄',
     desc: '좌클릭 한 붓으로 삼각형(△)을 그리면 즉시 발동. 3연속 고속 삼각 위상 절단으로 보호막을 2.5배 파쇄한다.',
   },
   {
-    id: 'hourglass', key: '3', kr: '모래시계 대절단', iconId: 'hourglass', shapeKr: '모래시계(⧖) 한 붓 드래그',
+    id: 'hourglass', key: '3', tierIdx: 2, kr: '모래시계 대절단', iconId: 'hourglass', shapeKr: '모래시계(⧖) 한 붓 드래그',
     tierLabel: '3단계 · 중상 난이도',
     icon: './assets/icons/skills/skill_cross.png',
-    cost: 6, cd: 8.0, cdMin: 6.5, dmgMul: 11.0,
+    cost: 6, cd: 9.5, cdMin: 7.0, dmgMul: 11.0,
     color: '#ff6b00', color2: '#00e5ff',
     needTrial: 'trial20',
     effectShort: '1,100% 확정 치명 대절단 + 보호막 즉시 붕괴 + 약점 2개 탐지',
     desc: '좌클릭 한 붓으로 모래시계(⧖)를 그리면 즉시 발동. 교차 절단으로 보호막을 즉시 붕괴시키고 약점 2개를 노출한다.',
   },
   {
-    id: 'star', key: '4', kr: '오각성 초신성', iconId: 'star', shapeKr: '오각별(★) 한 붓 드래그',
+    id: 'star', key: '4', tierIdx: 3, kr: '오각성 초신성', iconId: 'star', shapeKr: '오각별(★) 한 붓 드래그',
     tierLabel: '4단계 · 최종 필살기',
     icon: './assets/icons/skills/skill_star.png',
-    cost: 8, cd: 10.0, cdMin: 8.0, dmgMul: 16.5, rewardBonus: 0.5,
+    cost: 8, cd: 12.0, cdMin: 9.0, dmgMul: 16.5, rewardBonus: 0.5,
     color: '#ffb020', color2: '#00e5ff',
     needTrial: 'trial30',
     effectShort: '1,650% 최종 필살 붕괴 + 2.0초 동결 + 약점 3개 + 처치 보상 +50%',
@@ -238,11 +280,11 @@ export function runeSkillUnlocked(skillId, save) {
 
 // ───────────────────────────────────────────────────────────── 연구소 5탭 (SVG 아이콘 ID 통일)
 export const TABS = [
-  { id: 'stars',   kr: '해체 기술 회로',  sub: '자금·코어',     icon: 'blade', check: () => true, need: '' },
-  { id: 'skills',  kr: '패턴 알고리즘',   sub: '드로잉 1~4',   icon: 'star',  check: () => true, need: '' },
-  { id: 'relics',  kr: '오파츠 장비',     sub: '보유·3택',     icon: 'relic', check: (s) => (s.cores || 0) > 0 || (s.relicDraws || 0) > 0 || (s.best && s.best.round >= 2), need: '에너지 코어 획득 시 개방' },
-  { id: 'rebirth', kr: '프로토콜 초기화', sub: '메타 가속',    icon: 'reset', check: (s) => (s.rebirths || 0) > 0 || (s.best && s.best.round >= 10), need: '섹터 10 도달 시 개방' },
-  { id: 'trials',  kr: '격벽 시련',       sub: '승급 시험',    icon: 'trial', check: (s) => (s.trialsCleared && s.trialsCleared.length > 0) || (s.best && s.best.round >= 8), need: '섹터 8 도달 시 개방' },
+  { id: 'stars',   kr: '해체 기술 회로',  sub: '자금 전용',     icon: 'blade', check: () => true, need: '' },
+  { id: 'skills',  kr: '패턴 알고리즘',   sub: '코어 강화',     icon: 'star',  check: () => true, need: '' },
+  { id: 'relics',  kr: '오파츠 장비',     sub: '코어·12종',     icon: 'relic', check: (s) => (s.cores || 0) > 0 || (s.relicDraws || 0) > 0 || (s.best && s.best.round >= 2), need: '에너지 코어 획득 시 개방' },
+  { id: 'rebirth', kr: '프로토콜 초기화', sub: 'RP·7특성',     icon: 'reset', check: (s) => (s.rebirths || 0) > 0 || (s.best && s.best.round >= 10), need: '섹터 10 도달 시 개방' },
+  { id: 'trials',  kr: '격벽 시련',       sub: '승급 시험',     icon: 'trial', check: (s) => (s.trialsCleared && s.trialsCleared.length > 0) || (s.best && s.best.round >= 8), need: '섹터 8 도달 시 개방' },
 ];
 
 export function tabState(id, save) {
@@ -317,6 +359,7 @@ export function createSave() {
     cycleBestRound: 0,
     buyMode: 'x1',
     stars: {},
+    patternLevels: {},
     prestigeTraits: {},
     relicCopies: {},
     equipped: [],
@@ -353,15 +396,27 @@ export function normalizeSave(raw) {
   s.buyMode = ['x1', 'x10', 'max'].includes(raw.buyMode) ? raw.buyMode : 'x1';
 
   if (raw.stars && typeof raw.stars === 'object') {
-    for (const n of STARS) {
-      const lv = Math.floor(num(raw.stars[n.id], 0));
-      if (lv > 0) s.stars[n.id] = Math.min(n.max, lv);
+    for (const [oldId, rawLv] of Object.entries(raw.stars)) {
+      const mapped = LEGACY_STAR_MAP[oldId] || oldId;
+      const node = STARS.find((x) => x.id === mapped);
+      if (!node) continue;
+      const lv = Math.floor(num(rawLv, 0));
+      if (lv > 0) s.stars[node.id] = Math.min(node.max, Math.max(s.stars[node.id] || 0, lv));
+    }
+  }
+  if (raw.patternLevels && typeof raw.patternLevels === 'object') {
+    for (const sk of RUNE_SKILLS) {
+      const lv = Math.floor(num(raw.patternLevels[sk.id], 0));
+      if (lv > 0) s.patternLevels[sk.id] = Math.min(BALANCE.patternUpgradeMax, lv);
     }
   }
   if (raw.prestigeTraits && typeof raw.prestigeTraits === 'object') {
-    for (const tr of PRESTIGE_TRAITS) {
-      const lv = Math.floor(num(raw.prestigeTraits[tr.id], 0));
-      if (lv > 0) s.prestigeTraits[tr.id] = Math.min(tr.max, lv);
+    for (const [oldId, rawLv] of Object.entries(raw.prestigeTraits)) {
+      const mapped = LEGACY_PRESTIGE_MAP[oldId] || oldId;
+      const tr = PRESTIGE_TRAITS.find((x) => x.id === mapped);
+      if (!tr) continue;
+      const lv = Math.floor(num(rawLv, 0));
+      if (lv > 0) s.prestigeTraits[tr.id] = Math.min(tr.max, Math.max(s.prestigeTraits[tr.id] || 0, lv));
     }
   }
   if (raw.relicCopies && typeof raw.relicCopies === 'object') {

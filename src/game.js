@@ -9,18 +9,18 @@
 import {
   BASE, BALANCE, TIERS, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound,
-  STARS, STAR_BY_ID, starCost, starUnlocked, starBulkPlan,
+  STARS, STAR_BY_ID, starCost, starUnlocked, starBulkPlan, patternUpgradeCost,
   RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked, prestigeGain,
   TABS, tabState, targetMaxHp, bossValue, coreGain, runTimeMax,
-  isWallRound, isAnyBarrier, tierForRound, chapterForRound, specialBossSpec,
+  isWallRound, isAnyBarrier, tierForRound, chapterForRound, specialBossSpec, bossModelSpec,
   createSave, loadSaveFrom, saveTo, exportSaveBase64, importSaveBase64, DEFAULT_SETTINGS, SAVE_KEY,
   clamp, safeNum, freshMilestones, bossSilhouette,
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps,
-} from './config.js?v=20261203v11';
-import { recognizeGesture } from './recognizer.js?v=20261203v11';
+} from './config.js?v=20261203v12';
+import { recognizeGesture } from './recognizer.js?v=20261203v12';
 
 export { recognizeGesture };
 
@@ -95,20 +95,26 @@ export class MonolithBreaker {
     this.slashCd = 0;
     this.slashCdLast = BASE.slashCd;
     this.slashStacks = 0;
-    this.synergyStacks = 0;    // #20: 참격→패턴 예열 스택 (최대 10, 패턴 피해 증폭)
+    this.synergyStacks = 0;      // #20: 참격→패턴 예열 스택 (최대 10)
     this.slashHitCounter = 0;
     this.armedSkill = null;
     this.skillCd = { circle: 0, triangle: 0, hourglass: 0, star: 0 };
-    this.runeGcd = 0;          // #20: 패턴 공통 글로벌 쿨다운 (1.6~2.0s 고정)
-    this.runeGcdLast = BALANCE.runeGcdBase;
+    this.runeGcd = 0;            // 공통 쿨타임 삭제 (항상 0 유지)
+    this.runeGcdLast = 0;
+    this.runeCritWindowT = 0;    // 프리즘 축전기: 패턴 후 확정 치명 창
+    this.runKillTimeEarned = 0;  // 런당 처치 시간 연장 누적 상한 추적 (시간 리셋 버그 차단)
+    this.runRuneTimeEarned = 0;  // 런당 패턴 시간 연장 누적 상한 추적
+    this.runWeakTimeEarned = 0;  // 런당 약점 시간 연장 누적 상한 추적
     this.gesturePts = [];
     this.gestureActive = false;
-    this.bufferedPattern = null; // #22: 섹터 전환/연쇄/히트스톱 중 완료된 패턴 입력 버퍼
+    this.bufferedPattern = null; // #22: 전환/연쇄 중 패턴 입력 버퍼
 
     this.overkill = null;
-    this.overkillQueue = [];     // #21: 오버킬 순차 연쇄 파괴 큐 (100ms 간격)
+    this.overkillQueue = [];       // #21: 오버킬 순차 연쇄 파괴 큐 (100ms 간격)
     this.overkillTimer = 0;
-    this.overkillChainActive = false; // #21: 연쇄 연출 중 격리 타이머 일시 정지(Freeze)
+    this.overkillChainActive = false;
+    this.overkillChainKills = 0;   // 2회 이상 연속 처치 카운터 (2+ 처치 시에만 타이머 Freeze!)
+    this.overkillTimerFreeze = false;
     this._notifiedTrials = new Set(); // #18: 논블로킹 시련 개방 토스트 중복 방지
     this.nextFirstStrike = false;
     this.usedFirstStrikeOnBoss = false;
@@ -141,17 +147,22 @@ export class MonolithBreaker {
     const s = {
       powerMul: 1, dmgMul: 1, prestigeDmgMul: 1,
       hasteLv: 0, slashCdMul: 1, multiCut: 1,
-      iaiBonus: 0, edgeMul: 1, rangeMul: 1,
-      weakMax: 0, weakMult: BALANCE.weakMult,
-      crit: BALANCE.critBase, critMult: BALANCE.critMultBase,
-      stackK: BALANCE.stackKBase,
+      iaiBonus: 0, iaiCenterBonus: 0, edgeMul: 1, rangeMul: 1,
+      weakMax: 0, weakChance: BALANCE.weakChanceBase, weakCapBonus: 0, weakMult: BALANCE.weakMult,
+      weakChainChance: 0, weakSynergyAdd: 0,
+      crit: BALANCE.critBase, critMult: BALANCE.critMultBase, critOverflowConv: BALANCE.critOverflowConv,
+      critBurstMul: 0,
+      stackK: BALANCE.stackKBase, maxStacksBonus: 0, startStackBonus: 0,
       runeMul: 1, runeCdLv: 0, runeCdMul: 1, runeCostReduce: 0, runeForceCrit: false,
-      synergyBonus: 0,
+      synergyBonus: 0, synergyCdMul: 1,
       overkillRatio: BALANCE.overkillRatioBase,
       overkillDecay: BALANCE.overkillDecayBase,
       overkillSpeed: 1, extraStackChance: 0,
+      firstHitBonus: 0,
       goldMul: 1, bossGoldMul: 1, coreMul: 1,
-      rebirthStartGold: 0, startSectorSkip: 0,
+      rebirthStartGold: 0, rebirthPresetLv: 0,
+      startSectorSkip: 0, startSectorRatio: 0,
+      instantBreakRatio: 0, prestigeRelicSlots: 0,
       timeLv: 0, timeBonus: 0, timePenalty: 0, killTimeBonus: 0,
       autoCutterLv: 0, last3sMul: 1,
       hpMul: 1, bossShieldMul: 1, afterFirstMul: 1, relicDiscount: 0,
@@ -199,14 +210,52 @@ export class MonolithBreaker {
     return asymptoticCooldown(lv - 1, BALANCE.autoCutterBaseInterval, BALANCE.autoCutterMinInterval, BALANCE.autoCutterK);
   }
 
+  patternLevel(skillId) {
+    return (this.save.patternLevels && this.save.patternLevels[skillId]) || 0;
+  }
+
+  patternNextCost(skillId) {
+    const sk = RUNE_SKILL_BY_ID[skillId];
+    const lv = this.patternLevel(skillId);
+    if (!sk || lv >= BALANCE.patternUpgradeMax) return Infinity;
+    return patternUpgradeCost(sk.tierIdx || 0, lv);
+  }
+
+  canUpgradePattern(skillId) {
+    if (!runeSkillUnlocked(skillId, this.save)) return false;
+    const cost = this.patternNextCost(skillId);
+    return Number.isFinite(cost) && (this.save.cores || 0) >= cost;
+  }
+
+  upgradePattern(skillId) {
+    if (!this.canUpgradePattern(skillId)) return false;
+    const cost = this.patternNextCost(skillId);
+    this.save.cores = Math.max(0, safeNum(this.save.cores - cost, 0));
+    if (!this.save.patternLevels) this.save.patternLevels = {};
+    this.save.patternLevels[skillId] = this.patternLevel(skillId) + 1;
+    this.saveGame();
+    this.events.push({ type: 'starBuy', id: skillId, lv: this.save.patternLevels[skillId], currency: 'cores' });
+    return true;
+  }
+
   effectiveRuneCd(skillId) {
     const sk = RUNE_SKILL_BY_ID[skillId];
-    if (!sk) return 5.5;
-    return effectivePatternCooldown(sk.cd, sk.cdMin || 4.0, this.stats.runeCdLv || 0, this.stats.runeCdMul || 1);
+    if (!sk) return 6.5;
+    const cdLv = (this.stats.runeCdLv || 0) + this.patternLevel(skillId);
+    return effectivePatternCooldown(sk.cd, sk.cdMin || 4.5, cdLv, this.stats.runeCdMul || 1);
   }
 
   effectiveRuneGcd() {
-    return effectivePatternGcd(this.stats.runeCdLv || 0);
+    return effectivePatternGcd();
+  }
+
+  effectiveWeakChance() {
+    const cap = clamp(BALANCE.weakChanceBaseCap + (this.stats.weakCapBonus || 0), 0.1, 0.85);
+    return clamp(this.stats.weakChance || 0, 0, cap);
+  }
+
+  maxSlashStacks() {
+    return Math.max(20, BALANCE.maxStacksBase + (this.stats.maxStacksBonus || 0));
   }
 
   synergyDamageMul() {
@@ -262,9 +311,10 @@ export class MonolithBreaker {
 
     this.mode = 'run';
     this.paused = false;
-    // 환생 메타 가속: 시작 섹터 도약 (승급 해금 상한 이내)
-    const cap = maxUnlockedRound(this.save);
-    const startSec = Math.min(cap, 1 + Math.max(0, Math.floor(this.stats.startSectorSkip || 0)));
+    // 환생 메타 가속: 초기 침투 섹터 (이전 최고 섹터 비례 + 최소 스킵)
+    const ratioSkip = Math.floor(((this.save.best && this.save.best.round) || 0) * (this.stats.startSectorRatio || 0));
+    const skipAmt = Math.max(Math.floor(this.stats.startSectorSkip || 0), ratioSkip);
+    const startSec = Math.max(1, 1 + skipAmt);
     this.round = startSec;
     this.timeMax = runTimeMax(this.stats);
     this.timeLeft = this.timeMax;
@@ -286,14 +336,18 @@ export class MonolithBreaker {
     this.endHold = 0;
 
     this.slashCd = 0;
-    this.slashStacks = BALANCE.startStacks;
+    this.slashStacks = BALANCE.startStacks + Math.max(0, this.stats.startStackBonus || 0);
     this.synergyStacks = 0;
     this.slashHitCounter = 0;
     this.autoCutterCd = this.stats.autoCutterLv > 0 ? this.effectiveAutoCutterInterval() * 0.5 : 0;
     this.armedSkill = null;
     this.skillCd = { circle: 0, triangle: 0, hourglass: 0, star: 0 };
     this.runeGcd = 0;
-    this.runeGcdLast = this.effectiveRuneGcd();
+    this.runeGcdLast = 0;
+    this.runeCritWindowT = 0;
+    this.runKillTimeEarned = 0;
+    this.runRuneTimeEarned = 0;
+    this.runWeakTimeEarned = 0;
     this.gesturePts = [];
     this.gestureActive = false;
     this.bufferedPattern = null;
@@ -301,6 +355,8 @@ export class MonolithBreaker {
     this.overkillQueue = [];
     this.overkillTimer = 0;
     this.overkillChainActive = false;
+    this.overkillChainKills = 0;
+    this.overkillTimerFreeze = false;
     this._notifiedTrials = new Set();
     this.nextFirstStrike = false;
     this.usedFirstStrikeOnBoss = false;
@@ -350,13 +406,17 @@ export class MonolithBreaker {
     this.endHold = 0;
 
     this.slashCd = 0;
-    this.slashStacks = 3;
+    this.slashStacks = 3 + Math.max(0, this.stats.startStackBonus || 0);
     this.synergyStacks = 0;
     this.slashHitCounter = 0;
     this.armedSkill = null;
     this.skillCd = { circle: 0, triangle: 0, hourglass: 0, star: 0 };
     this.runeGcd = 0;
-    this.runeGcdLast = this.effectiveRuneGcd();
+    this.runeGcdLast = 0;
+    this.runeCritWindowT = 0;
+    this.runKillTimeEarned = 0;
+    this.runRuneTimeEarned = 0;
+    this.runWeakTimeEarned = 0;
     this.gesturePts = [];
     this.gestureActive = false;
     this.bufferedPattern = null;
@@ -364,6 +424,8 @@ export class MonolithBreaker {
     this.overkillQueue = [];
     this.overkillTimer = 0;
     this.overkillChainActive = false;
+    this.overkillChainKills = 0;
+    this.overkillTimerFreeze = false;
     this._notifiedTrials = new Set();
     this.nextFirstStrike = false;
     this.usedFirstStrikeOnBoss = false;
@@ -385,18 +447,19 @@ export class MonolithBreaker {
     const maxShield = Math.round(maxHp * shieldPct);
     this.target = {
       round: tr.round, tier, wall: true, trial: tr,
+      model: bossModelSpec(tr.round, tr),
       special: { name: tr.kr, desc: tr.gimmickDesc, ...tr.gimmick },
       maxHp, hp: maxHp, maxShield, shield: maxShield,
       value: bossValue(tr.round) * 2,
       seed: (tr.round * 7919 + 4242) >>> 0,
-      stage: 0, phase: 0, flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false,
+      stage: 0, phase: 0, flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false, hitOnce: false,
     };
     this.shape = this.shapeFor(tier);
     this.seals = [];
-    this.sealCd = 0.8;
+    this.sealCd = 1.2;
     this.bossSkillCd = tr.gimmick.drainEvery || 5.0;
     this.shieldRegenCd = 5.0;
-    if (this.stats.weakMax > 0) this.spawnSeal();
+    if (this.effectiveWeakChance() > 0 && this.rng() < this.effectiveWeakChance()) this.spawnSeal();
   }
 
   spawnTarget(round) {
@@ -411,18 +474,20 @@ export class MonolithBreaker {
 
     this.target = {
       round, tier, wall, trial: null, special,
+      model: bossModelSpec(round, null),
       maxHp, hp: maxHp, maxShield, shield: maxShield,
       value: Math.round(bossValue(round) * (wall ? this.stats.bossGoldMul : 1)),
       seed: (round * 2654435761 + 1013904223) >>> 0,
-      stage: 0, phase: 0, flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false,
+      stage: 0, phase: 0, flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false, hitOnce: false,
     };
     this.shape = this.shapeFor(tier);
     this.seals = [];
-    this.sealCd = 1.0;
+    this.sealCd = 1.4;
     this.bossSkillCd = special && special.drainEvery ? special.drainEvery : 5.0;
     this.shieldRegenCd = 5.0;
     this.usedFirstStrikeOnBoss = false;
-    if (this.stats.weakMax > 0) this.spawnSeal();
+    // #14: 기본 약점 노출 확률 0%, 해금(6%+) 후 확률에 따라 노출
+    if (this.effectiveWeakChance() > 0 && this.rng() < this.effectiveWeakChance()) this.spawnSeal();
   }
 
   setPointer(x, y) { this.pointer.x = x; this.pointer.y = y; }
@@ -482,14 +547,16 @@ export class MonolithBreaker {
       ? this.activeTrial.gimmick.edgeMul
       : (ch.edgeMul || 1);
 
-    const isOuterEdge = c.centerDist > 0.64;
+    const centerThresh = Math.min(BALANCE.iaiCenterDistMax, BALANCE.iaiCenterDistBase + (this.stats.iaiCenterBonus || 0));
+    const isOuterEdge = c.centerDist > centerThresh;
     let kind = 'slash';
     let mult = 1.0;
-    let forceCrit = false;
+    let forceCrit = this.runeCritWindowT > 0;
 
     if (isOuterEdge) {
       kind = 'edge';
-      mult = BALANCE.edgeMult * this.stats.edgeMul * chEdge;
+      // 심연의 눈 유물: 외곽 스침 피해 0 대신 중심 일섬 극대화
+      mult = this.stats.relicFlags.zeroEdge ? 0 : BALANCE.edgeMult * this.stats.edgeMul * chEdge;
     } else if (c.through && c.frac >= 0.45) {
       kind = 'iai';
       mult = Math.min(BALANCE.iaiMultCap, BALANCE.iaiMult + (this.stats.iaiBonus || 0));
@@ -500,17 +567,28 @@ export class MonolithBreaker {
     }
 
     let dmg = this.power * mult;
+    // 환생 4번 고속 해체 임계치: 기본 절단력 대비 임계 비율 이하 하위 모노리스 즉시 파쇄!
+    if (this.target && !this.activeTrial && this.stats.instantBreakRatio > 0 && mult > 0) {
+      const threshHp = this.power * this.stats.instantBreakRatio;
+      if (this.target.maxHp <= threshHp) dmg = Math.max(dmg, this.target.hp + this.target.shield + this.power);
+    }
     const seal = this.sealNear(c.mx, c.my, 58) || this.sealAlong(stroke.x1, stroke.y1, stroke.x2, stroke.y2, 48);
     if (seal) dmg = this.hitSeal(seal, dmg);
 
     this.addSlashStack(1);
     if (this.stats.extraStackChance > 0 && this.rng() < this.stats.extraStackChance) this.addSlashStack(1);
 
-    // #20: 참격 → 패턴 시너지 ('참격으로 예열 → 패턴으로 폭딜' 리듬)
-    // 중심 일섬(iai): 예열 +2스택 + 패턴 잔여 개별 쿨타임 -0.60초 / 일반 참격: 예열 +1스택 + -0.25초 (공통 GCD는 고정)
-    const synAdd = kind === 'iai' ? 2 : 1;
+    // #14: 참격 적중 시 약점 노출 확률(해금 시 6%+) 판정으로 약점 생성
+    const wChance = this.effectiveWeakChance();
+    if (!seal && wChance > 0 && this.seals.length < this.effectiveWeakMax() && this.rng() < wChance) {
+      this.spawnSeal();
+    }
+
+    // #20: 참격 → 패턴 예열 시너지 (오버드라이브 코일 시 2배 충전)
+    const synBase = kind === 'iai' ? 2 : 1;
+    const synAdd = this.stats.relicFlags.doubleSynergy ? synBase * 2 : synBase;
     this.synergyStacks = Math.min(BALANCE.synergyMaxStacks, (this.synergyStacks || 0) + synAdd);
-    const cdRed = kind === 'iai' ? BALANCE.synergyCdReduceIai : BALANCE.synergyCdReduceSlash;
+    const cdRed = (kind === 'iai' ? BALANCE.synergyCdReduceIai : BALANCE.synergyCdReduceSlash) * (this.stats.synergyCdMul || 1);
     for (const id of Object.keys(this.skillCd)) {
       if (this.skillCd[id] > 0) this.skillCd[id] = Math.max(0, this.skillCd[id] - cdRed);
     }
@@ -554,16 +632,15 @@ export class MonolithBreaker {
   }
 
   addSlashStack(n = 1) {
-    this.slashStacks = Math.max(0, Math.min(99, (this.slashStacks | 0) + n));
+    this.slashStacks = Math.max(0, Math.min(this.maxSlashStacks(), (this.slashStacks | 0) + n));
   }
 
-  // ─────────────────────────────────────────────────────────── 2. 좌클릭 직접 드래그 패턴 스킬 (#22 입력 분리+버퍼링 · #19 $1 4패턴 · #20 GCD+시너지)
+  // ─────────────────────────────────────────────────────────── 2. 좌클릭 직접 드래그 패턴 스킬 (#22 입력 분리+버퍼링 · 공통 GCD 삭제)
   canArmSkill(skillId, { allowDuringTransition = false } = {}) {
     const sk = RUNE_SKILL_BY_ID[skillId];
     if (!sk) return false;
     if (allowDuringTransition ? !this.isCombatActive() : this.mode !== 'run') return false;
     if (!runeSkillUnlocked(skillId, this.save)) return false;
-    if ((this.runeGcd || 0) > 0) return false;
     if ((this.skillCd[skillId] || 0) > 0) return false;
     if (this.slashStacks < this.skillStackCost(skillId)) return false;
     return true;
@@ -622,10 +699,10 @@ export class MonolithBreaker {
       return { ok: false, reason: 'locked', skillId, pts, wasArmed: !!targetId };
     }
 
-    // #22 입력 버퍼링: 섹터 전환(break)·오버킬 연쇄·히트스톱 도중 패턴 완성 시 버리지 않고 예약!
+    // #22 입력 버퍼링: 섹터 전환(break)·오버킬 연쇄 도중 패턴 완성 시 버리지 않고 예약!
     if (!this.isTargetHittable()) {
       const cost = this.skillStackCost(skillId);
-      const cdRemain = Math.max(this.runeGcd || 0, this.skillCd[skillId] || 0);
+      const cdRemain = this.skillCd[skillId] || 0;
       if (this.slashStacks >= cost && cdRemain <= BALANCE.inputBufferTtl) {
         this.armedSkill = null;
         this.bufferedPattern = { skillId, pts, ttl: BALANCE.inputBufferTtl };
@@ -633,15 +710,13 @@ export class MonolithBreaker {
         return { ok: true, buffered: true, skillId };
       }
       if (targetId) this.armedSkill = null;
-      const reason = (this.runeGcd || 0) > 0 ? 'gcd'
-        : (this.skillCd[skillId] || 0) > 0 ? 'cooldown' : 'no_stack_or_cd';
+      const reason = (this.skillCd[skillId] || 0) > 0 ? 'cooldown' : 'no_stack_or_cd';
       return { ok: false, reason, skillId, pts, wasArmed: !!targetId };
     }
 
     if (!this.canArmSkill(skillId)) {
       if (targetId) this.armedSkill = null;
-      const reason = (this.runeGcd || 0) > 0 ? 'gcd'
-        : (this.skillCd[skillId] || 0) > 0 ? 'cooldown' : 'no_stack_or_cd';
+      const reason = (this.skillCd[skillId] || 0) > 0 ? 'cooldown' : 'no_stack_or_cd';
       return { ok: false, reason, skillId, pts, wasArmed: !!targetId };
     }
     this.armedSkill = null;
@@ -662,23 +737,33 @@ export class MonolithBreaker {
     const sk = RUNE_SKILL_BY_ID[skillId];
     if (!sk || !this.target || this.target.broken) return { ok: false };
     const cost = this.skillStackCost(skillId);
-    if (this.slashStacks < cost || (this.skillCd[skillId] || 0) > 0 || (this.runeGcd || 0) > 0) {
+    if (this.slashStacks < cost || (this.skillCd[skillId] || 0) > 0) {
       return { ok: false };
     }
 
     this.bannerHold = 0;
     this.slashStacks -= cost;
 
-    // #20: 개별 쿨타임 하한(4.0~8.0s) + 공통 GCD(1.6~2.0s) 동시 적용
+    // 공통 쿨타임 삭제 · 개별 쿨타임만 적용 (점근 하한 4.5~9.0s)
     this.skillCd[skillId] = this.effectiveRuneCd(skillId);
-    const gcd = this.effectiveRuneGcd();
-    this.runeGcd = gcd;
-    this.runeGcdLast = gcd;
+    this.runeGcd = 0;
 
-    // #20: 참격 예열 시너지 소비 → 다음 패턴 피해 증폭!
+    // 프리즘 축전기 유물: 패턴 발동 후 확정 치명 창
+    if (this.stats.relicFlags.runeCritWindow > 0) {
+      this.runeCritWindowT = Math.max(this.runeCritWindowT, this.stats.relicFlags.runeCritWindow);
+    }
+    // 크로노 공명기 유물: 패턴 발동 시 잔여 시간 연장 (런당 상한 엄격 준수 — 원점 리셋 방지!)
+    if (this.stats.relicFlags.runeTimeAdd > 0 && this.runRuneTimeEarned < BALANCE.runeTimeRunCap) {
+      const add = Math.min(this.stats.relicFlags.runeTimeAdd, BALANCE.runeTimeRunCap - this.runRuneTimeEarned);
+      this.runRuneTimeEarned += add;
+      this.timeLeft = Math.min(this.timeMax, this.timeLeft + add);
+    }
+
+    // #20: 참격 예열 시너지 소비 + 에너지 코어 패턴 강화 레벨(+25%/lv) 반영
     const synStacks = this.synergyStacks || 0;
     const synMul = this.synergyDamageMul();
     this.synergyStacks = 0;
+    const patLvMul = 1 + this.patternLevel(skillId) * 0.25;
 
     this.runeCasts++;
     this.hitstop = Math.max(this.hitstop, 0.085);
@@ -689,7 +774,7 @@ export class MonolithBreaker {
     }
 
     const forceCrit = !!this.stats.runeForceCrit || skillId === 'hourglass' || skillId === 'star';
-    const baseDmg = this.power * sk.dmgMul * this.stats.runeMul * synMul;
+    const baseDmg = this.power * sk.dmgMul * this.stats.runeMul * patLvMul * synMul;
     let totalDealt = 0;
 
     this.events.push({
@@ -804,8 +889,20 @@ export class MonolithBreaker {
     this.weakHits++;
     const w = this.sealWorld(seal);
     this.events.push({ type: 'sealHit', x: w.x, y: w.y });
-    if (this.stats.relicFlags.weakTime) {
-      this.timeLeft = Math.min(this.timeMax, this.timeLeft + this.stats.relicFlags.weakTime);
+    // 영점 조준경 유물: 약점 관통 시 참격 쿨타임 즉시 초기화!
+    if (this.stats.relicFlags.weakResetCd) this.slashCd = 0;
+    // 약점 연쇄 공명 회로: 약점 관통 시 예열 스택 추가 + 즉시 새 약점 생성 확률
+    if (this.stats.weakSynergyAdd > 0) {
+      this.synergyStacks = Math.min(BALANCE.synergyMaxStacks, (this.synergyStacks || 0) + this.stats.weakSynergyAdd);
+    }
+    if (this.stats.weakChainChance > 0 && this.rng() < this.stats.weakChainChance) {
+      this.spawnSeal(true);
+    }
+    // 균열의 모래시계 유물: 런당 상한 2.5초 내 약점 관통 시 시간 연장
+    if (this.stats.relicFlags.weakTime && this.runWeakTimeEarned < 2.5) {
+      const add = Math.min(this.stats.relicFlags.weakTime, 2.5 - this.runWeakTimeEarned);
+      this.runWeakTimeEarned += add;
+      this.timeLeft = Math.min(this.timeMax, this.timeLeft + add);
     }
     return baseDmg * this.stats.weakMult;
   }
@@ -818,52 +915,56 @@ export class MonolithBreaker {
 
     const t = this.target;
     const flags = this.stats.relicFlags || {};
-    // P0-1 핵심: 오버킬 이월 피해(opts.final)에는 dmgMul/M_crit/M_stack/last3s를 절대 재적용하지 않음!
     let dmg = opts.final ? rawSafe : rawSafe * safeNum(this.stats.dmgMul, 1);
     let crit = false;
 
     if (!opts.final) {
-      // M_stack 독립 곱연산 버킷 (소프트캡 2.8배)
+      // M_stack 독립 곱연산 버킷
       dmg *= effectiveStackMul(this.slashStacks, this.stats.stackK);
 
-      const last3On = this.timeLeft <= 3.0 && (this.stats.last3sMul > 1 || !!flags.last3sMul);
-      if (!opts.proc && !opts.overkill) {
-        if (this.nextFirstStrike && flags.firstStrikeMul) {
-          this.nextFirstStrike = false;
-          this.usedFirstStrikeOnBoss = true;
-          dmg *= flags.firstStrikeMul;
-        } else if (this.usedFirstStrikeOnBoss && this.stats.afterFirstMul < 1) {
-          dmg *= this.stats.afterFirstMul;
-        }
+      // 선제 일격 회로 (남쪽 분기): 새 모노리스 첫 타격 피해 증폭
+      if (!t.hitOnce && !opts.overkill) {
+        t.hitOnce = true;
+        if (this.stats.firstHitBonus > 0) dmg *= 1 + this.stats.firstHitBonus;
       }
-      // M_crit 독립 곱연산 버킷 (100% 초과 치명 확률 → 치명타 배율로 자동 전환!)
-      const critSpec = effectiveCritSpec(this.stats.crit, this.stats.critMult);
+
+      // 공허의 왕관: 남은 시간 2.0초 이하일 때 절단력·치명타 급증
+      const last2On = this.timeLeft <= 2.0 && (flags.last2sMul > 1 || flags.last2sCrit > 0);
+      const last3On = this.timeLeft <= 3.0 && this.stats.last3sMul > 1;
+      const rawCrit = this.stats.crit + (last2On ? (flags.last2sCrit || 0) : 0);
+      const critSpec = effectiveCritSpec(rawCrit, this.stats.critMult, this.stats.critOverflowConv || BALANCE.critOverflowConv);
       crit = !!opts.forceCrit || (!opts.noCrit && this.rng() < critSpec.chance);
       if (crit) {
         dmg *= critSpec.mult;
+        if (this.stats.critBurstMul > 0 && !opts.proc) dmg *= 1 + this.stats.critBurstMul;
         this.crits++;
       }
-      if (last3On) {
-        dmg *= safeNum(this.stats.last3sMul, 1) * safeNum(flags.last3sMul, 1);
-      }
+      if (last2On && flags.last2sMul > 1) dmg *= flags.last2sMul;
+      if (last3On) dmg *= safeNum(this.stats.last3sMul, 1);
     }
     dmg = Math.max(1, Math.round(safeNum(dmg, 1)));
 
     let rem = dmg;
     let shieldDealt = 0;
+    let brokeShield = false;
     if (t.shield > 0) {
-      const sm = opts.shieldMul || 1;
+      const sm = (opts.shieldMul || 1) * (flags.shieldDmgMul || 1);
       const eff = Math.round(rem * sm);
       if (eff >= t.shield) {
         shieldDealt = t.shield;
         rem = Math.max(0, Math.round((eff - t.shield) / sm));
         t.shield = 0;
+        brokeShield = true;
         this.events.push({ type: 'shieldBreak', x: opts.x || this.cx, y: opts.y || this.cy });
       } else {
         shieldDealt = eff;
         t.shield -= eff;
         rem = 0;
       }
+    }
+    // 방벽 분쇄기 유물: 보호막 붕괴 시 치명 폭발 추가 피해!
+    if (brokeShield && flags.shieldBreakBurst > 0) {
+      rem += Math.round(this.power * flags.shieldBreakBurst * this.stats.dmgMul);
     }
 
     const hpBefore = t.hp;
@@ -876,7 +977,10 @@ export class MonolithBreaker {
     this.hits += 1;
 
     let gold = safeNum((hpDealt / Math.max(1, t.maxHp)) * t.value * this.stats.goldMul, 0);
-    if (opts.overkill && flags.overkillGold) gold *= 1 + flags.overkillGold;
+    // 연쇄 주조기 유물: 오버킬 연쇄 1회당 해당 섹터 가공 자금 보너스 누적!
+    if (opts.overkill && flags.overkillGoldPerChain > 0) {
+      gold *= 1 + Math.max(1, opts.chain || 1) * flags.overkillGoldPerChain;
+    }
     if (opts.rewardBonus > 0) gold *= 1 + opts.rewardBonus;
     this.gold = safeNum(this.gold + gold, this.gold);
     this.save.gold = Math.floor(this.gold);
@@ -924,18 +1028,17 @@ export class MonolithBreaker {
     if (round > (this.save.cycleBestRound || 0)) this.save.cycleBestRound = round;
   }
 
-  // #18: 시련 해금 섹터 도달 시 전투 강제 중단 금지 — 상단 논블로킹 1.5초 토스트만 1회 발행
+  // #18: 시련 해금 섹터 도달 시 전투 중단 없이 상단 논블로킹 1.5초 토스트만 1회 발행 (10→11→12 정상 진행!)
   notifyTrialReadyIfNeeded(round) {
     if (this.activeTrial) return;
-    const cap = maxUnlockedRound(this.save);
-    if (round >= cap) {
-      const trialObj = TRIALS.find((tr) => tr.round === cap);
-      if (trialObj) {
-        this.pendingTrialReadyId = trialObj.id;
-        if (!this._notifiedTrials.has(trialObj.id)) {
-          this._notifiedTrials.add(trialObj.id);
-          this.events.push({ type: 'trialReady', round: cap, trialId: trialObj.id });
+    for (const tr of TRIALS) {
+      if (round >= tr.round && trialCanChallenge(tr, this.save, round)) {
+        this.pendingTrialReadyId = tr.id;
+        if (!this._notifiedTrials.has(tr.id)) {
+          this._notifiedTrials.add(tr.id);
+          this.events.push({ type: 'trialReady', round: tr.round, trialId: tr.id });
         }
+        break;
       }
     }
   }
@@ -946,12 +1049,8 @@ export class MonolithBreaker {
     this.kills += 1;
     this.save.totalKills = (this.save.totalKills || 0) + 1;
 
-    // P1-1: 보스 처치 / 오버킬 연쇄마다 참격 스택 +1 지급
     this.addSlashStack(1);
     if (this.stats.relicFlags.firstStrikeMul) this.nextFirstStrike = true;
-    if (opts.overkill && this.stats.relicFlags.overkillStackChance && this.rng() < this.stats.relicFlags.overkillStackChance) {
-      this.addSlashStack(1);
-    }
 
     const cutCoords = {
       x1: opts.x1 || (this.cx - this.shape.rx * 1.7),
@@ -971,6 +1070,8 @@ export class MonolithBreaker {
       this.overkill = null;
       this.overkillQueue = [];
       this.overkillChainActive = false;
+      this.overkillTimerFreeze = false;
+      this.overkillChainKills = 0;
       this.mode = 'ending';
       this.endHold = 1.05;
       this.hitstop = Math.max(this.hitstop, 0.11);
@@ -980,10 +1081,14 @@ export class MonolithBreaker {
       return;
     }
 
-    // 3.5 파괴 시 잔여 시간 연장 (+t_kill, 소프트캡 적용)
-    const killTimeAdd = effectiveKillTimeBonus(this.stats.killTimeBonus || 0);
-    if (killTimeAdd > 0) {
-      this.timeLeft = Math.min(this.timeMax, safeNum(this.timeLeft + killTimeAdd, this.timeLeft));
+    // 파괴 시 잔여 시간 연장 (+t_kill): 직접 처치 시만 + 런당 상한(3.0초) 준수 (초기 시간 리셋 버그 원천 차단!)
+    if (!opts.overkill) {
+      const rawAdd = effectiveKillTimeBonus(this.stats.killTimeBonus || 0);
+      if (rawAdd > 0 && this.runKillTimeEarned < BALANCE.killTimeRunCap) {
+        const add = Math.min(rawAdd, BALANCE.killTimeRunCap - this.runKillTimeEarned);
+        this.runKillTimeEarned += add;
+        this.timeLeft = Math.min(this.timeMax, safeNum(this.timeLeft + add, this.timeLeft));
+      }
     }
 
     const firstPeak = t.round > (this.save.best.round || 0);
@@ -999,12 +1104,14 @@ export class MonolithBreaker {
     this.recordRoundPeak(t.round);
     this.events.push({ type: 'core', amount: cores, round: t.round, wall: isAnyBarrier(t.round) });
 
-    // #18: 시련 해금 섹터 도달/처치 시에도 런을 절대 중단하지 않고 논블로킹 토스트만 발행!
+    // #18: 시련 해금 섹터 도달/돌파 시 전투를 끊지 않고 다음 섹터(11, 12...)로 자연스럽게 진행!
     this.notifyTrialReadyIfNeeded(t.round);
 
-    // #21: 감쇠형 오버킬 이월 → 순차 연쇄 파괴 큐(Overkill Chain Queue, 100ms 간격, 타이머 Freeze)
-    const cap = maxUnlockedRound(this.save);
-    const nextRound = Math.min(cap, t.round + 1);
+    // 연속 처치 카운터 업데이트: 2회 이상 연속 처치(overkillChainKills >= 2) 시에만 타이머 일시 정지 발동!
+    this.overkillChainKills = opts.overkill ? (this.overkillChainKills + 1) : 1;
+
+    // #21: 감쇠형 오버킬 이월 → 순차 연쇄 파괴 큐 (다음 섹터로 정상 진행, 10R 클램프 완전 제거!)
+    const nextRound = t.round + 1;
     const chain = (opts.chain || 0) + 1;
     const nextMaxHp = Math.round(targetMaxHp(nextRound) * (this.stats.hpMul || 1));
     const carried = chain <= BALANCE.overkillMaxChain
@@ -1016,6 +1123,8 @@ export class MonolithBreaker {
       this.overkill = step;
       this.overkillQueue.push(step);
       this.overkillChainActive = true;
+      // 2회 이상 연속 처치 시에만 타이머 일시 정지(Freeze) 발동 (현재 잔여 시간 그대로 유지, 원점 복귀 절대 없음!)
+      this.overkillTimerFreeze = this.overkillChainKills >= BALANCE.overkillFreezeMinKills;
       this.overkillTimer = clamp(BALANCE.overkillStepInterval / (this.stats.overkillSpeed || 1), 0.08, 0.12);
       if (chain > this.runMaxOverkill) this.runMaxOverkill = chain;
       if (chain > (this.save.best.overkill || 0)) this.save.best.overkill = chain;
@@ -1024,6 +1133,8 @@ export class MonolithBreaker {
     } else {
       this.overkill = null;
       this.overkillChainActive = false;
+      this.overkillTimerFreeze = false;
+      this.overkillChainKills = 0;
       this.breakHold = t.wall ? 0.50 : BASE.breakHold;
       this.hitstop = Math.max(this.hitstop, t.wall ? 0.085 : 0.05);
     }
@@ -1033,18 +1144,19 @@ export class MonolithBreaker {
     this.refreshTabs();
   }
 
-  // #21: 오버킬 연쇄 큐 1스텝 처리 (모노리스 슬라이드 인 → 즉시 관통 절단선 + 파편 폭발 + OVERKILL xN)
+  // #21: 오버킬 연쇄 큐 1스텝 처리 (다음 라운드 정상 진행 · 슬라이드 인 · 즉시 관통 절단선 · OVERKILL xN)
   processNextOverkillStep() {
     const ok = this.overkillQueue.shift();
     if (!ok) {
       this.overkill = null;
       this.overkillChainActive = false;
+      this.overkillTimerFreeze = false;
+      this.overkillChainKills = 0;
       this.advanceToNextRound();
       return;
     }
     this.overkill = null;
-    const cap = maxUnlockedRound(this.save);
-    this.round = Math.min(cap, ok.nextRound || (this.round + 1));
+    this.round = ok.nextRound || (this.round + 1);
     this.recordRoundPeak(this.round);
     this.spawnTarget(this.round);
     if (this.target) this.target.overkillSlideIn = 1.0;
@@ -1062,34 +1174,36 @@ export class MonolithBreaker {
       mx: this.cx, my: this.cy, frac: 1.0, dmg: ok.rem,
     });
 
-    // P0-1 핵심: final: true 전달로 이월 피해에 dmgMul 재적용 완전 차단!
     this.applyDamage(ok.rem, {
       source: 'overkill', overkill: true, final: true, heavy: true, noCrit: true,
       chain: ok.chain, x: this.cx, y: this.cy,
       x1: ok.x1, y1: ok.y1, x2: ok.x2, y2: ok.y2,
     });
 
-    // 연쇄 대상이 생존했거나 큐가 비었으면 연쇄 종료 & 타이머 재개 + 버퍼링된 패턴 즉시 발동!
+    // 연쇄 대상이 생존했거나 큐가 비었으면 연쇄 종료 → 타이머 재개 + 버퍼링된 패턴 즉시 발동!
     if (this.overkillQueue.length === 0 && this.target && !this.target.broken) {
       this.overkillChainActive = false;
+      this.overkillTimerFreeze = false;
+      this.overkillChainKills = 0;
       this.tryFlushBufferedPattern();
     }
   }
 
   advanceToNextRound() {
-    const cap = maxUnlockedRound(this.save);
-    this.round = Math.min(cap, this.round + 1);
+    this.round += 1;
     this.recordRoundPeak(this.round);
     this.spawnTarget(this.round);
     this.mode = 'run';
     this.overkillChainActive = false;
+    this.overkillTimerFreeze = false;
+    this.overkillChainKills = 0;
     this.refreshTabs();
     this.notifyTrialReadyIfNeeded(this.round);
     this.events.push({ type: 'roundStart', round: this.round, chapter: this.currentChapter(), wall: this.target.wall });
     this.tryFlushBufferedPattern();
   }
 
-  // ─────────────────────────────────────────────────────────── 매 프레임 업데이트 (dt 클램핑 · 오버킬 큐 Freeze · 입력 버퍼 실행)
+  // ─────────────────────────────────────────────────────────── 매 프레임 업데이트 (dt 클램핑 · 2+연속처치 Freeze · 입력 버퍼 실행)
   update(rawDt) {
     const dt = clamp(rawDt || 0, 0, 0.05);
     if (this.paused || this.mode === 'title' || this.mode === 'results') return;
@@ -1105,7 +1219,8 @@ export class MonolithBreaker {
     }
 
     this.slashCd = Math.max(0, this.slashCd - dt);
-    this.runeGcd = Math.max(0, (this.runeGcd || 0) - dt);
+    this.runeGcd = 0;
+    this.runeCritWindowT = Math.max(0, (this.runeCritWindowT || 0) - dt);
     for (const id of Object.keys(this.skillCd)) {
       if (this.skillCd[id] > 0) this.skillCd[id] = Math.max(0, this.skillCd[id] - dt);
     }
@@ -1122,9 +1237,9 @@ export class MonolithBreaker {
       : (ch.timeDrain || 1);
 
     this.runTime += dt;
-    // #21 핵심: 오버킬 연쇄 파괴 큐 연출 재생 중에는 8.0초 격리 타이머 일시 정지(Freeze)!
-    if (this.overkillChainActive) {
-      // 타이머 보호 (Freeze)
+    // 2회 이상 연속 처치(overkillTimerFreeze) 중에는 현재 잔여 시간 그대로 일시 정지 (절대 원점으로 초기화되지 않음!)
+    if (this.overkillTimerFreeze) {
+      // 현재 timeLeft 그대로 유지 (Freeze)
     } else if (this.bannerHold > 0) {
       this.bannerHold = Math.max(0, this.bannerHold - dt);
     } else if (this.freezeT > 0) {
@@ -1146,6 +1261,7 @@ export class MonolithBreaker {
         return;
       }
       this.overkillChainActive = false;
+      this.overkillTimerFreeze = false;
       this.breakHold -= dt;
       if (this.breakHold <= 0) this.advanceToNextRound();
       return;
@@ -1219,10 +1335,12 @@ export class MonolithBreaker {
       if (s.dead || s.t >= s.life) this.seals.splice(i, 1);
     }
     const wMax = this.effectiveWeakMax();
-    if (wMax > 0 && this.seals.length < wMax) {
+    const wChance = this.effectiveWeakChance();
+    if (wMax > 0 && wChance > 0 && this.seals.length < wMax) {
       this.sealCd -= dt;
       if (this.sealCd <= 0) {
-        this.spawnSeal();
+        // #14: 주기적 약점 탐지도 확률(weakChance)에 따라 발동!
+        if (this.rng() < wChance) this.spawnSeal();
         this.sealCd = 1.6;
       }
     }
@@ -1233,6 +1351,8 @@ export class MonolithBreaker {
     this.overkill = null;
     this.overkillQueue = [];
     this.overkillChainActive = false;
+    this.overkillTimerFreeze = false;
+    this.overkillChainKills = 0;
     this.bufferedPattern = null;
     this.armedSkill = null;
     this.gesturePts = [];
@@ -1268,8 +1388,7 @@ export class MonolithBreaker {
     // P1-7: 현재 도전 가능한 승급 시련이 열려 있으면 결산 화면에 영구 표시!
     let trialReadyId = this.pendingTrialReadyId;
     if (!trialReadyId && !trialInfo) {
-      const cap = maxUnlockedRound(this.save);
-      const nextTr = TRIALS.find((t) => t.round === cap && trialCanChallenge(t, this.save, this.round));
+      const nextTr = TRIALS.find((t) => trialCanChallenge(t, this.save, this.round));
       if (nextTr) trialReadyId = nextTr.id;
     }
 
@@ -1453,17 +1572,21 @@ export class MonolithBreaker {
     this.save.totalPrestige = (this.save.totalPrestige || 0) + gained;
     this.save.rebirths = (this.save.rebirths || 0) + 1;
 
-    // P0-4 핵심: 이번 사이클 최고 라운드를 0으로 리셋 → 같은 기록으로 중복 환생 파밍 원천 차단!
+    // P0-4 핵심: 이번 사이클 최고 라운드를 0으로 리셋 → 중복 환생 파밍 원천 차단!
     this.save.cycleBestRound = 0;
 
-    // P0-5 + 3.4 3중 재화 분리: 가공 자금 노드만 초기화하고, 에너지 코어 규칙변경 노드는 영구 보존!
-    const keptCoreStars = {};
-    for (const [id, lv] of Object.entries(this.stars)) {
-      const node = STAR_BY_ID[id];
-      if (node && node.currency === 'cores' && lv > 0) keptCoreStars[id] = lv;
+    // 1:1 재화 분리: 가공 자금 전용 해체 회로 초기화 (단, 환생 7번 '초기 자금 & 프리셋 유지' 레벨만큼 기본 프리셋 유지!)
+    this.resetStats();
+    const presetLv = Math.max(0, Math.floor(this.stats.rebirthPresetLv || 0));
+    const initStars = {};
+    if (presetLv > 0) {
+      for (const pid of ['power', 'n_power1', 'n_haste', 's_greed']) {
+        const node = STAR_BY_ID[pid];
+        if (node) initStars[pid] = Math.min(node.max, presetLv);
+      }
     }
-    this.stars = keptCoreStars;
-    this.save.stars = { ...keptCoreStars };
+    this.stars = initStars;
+    this.save.stars = { ...initStars };
     this.resetStats();
     this.gold = safeNum(this.stats.rebirthStartGold, 0);
     this.save.gold = Math.floor(this.gold);
@@ -1474,6 +1597,8 @@ export class MonolithBreaker {
     this.overkill = null;
     this.overkillQueue = [];
     this.overkillChainActive = false;
+    this.overkillTimerFreeze = false;
+    this.overkillChainKills = 0;
     this.bufferedPattern = null;
     this.timeLeft = this.timeMax;
     this.damage = 0;

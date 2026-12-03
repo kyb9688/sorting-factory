@@ -5,11 +5,11 @@
 //   (단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백)
 // · P1-9: 탭 전환/창 비활성 시 자동 일시정지로 타이머 왜곡 차단
 
-import { Renderer } from './render.js?v=20261203v11';
-import { AudioEngine } from './audio.js?v=20261203v11';
-import { MonolithBreaker } from './game.js?v=20261203v11';
-import { UI } from './ui.js?v=20261203v11';
-import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v11';
+import { Renderer } from './render.js?v=20261203v12';
+import { AudioEngine } from './audio.js?v=20261203v12';
+import { MonolithBreaker } from './game.js?v=20261203v12';
+import { UI } from './ui.js?v=20261203v12';
+import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v12';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -177,13 +177,6 @@ function releasePointer(e) {
       ui.syncHud();
       return;
     }
-    if (r.reason === 'gcd' && r.skillId) {
-      const sk = RUNE_SKILL_BY_ID[r.skillId];
-      audio.error();
-      ui.toast(`패턴 공통 재사용 대기 (${game.runeGcd.toFixed(1)}초) — 참격으로 예열하세요`, 1150);
-      ui.syncHud();
-      return;
-    }
     if (r.reason === 'cooldown' && r.skillId) {
       const sk = RUNE_SKILL_BY_ID[r.skillId];
       const rem = (game.skillCd[r.skillId] || 0).toFixed(1);
@@ -273,11 +266,9 @@ window.addEventListener('keydown', (e) => {
         if (r.armed) ui.toast(`${sk.kr} 가이드 표시 — 좌클릭으로 ${sk.shapeKr}`, 1300);
       } else {
         audio.error();
-        const msg = game.runeGcd > 0
-          ? `패턴 공통 재사용 대기 (${game.runeGcd.toFixed(1)}초)`
-          : (game.skillCd[sk.id] || 0) > 0
-            ? `${sk.kr} 쿨타임 ${(game.skillCd[sk.id] || 0).toFixed(1)}초`
-            : `참격 스택 ${game.skillStackCost(sk.id)}회 필요 (또는 잠김)`;
+        const msg = (game.skillCd[sk.id] || 0) > 0
+          ? `${sk.kr} 쿨타임 ${(game.skillCd[sk.id] || 0).toFixed(1)}초`
+          : `참격 스택 ${game.skillStackCost(sk.id)}회 필요 (또는 잠김)`;
         ui.toast(msg, 1200);
       }
       ui.syncHud();

@@ -4,15 +4,15 @@
 // · 설정 모달(흔들림/Low FX/데미지 숫자/SFX·BGM 볼륨) + Base64 세이브 Export/Import + 2중 확인 Hard Reset + DEV_MODE 디버그 패널
 
 import {
-  BASE, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
+  BASE, BALANCE, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound,
-  STARS, STAR_BY_ID, starCost, starUnlocked, starReqText,
+  CIRCUIT_AXES, STARS, STAR_BY_ID, starCost, starUnlocked, starReqText,
   RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
-  TABS, tabState, tierForRound, runTimeMax, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261203v11';
-import { svgIcon, patternEmblemSvg } from './icons.js?v=20261203v11';
+  TABS, tabState, tierForRound, bossModelSpec, runTimeMax, MILESTONES, fmt, ASSETS,
+} from './config.js?v=20261203v12';
+import { svgIcon, patternEmblemSvg, relicArtHtml } from './icons.js?v=20261203v12';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -25,11 +25,11 @@ const el = (tag, cls, html) => {
 const padSec = (n) => String(Math.max(0, n | 0)).padStart(2, '0');
 
 const TAB_GUIDE = {
-  stars: '<b>가공 자금</b>으로 기본 수치를, <b>에너지 코어</b>로 규칙 변경·자동화 노드를 확장한다. 상단 <b>x1 / x10 / MAX</b>로 O(1) 일괄 구매 가능.',
-  skills: '작업 중 버튼 클릭 없이 <b>좌클릭으로 패턴 해체 알고리즘(1~4)을 드래그</b>하면 참격 스택을 소모해 즉시 발동한다.',
-  relics: '<b>보유 중인 오파츠 장비만</b> 표시되며 마우스를 올리면 상세 효과와 <b>레벨업 디메리트</b>가 뜬다. 중복 획득 시 Lv.1→5로 승급한다.',
-  rebirth: '<b>이번 사이클 섹터 10 돌파</b> 시 프로토콜을 초기화해 <b>환생 포인트(RP)</b>를 획득한다. 가공 자금 회로만 초기화되며 에너지 코어 노드·장비·RP는 영구 보존된다.',
-  trials: '<b>섹터 10 → 20 → 30 → 40</b> 순서대로 <b>1회성 격벽 시련</b>을 해체해야 다음 격리실과 새 패턴 알고리즘이 개방된다.',
+  stars: '<b>100% 가공 자금(Credit) 전용</b> · 중앙 코어에서 4방향(북·절단 / 동·치명약점 / 서·패턴오버킬 / 남·자금시간)으로 확장한다. 드래그로 이동 · 휠로 확대/축소 가능.',
+  skills: '<b>100% 에너지 코어(Core) 강화</b> · 작업 중 좌클릭 한 붓 드래그(○/△/⧖/★)로 즉시 발동하며, 에너지 코어로 패턴 위력과 쿨타임을 강화할 수 있다.',
+  relics: '<b>100% 에너지 코어(Core) 전용 · 12종 오파츠 장비</b> · 보유 중인 장비만 표시되며 마우스를 올리면 빌드 변형 효과와 디메리트가 표시된다.',
+  rebirth: '<b>100% 환생 포인트(RP) 전용 · 7종 메타 가속</b> · 이번 사이클 섹터 10 돌파 시 초기화하여 영구 메타 가속을 해방한다. 코어·패턴강화·장비·RP는 영구 보존된다.',
+  trials: '<b>섹터 10 → 20 → 30 → 40</b> 격벽 시련을 돌파해 패턴 알고리즘(△/⧖/★)과 대량의 에너지 코어·RP를 획득한다. 일반 런은 시련과 무관하게 다음 섹터로 계속 진행된다.',
 };
 
 export class UI {
@@ -48,6 +48,8 @@ export class UI {
     this._hudCache = {};
     this._resetArmedUntil = 0;
     this._resetTimer = null;
+    this.treeView = { x: 0, y: 0, scale: 1 };
+    this._treeDrag = null;
 
     this.dom = {
       hud: $('hud'), roundLabel: $('roundLabel'), tierTag: $('tierTag'), nextWall: $('nextWall'),
@@ -250,6 +252,16 @@ export class UI {
         this.renderLab();
         return;
       }
+      const zm = e.target.closest('.tree-zoom-btn');
+      if (zm && this.tab === 'stars') {
+        const act = zm.dataset.zoom;
+        if (act === 'in') this.treeView.scale = Math.min(1.65, +(this.treeView.scale + 0.15).toFixed(2));
+        else if (act === 'out') this.treeView.scale = Math.max(0.65, +(this.treeView.scale - 0.15).toFixed(2));
+        else this.treeView = { x: 0, y: 0, scale: 1 };
+        this.applyTreeTransform();
+        this.audio.ui();
+        return;
+      }
 
       const tNode = e.target.closest('.tree-node');
       if (tNode && this.tab === 'stars') {
@@ -263,6 +275,23 @@ export class UI {
           this.audio.error();
           this.bump(tNode);
           if (!this.game.starUnlocked(id)) this.toast(starReqText(STAR_BY_ID[id]) || '선행 노드 필요', 1500);
+        }
+        return;
+      }
+
+      const patUp = e.target.closest('.pat-up-btn');
+      if (patUp && this.tab === 'skills') {
+        const sid = patUp.dataset.skill;
+        if (this.game.upgradePattern(sid)) {
+          this.audio.buy();
+          this.renderLab();
+          this.syncHud();
+          const sk = RUNE_SKILL_BY_ID[sid];
+          this.toast(`${sk ? sk.kr : '패턴'} 코어 강화 Lv.${this.game.patternLevel(sid)} 완료`, 1400);
+        } else {
+          this.audio.error();
+          this.bump(patUp);
+          this.toast('에너지 코어가 부족하거나 최대 강화 상태입니다', 1300);
         }
         return;
       }
@@ -356,6 +385,47 @@ export class UI {
       this.dom.tip.style.top = Math.max(8, y) + 'px';
     });
     this.dom.labBody.addEventListener('mouseleave', () => this.hideTip());
+
+    // 방사형 회로 마우스 드래그 패닝 + 휠 줌 (#3, #5)
+    this.dom.labBody.addEventListener('pointerdown', (e) => {
+      if (this.tab !== 'stars' || e.button !== 0) return;
+      if (e.target.closest('button')) return;
+      const st = e.target.closest('.tree-stage');
+      if (!st) return;
+      this._treeDrag = { sx: e.clientX, sy: e.clientY, ox: this.treeView.x, oy: this.treeView.y };
+      st.classList.add('grabbing');
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!this._treeDrag) return;
+      const dx = e.clientX - this._treeDrag.sx;
+      const dy = e.clientY - this._treeDrag.sy;
+      this.treeView.x = Math.max(-420, Math.min(420, this._treeDrag.ox + dx));
+      this.treeView.y = Math.max(-280, Math.min(280, this._treeDrag.oy + dy));
+      this.applyTreeTransform();
+    });
+    window.addEventListener('pointerup', () => {
+      if (!this._treeDrag) return;
+      this._treeDrag = null;
+      const st = this.dom.labBody.querySelector('.tree-stage');
+      if (st) st.classList.remove('grabbing');
+    });
+    this.dom.labBody.addEventListener('wheel', (e) => {
+      if (this.tab !== 'stars') return;
+      if (!e.target.closest('.tree-stage')) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      this.treeView.scale = Math.max(0.65, Math.min(1.65, +(this.treeView.scale + delta).toFixed(2)));
+      this.applyTreeTransform();
+    }, { passive: false });
+  }
+
+  applyTreeTransform() {
+    const cv = this.dom.labBody.querySelector('.tree-canvas');
+    if (cv) {
+      cv.style.transform = `translate(${this.treeView.x}px, ${this.treeView.y}px) scale(${this.treeView.scale})`;
+    }
+    const zLbl = this.dom.labBody.querySelector('.tree-zoom-val');
+    if (zLbl) zLbl.textContent = `${Math.round(this.treeView.scale * 100)}%`;
   }
 
   disarmHardReset() {
@@ -532,24 +602,20 @@ export class UI {
 
   syncSkillBar() {
     const g = this.game;
-    const gcd = g.runeGcd || 0;
-    const gcdMax = Math.max(0.1, g.runeGcdLast || g.effectiveRuneGcd());
     for (const sk of RUNE_SKILLS) {
       const ref = this.skillCards[sk.id];
       if (!ref) continue;
       const unlocked = runeSkillUnlocked(sk.id, g.save);
       const cost = g.skillStackCost(sk.id);
-      const indCd = g.skillCd[sk.id] || 0;
-      const isGcdOnly = gcd > 0 && gcd >= indCd;
-      const effCd = Math.max(indCd, gcd);
-      const maxCd = isGcdOnly ? gcdMax : Math.max(1, g.effectiveRuneCd(sk.id));
+      const effCd = g.skillCd[sk.id] || 0;
+      const maxCd = Math.max(1, g.effectiveRuneCd(sk.id));
       const ready = unlocked && effCd <= 0 && g.slashStacks >= cost;
       const armed = g.armedSkill === sk.id;
       const buffered = !!(g.bufferedPattern && g.bufferedPattern.skillId === sk.id);
-      const cdTxt = effCd > 0 ? (isGcdOnly ? `공통 ${effCd.toFixed(1)}` : effCd.toFixed(1)) : '';
+      const cdTxt = effCd > 0 ? effCd.toFixed(1) : '';
       const cdPct = effCd > 0 ? Math.min(100, Math.round((effCd / maxCd) * 100)) : 0;
       const tutPulse = !!(sk.id === 'circle' && g.save.tutorial && ready);
-      const key = `${unlocked}|${cost}|${ready}|${armed}|${buffered}|${isGcdOnly}|${cdTxt}|${tutPulse}`;
+      const key = `${unlocked}|${cost}|${ready}|${armed}|${buffered}|${cdTxt}|${tutPulse}`;
       if (ref.prevKey === key) continue;
       ref.prevKey = key;
 
@@ -557,7 +623,7 @@ export class UI {
       ref.btn.classList.toggle('ready', ready);
       ref.btn.classList.toggle('armed', armed);
       ref.btn.classList.toggle('buffered', buffered);
-      ref.btn.classList.toggle('gcd', isGcdOnly && unlocked);
+      ref.btn.classList.remove('gcd');
       ref.btn.classList.toggle('tut-pulse', tutPulse);
       ref.costEl.textContent = buffered ? '예약됨' : armed ? `패턴 ${sk.key} 입력` : ready ? '발동 가능' : `스택 ${cost}`;
       ref.maskEl.style.height = `${cdPct}%`;
@@ -583,12 +649,12 @@ export class UI {
     this.setTxt('round', this.dom.roundLabel, rTxt);
 
     const wall = t && t.wall;
-    const nameTxt = g.activeTrial ? g.activeTrial.kr.split('·')[1].trim() : (wall ? `${tier.kr} · 격벽` : tier.kr);
+    const modelSpec = (t && t.model) || bossModelSpec(g.round, g.activeTrial);
+    const nameTxt = g.activeTrial ? g.activeTrial.kr.split('·')[1].trim() : modelSpec.kr;
     this.setTxt('tier', this.dom.tierTag, nameTxt);
     this.dom.tierTag.style.color = wall ? '#ffb020' : '';
 
-    const cap = maxUnlockedRound(g.save);
-    const wallTxt = g.activeTrial ? '격벽 시련' : wall ? '대격벽' : (g.round % 5 === 0 ? '소격벽' : g.round === cap ? '시련 직전' : ch.kr);
+    const wallTxt = g.activeTrial ? '격벽 시련' : wall ? '대격벽' : (g.round % 5 === 0 ? '소격벽' : ch.kr);
     this.setTxt('wall', this.dom.nextWall, wallTxt);
     this.dom.nextWall.classList.toggle('wall', !!wall || g.round % 5 === 0 || !!g.activeTrial);
 
@@ -602,8 +668,8 @@ export class UI {
     if (this._hudCache.shW !== shW) { this._hudCache.shW = shW; this.dom.bossShieldFill.style.width = shW; }
     this.dom.bossHpFill.classList.toggle('rage', !!(t && t.wall && t.phase > 0));
 
-    const frozen = g.freezeT > 0 || g.overkillChainActive;
-    const tTxt = g.overkillChainActive
+    const frozen = g.freezeT > 0 || g.overkillTimerFreeze;
+    const tTxt = g.overkillTimerFreeze
       ? `연쇄 정지 ${g.timeLeft.toFixed(1)}초`
       : g.freezeT > 0 ? `동결 ${g.timeLeft.toFixed(1)}초` : `${g.timeLeft.toFixed(1)}초`;
     this.setTxt('time', this.dom.timeText, tTxt);
@@ -771,7 +837,7 @@ export class UI {
     else this.renderTrials();
   }
 
-  // ── 1) 해체 기술 회로 (O(1) 다중구매 + 3중 재화 + SVG 아이콘)
+  // ── 1) 마인드맵 방사형 해체 기술 회로 (24노드 · 100% 가공 자금 · 드래그 패닝 · 휠 줌)
   renderSkillTree() {
     const g = this.game;
     const mode = g.getBuyMode();
@@ -785,11 +851,15 @@ export class UI {
       return `<line class="${cls}" x1="${p.x}" y1="${p.y}" x2="${n.x}" y2="${n.y}" />`;
     }).join('');
 
+    const axisLabels = CIRCUIT_AXES.map((ax) => (
+      `<span class="axis-tag axis-${ax.id}" style="left:${ax.x}%;top:${ax.y}%;--axc:${ax.color}">${ax.kr}</span>`
+    )).join('');
+
     const nodes = STARS.map((n) => {
       const lv = g.starLevel(n.id);
       const prev = g.starBuyPreview(n.id, mode);
-      const isCore = prev.currency === 'cores';
-      const currLbl = isCore ? '에너지 코어' : '가공 자금';
+      const isQual = n.kind === 'qual';
+      const isRoot = n.axis === 'core';
       if (prev.canBuy) buyable++;
       const cls = prev.isMax ? 'max' : !prev.unlocked ? 'locked' : prev.canBuy ? 'can-buy' : 'poor';
       const reqTxt = starReqText(n);
@@ -797,21 +867,21 @@ export class UI {
 
       const tip = !prev.unlocked
         ? `<div class="t-name">${svgIcon('lock', 14)} ${n.kr}</div>
-           <div class="t-role">[버킷: ${n.bucket} · ${currLbl}] ${n.role}</div>
+           <div class="t-role">[${isQual ? '질적 변화' : '기본 스탯'} · 가공 자금] ${n.role}</div>
            <div class="t-cost no">해금 조건 · ${reqTxt}</div>
            <div class="t-next">Lv.1 효과 · ${n.effect(1)}</div>`
         : `<div class="t-name">${svgIcon(n.icon, 14)} ${n.kr} <span style="font-size:12px;color:var(--faint)">Lv.${lv}/${n.max}</span></div>
-           <div class="t-role">[버킷: ${n.bucket} · ${currLbl}] ${n.role}</div>
+           <div class="t-role">[${isQual ? '질적 변화' : '기본 스탯'} · 가공 자금] ${n.role}</div>
            <div class="t-now">현재 · ${lv > 0 ? prev.curEffect : '미강화'}</div>
            ${prev.isMax
              ? '<div class="t-max">최대 레벨 달성 (MAX)</div>'
              : `<div class="t-next">다음 (+${prev.previewCount || prev.count || 1}Lv) · ${prev.curEffect} → ${prev.nextEffect}</div>
-                <div class="t-cost ${prev.canBuy ? '' : 'no'}">비용 · ${fmt(prev.cost)} ${currLbl}${prev.canBuy ? ` (클릭 즉시 +${prev.count}Lv)` : ` · 부족`}</div>`}`;
+                <div class="t-cost ${prev.canBuy ? '' : 'no'}">비용 · ${fmt(prev.cost)} 가공 자금${prev.canBuy ? ` (클릭 즉시 +${prev.count}Lv)` : ' · 부족'}</div>`}`;
 
-      return `<button class="tree-node ${cls} ${isCore ? 'core-node' : ''}" data-id="${n.id}" style="left:${n.x}%;top:${n.y}%" data-tip="${escapeAttr(tip)}">
+      return `<button class="tree-node radial ${cls} ${isQual ? 'qual-node' : ''} ${isRoot ? 'core-root' : ''}" data-id="${n.id}" style="left:${n.x}%;top:${n.y}%" data-tip="${escapeAttr(tip)}">
         ${prev.canBuy ? '<span class="tn-dot"></span>' : ''}
-        ${isCore ? '<span class="tn-curr">코어</span>' : ''}
-        <span class="tn-glyph">${svgIcon(prev.unlocked ? n.icon : 'lock', 17)}</span>
+        ${isQual ? '<span class="tn-curr">질적</span>' : ''}
+        <span class="tn-glyph">${svgIcon(prev.unlocked ? n.icon : 'lock', 15)}</span>
         <b class="tn-name">${n.kr}</b>
         <span class="tn-lv">${lv}/${n.max}</span>
         <span class="tn-cost">${prev.isMax ? 'MAX' : !prev.unlocked ? '잠김' : `${fmt(prev.cost)}${showQty}`}</span>
@@ -819,38 +889,54 @@ export class UI {
     }).join('');
 
     const dps = g.effectiveDps();
-    this.dom.labHint.textContent = `유효 DPS ${fmt(dps.dps)} · 쿨 ${dps.tCd.toFixed(2)}초 · 회당 ${dps.nHit}타 · 제한시간 ${runTimeMax(g.stats).toFixed(1)}초 · 구매 가능 ${buyable}개`;
+    const wPct = Math.round(g.effectiveWeakChance() * 100);
+    this.dom.labHint.textContent = `유효 DPS ${fmt(dps.dps)} · 쿨 ${dps.tCd.toFixed(2)}초 · 치명 ${Math.round(Math.min(1, g.stats.crit) * 100)}% · 약점 ${wPct}% · 구매 가능 ${buyable}개`;
     this.dom.labBody.innerHTML = `
       <div class="tree-wrap">
         <div class="tree-toolbar">
-          <span class="tt-legend"><b>가공 자금</b> 기본 수치 · <em class="c-core">에너지 코어</em> 규칙 변경 · 자동화</span>
-          <div class="buy-mode-group" role="group" aria-label="다중 구매 수량">
-            <span class="bm-lbl">구매 배수</span>
-            <button class="buy-mode-btn ${mode === 'x1' ? 'on' : ''}" data-mode="x1">x1</button>
-            <button class="buy-mode-btn ${mode === 'x10' ? 'on' : ''}" data-mode="x10">x10</button>
-            <button class="buy-mode-btn ${mode === 'max' ? 'on' : ''}" data-mode="max">MAX</button>
+          <span class="tt-legend"><b>100% 가공 자금 전용</b> · 24노드 방사형 회로 · <em class="c-core">질적</em> 플레이 변형 노드</span>
+          <div class="tree-tools-right">
+            <div class="tree-zoom-group">
+              <button class="tree-zoom-btn" data-zoom="out" title="축소">-</button>
+              <button class="tree-zoom-btn tree-zoom-val" data-zoom="reset" title="시점 초기화">${Math.round(this.treeView.scale * 100)}%</button>
+              <button class="tree-zoom-btn" data-zoom="in" title="확대">+</button>
+            </div>
+            <div class="buy-mode-group" role="group" aria-label="다중 구매 수량">
+              <span class="bm-lbl">구매</span>
+              <button class="buy-mode-btn ${mode === 'x1' ? 'on' : ''}" data-mode="x1">x1</button>
+              <button class="buy-mode-btn ${mode === 'x10' ? 'on' : ''}" data-mode="x10">x10</button>
+              <button class="buy-mode-btn ${mode === 'max' ? 'on' : ''}" data-mode="max">MAX</button>
+            </div>
           </div>
         </div>
-        <div class="tree-stage">
-          <div class="tree-bands">
-            <div class="tb-col" style="left:4%;width:21%"><span>속도 · 점근쿨 · 다중절단</span></div>
-            <div class="tb-col" style="left:27%;width:21%"><span>일섬 · 오버킬 · 자동절단</span></div>
-            <div class="tb-col" style="left:52%;width:21%"><span>약점 · 치명 · 알고리즘</span></div>
-            <div class="tb-col" style="left:75%;width:21%"><span>격리시간 · 자금 · 시간환원</span></div>
+        <div class="tree-stage radial-stage">
+          <div class="tree-canvas" style="transform:translate(${this.treeView.x}px, ${this.treeView.y}px) scale(${this.treeView.scale})">
+            <svg class="tree-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <circle class="radial-ring" cx="50" cy="50" r="15" />
+              <circle class="radial-ring" cx="50" cy="50" r="29" />
+              <circle class="radial-ring" cx="50" cy="50" r="43" />
+              <line class="radial-axis" x1="50" y1="6" x2="50" y2="94" />
+              <line class="radial-axis" x1="6" y1="50" x2="94" y2="50" />
+              ${lines}
+            </svg>
+            ${axisLabels}
+            ${nodes}
           </div>
-          <svg class="tree-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
-          ${nodes}
         </div>
       </div>`;
   }
 
   renderRuneSkillsTab() {
     const g = this.game;
-    const gcd = g.effectiveRuneGcd();
     const cards = RUNE_SKILLS.map((sk) => {
       const unlocked = runeSkillUnlocked(sk.id, g.save);
       const cost = g.skillStackCost(sk.id);
       const effCd = g.effectiveRuneCd(sk.id);
+      const lv = g.patternLevel(sk.id);
+      const upCost = g.patternNextCost(sk.id);
+      const isMax = lv >= BALANCE.patternUpgradeMax;
+      const canUp = g.canUpgradePattern(sk.id);
+      const dmgPct = Math.round(sk.dmgMul * (1 + lv * 0.25) * (sk.hits || 1) * 100);
       return `<div class="rune-info-card ${unlocked ? 'open' : 'locked'}">
         <div class="ri-img-wrap">
           ${patternEmblemSvg(sk.id, sk.color, sk.color2)}
@@ -858,21 +944,26 @@ export class UI {
         </div>
         <div class="ri-body">
           <div class="ri-top">
-            <h3>${sk.kr}</h3>
+            <h3>${sk.kr} <small class="pat-lv">코어 Lv.${lv}/${BALANCE.patternUpgradeMax}</small></h3>
             <span class="ri-tag ${unlocked ? 'ok' : 'lock'}">${unlocked ? (sk.tierLabel || '활성화됨') : `섹터 ${sk.needTrial.replace('trial', '')} 격벽 시련 해금`}</span>
           </div>
           <div class="ri-meta">
             <span>입력: <b>좌클릭 ${sk.shapeKr}</b></span>
             <span>소모: <b>참격 ${cost}스택</b></span>
-            <span>쿨타임: <b>${effCd.toFixed(1)}초 (하한 ${sk.cdMin}초 · 공통 GCD ${gcd.toFixed(1)}초)</b></span>
+            <span>쿨타임: <b>${effCd.toFixed(1)}초 (하한 ${sk.cdMin}초)</b></span>
           </div>
-          <p class="ri-eff">${sk.effectShort}</p>
+          <p class="ri-eff">${sk.effectShort} · 현재 총배율 ${dmgPct}%</p>
           <p class="ri-desc">${sk.desc}</p>
+          <div class="ri-actions">
+            <button class="pat-up-btn ${canUp ? 'ready' : ''}" data-skill="${sk.id}" ${(!unlocked || isMax || !canUp) ? 'disabled' : ''}>
+              ${!unlocked ? '시련 해금 필요' : isMax ? '코어 강화 MAX' : `에너지 코어 강화 (+25% 위력 · 쿨↓) · ${fmt(upCost)} 코어`}
+            </button>
+          </div>
         </div>
       </div>`;
     }).join('');
 
-    this.dom.labHint.textContent = '한 붓 패턴 4단계(○ → △ → ⧖ → ★) · 참격(일섬) 적중 시 예열 증폭 + 개별 쿨타임 단축';
+    this.dom.labHint.textContent = '100% 에너지 코어 강화 · 한 붓 패턴 4단계(○ → △ → ⧖ → ★) · 참격(일섬)으로 예열 증폭 + 개별 쿨 단축';
     this.dom.labBody.innerHTML = `<div class="rune-info-grid">${cards}</div>`;
   }
 
@@ -895,7 +986,7 @@ export class UI {
         const lv = g.relicLevel(rid);
         const tip = this.relicTipHtml(r, g.relicCopies(rid), true);
         return `<button class="eq-slot filled" data-id="${r.id}" data-tip="${escapeAttr(tip)}">
-          <img class="eq-thumb" src="${r.icon}" alt="" />
+          ${relicArtHtml(r, 'eq-thumb')}
           <span class="eq-name">${r.kr} <b>Lv.${lv}</b></span>
           <span class="eq-x">해제</span>
         </button>`;
@@ -914,10 +1005,10 @@ export class UI {
         const showLv = Math.max(1, nextLv);
         return `<button class="draft-card" data-id="${r.id}">
           <span class="dc-k ${isLevelUp ? 'up' : ''}">${tag}</span>
-          <img class="dc-art" src="${r.icon}" alt="${r.kr}" />
+          ${relicArtHtml(r, 'dc-art')}
           <b class="dc-name">${r.kr}</b>
           <span class="dc-desc">${r.effect(showLv)}</span>
-          <span class="dc-demerit">${showLv >= 2 ? `${svgIcon('warn', 12)} ${r.demerit(showLv)}` : 'Lv.1 디메리트 없음'}</span>
+          <span class="dc-demerit">${showLv >= 2 ? `${svgIcon('warn', 12)} ${r.demerit(showLv)}` : 'Lv.1 기본 효과 (일부 특수 제약 주의)'}</span>
           <span class="dc-btn">이 장비 선택</span>
         </button>`;
       }).join('');
@@ -938,7 +1029,7 @@ export class UI {
         return `<button class="relic-art-card ${on ? 'equipped' : ''}" data-id="${id}" data-tip="${escapeAttr(tip)}">
           ${on ? '<span class="ra-eq">장착</span>' : ''}
           <span class="ra-lv">Lv.${lv}</span>
-          <img class="ra-img" src="${r.icon}" alt="${r.kr}" draggable="false" />
+          ${relicArtHtml(r, 'ra-img')}
           <div class="ra-foot">
             <b>${r.kr}</b>
             <span>${nextNeed ? `${copies} / ${nextNeed}장` : 'MAX'}</span>

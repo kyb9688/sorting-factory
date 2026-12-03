@@ -76,3 +76,13 @@ export function patternEmblemSvg(id, color = '#00e5ff', color2 = '#ff6b00') {
     ${shape}
   </svg>`;
 }
+
+/** 오파츠 장비 12종 공용 아트워크 렌더 (1~6번 PNG + 7~12번 홀로그램 SF SVG) */
+export function relicArtHtml(relic, cls = 'ra-img') {
+  if (relic && relic.icon) {
+    return `<img class="${cls}" src="${relic.icon}" alt="${relic.kr}" draggable="false" />`;
+  }
+  const g = (relic && relic.glyph) || 'relic';
+  const body = PATHS[g] || PATHS.relic;
+  return `<div class="${cls} relic-svg-art" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="square" stroke-linejoin="miter">${body}</svg></div>`;
+}

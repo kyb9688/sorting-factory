@@ -480,15 +480,43 @@ html, body {
 .tree-stage {
   position: relative;
   width: 100%;
-  height: max(470px, 59vh);
+  height: max(490px, 62vh);
   background:
     var(--grid-bg),
-    radial-gradient(circle at 50% 15%, rgba(0, 229, 255, 0.06), rgba(11, 14, 20, 0.96) 72%);
+    radial-gradient(circle at 50% 50%, rgba(0, 229, 255, 0.08), rgba(11, 14, 20, 0.97) 72%);
   background-size: 20px 20px, 20px 20px, auto;
   border: 1px solid var(--line);
   border-top: 2px solid var(--cyan-line);
   flex-shrink: 0;
+  overflow: hidden;
+  user-select: none;
 }
+.tree-stage.radial-stage { cursor: grab; }
+.tree-stage.radial-stage.grabbing { cursor: grabbing; }
+.tree-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.tree-tools-right { display: inline-flex; align-items: center; gap: 12px; }
+.tree-zoom-group { display: inline-flex; align-items: center; gap: 3px; }
+.tree-zoom-btn {
+  min-width: 28px; height: 26px; padding: 0 7px;
+  font-family: var(--display); font-size: 12px; font-weight: 700;
+  background: var(--void); border: 1px solid var(--line); color: var(--dim); cursor: pointer;
+}
+.tree-zoom-btn:hover { border-color: var(--cyan-line); color: var(--ink); }
+.radial-ring { fill: none; stroke: rgba(0, 229, 255, 0.10); stroke-width: 0.35; stroke-dasharray: 1.2 1.2; vector-effect: non-scaling-stroke; }
+.radial-axis { stroke: rgba(143, 166, 188, 0.16); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.axis-tag {
+  position: absolute; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
+  font-family: var(--display), var(--sans); font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+  padding: 2px 8px; background: rgba(11, 14, 20, 0.88);
+  border: 1px solid var(--axc, var(--line)); color: var(--axc, var(--dim));
+  white-space: nowrap;
+}
+.axis-east { transform: translate(-100%, -50%); }
+.axis-west { transform: translate(0%, -50%); }
 .tree-bands { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
 .tb-col {
   position: absolute; top: 8px; bottom: 8px;
@@ -513,6 +541,17 @@ html, body {
   color: var(--dim); cursor: pointer;
   transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
+.tree-node.radial { width: 102px; padding: 5px 5px 4px; gap: 1px; }
+.tree-node.radial .tn-name { font-size: 10.5px; }
+.tree-node.radial .tn-lv { font-size: 9.5px; }
+.tree-node.radial .tn-cost { font-size: 10.5px; }
+.tree-node.core-root {
+  width: 114px; padding: 6px 6px 5px;
+  border: 2px solid var(--cyan);
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.34);
+}
+.tree-node.qual-node { border-top: 2px solid var(--orange); }
+.tree-node.qual-node .tn-curr { background: rgba(255, 107, 0, 0.16); border-color: var(--orange-line); color: var(--orange-hi); }
 .tree-node:hover { transform: translate(-50%, -50%) scale(1.05); z-index: 5; border-color: var(--cyan-soft); }
 .tree-node .tn-glyph { display: inline-flex; color: var(--cyan); line-height: 1; }
 .tree-node .tn-name { font-size: 12.5px; font-weight: 800; color: var(--ink); white-space: nowrap; }
@@ -564,6 +603,26 @@ html, body {
 .ri-meta b { color: var(--ink); }
 .ri-eff { font-size: 13.5px; font-weight: 700; color: var(--cyan-soft); }
 .ri-desc { font-size: 12.5px; color: var(--dim); line-height: 1.5; }
+.pat-lv { font-family: var(--display); font-size: 12px; color: var(--cyan); font-weight: 700; margin-left: 6px; }
+.ri-actions { margin-top: auto; padding-top: 6px; }
+.pat-up-btn {
+  width: 100%; padding: 7px 12px; font-family: var(--sans); font-size: 12.5px; font-weight: 800;
+  background: var(--void); border: 1px solid var(--line-strong); color: var(--dim); cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.pat-up-btn.ready { background: rgba(0, 229, 255, 0.14); border-color: var(--cyan); color: var(--cyan-soft); }
+.pat-up-btn.ready:hover { background: var(--cyan); color: #090d14; }
+.pat-up-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+.relic-svg-art {
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(0, 229, 255, 0.16), #0b0e14 78%);
+  color: var(--cyan);
+}
+.relic-svg-art svg { width: 56%; height: 56%; }
+.eq-thumb.relic-svg-art { width: 34px; height: 34px; flex-shrink: 0; border: 1px solid var(--line); }
+.dc-art.relic-svg-art { width: 100px; height: 100px; border: 1px solid var(--line); }
+.ra-img.relic-svg-art { width: 100%; aspect-ratio: 1 / 1; }
 
 /* ══════════════════════════ 3) 오파츠 장비(유물) 탭 ══════════════════════════ */
 .relics-wrap { width: min(1220px, 100%); display: flex; flex-direction: column; gap: 16px; padding-bottom: 10px; }

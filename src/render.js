@@ -13,9 +13,10 @@ import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBlo
 import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v11';
-import { buildBoss3D } from './solid.js?v=20261203v11';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v12';
+import { buildBoss3D } from './solid.js?v=20261203v12';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -357,6 +358,13 @@ export class Renderer {
     this.meshKey = '';
     this.activeTierShape = '';
     this.lastStage = 0;
+
+    // 20종 보스 GLB 로더 · 캐시 · 프리로드
+    this.gltfLoader = new GLTFLoader();
+    this.glbTemplates = new Map();
+    this.glbLoading = new Map();
+    this._bossGenId = 0;
+    this.activeModelId = '';
 
     // 2D 오버레이 상태 (피해 숫자 · 코어 · 골드)
     this.popups = [];
@@ -1015,11 +1023,102 @@ export class Renderer {
     this.shape = game.shape;
   }
 
-  // ─────────────────────────────────────────────── 보스 3D 준비 및 티어 분위기 전환
+  // ─────────────────────────────────────────────── 20종 보스 GLB 비동기 로드 · 캐시 · 정규화
+  loadGlbTemplate(url) {
+    if (!url) return Promise.resolve(null);
+    if (this.glbTemplates.has(url)) return Promise.resolve(this.glbTemplates.get(url));
+    if (this.glbLoading.has(url)) return this.glbLoading.get(url);
+    const p = this.gltfLoader.loadAsync(url).then((gltf) => {
+      const root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+      if (!root) return null;
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(0.1, size.x, size.y, size.z);
+      const tmpl = { scene: root, center, size, maxDim };
+      this.glbTemplates.set(url, tmpl);
+      this.glbLoading.delete(url);
+      return tmpl;
+    }).catch(() => {
+      this.glbLoading.delete(url);
+      return null;
+    });
+    this.glbLoading.set(url, p);
+    return p;
+  }
+
+  preloadGlb(url) {
+    if (!url || this.glbTemplates.has(url) || this.glbLoading.has(url)) return;
+    this.loadGlbTemplate(url);
+  }
+
+  createBoss3DFromGlb(tmpl, tier, spec) {
+    const group = new THREE.Group();
+    const cloned = tmpl.scene.clone(true);
+    const normScale = 1.98 / tmpl.maxDim;
+    cloned.position.set(-tmpl.center.x * normScale, -tmpl.center.y * normScale, -tmpl.center.z * normScale);
+    cloned.scale.setScalar(normScale);
+    // assets/models/README.md 스펙: Y-up, -Z 전면 → 카메라(+Z)를 향하도록 Y축 180° 회전
+    const inner = new THREE.Group();
+    inner.rotation.y = Math.PI;
+    inner.add(cloned);
+    group.add(inner);
+
+    const bodyMats = [];
+    let hitMesh = null;
+    let bestVerts = -1;
+    cloned.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const clonedMats = mats.map((m) => {
+          const nm = m.clone();
+          nm.side = THREE.DoubleSide; // 2분할 ClippingPlane 절단 시 내부 비어 보임 방지
+          if (nm.isMeshStandardMaterial) {
+            nm.envMapIntensity = 1.15;
+            if (!nm.emissive) nm.emissive = new THREE.Color(0x000000);
+            nm._baseEmissive = nm.emissive.clone();
+            nm._baseEmissiveIntensity = nm.emissiveIntensity || 0;
+          }
+          bodyMats.push(nm);
+          return nm;
+        });
+        obj.material = Array.isArray(obj.material) ? clonedMats : clonedMats[0];
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const vCount = obj.geometry && obj.geometry.attributes && obj.geometry.attributes.position
+          ? obj.geometry.attributes.position.count : 0;
+        if (vCount > bestVerts) { bestVerts = vCount; hitMesh = obj; }
+      }
+    });
+
+    return {
+      group,
+      hitMesh,
+      bodyMats,
+      coreMats: [],
+      gyroRings: [],
+      armorPlates: [],
+      orbitShards: [],
+      steamNozzles: [],
+      floaters: [],
+      isGlb: true,
+      modelId: spec ? spec.id : '',
+      dispose() {
+        for (const m of bodyMats) {
+          if (m && m.dispose) m.dispose();
+        }
+      },
+    };
+  }
+
+  // ─────────────────────────────────────────────── 보스 3D 준비 및 티어 분위기 전환 (20종 GLB 우선 로드 + 절차적 즉시 폴백)
   prepare(game) {
     const t = game.target;
     if (!t) return;
-    const key = `${t.seed}:${t.tier.shape}`;
+    const spec = t.model || bossModelSpec(t.round, t.trial);
+    const key = `${t.seed}:${spec.id}`;
     if (key === this.meshKey && this.boss3D) {
       if (t.stage !== this.lastStage) {
         this.syncStageDamage(t, game);
@@ -1029,7 +1128,9 @@ export class Renderer {
     }
     const wasEmpty = !this.meshKey;
     this.meshKey = key;
+    this.activeModelId = spec.id;
     this.lastStage = t.stage || 0;
+    const genId = ++this._bossGenId;
 
     // 이전 보스 & 절단 상태 정리
     this.clearSplit();
@@ -1046,10 +1147,34 @@ export class Renderer {
     }
 
     const rng = mulberry32(t.seed);
-    this.boss3D = buildBoss3D(THREE, t.tier, t.seed, rng);
+    const cached = this.glbTemplates.get(spec.glb);
+    if (cached) {
+      this.boss3D = this.createBoss3DFromGlb(cached, t.tier, spec);
+    } else {
+      // GLB 스트리밍 동안 0프레임 지연을 위해 절차적 메시 즉시 표시 후 로드 완료 시 무중단 교체!
+      this.boss3D = buildBoss3D(THREE, t.tier, t.seed, rng);
+      this.loadGlbTemplate(spec.glb).then((tmpl) => {
+        if (!tmpl || genId !== this._bossGenId || this.meshKey !== key) return;
+        const old = this.boss3D;
+        if (old) {
+          old.group.remove(this.craterGroup);
+          old.group.remove(this.crackGroup);
+          this.bossContainer.remove(old.group);
+          old.dispose();
+        }
+        this.boss3D = this.createBoss3DFromGlb(tmpl, t.tier, spec);
+        this.bossContainer.add(this.boss3D.group);
+        this.boss3D.group.add(this.craterGroup);
+        this.boss3D.group.add(this.crackGroup);
+      });
+    }
     this.bossContainer.add(this.boss3D.group);
     this.boss3D.group.add(this.craterGroup);
     this.boss3D.group.add(this.crackGroup);
+
+    // 다음 구간 보스 GLB 선제 프리로드 (전환 지연 0ms)
+    this.preloadGlb(bossModelSpec(t.round + 1, null).glb);
+    this.preloadGlb(bossModelSpec(t.round + 3, null).glb);
 
     if (!wasEmpty || this.yawPhase == null) this.yawPhase = rng() * TAU;
 
@@ -2062,7 +2187,12 @@ export class Renderer {
       bossY + bob + (Math.random() - 0.5) * rec * 0.11,
       -rec * 0.18,
     );
-    this.bossContainer.scale.set(rx, ry, rz);
+    if (this.boss3D && this.boss3D.isGlb) {
+      const u = Math.max(rx, ry) * 1.12;
+      this.bossContainer.scale.set(u, u, u);
+    } else {
+      this.bossContainer.scale.set(rx, ry, rz);
+    }
 
     const yaw = Math.sin(this.t * 0.28 + this.yawPhase) * 0.45 + (t.rot || 0) * 0.14;
     const pitch = -0.09 + Math.sin(this.t * 0.34) * 0.045;
@@ -2123,7 +2253,19 @@ export class Renderer {
           : tier.shape === 'sphere' ? 0.85 + dmgHeat * 1.0
             : tier.shape === 'vault' ? 0.28 + dmgHeat * 0.72
               : dmgHeat * 0.35;
-      if (this.boss3D.hitMesh && this.boss3D.hitMesh.material) {
+      if (this.boss3D.isGlb) {
+        for (const m of this.boss3D.bodyMats || []) {
+          if (m && m.isMeshStandardMaterial) {
+            if (flash > 0.02) {
+              m.emissive.set(tier.accent || '#00e5ff');
+              m.emissiveIntensity = flash * 0.65;
+            } else {
+              if (m._baseEmissive) m.emissive.copy(m._baseEmissive);
+              m.emissiveIntensity = (m._baseEmissiveIntensity || 0) + dmgHeat * 0.14;
+            }
+          }
+        }
+      } else if (this.boss3D.hitMesh && this.boss3D.hitMesh.material) {
         const m = this.boss3D.hitMesh.material;
         if ('emissiveIntensity' in m) {
           m.emissiveIntensity = baseEm + flash * 0.95;
@@ -2617,7 +2759,7 @@ export class Renderer {
     c.setTransform(this.fxDpr, 0, 0, this.fxDpr, 0, 0);
     c.clearRect(0, 0, this.w, this.h);
 
-    if (game.freezeT > 0 || game.overkillChainActive) this.drawFreezeOverlay(c, game);
+    if (game.freezeT > 0 || game.overkillTimerFreeze) this.drawFreezeOverlay(c, game);
     this.drawRuneExplosions(c);
     // #22: 섹터 전환(break)·오버킬 연쇄 중에도 드로잉 궤적과 커서를 끊김 없이 유지!
     if (game.mode === 'run' || game.mode === 'break') this.drawGestureOverlay(c, game);
