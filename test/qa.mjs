@@ -2,8 +2,10 @@
 //
 //   node test/qa.mjs
 
+import fs from 'node:fs';
+import path from 'node:path';
 import {
-  BASE, BALANCE, HP, CHAPTERS, TIERS, BOSS_MODELS, bossModelSpec,
+  BASE, BALANCE, HP, CHAPTERS, TIERS, BOSS_MODELS, bossModelSpec, ASSETS,
   RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
   TRIALS, TRIAL_BY_ID, trialCanChallenge,
   CIRCUIT_AXES, STARS, STAR_BY_ID, starCost, starUnlocked, starBulkPlan, patternUpgradeCost,
@@ -16,10 +18,10 @@ import {
   softCap, bulkCost, maxAffordableCount,
   effectiveCritSpec, overkillCarryDamage, safeNum,
   createSave, normalizeSave, loadSaveFrom, fmt, mulberry32,
-} from '../src/config.js?v=20261203v13';
-import { buildMesh } from '../src/solid.js?v=20261203v13';
-import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261203v13';
-import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261203v13';
+} from '../src/config.js?v=20261204v14';
+import { buildMesh } from '../src/solid.js?v=20261204v14';
+import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261204v14';
+import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261204v14';
 
 let pass = 0;
 const fails = [];
@@ -46,8 +48,14 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261203v13', 'version: 캐시버스터 20261203v13');
-  eq(VERSION, '8.4.0', 'version: 버전 8.4.0');
+  eq(CACHE, '20261204v14', 'version: 캐시버스터 20261204v14');
+  eq(VERSION, '8.4.1', 'version: 버전 8.4.1');
+  const vfxKeys = Object.keys(ASSETS.vfx || {});
+  const vfxAlphaKeys = Object.keys(ASSETS.vfxAlpha || {});
+  eq(vfxKeys.length, 9, 'assets: 2D VFX Additive 텍스처 9종 등록');
+  eq(vfxAlphaKeys.length, 3, 'assets: 약점 alpha/ RGBA 컷아웃 3종 등록');
+  ok(vfxKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfx[k]))), 'assets: VFX 9종 파일 존재 확인');
+  ok(vfxAlphaKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfxAlpha[k]))), 'assets: VFX alpha 3종 파일 존재 확인');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 호환');
   ok(svgIcon('blade', 16).includes('<svg') && patternEmblemSvg('hourglass').includes('<svg'), 'icons: SVG 아이콘 & 패턴 엠블럼');
   ok(relicArtHtml(RELIC_BY_ID.zero_point_lens).includes('<svg'), 'icons: 신규 유물 SVG 아트워크 렌더');

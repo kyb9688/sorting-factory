@@ -15,7 +15,7 @@ export {
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261203v13';
+} from './data/balance.js?v=20261204v14';
 
 export {
   CIRCUIT_AXES, STARS, STAR_BY_ID, LEGACY_STAR_MAP, starUnlocked, starReqText, starCost, starBulkPlan,
@@ -24,14 +24,14 @@ export {
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261203v13';
+} from './data/upgrades.js?v=20261204v14';
 
 import {
   SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
-} from './data/balance.js?v=20261203v13';
+} from './data/balance.js?v=20261204v14';
 import {
   STARS, LEGACY_STAR_MAP, PATTERN_SPECS, PRESTIGE_TRAITS, LEGACY_PRESTIGE_MAP, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261203v13';
+} from './data/upgrades.js?v=20261204v14';
 
 export const rebirthCores = prestigeGain;
 
@@ -223,6 +223,22 @@ export const ASSETS = {
   ui: {
     bossBar: './assets/ui/hud_boss_bar_frame.png',
     panel: './assets/ui/panel_frame.png',
+  },
+  vfx: {
+    slashCyan: './assets/vfx/vfx_slash_cyan.png',
+    slashCrit: './assets/vfx/vfx_slash_crit_orange.png',
+    slashPierce: './assets/vfx/vfx_slash_pierce.png',
+    impactFlash: './assets/vfx/vfx_impact_flash.png',
+    shockwave: './assets/vfx/vfx_shockwave_ring.png',
+    sparks: './assets/vfx/vfx_sparks_additive.png',
+    wpReticle: './assets/vfx/vfx_weakpoint_reticle.png',
+    wpCrack: './assets/vfx/vfx_weakpoint_crack.png',
+    wpCore: './assets/vfx/vfx_weakpoint_core.png',
+  },
+  vfxAlpha: {
+    wpReticle: './assets/vfx/alpha/vfx_weakpoint_reticle.png',
+    wpCrack: './assets/vfx/alpha/vfx_weakpoint_crack.png',
+    wpCore: './assets/vfx/alpha/vfx_weakpoint_core.png',
   },
 };
 

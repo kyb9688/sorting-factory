@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v13';
-import { buildBoss3D } from './solid.js?v=20261203v13';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261204v14';
+import { buildBoss3D } from './solid.js?v=20261204v14';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -621,13 +621,18 @@ export class Renderer {
     this.wallRingGroup.visible = false;
     this.scene.add(this.wallRingGroup);
 
-    // 2D 5챕터 배경 크로스페이드 상태 (assets/bg/bg_01~05)
+    // 2D 5챕터 배경 크로스페이드 상태 (assets/bg/bg_01~05) + 2D VFX 텍스처 캐시 (assets/vfx/)
     this.bgTexLoader = new THREE.TextureLoader();
     this.bgTextures = {};
     this.bgCurUrl = '';
     this.bgPrevUrl = '';
     this.bgFade = 1;
     this.runeFx = [];
+    this.vfxTexCache = new Map();
+    this.vfxPlaneGeo = new THREE.PlaneGeometry(1, 1);
+    this.vfxQuadPool = [];
+    this.crackDecals = [];
+    this.preloadVfxTextures();
 
     // 4) 티어별 3D 배경 무대 프롭 (2D 배경 아레나를 가리지 않도록 숨김 유지)
     this.envRoot = new THREE.Group();
@@ -856,39 +861,76 @@ export class Renderer {
     this.sparkMesh.count = 0;
     this.scene.add(this.sparkMesh);
 
-    // 3) 3D 약점 인장 풀 (최대 5개)
+    // 3) 3D 표면 정렬 약점 마커 풀 (최대 5개 · vfx_weakpoint_reticle + vfx_weakpoint_core, 밝은 배경 alpha/ 자동 전환)
     this.sealPool = [];
-    const sealRingGeo = new THREE.TorusGeometry(0.18, 0.014, 8, 28);
-    const sealCoreGeo = new THREE.OctahedronGeometry(0.068, 0);
-    const sealRayGeo = new THREE.BoxGeometry(0.014, 0.34, 0.014);
     for (let i = 0; i < 5; i++) {
       const grp = new THREE.Group();
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#ffe29c'),
-        transparent: true,
-        opacity: 0.9,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const coreMat = new THREE.MeshBasicMaterial({
+      const reticleMat = new THREE.MeshBasicMaterial({
+        map: this.getVfxTex('wpReticle', false),
         color: new THREE.Color('#ffffff'),
         transparent: true,
         opacity: 0.95,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
       });
-      const ring = new THREE.Mesh(sealRingGeo, ringMat);
-      const core = new THREE.Mesh(sealCoreGeo, coreMat);
-      const starGrp = new THREE.Group();
-      for (let k = 0; k < 3; k++) {
-        const ray = new THREE.Mesh(sealRayGeo, ringMat);
-        ray.rotation.z = (k / 3) * Math.PI;
-        starGrp.add(ray);
-      }
-      grp.add(ring, core, starGrp);
+      const coreMat = new THREE.MeshBasicMaterial({
+        map: this.getVfxTex('wpCore', false),
+        color: new THREE.Color('#ffffff'),
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+      const reticle = new THREE.Mesh(this.vfxPlaneGeo, reticleMat);
+      reticle.scale.set(0.76, 0.76, 1);
+      reticle.position.z = 0.012;
+      reticle.renderOrder = 25;
+      const core = new THREE.Mesh(this.vfxPlaneGeo, coreMat);
+      core.scale.set(0.46, 0.46, 1);
+      core.position.z = 0.004;
+      core.renderOrder = 24;
+      grp.add(core, reticle);
       grp.visible = false;
       this.scene.add(grp);
-      this.sealPool.push({ grp, ring, core, starGrp, ringMat, coreMat });
+      this.sealPool.push({ grp, reticle, core, reticleMat, coreMat, brightMode: null });
+    }
+
+    // 3-B) 제로 GC 2D VFX 텍스처 평면 풀 (28장 재사용 · 참격/치명/관통/임팩트/충격파/스파크)
+    this.vfxGroup = new THREE.Group();
+    this.scene.add(this.vfxGroup);
+    for (let i = 0; i < 28; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.getVfxTex('impactFlash', false),
+        color: new THREE.Color('#ffffff'),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(this.vfxPlaneGeo, mat);
+      mesh.visible = false;
+      mesh.renderOrder = 20;
+      this.vfxGroup.add(mesh);
+      this.vfxQuadPool.push({
+        mesh, mat, active: false, life: 0, maxLife: 0.15,
+        sx0: 1, sy0: 1, sx1: 1, sy1: 1, rot0: 0, rotSpd: 0,
+        baseOpacity: 1, ease: 'out', age: 0,
+      });
     }
 
     // 4) 3D 위성 칼날 풀 (최대 9기)
@@ -961,9 +1003,7 @@ export class Renderer {
     this.beamGroup.visible = false;
     this.scene.add(this.beamGroup);
 
-    // 6) 일회성 3D VFX 컨테이너 (참격 궤적 · 충격파 링 · 번개 · 연기)
-    this.vfxGroup = new THREE.Group();
-    this.scene.add(this.vfxGroup);
+    // 6) 일회성 3D VFX 컨테이너 (vfxGroup은 상단 3-B에서 생성 완료)
     this.craterGroup = new THREE.Group();
     this.crackGroup = new THREE.Group();
   }
@@ -1498,6 +1538,12 @@ export class Renderer {
       cr.mat.dispose();
     }
     this.cracks3D = [];
+    // vfx_weakpoint_crack 표면 데칼 정리 (공유 vfxPlaneGeo는 dispose 금지!)
+    for (const dc of this.crackDecals) {
+      this.crackGroup.remove(dc.mesh);
+      dc.mat.dispose();
+    }
+    this.crackDecals = [];
   }
 
   clearVfxMeshes() {
@@ -1511,6 +1557,159 @@ export class Renderer {
     this.smokes = [];
     for (const fp of this.fallingPlates) this.scene.remove(fp.mesh);
     this.fallingPlates = [];
+    for (const q of this.vfxQuadPool) {
+      q.active = false;
+      q.life = 0;
+      q.mesh.visible = false;
+    }
+  }
+
+  // ─────────────────────────────────────────────── 2D VFX 텍스처 로더 & 제로 GC 평면 풀 (assets/vfx/)
+  getVfxTex(key, useAlpha = false) {
+    const cacheKey = `${useAlpha ? 'a:' : ''}${key}`;
+    if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
+    const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
+    if (!url) return null;
+    const t = this.bgTexLoader.load(`${url}?v=20261204v14`);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.ClampToEdgeWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    this.vfxTexCache.set(cacheKey, t);
+    return t;
+  }
+
+  preloadVfxTextures() {
+    if (!ASSETS || !ASSETS.vfx) return;
+    for (const key of Object.keys(ASSETS.vfx)) this.getVfxTex(key, false);
+    if (ASSETS.vfxAlpha) {
+      for (const key of Object.keys(ASSETS.vfxAlpha)) this.getVfxTex(key, true);
+    }
+  }
+
+  spawnVfxQuad(texKey, opts = {}) {
+    if (!this.vfxQuadPool.length) return null;
+    let slot = null;
+    for (let i = 0; i < this.vfxQuadPool.length; i++) {
+      if (!this.vfxQuadPool[i].active) { slot = this.vfxQuadPool[i]; break; }
+    }
+    if (!slot) {
+      // 가장 오래된 활성 슬롯 재사용
+      slot = this.vfxQuadPool.reduce((a, b) => (a.life < b.life ? a : b));
+    }
+    const tex = this.getVfxTex(texKey, !!opts.alpha);
+    if (!tex) return null;
+    slot.active = true;
+    slot.life = opts.life || 0.16;
+    slot.maxLife = slot.life;
+    slot.sx0 = opts.sx0 != null ? opts.sx0 : (opts.s0 != null ? opts.s0 : 1);
+    slot.sy0 = opts.sy0 != null ? opts.sy0 : (opts.s0 != null ? opts.s0 : 1);
+    slot.sx1 = opts.sx1 != null ? opts.sx1 : (opts.s1 != null ? opts.s1 : slot.sx0);
+    slot.sy1 = opts.sy1 != null ? opts.sy1 : (opts.s1 != null ? opts.s1 : slot.sy0);
+    slot.rot0 = opts.rot || 0;
+    slot.rotSpd = opts.rotSpd || 0;
+    slot.baseOpacity = opts.opacity != null ? opts.opacity : 1;
+    slot.ease = opts.ease || 'out';
+
+    slot.mat.map = tex;
+    slot.mat.color.set(opts.color || '#ffffff');
+    slot.mat.blending = opts.alpha ? THREE.NormalBlending : THREE.AdditiveBlending;
+    slot.mat.opacity = slot.baseOpacity;
+    slot.mat.needsUpdate = true;
+
+    slot.mesh.position.set(opts.x || 0, opts.y || 0, opts.z != null ? opts.z : 1.05);
+    slot.mesh.rotation.set(0, 0, slot.rot0);
+    slot.mesh.scale.set(slot.sx0, slot.sy0, 1);
+    slot.mesh.renderOrder = opts.renderOrder || 20;
+    slot.mesh.visible = true;
+    return slot;
+  }
+
+  /** 참격/관통 텍스처 궤적 스폰 (vfx_slash_cyan / vfx_slash_pierce) */
+  spawnSlashTex3D(x1, y1, x2, y2, kind = 'cyan', opts = {}) {
+    const p1 = this.screenToWorld(x1, y1, 1.08);
+    const p2 = this.screenToWorld(x2, y2, 1.08);
+    const mx = (p1.x + p2.x) * 0.5;
+    const my = (p1.y + p2.y) * 0.5;
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+
+    if (kind === 'pierce') {
+      const lenW = clamp(dist * 1.45, 3.6, 8.2) * (opts.scale || 1);
+      const hW = lenW * 0.44;
+      this.spawnVfxQuad('slashPierce', {
+        x: mx, y: my, z: 1.12,
+        sx0: lenW * 0.78, sy0: hW * 0.75,
+        sx1: lenW * 1.08, sy1: hW * 1.02,
+        rot: ang,
+        life: opts.life || 0.18,
+        color: opts.color || '#ffffff',
+        opacity: opts.opacity != null ? opts.opacity : 0.98,
+        renderOrder: 22,
+      });
+      return;
+    }
+
+    // vfx_slash_cyan: 텍스처 자체가 대각(-41°) 초승달 아크이므로 진행각에 +0.72rad 보정
+    const size = clamp(dist * 1.18, 2.3, 4.4) * (opts.scale || 1);
+    this.spawnVfxQuad('slashCyan', {
+      x: mx, y: my, z: 1.08,
+      sx0: size * 0.72, sy0: size * 0.72,
+      sx1: size * 1.04, sy1: size * 1.04,
+      rot: ang + 0.72,
+      life: opts.life || 0.16,
+      color: opts.color || '#ffffff',
+      opacity: opts.opacity != null ? opts.opacity : 0.95,
+      renderOrder: 21,
+    });
+  }
+
+  /** 타격 순간 십자 성광 플래시 (vfx_impact_flash: 90~120ms) */
+  spawnImpactFlash3D(sx, sy, scale = 1, color = '#ffffff') {
+    const wp = this.screenToWorld(sx, sy, 1.16);
+    const base = 1.65 * scale;
+    this.spawnVfxQuad('impactFlash', {
+      x: wp.x, y: wp.y, z: 1.16,
+      s0: base * 0.62, s1: base * 1.24,
+      rot: (Math.random() - 0.5) * 0.45,
+      life: 0.115,
+      color,
+      opacity: 0.98,
+      renderOrder: 24,
+    });
+  }
+
+  /** 치명타·약점 적중 X자 더블 슬래시 (vfx_slash_crit_orange: 1.18→0.96 수축, 160~210ms) */
+  spawnCritSlash3D(sx, sy, scale = 1, color = '#ffffff') {
+    const wp = this.screenToWorld(sx, sy, 1.14);
+    const base = 3.1 * scale;
+    this.spawnVfxQuad('slashCrit', {
+      x: wp.x, y: wp.y, z: 1.14,
+      s0: base * 1.18, s1: base * 0.95,
+      rot: (Math.random() - 0.5) * 0.35,
+      life: 0.19,
+      color,
+      opacity: 0.98,
+      renderOrder: 23,
+    });
+  }
+
+  /** 방사형 스파크 버스트 (vfx_sparks_additive: 220~320ms) */
+  spawnSparksBurst3D(sx, sy, scale = 1, color = '#ffffff') {
+    const wp = this.screenToWorld(sx, sy, 1.02);
+    const base = 1.9 * scale;
+    this.spawnVfxQuad('sparks', {
+      x: wp.x, y: wp.y, z: 1.02,
+      s0: base * 0.48, s1: base * 1.48,
+      rot: Math.random() * TAU,
+      rotSpd: (Math.random() - 0.5) * 0.8,
+      life: 0.26,
+      color,
+      opacity: 0.92,
+      renderOrder: 19,
+    });
   }
 
   // ─────────────────────────────────────────────── 게임 이벤트 → 3D 연출
@@ -1530,7 +1729,7 @@ export class Renderer {
         case 'break': this.addBreak(ev, game); break;
         case 'core': this.addCore(ev); break;
         case 'seal': break;
-        case 'sealHit': this.addSealHit(ev); break;
+        case 'sealHit': this.addSealHit(ev, game); break;
         case 'proc': this.addProc(ev); break;
         case 'starBuy': this.spawnRing3D(this.cx, this.cy - this.baseR * 0.65, 0.25, 1.35, 0.55, '#ffd98a', 0.035); break;
         default: break;
@@ -1545,11 +1744,13 @@ export class Renderer {
     this.chroma = Math.min(0.011, this.chroma + 0.0065);
     const tier = game.target ? game.target.tier : tierForRound(game.round);
     const c = this.bossContainer.position;
-    // #21: 연쇄 대상 관통 절단선 + 파편 폭발 + OVERKILL xN 팝업
+    // #21: 연쇄 대상 관통 절단선 + 임팩트 + 충격파 + 파편 폭발 + OVERKILL xN 팝업
     if (ev.x1 != null && ev.x2 != null) {
-      this.spawnSlashRibbon3D(ev.x1, ev.y1, ev.x2, ev.y2, 0.15, 0.36, '#00e5ff', false);
+      this.spawnSlashTex3D(ev.x1, ev.y1, ev.x2, ev.y2, 'pierce', { scale: 1.15, life: 0.21 });
     }
-    this.spawnRing3D(this.cx, this.cy, 0.2, 2.8, 0.38, '#ff6b00', 0.055);
+    this.spawnImpactFlash3D(this.cx, this.cy, 1.35);
+    this.spawnSparksBurst3D(this.cx, this.cy, 1.3);
+    this.spawnRing3D(this.cx, this.cy, 0.35, 3.0, 0.36, '#ff9c54', 0.055);
     for (let i = 0; i < 14; i++) this.spawnShard3D(c.x, c.y, c.z + 0.3, tier, 1.35);
     this.popups.push({
       x: this.cx, y: this.cy - this.baseR * 0.56,
@@ -1587,18 +1788,21 @@ export class Renderer {
     for (let i = 0; i < 16; i++) this.spawnShard3D(c.x, c.y, c.z + 0.35, tier, 1.5);
 
     const r = this.baseR * 1.65;
+    this.spawnImpactFlash3D(this.cx, this.cy, 1.55);
+    this.spawnSparksBurst3D(this.cx, this.cy, 1.5);
     if (id === 'triangle') {
-      this.spawnSlashRibbon3D(this.cx, this.cy - r * 0.9, this.cx + r * 0.9, this.cy + r * 0.75, 0.16, 0.42, '#7ceaff', false);
-      this.spawnSlashRibbon3D(this.cx + r * 0.9, this.cy + r * 0.75, this.cx - r * 0.9, this.cy + r * 0.75, 0.16, 0.42, '#ff6b00', false);
-      this.spawnSlashRibbon3D(this.cx - r * 0.9, this.cy + r * 0.75, this.cx, this.cy - r * 0.9, 0.16, 0.42, '#00e5ff', false);
+      this.spawnSlashTex3D(this.cx, this.cy - r * 0.9, this.cx + r * 0.9, this.cy + r * 0.75, 'pierce', { life: 0.22 });
+      this.spawnSlashTex3D(this.cx + r * 0.9, this.cy + r * 0.75, this.cx - r * 0.9, this.cy + r * 0.75, 'pierce', { life: 0.22, color: '#ffad66' });
+      this.spawnSlashTex3D(this.cx - r * 0.9, this.cy + r * 0.75, this.cx, this.cy - r * 0.9, 'pierce', { life: 0.22 });
       for (let k = 0; k < 3; k++) this.addChain(game);
     } else if (id === 'hourglass') {
-      this.spawnSlashRibbon3D(this.cx - r, this.cy - r * 0.85, this.cx + r, this.cy + r * 0.85, 0.19, 0.5, '#ff6b00', false);
-      this.spawnSlashRibbon3D(this.cx + r, this.cy - r * 0.85, this.cx - r, this.cy + r * 0.85, 0.19, 0.5, '#00e5ff', false);
+      this.spawnCritSlash3D(this.cx, this.cy, 1.45);
+      this.spawnSlashTex3D(this.cx - r, this.cy - r * 0.85, this.cx + r, this.cy + r * 0.85, 'pierce', { life: 0.24 });
       this.triggerSplit3D({ x1: this.cx - r, y1: this.cy - r * 0.85, x2: this.cx + r, y2: this.cy + r * 0.85 }, game);
     } else if (id === 'star') {
-      this.spawnSlashRibbon3D(this.cx - r * 1.1, this.cy + r * 0.35, this.cx + r * 1.1, this.cy - r * 0.35, 0.22, 0.56, '#ffb020', false);
-      this.spawnRing3D(this.cx, this.cy, 0.3, 4.4, 0.7, '#ffb020', 0.085);
+      this.spawnCritSlash3D(this.cx, this.cy, 1.65);
+      this.spawnSlashTex3D(this.cx - r * 1.1, this.cy + r * 0.35, this.cx + r * 1.1, this.cy - r * 0.35, 'pierce', { scale: 1.25, life: 0.26, color: '#ffe194' });
+      this.spawnRing3D(this.cx, this.cy, 0.35, 3.8, 0.42, '#ffb020', 0.085);
       this.triggerSplit3D({ x1: this.cx - r, y1: this.cy + r * 0.3, x2: this.cx + r, y2: this.cy - r * 0.3 }, game);
     }
   }
@@ -1629,24 +1833,27 @@ export class Renderer {
 
   addSlash(ev) {
     const len = Math.hypot(ev.x2 - ev.x1, ev.y2 - ev.y1);
-    if (len < 3) return;
-    this.spawnSlashRibbon3D(ev.x1, ev.y1, ev.x2, ev.y2, 0.04, 0.14, '#bfe9ff', true);
+    if (len < 12) return;
+    this.spawnSlashTex3D(ev.x1, ev.y1, ev.x2, ev.y2, 'cyan', { scale: 0.72, life: 0.12, opacity: 0.48 });
   }
 
   addCut(ev, game) {
     const iai = ev.kind === 'iai';
     if (ev.combo >= 5) this.comboPop = 1;
     if (iai) {
-      // 일섬: 화면을 대각선으로 가르는 눈부신 시안 외곽 + 골드-화이트 코어 이중 검기
+      // 일섬: vfx_slash_pierce 관통 빔 + vfx_slash_cyan 아크 + 임팩트 플래시 + 스파크 버스트
       const dx = ev.x2 - ev.x1, dy = ev.y2 - ev.y1;
       const ex1 = ev.x1 - dx * 0.25, ey1 = ev.y1 - dy * 0.25;
       const ex2 = ev.x2 + dx * 0.25, ey2 = ev.y2 + dy * 0.25;
-      this.spawnSlashRibbon3D(ex1, ey1, ex2, ey2, 0.16, 0.38, '#22f3ff', false);
-      this.spawnSlashRibbon3D(ex1, ey1, ex2, ey2, 0.055, 0.34, '#fff4cc', false);
+      this.spawnSlashTex3D(ex1, ey1, ex2, ey2, 'pierce', { scale: 1.05, life: 0.19 });
+      this.spawnSlashTex3D(ev.x1, ev.y1, ev.x2, ev.y2, 'cyan', { scale: 1.1, life: 0.17 });
+      this.spawnImpactFlash3D(ev.mx, ev.my, 1.15);
+      this.spawnSparksBurst3D(ev.mx, ev.my, 1.12);
     } else {
-      this.spawnSlashRibbon3D(ev.x1, ev.y1, ev.x2, ev.y2, 0.08, 0.22, '#4df7ff', false);
+      this.spawnSlashTex3D(ev.x1, ev.y1, ev.x2, ev.y2, 'cyan', { scale: 0.96, life: 0.16 });
+      this.spawnImpactFlash3D(ev.mx, ev.my, 0.85);
     }
-    this.spawnRing3D(ev.mx, ev.my, 0.22, iai ? 1.75 : 0.95, iai ? 0.38 : 0.24, iai ? '#22f3ff' : '#7ff7ff', iai ? 0.036 : 0.022);
+    this.spawnRing3D(ev.mx, ev.my, 0.28, iai ? 2.2 : 1.35, iai ? 0.34 : 0.24, '#ffffff', iai ? 0.036 : 0.022);
 
     if (iai) {
       this.shake = Math.min(2.2, this.shake + 0.58);
@@ -1702,9 +1909,19 @@ export class Renderer {
     const y = ev.y || this.cy;
     const wp = this.screenToWorld(x, y, 0.6);
 
-    // 3D 표면에 부착되는 균열 (보스 회전 추종)
+    // 3D 표면에 부착되는 균열 데칼 (vfx_weakpoint_crack · 보스 회전 추종)
     if (ev.weapon !== 'drill' || Math.random() < 0.38) {
-      this.addCrack3D(x, y, !!ev.crit || !!ev.heavy, tier);
+      this.addCrack3D(x, y, !!ev.crit || !!ev.heavy, tier, !!ev.seal, game);
+    }
+
+    // 2D VFX 텍스처 타격 연출 (vfx_impact_flash · vfx_slash_crit_orange · vfx_sparks_additive)
+    const heavy = ev.heavy || ev.crit;
+    this.spawnImpactFlash3D(x, y, ev.seal ? 1.4 : ev.crit ? 1.2 : heavy ? 1.0 : 0.78);
+    if (ev.crit || ev.seal) {
+      this.spawnCritSlash3D(x, y, ev.seal ? 1.18 : 0.96);
+      this.spawnSparksBurst3D(x, y, ev.seal ? 1.3 : 1.05);
+    } else if (!ev.proc) {
+      this.spawnSparksBurst3D(x, y, 0.8);
     }
 
     // 동적 임팩트 라이트 번쩍임
@@ -1712,7 +1929,6 @@ export class Renderer {
     this.impactLight.color.set(ev.crit ? '#ffe8b8' : tier.accent || '#ffcf8a');
     this.impactLight.intensity = ev.crit || ev.heavy ? 18 : 10;
 
-    const heavy = ev.heavy || ev.crit;
     const count = ev.proc ? 5 : ev.weapon === 'hammer' ? 24 : ev.weapon === 'drill' ? 6 : ev.weapon === 'orbital' ? 7 : 14;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * TAU;
@@ -1777,14 +1993,8 @@ export class Renderer {
     this.shakeDirY = clamp((y - this.cy) / Math.max(1, this.shape.ry), -1, 1);
   }
 
-  addCrack3D(sx, sy, heavy, tier) {
+  addCrack3D(sx, sy, heavy, tier, isWeak = false, game = null) {
     if (!this.boss3D || !this.boss3D.hitMesh) return;
-    if (this.cracks3D.length > 14) {
-      const old = this.cracks3D.shift();
-      this.crackGroup.remove(old.line);
-      old.geo.dispose();
-      old.mat.dispose();
-    }
     this.boss3D.group.updateMatrixWorld(true);
     this._ndc.set((sx / this.w) * 2 - 1, -(sy / this.h) * 2 + 1);
     this._raycaster.setFromCamera(this._ndc, this.camera);
@@ -1794,42 +2004,52 @@ export class Renderer {
     const invMat = new THREE.Matrix4().copy(this.boss3D.group.matrixWorld).invert();
     const hitPt = hits[0].point.clone().applyMatrix4(invMat);
     const nrm = hits[0].face ? hits[0].face.normal.clone().normalize() : hitPt.clone().normalize();
-    // 표면에 접하는 직교 기저 생성
-    const up = Math.abs(nrm.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
-    const tanA = new THREE.Vector3().crossVectors(up, nrm).normalize();
-    const tanB = new THREE.Vector3().crossVectors(nrm, tanA).normalize();
+    const posLocal = hitPt.clone().addScaledVector(nrm, 0.032);
 
-    const pts = [];
-    const branches = heavy ? 4 : 3;
-    const baseAng = Math.random() * TAU;
-    for (let b = 0; b < branches; b++) {
-      let a = baseAng + (b / branches) * TAU + (Math.random() - 0.5) * 0.6;
-      let cur = hitPt.clone().addScaledVector(nrm, 0.02);
-      const segs = heavy ? 4 : 3;
-      for (let s = 0; s < segs; s++) {
-        const next = cur.clone()
-          .addScaledVector(tanA, Math.cos(a) * (0.065 + Math.random() * 0.065))
-          .addScaledVector(tanB, Math.sin(a) * (0.065 + Math.random() * 0.065));
-        // 표면 곡률에 밀착되도록 보스 중심에서 약간만 당김
-        next.normalize().multiplyScalar(hitPt.length() + 0.022);
-        pts.push(cur.x, cur.y, cur.z, next.x, next.y, next.z);
-        cur = next;
-        a += (Math.random() - 0.5) * 0.7;
+    // 피격 누적에 따라 기존 근접 균열 데칼 불투명도를 +0.35씩 올려 최대 1.0 (최대 3중)
+    for (const dc of this.crackDecals) {
+      if (dc.pos.distanceTo(posLocal) < 0.26) {
+        dc.baseOpacity = Math.min(1.0, dc.baseOpacity + 0.35);
+        dc.life = Math.max(dc.life, isWeak ? 1.15 : 0.9);
+        dc.maxLife = dc.life;
+        dc.mesh.scale.setScalar(Math.min(1.05, dc.mesh.scale.x * 1.12));
+        return;
       }
     }
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const mat = new THREE.LineBasicMaterial({
-      color: new THREE.Color(tier.shape === 'sphere' ? '#b8f7ff' : '#ffcf86'),
+    if (this.crackDecals.length >= 8) {
+      const old = this.crackDecals.shift();
+      this.crackGroup.remove(old.mesh);
+      old.mat.dispose();
+    }
+
+    const ch = game && game.currentChapter ? game.currentChapter() : null;
+    const isBright = !!(ch && (ch.tone === 'bright' || ch.tone === 'frost'));
+    const tex = this.getVfxTex('wpCrack', isBright);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: new THREE.Color('#ffffff'),
       transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
+      opacity: isWeak ? 0.95 : heavy ? 0.72 : 0.45,
+      blending: isBright ? THREE.NormalBlending : THREE.AdditiveBlending,
       depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
-    const line = new THREE.LineSegments(geo, mat);
-    this.crackGroup.add(line);
-    this.cracks3D.push({ line, geo, mat, heat: 1.0, tier });
+    const mesh = new THREE.Mesh(this.vfxPlaneGeo, mat);
+    mesh.position.copy(posLocal);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm);
+    mesh.rotateZ(Math.random() * TAU);
+    const s = isWeak ? 0.88 : heavy ? 0.70 : 0.52;
+    mesh.scale.set(s, s, 1);
+    mesh.renderOrder = 18;
+    this.crackGroup.add(mesh);
+    const life = isWeak ? 1.2 : heavy ? 0.95 : 0.72;
+    this.crackDecals.push({ mesh, mat, pos: posLocal, baseOpacity: mat.opacity, life, maxLife: life });
   }
 
   addStage(ev, game) {
@@ -1892,8 +2112,10 @@ export class Renderer {
     this.shake = 2.4;
     this.zoom = Math.min(0.12, this.zoom + 0.07);
     this.chroma = Math.min(0.009, this.chroma + 0.008);
-    this.spawnRing3D(ev.x, ev.y, 0.35, 3.8, 0.85, '#ffe0a8', 0.075);
-    this.spawnRing3D(ev.x, ev.y, 0.2, 2.5, 0.58, tier.accent, 0.045);
+    this.spawnImpactFlash3D(ev.x, ev.y, 1.85);
+    this.spawnSparksBurst3D(ev.x, ev.y, 1.9);
+    this.spawnRing3D(ev.x, ev.y, 0.4, 3.6, 0.38, '#ffffff', 0.075);
+    this.spawnRing3D(ev.x, ev.y, 0.25, 2.5, 0.30, '#ffb066', 0.045);
 
     const c = this.screenToWorld(ev.x, ev.y, 0.3);
     for (let i = 0; i < 65; i++) this.spawnShard3D(c.x, c.y, c.z, tier, 1.85);
@@ -1937,12 +2159,26 @@ export class Renderer {
     }
   }
 
-  addSealHit(ev) {
-    this.spawnRing3D(ev.x, ev.y, 0.12, 1.45, 0.44, '#ffe8b0', 0.055);
-    const p = this.screenToWorld(ev.x, ev.y, 0.65);
+  addSealHit(ev, game) {
+    // README §4 약점 적중: vfx_slash_crit_orange + 코어 1.6배 번쩍 + 임팩트 + 충격파 + 스파크 + 균열 데칼
+    const p = this.screenToWorld(ev.x, ev.y, 1.15);
+    this.spawnCritSlash3D(ev.x, ev.y, 1.25);
+    this.spawnImpactFlash3D(ev.x, ev.y, 1.45);
+    this.spawnSparksBurst3D(ev.x, ev.y, 1.35);
+    this.spawnVfxQuad('wpCore', {
+      x: p.x, y: p.y, z: 1.18,
+      s0: 0.72, s1: 1.65,
+      life: 0.22,
+      color: '#ffffff',
+      opacity: 1.0,
+      renderOrder: 25,
+    });
+    this.spawnRing3D(ev.x, ev.y, 0.25, 2.1, 0.34, '#ffffff', 0.055);
+    const tier = game && game.target ? game.target.tier : tierForRound(1);
+    this.addCrack3D(ev.x, ev.y, true, tier, true, game);
     for (let i = 0; i < 24; i++) {
       const a = Math.random() * TAU, sp = 1.8 + Math.random() * 4.5;
-      this.spawnSpark3D(p.x, p.y, p.z, Math.cos(a) * sp, Math.sin(a) * sp + 1.0, 1.5 + Math.random() * 2.8, '#ffe7b0', 0.55);
+      this.spawnSpark3D(p.x, p.y, 0.65, Math.cos(a) * sp, Math.sin(a) * sp + 1.0, 1.5 + Math.random() * 2.8, '#ffe7b0', 0.55);
     }
     this.flash = Math.min(0.5, this.flash + 0.12);
     this.chroma = Math.min(0.018, this.chroma + 0.006);
@@ -2039,25 +2275,21 @@ export class Renderer {
     });
   }
 
-  spawnRing3D(sx, sy, r0, rMax, life, colorHex, tube = 0.04) {
-    if (this.rings.length > 26) {
-      const old = this.rings.shift();
-      this.vfxGroup.remove(old.mesh); old.geo.dispose(); old.mat.dispose();
-    }
-    const geo = new THREE.TorusGeometry(1, tube, 8, 36);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(colorHex || '#ffe0a6'),
-      transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
+  spawnRing3D(sx, sy, r0, rMax, life, colorHex) {
+    // 제로 GC 풀 기반 vfx_shockwave_ring 전개 (0.4 → 3.2 월드, 260~380ms)
+    const wp = this.screenToWorld(sx, sy, 0.92);
+    const dur = clamp(life || 0.32, 0.22, 0.45);
+    this.spawnVfxQuad('shockwave', {
+      x: wp.x, y: wp.y, z: wp.z,
+      s0: Math.max(0.35, r0 * 1.85),
+      s1: Math.max(1.1, rMax * 2.05),
+      rot: Math.random() * TAU,
+      rotSpd: 0.35,
+      life: dur,
+      color: colorHex || '#ffffff',
+      opacity: 0.92,
+      renderOrder: 19,
     });
-    const mesh = new THREE.Mesh(geo, mat);
-    const wp = this.screenToWorld(sx, sy, 0.75);
-    mesh.position.copy(wp);
-    mesh.scale.setScalar(r0);
-    this.vfxGroup.add(mesh);
-    this.rings.push({ mesh, geo, mat, r: r0, max: rMax, life, maxLife: life });
   }
 
   spawnSlashRibbon3D(x1, y1, x2, y2, width, life, colorHex, faint) {
@@ -2340,6 +2572,9 @@ export class Renderer {
     let used = 0;
     const canRay = !!(this.boss3D && this.boss3D.hitMesh && this.bossContainer.visible);
     if (canRay) this.boss3D.group.updateMatrixWorld(true);
+    // README §5-1: 1~2챕터 밝은 배경에서는 alpha/ RGBA + NormalBlending으로 대비 확보, 3~5챕터는 Additive 네온 글로우!
+    const ch = game.currentChapter ? game.currentChapter() : CHAPTERS[0];
+    const isBright = ch.tone === 'bright' || ch.tone === 'frost';
 
     for (let i = 0; i < seals.length && used < this.sealPool.length; i++) {
       const s = seals[i];
@@ -2347,9 +2582,20 @@ export class Renderer {
       const p = game.sealWorld(s);
       const poolItem = this.sealPool[used++];
       const life = clamp(1 - s.t / Math.max(0.01, s.life), 0, 1);
-      const pulse = 1 + Math.sin(this.t * 9 + s.id) * 0.13;
+      // 코어 0.9~1.4s 사인 맥동 (약 1.15s 주기)
+      const corePulse = 1 + Math.sin(this.t * 5.5 + s.id * 1.7) * 0.16;
 
-      let pos = this.screenToWorld(p.x, p.y, 0.95);
+      if (poolItem.brightMode !== isBright) {
+        poolItem.brightMode = isBright;
+        poolItem.reticleMat.map = this.getVfxTex('wpReticle', isBright);
+        poolItem.coreMat.map = this.getVfxTex('wpCore', isBright);
+        poolItem.reticleMat.blending = isBright ? THREE.NormalBlending : THREE.AdditiveBlending;
+        poolItem.coreMat.blending = isBright ? THREE.NormalBlending : THREE.AdditiveBlending;
+        poolItem.reticleMat.needsUpdate = true;
+        poolItem.coreMat.needsUpdate = true;
+      }
+
+      let pos = this.screenToWorld(p.x, p.y, 0.98);
       let normal = new THREE.Vector3(0, 0, 1);
       if (canRay) {
         this._ndc.set((p.x / this.w) * 2 - 1, -(p.y / this.h) * 2 + 1);
@@ -2360,18 +2606,19 @@ export class Renderer {
           if (hits[0].face) {
             normal.copy(hits[0].face.normal).transformDirection(this.boss3D.hitMesh.matrixWorld).normalize();
           }
-          pos.addScaledVector(normal, 0.06);
+          pos.addScaledVector(normal, 0.065);
         }
       }
 
       poolItem.grp.visible = true;
       poolItem.grp.position.copy(pos);
       poolItem.grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
-      poolItem.grp.scale.setScalar(pulse * (0.78 + life * 0.32));
-      poolItem.starGrp.rotation.z = this.t * 2.4 + s.id;
-      poolItem.ring.rotation.z = -this.t * 1.4;
-      poolItem.ringMat.opacity = 0.35 + life * 0.65;
-      poolItem.coreMat.opacity = 0.45 + life * 0.55;
+      poolItem.grp.scale.setScalar(0.84 + life * 0.24);
+      // vfx_weakpoint_reticle: Z축 시계 방향 0.15 rev/s 회전 (README §5)
+      poolItem.reticle.rotation.z = -this.t * (0.15 * TAU) + s.id;
+      poolItem.core.scale.setScalar(0.46 * corePulse);
+      poolItem.reticleMat.opacity = clamp(0.55 + life * 0.45, 0, 1);
+      poolItem.coreMat.opacity = clamp((0.62 + 0.34 * Math.sin(this.t * 5.5 + s.id)) * (0.45 + life * 0.55), 0, 1);
     }
     for (let i = used; i < this.sealPool.length; i++) {
       this.sealPool[i].grp.visible = false;
@@ -2632,10 +2879,42 @@ export class Renderer {
       sm.mat.opacity = clamp(sm.life / sm.max, 0, 1) * 0.24;
     }
 
-    // 8) 3D 표면 균열 냉각
+    // 8) 3D 표면 균열 냉각 + vfx_weakpoint_crack 표면 데칼 페이드
     for (const cr of this.cracks3D) {
       cr.heat = Math.max(0.24, cr.heat - dt * 0.55);
       cr.mat.opacity = 0.35 + cr.heat * 0.65;
+    }
+    for (let i = this.crackDecals.length - 1; i >= 0; i--) {
+      const dc = this.crackDecals[i];
+      dc.life -= dt;
+      if (dc.life <= 0) {
+        this.crackGroup.remove(dc.mesh);
+        dc.mat.dispose();
+        this.crackDecals.splice(i, 1);
+        continue;
+      }
+      const fade = dc.life < 0.6 ? clamp(dc.life / 0.6, 0, 1) : 1;
+      dc.mat.opacity = dc.baseOpacity * fade;
+    }
+
+    // 9) 제로 GC 2D VFX 텍스처 평면 풀 업데이트 (참격/치명/관통/임팩트/충격파/스파크)
+    for (let i = 0; i < this.vfxQuadPool.length; i++) {
+      const q = this.vfxQuadPool[i];
+      if (!q.active) continue;
+      q.life -= dt;
+      if (q.life <= 0) {
+        q.active = false;
+        q.mesh.visible = false;
+        continue;
+      }
+      const p = 1 - clamp(q.life / Math.max(0.001, q.maxLife), 0, 1);
+      const easeOut = 1 - Math.pow(1 - p, 2.2);
+      const sx = lerp(q.sx0, q.sx1, easeOut);
+      const sy = lerp(q.sy0, q.sy1, easeOut);
+      q.mesh.scale.set(sx, sy, 1);
+      if (q.rotSpd) q.mesh.rotation.z += q.rotSpd * dt;
+      const a = 1 - p;
+      q.mat.opacity = q.baseOpacity * a * (0.45 + 0.55 * a);
     }
 
     // 임팩트 라이트 감쇠
