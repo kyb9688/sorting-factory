@@ -14,8 +14,8 @@ import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 
-import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE } from './config.js?v=20261203v5';
-import { buildBoss3D } from './solid.js?v=20261203v5';
+import { tierForRound, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v6';
+import { buildBoss3D } from './solid.js?v=20261203v6';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -613,10 +613,51 @@ export class Renderer {
     this.wallRingGroup.visible = false;
     this.scene.add(this.wallRingGroup);
 
-    // 4) 티어별 3D 배경 무대 프롭
+    // 2D 5챕터 배경 크로스페이드 상태 (assets/bg/bg_01~05)
+    this.bgTexLoader = new THREE.TextureLoader();
+    this.bgTextures = {};
+    this.bgCurUrl = '';
+    this.bgPrevUrl = '';
+    this.bgFade = 1;
+    this.runeFx = [];
+
+    // 4) 티어별 3D 배경 무대 프롭 (2D 배경 아레나를 가리지 않도록 숨김 유지)
     this.envRoot = new THREE.Group();
+    this.envRoot.visible = false;
     this.scene.add(this.envRoot);
     this.envGroups = {};
+
+    // 5) 5챕터 2D 배경 풀스크린 평면 (카메라 뒤 z=-24에서 불투명 depthTest:true로 3D 보스 뒤에 확실히 배치!)
+    const bgGeo = new THREE.PlaneGeometry(1, 1);
+    this.bgMatA = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgMatB = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgPlaneA = new THREE.Mesh(bgGeo, this.bgMatA);
+    this.bgPlaneB = new THREE.Mesh(bgGeo, this.bgMatB);
+    this.bgPlaneA.position.set(0, 0, -24);
+    this.bgPlaneB.position.set(0, 0, -23.9);
+    this.bgPlaneA.renderOrder = -100;
+    this.bgPlaneB.renderOrder = -99;
+    this.bgPlaneB.visible = false;
+    this.scene.add(this.bgPlaneA, this.bgPlaneB);
+
+    // 6) 3D 보스 보호막 오라 (10R 특수 보스 / 4챕터 용광로 화염막)
+    this.shieldMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#4fd8ff'),
+      wireframe: true,
+      transparent: true,
+      opacity: 0.35,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.shieldMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1.24, 1), this.shieldMat);
+    this.shieldMesh.visible = false;
+    this.scene.add(this.shieldMesh);
+
+    // 기존 어두운 불투명 바닥은 숨기고 2D 배경 원형 아레나와 어우러지는 은은한 바닥 반사만 유지
+    this.floorMesh.visible = false;
+    this.gridMesh.visible = false;
+    this.spotCone.visible = false;
+    this.lampMesh.visible = false;
 
     // 1티어: 어두운 동굴 암석 기둥
     const rockEnv = new THREE.Group();
@@ -1324,24 +1365,89 @@ export class Renderer {
       switch (ev.type) {
         case 'slash': this.addSlash(ev); break;
         case 'cut': this.addCut(ev, game); break;
-        case 'slam': this.addSlam(ev, game); break;
+        case 'overkill': this.addOverkill(ev, game); break;
+        case 'runeSkill': this.addRuneSkill(ev, game); break;
+        case 'shieldBreak': this.addShieldBreak(ev); break;
+        case 'bossSkill': this.addBossSkill(ev); break;
+        case 'rebirth': this.addRebirthFx(); break;
+        case 'trialClear': this.addRebirthFx(); break;
         case 'hit': this.addHit(ev, game); break;
         case 'stage': this.addStage(ev, game); break;
         case 'break': this.addBreak(ev, game); break;
         case 'core': this.addCore(ev); break;
         case 'seal': break;
-        case 'phase': this.addPhase(ev, game); break;
         case 'sealHit': this.addSealHit(ev); break;
-        case 'sealMiss': this.addSealMiss(ev); break;
-        case 'fever': this.addFever(ev, game); break;
-        case 'chain': this.addChain(game); break;
         case 'proc': this.addProc(ev); break;
         case 'starBuy': this.spawnRing3D(this.cx, this.cy - this.baseR * 0.65, 0.25, 1.35, 0.55, '#ffd98a', 0.035); break;
-        case 'beamOn': this.beamOn = true; break;
-        case 'beamOff': this.beamOn = false; break;
         default: break;
       }
     }
+  }
+
+  addOverkill(ev, game) {
+    this.shake = Math.min(2.4, this.shake + 0.72);
+    this.flash = Math.min(0.45, this.flash + 0.16);
+    this.zoom = Math.min(0.11, this.zoom + 0.055);
+    this.chroma = Math.min(0.01, this.chroma + 0.006);
+    this.popups.push({
+      x: this.cx, y: this.cy - this.baseR * 0.52,
+      vx: 0, vy: -190, g: 380, life: 0.95, max: 0.95,
+      text: `오버킬 연쇄 ×${ev.chain}!`, crit: true, big: true, scale: 1.25,
+    });
+  }
+
+  addRuneSkill(ev, game) {
+    const id = ev.skillId;
+    const sk = RUNE_SKILL_BY_ID[id] || { color: '#4fd8ff', kr: '문양 스킬' };
+    this.shake = Math.min(2.8, this.shake + 1.35);
+    this.flash = Math.min(0.55, this.flash + 0.26);
+    this.zoom = Math.min(0.12, this.zoom + 0.07);
+    this.chroma = Math.min(0.012, this.chroma + 0.0085);
+    this.runeFx.push({ skillId: id, color: sk.color, life: 0.75, max: 0.75, pts: ev.pts || [] });
+
+    this.spawnRing3D(this.cx, this.cy, 0.25, 3.6, 0.62, sk.color, 0.07);
+    this.spawnRing3D(this.cx, this.cy, 0.15, 2.4, 0.45, '#ffd166', 0.045);
+
+    const c = this.bossContainer.position;
+    const tier = game.target ? game.target.tier : tierForRound(game.round);
+    for (let i = 0; i < 42; i++) {
+      const a = Math.random() * TAU, sp = 2.6 + Math.random() * 8.5;
+      this.spawnSpark3D(c.x, c.y, c.z + 0.4, Math.cos(a) * sp, Math.sin(a) * sp, 1.5 + Math.random() * 4, i % 2 ? sk.color : '#ffd166', 0.58);
+    }
+    for (let i = 0; i < 16; i++) this.spawnShard3D(c.x, c.y, c.z + 0.35, tier, 1.5);
+
+    if (id === 'cross') {
+      const r = this.baseR * 1.65;
+      this.spawnSlashRibbon3D(this.cx - r, this.cy - r * 0.8, this.cx + r, this.cy + r * 0.8, 0.18, 0.48, '#ffd166', false);
+      this.spawnSlashRibbon3D(this.cx + r, this.cy - r * 0.8, this.cx - r, this.cy + r * 0.8, 0.18, 0.48, '#4fd8ff', false);
+      this.triggerSplit3D({ x1: this.cx - r, y1: this.cy - r * 0.8, x2: this.cx + r, y2: this.cy + r * 0.8 }, game);
+    } else if (id === 'lightning') {
+      for (let k = 0; k < 5; k++) this.addChain(game);
+    }
+  }
+
+  addShieldBreak(ev) {
+    this.spawnRing3D(ev.x || this.cx, ev.y || this.cy, 0.3, 2.8, 0.5, '#7ef3ff', 0.06);
+    this.shake = Math.min(2.2, this.shake + 0.7);
+    this.popups.push({
+      x: this.cx, y: this.cy - this.baseR * 0.35,
+      vx: 0, vy: -180, g: 360, life: 0.9, max: 0.9,
+      text: '보호막 붕괴!', core: true, scale: 1.25,
+    });
+  }
+
+  addBossSkill(ev) {
+    this.spawnRing3D(this.cx, this.cy, 0.2, 2.4, 0.52, '#ff6e5c', 0.055);
+    this.shake = Math.min(2.0, this.shake + 0.5);
+  }
+
+  addRebirthFx() {
+    this.flash = 0.85;
+    this.shake = 2.4;
+    this.chroma = 0.014;
+    this.zoom = 0.12;
+    this.spawnRing3D(this.cx, this.cy, 0.2, 4.6, 0.9, '#c9a227', 0.09);
+    this.spawnRing3D(this.cx, this.cy, 0.15, 3.8, 0.75, '#4fd8ff', 0.07);
   }
 
   addSlash(ev) {
@@ -1449,18 +1555,19 @@ export class Renderer {
     // 충격파 링
     this.spawnRing3D(x, y, heavy ? 0.18 : 0.1, heavy ? 1.45 : 0.82, heavy ? 0.38 : 0.24, heavy ? '#ffd898' : tier.accent, heavy ? 0.048 : 0.025);
 
-    // 피해 숫자 (보스 최대 체력 비율 정규화 — v4 100% 계승)
+    // 피해 숫자 (약점/오버킬/외곽 스침 명확히 구분)
     const maxHp = t.maxHp || 1000;
     const minPop = maxHp * BASE.popupMinFrac;
-    if (this.popups.length < 22 && (ev.dmg >= minPop || ev.crit || ev.heavy)) {
-      const scale = popupScale(ev.dmg, maxHp);
+    if (this.popups.length < 24 && (ev.dmg >= minPop || ev.crit || ev.heavy || ev.seal || ev.edge || ev.overkill)) {
+      const scale = ev.edge ? 0.72 : popupScale(ev.dmg, maxHp);
+      const prefix = ev.overkill ? `연쇄×${(ev.chain || 1) + 1} ` : ev.seal ? '약점! ' : ev.edge ? '스침 ' : ev.crit ? '치명 ' : '';
       this.popups.push({
-        x: x + (Math.random() - 0.5) * 30, y: y - 10,
-        vx: (Math.random() - 0.5) * 165, vy: -325 - Math.random() * 130,
-        g: 980, life: 0.85, max: 0.85,
-        text: (ev.crit ? '치명 ' : '') + fmt(ev.dmg) + (ev.crit ? '!' : ''),
-        crit: !!ev.crit && scale > 1.02, big: !!ev.heavy && scale > 1.02, seal: !!ev.seal,
-        scale: scale * (ev.crit ? 1.06 : 1),
+        x: x + (Math.random() - 0.5) * 32, y: y - 12,
+        vx: (Math.random() - 0.5) * 160, vy: (ev.edge ? -210 : -330) - Math.random() * 120,
+        g: 980, life: ev.edge ? 0.6 : 0.86, max: ev.edge ? 0.6 : 0.86,
+        text: prefix + fmt(ev.dmg) + (ev.crit || ev.seal ? '!' : ''),
+        crit: !!ev.crit && !ev.edge, big: !!ev.heavy && !ev.edge, seal: !!ev.seal, edge: !!ev.edge,
+        scale: scale * (ev.crit ? 1.08 : 1),
       });
     }
     if (ev.gold > 0.6) {
@@ -2308,94 +2415,225 @@ export class Renderer {
     this.chroma = Math.max(0, this.chroma - dt * 0.055);
     this.flash = Math.max(0, this.flash - dt * 2.8);
 
-    // 타이틀 키 아트 노출 상향 (백화 없이 선명한 대비 유지)
-    const targetExp = title ? 1.18 : (game.feverOn ? 1.06 : 1.0);
+    // 5챕터 2D 배경 크로스페이드 갱신 (assets/bg/bg_01~05)
+    const ch = game.currentChapter ? game.currentChapter() : CHAPTERS[0];
+    this.syncChapterBg(ch, dt);
+
+    // 3D 보스 보호막 오라 갱신
+    if (this.shieldMesh) {
+      const hasShield = !!(game.target && !game.target.broken && game.target.shield > 0 && !title);
+      this.shieldMesh.visible = hasShield;
+      if (hasShield) {
+        this.shieldMesh.position.copy(this.bossContainer.position);
+        const s = Math.max(this.bossContainer.scale.x, this.bossContainer.scale.y) * 1.15;
+        this.shieldMesh.scale.setScalar(s);
+        this.shieldMesh.rotation.y = this.t * 0.55;
+        this.shieldMesh.rotation.x = this.t * 0.3;
+        this.shieldMat.color.set(ch.tone === 'forge' ? '#ff7c3a' : '#4fd8ff');
+        this.shieldMat.opacity = 0.24 + 0.14 * Math.sin(this.t * 5);
+      }
+    }
+
+    // 챕터 밝기에 맞춘 노출/블룸/비네트 자동 보정 (초반 밝은 연구소 백화 방지!)
+    const isBright = ch.tone === 'bright' || ch.tone === 'frost';
+    const targetExp = title ? 1.08 : isBright ? 0.96 : 1.04;
     this.gl.toneMappingExposure = lerp(this.gl.toneMappingExposure, targetExp, Math.min(1, dt * 6));
+    this.bloomPass.threshold = isBright ? 1.08 : 0.92;
+    this.bloomPass.strength = isBright ? 0.16 : 0.28;
 
-    // 블룸 강도 (R51 공허·R20 격노 백화 방지)
-    const phaseBoost = game.target && game.target.wall ? (game.target.phase || 0) * 0.04 : 0;
-    this.bloomPass.strength = 0.26 + (game.feverOn ? 0.12 : 0) + phaseBoost;
-
-    // PostFX 셰이더 유니폼
-    const feverChroma = game.feverOn ? 0.0018 * calm : 0;
-    this.fxPass.uniforms.uChroma.value = (this.chroma * calm) + feverChroma;
+    this.fxPass.uniforms.uChroma.value = this.chroma * calm;
     this.fxPass.uniforms.uFlash.value = this.flash * calm;
-    this.fxPass.uniforms.uFever.value = (this.feverFx > 0 || game.feverOn) ? calm : 0;
+    this.fxPass.uniforms.uFever.value = game.freezeT > 0 ? 0 : 0;
+    this.fxPass.uniforms.uVignette.value = isBright ? 0.28 : 0.52;
     this.fxPass.uniforms.uTime.value = this.t;
+
+    // 2D 문양 폭발 잔상 수명 감소
+    for (let i = this.runeFx.length - 1; i >= 0; i--) {
+      this.runeFx[i].life -= dt;
+      if (this.runeFx[i].life <= 0) this.runeFx.splice(i, 1);
+    }
   }
 
-  // ─────────────────────────────────────────────── 선명한 2D 오버레이 (체력바 · 피해 숫자 · 힌트 · 조준선)
+  getBgTexture(url) {
+    if (!url) return null;
+    if (!this.bgTextures[url]) {
+      const tex = this.bgTexLoader.load(url);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.bgTextures[url] = tex;
+    }
+    return this.bgTextures[url];
+  }
+
+  syncChapterBg(ch, dt) {
+    if (!this.bgPlaneA || !ch || !ch.bg) return;
+    if (this.bgCurUrl !== ch.bg) {
+      if (this.bgCurUrl) {
+        this.bgPrevUrl = this.bgCurUrl;
+        this.bgMatA.map = this.getBgTexture(this.bgPrevUrl);
+        this.bgMatA.needsUpdate = true;
+        this.bgMatB.map = this.getBgTexture(ch.bg);
+        this.bgMatB.needsUpdate = true;
+        this.bgPlaneB.visible = true;
+        this.bgFade = 0;
+      } else {
+        this.bgMatA.map = this.getBgTexture(ch.bg);
+        this.bgMatA.needsUpdate = true;
+        this.bgPlaneB.visible = false;
+        this.bgFade = 1;
+      }
+      this.bgCurUrl = ch.bg;
+    }
+    if (this.bgFade < 1) {
+      this.bgFade = Math.min(1, this.bgFade + dt * 1.4);
+      this.bgMatB.opacity = this.bgFade;
+      if (this.bgFade >= 1) {
+        this.bgMatA.map = this.bgMatB.map;
+        this.bgMatA.needsUpdate = true;
+        this.bgMatB.opacity = 0;
+        this.bgPlaneB.visible = false;
+      }
+    }
+    // z=-24 에서 화면을 cover 비율로 빈틈없이 채움 (16:9 1672x941 원본 유지)
+    const dist = this.baseCamZ - (-24);
+    const visH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.fov * 0.5));
+    const visW = visH * (this.w / Math.max(1, this.h));
+    const imgAspect = 1672 / 941;
+    let pw = visW, ph = visH;
+    if (visW / visH > imgAspect) ph = visW / imgAspect;
+    else pw = visH * imgAspect;
+    this.bgPlaneA.scale.set(pw * 1.04, ph * 1.04, 1);
+    this.bgPlaneB.scale.set(pw * 1.04, ph * 1.04, 1);
+  }
+
+  // ─────────────────────────────────────────────── 선명한 2D 오버레이 (문양 드래그 · 빙결 · 피해 숫자 · 조준선)
   drawOverlay2D(game, tier) {
     const c = this.fxCtx;
     if (!c) return;
     c.setTransform(this.fxDpr, 0, 0, this.fxDpr, 0, 0);
     c.clearRect(0, 0, this.w, this.h);
 
-    if (game.target && !game.target.broken && (game.mode === 'run' || game.mode === 'break')) {
-      this.drawIntegrity(c, game, tier);
-    }
+    if (game.freezeT > 0) this.drawFreezeOverlay(c, game);
+    this.drawRuneExplosions(c);
+    if (game.mode === 'run') this.drawGestureOverlay(c, game);
     this.drawHints(c, game);
     this.drawPopups(c);
     if (game.mode === 'run') this.drawCursor(c, game);
   }
 
-  drawIntegrity(c, game, tier) {
-    // 상단 중앙: 레퍼런스 20칸 분할 시안 체력바 + 우측 % + 하단 HP 수치 (보스명 .hud-boss-head 바로 아래)
-    const frac = clamp(game.hpFrac, 0, 1);
-    const w = Math.min(this.w * 0.44, 600);
-    const h = 18;
-    const y = 56;
-    const x0 = this.cx - w / 2;
-    const isRage = !!(game.target && game.target.wall && game.target.phase > 0);
-    const fillCol = isRage ? '#ffd166' : '#22f3ff';
-
+  drawFreezeOverlay(c, game) {
+    const a = clamp(game.freezeT / 2.2, 0, 1);
     c.save();
-    // 1px 직각 외곽 프레임
-    c.fillStyle = 'rgba(7, 12, 22, 0.85)';
-    c.fillRect(x0, y, w, h);
-    c.strokeStyle = isRage ? 'rgba(255, 209, 102, 0.65)' : 'rgba(77, 247, 255, 0.45)';
-    c.lineWidth = 1;
-    c.strokeRect(x0 + 0.5, y + 0.5, w - 1, h - 1);
+    const g = c.createRadialGradient(this.cx, this.cy, this.baseR * 0.9, this.cx, this.cy, Math.max(this.w, this.h) * 0.65);
+    g.addColorStop(0, 'rgba(79, 216, 255, 0)');
+    g.addColorStop(1, `rgba(79, 216, 255, ${(0.28 * a).toFixed(3)})`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, this.w, this.h);
+    c.restore();
+  }
 
-    // 20칸 분할 블록 게이지
-    const segs = 20;
-    const pad = 3;
-    const gap = 2;
-    const innerW = w - pad * 2;
-    const segW = (innerW - gap * (segs - 1)) / segs;
-    const filledExact = frac * segs;
-    for (let i = 0; i < segs; i++) {
-      const sx = x0 + pad + i * (segW + gap);
-      const sy = y + pad;
-      const sh = h - pad * 2;
-      const segFill = clamp(filledExact - i, 0, 1);
-      if (segFill > 0.01) {
-        c.fillStyle = fillCol;
-        c.globalAlpha = 0.92;
-        c.fillRect(sx, sy, segW * segFill, sh);
-        c.fillStyle = 'rgba(255,255,255,0.35)';
-        c.fillRect(sx, sy, segW * segFill, 2);
-        c.globalAlpha = 1;
-      } else {
-        c.fillStyle = 'rgba(77, 247, 255, 0.06)';
-        c.fillRect(sx, sy, segW, sh);
+  drawRuneExplosions(c) {
+    for (const fx of this.runeFx) {
+      const a = clamp(fx.life / fx.max, 0, 1);
+      const R = this.baseR * (1.2 + (1 - a) * 0.9);
+      c.save();
+      c.globalAlpha = a * 0.9;
+      c.strokeStyle = fx.color || '#4fd8ff';
+      c.shadowColor = fx.color || '#4fd8ff';
+      c.shadowBlur = 24;
+      c.lineWidth = 4 + a * 4;
+      if (fx.skillId === 'star') {
+        this.traceStar(c, this.cx, this.cy, R);
+        c.stroke();
+      } else if (fx.skillId === 'cross') {
+        c.beginPath();
+        c.moveTo(this.cx - R, this.cy - R * 0.75); c.lineTo(this.cx + R, this.cy + R * 0.75);
+        c.moveTo(this.cx + R, this.cy - R * 0.75); c.lineTo(this.cx - R, this.cy + R * 0.75);
+        c.stroke();
+      } else if (fx.skillId === 'circle') {
+        c.beginPath();
+        c.arc(this.cx, this.cy, R * 0.85, 0, TAU);
+        c.stroke();
+      } else if (fx.skillId === 'lightning') {
+        c.beginPath();
+        c.moveTo(this.cx + R * 0.25, this.cy - R);
+        c.lineTo(this.cx - R * 0.35, this.cy - R * 0.05);
+        c.lineTo(this.cx + R * 0.2, this.cy + R * 0.05);
+        c.lineTo(this.cx - R * 0.3, this.cy + R);
+        c.stroke();
       }
+      c.restore();
+    }
+  }
+
+  traceStar(c, cx, cy, R) {
+    const order = [0, 2, 4, 1, 3, 0];
+    c.beginPath();
+    order.forEach((idx, i) => {
+      const a = -Math.PI / 2 + (idx / 5) * TAU;
+      const x = cx + Math.cos(a) * R;
+      const y = cy + Math.sin(a) * R;
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    });
+  }
+
+  drawGestureOverlay(c, game) {
+    const armed = game.armedSkill;
+    if (armed) {
+      const sk = RUNE_SKILL_BY_ID[armed];
+      const R = this.baseR * 0.95;
+      c.save();
+      // 어두운 포커스 스텐실 가이드
+      c.strokeStyle = 'rgba(255, 219, 128, 0.55)';
+      c.setLineDash([10, 8]);
+      c.lineWidth = 3;
+      if (armed === 'star') {
+        this.traceStar(c, this.cx, this.cy, R);
+        c.stroke();
+      } else if (armed === 'lightning') {
+        c.beginPath();
+        c.moveTo(this.cx + R * 0.28, this.cy - R * 0.9);
+        c.lineTo(this.cx - R * 0.34, this.cy - R * 0.05);
+        c.lineTo(this.cx + R * 0.24, this.cy + R * 0.05);
+        c.lineTo(this.cx - R * 0.28, this.cy + R * 0.9);
+        c.stroke();
+      } else if (armed === 'cross') {
+        c.beginPath();
+        c.moveTo(this.cx - R * 0.85, this.cy - R * 0.72); c.lineTo(this.cx + R * 0.85, this.cy + R * 0.72);
+        c.moveTo(this.cx + R * 0.85, this.cy - R * 0.72); c.lineTo(this.cx - R * 0.85, this.cy + R * 0.72);
+        c.stroke();
+      } else if (armed === 'circle') {
+        c.beginPath();
+        c.arc(this.cx, this.cy, R * 0.88, 0, TAU);
+        c.stroke();
+      }
+      c.setLineDash([]);
+      c.font = '700 18px "IBM Plex Sans KR", sans-serif';
+      c.fillStyle = '#ffe9ad';
+      c.textAlign = 'center';
+      c.shadowColor = 'rgba(0,0,0,0.95)';
+      c.shadowBlur = 10;
+      c.fillText(`${sk ? sk.kr : ''} 대기 중 — 마우스를 드래그해 ${sk ? sk.shapeKr : '문양을 그리세요'} (우클릭 취소)`, this.cx, this.cy - R - 24);
+      c.restore();
     }
 
-    // 우측 % 수치
-    c.font = '700 16px "Space Grotesk", "IBM Plex Sans KR", sans-serif';
-    c.textAlign = 'left';
-    c.textBaseline = 'middle';
-    c.fillStyle = isRage ? '#ffd166' : '#7ff7ff';
-    c.fillText(`${(frac * 100).toFixed(1)}%`, x0 + w + 12, y + h * 0.5);
-
-    // 하단 중앙 체력 수치
-    c.font = '600 13px "Space Grotesk", "IBM Plex Sans KR", sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'top';
-    c.fillStyle = 'rgba(154, 178, 201, 0.88)';
-    c.fillText(`${fmt(game.target.hp)} / ${fmt(game.target.maxHp)}`, this.cx, y + h + 6);
-    c.restore();
+    // 드래그 중인 검기 문양 잔상
+    const pts = game.gesturePts || [];
+    if (pts.length >= 2) {
+      c.save();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(79, 216, 255, 0.85)';
+      c.shadowColor = '#4fd8ff';
+      c.shadowBlur = 18;
+      c.lineWidth = 10;
+      c.beginPath();
+      pts.forEach((pt, i) => { if (i === 0) c.moveTo(pt.x, pt.y); else c.lineTo(pt.x, pt.y); });
+      c.stroke();
+      c.strokeStyle = '#fff8dc';
+      c.lineWidth = 3.5;
+      c.stroke();
+      c.restore();
+    }
   }
 
   drawHints(c, game) {
@@ -2440,7 +2678,7 @@ export class Renderer {
       const size = (p.core ? 32 : p.crit ? 38 : p.big ? 30 : p.gold ? 18 : 23) * (p.scale || 1) * punch;
       c.globalAlpha = Math.min(1, a * 1.85);
       c.font = `700 ${size.toFixed(1)}px "Chakra Petch", "IBM Plex Sans KR", sans-serif`;
-      const col = p.core ? '#7ff7ff' : p.gold ? '#ffd166' : p.crit ? '#ffe17a' : p.seal ? '#22f3ff' : '#f4f9ff';
+      const col = p.core ? '#7ff7ff' : p.gold ? '#ffd166' : p.edge ? '#8aa2bc' : p.crit ? '#ffe17a' : p.seal ? '#4fd8ff' : '#f4f9ff';
       c.lineJoin = 'miter';
       c.miterLimit = 2;
       c.shadowColor = p.crit ? 'rgba(255, 209, 102, 0.85)' : p.seal ? 'rgba(34, 243, 255, 0.75)' : 'rgba(0,0,0,0.95)';
@@ -2459,53 +2697,47 @@ export class Renderer {
     const p = game.pointer || { x: 0, y: 0 };
     if (!p.x && !p.y) return;
     c.save();
-    if (game.weapon === 'hammer') {
-      // 2번 검류: 연속 찌르기 — 예리한 시안-골드 마름모 찌르기 조준선
-      c.strokeStyle = 'rgba(34, 243, 255, 0.92)';
-      c.lineWidth = 1.8;
+    if (game.armedSkill) {
+      // 문양 스킬 그리기 펜 커서 (골드-시안 글로우)
+      c.strokeStyle = '#ffd166';
+      c.lineWidth = 2.2;
+      c.beginPath(); c.arc(p.x, p.y, 12, 0, TAU); c.stroke();
+      c.fillStyle = '#4fd8ff';
+      c.beginPath(); c.arc(p.x, p.y, 4, 0, TAU); c.fill();
+      c.restore();
+      return;
+    }
+
+    // 참격 내부 쿨타임 원형 게이지 (1.0초 → 강화로 단축)
+    const cd = game.slashCd || 0;
+    const cdMax = Math.max(0.05, game.slashCdLast || BASE.slashCd);
+    const ready = cd <= 0.001;
+    if (!ready) {
+      const frac = 1 - clamp(cd / cdMax, 0, 1);
+      c.strokeStyle = 'rgba(10, 15, 30, 0.65)';
+      c.lineWidth = 3.2;
+      c.beginPath(); c.arc(p.x, p.y, 20, 0, TAU); c.stroke();
+      c.strokeStyle = '#c9a227';
+      c.lineWidth = 3.2;
+      c.beginPath(); c.arc(p.x, p.y, 20, -Math.PI / 2, -Math.PI / 2 + frac * TAU); c.stroke();
+    }
+
+    // 참격 단일화 시안-골드 크로스 조준선
+    c.strokeStyle = ready ? '#4fd8ff' : 'rgba(160, 195, 220, 0.55)';
+    c.lineWidth = ready ? 2.0 : 1.3;
+    c.beginPath();
+    c.moveTo(p.x - 14, p.y); c.lineTo(p.x + 14, p.y);
+    c.moveTo(p.x, p.y - 14); c.lineTo(p.x, p.y + 14);
+    c.stroke();
+    c.fillStyle = ready ? '#ffffff' : 'rgba(255,255,255,0.5)';
+    c.beginPath(); c.arc(p.x, p.y, 2.6, 0, TAU); c.fill();
+    if (game.stroke && game.stroke.len > 20) {
+      c.strokeStyle = 'rgba(255, 209, 102, 0.62)';
+      c.lineWidth = 1.6;
       c.beginPath();
-      c.moveTo(p.x, p.y - 16); c.lineTo(p.x + 16, p.y);
-      c.lineTo(p.x, p.y + 16); c.lineTo(p.x - 16, p.y);
-      c.closePath();
+      c.moveTo(game.stroke.x1, game.stroke.y1);
+      c.lineTo(game.stroke.x2, game.stroke.y2);
       c.stroke();
-      c.strokeStyle = 'rgba(255, 209, 102, 0.85)';
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.moveTo(p.x - 8, p.y); c.lineTo(p.x + 8, p.y);
-      c.moveTo(p.x, p.y - 8); c.lineTo(p.x, p.y + 8);
-      c.stroke();
-    } else if (game.weapon === 'drill') {
-      // 3번 검류: 차원 관통검 — 시안→골드 수렴 검기 조준선
-      const heat = clamp((game.heat || 0) / 2, 0, 1);
-      c.strokeStyle = heat > 0.5 ? 'rgba(255, 209, 102, 0.95)' : 'rgba(34, 243, 255, 0.95)';
-      c.lineWidth = 1.9;
-      c.beginPath(); c.arc(p.x, p.y, 7 + (1 - heat) * 10, 0, TAU); c.stroke();
-      c.strokeStyle = `rgba(255, 244, 208, ${0.6 + heat * 0.38})`;
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * TAU + this.t * 2.6;
-        c.beginPath();
-        c.moveTo(p.x + Math.cos(a) * 13, p.y + Math.sin(a) * 13);
-        c.lineTo(p.x + Math.cos(a) * 23, p.y + Math.sin(a) * 23);
-        c.stroke();
-      }
-    } else {
-      // 1번 검류: 발도 참격 — 날카로운 시안 크로스 + 스와이프 궤적
-      c.strokeStyle = 'rgba(34, 243, 255, 0.95)';
-      c.lineWidth = 1.7;
-      c.beginPath();
-      c.moveTo(p.x - 14, p.y); c.lineTo(p.x + 14, p.y);
-      c.moveTo(p.x, p.y - 14); c.lineTo(p.x, p.y + 14);
-      c.stroke();
-      c.fillStyle = '#ffffff';
-      c.beginPath(); c.arc(p.x, p.y, 2.5, 0, TAU); c.fill();
-      if (game.stroke && game.stroke.len > 20) {
-        c.strokeStyle = 'rgba(255, 209, 102, 0.55)';
-        c.lineWidth = 1.5;
-        c.beginPath();
-        c.moveTo(game.stroke.x1, game.stroke.y1);
-        c.lineTo(game.stroke.x2, game.stroke.y2);
-        c.stroke();
-      }
     }
     c.restore();
   }

@@ -8,7 +8,7 @@ const root = path.resolve(desktop, '..');
 const out = path.join(desktop, 'app');
 
 const files = ['index.html', 'styles.css'];
-const dirs = ['src', 'vendor'];
+const dirs = ['src', 'vendor', 'assets'];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });

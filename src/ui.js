@@ -1,19 +1,21 @@
-// MONOLITH BREAKER — DOM UI (v5 · 이슈 #1 전면 개편)
-// · 기본 강화: 별자리 폐기 → 3단계 직관적 스킬트리/그리드 (언제든 구매 가능, 잠김 툴팁, 가능 하이라이트)
-// · 신규 [스킬] 탭: 로스트아크 트라이포트 방식 (검류 4종 × 3티어 × 2~3특성 선택)
-// · 유물 탭: 최상단 장착란 + 슬롯 확장 + 3택 뽑기 드래프트 + 점진적 가격
-// · 결산 화면: 정확히 6가지 핵심 요소(도달 R / 최고 R / 누적 피해 / 번 골드 / 강화탭 / 다시 도전)
-// · 환생 탭: 수동 전략 환생(골드/강화/라운드 리셋 → 대량 코어 + 영구 배율 +15%)
+// MONOLITH BREAKER — RPG 2D 에셋 통합 UI (v6 · 이슈 #2 2차 전면 개편)
+// · 상단 통합 체력바+타이머 프레임(hud_boss_bar_frame.png) + 배경 특수효과 배지
+// · 하단 드래그 문양 스킬 4종(skill_star/lightning/cross/circle.png) + 참격 스택
+// · 결산 RPG 패널(panel_frame.png · 핵심 1순위 / 세부 2순위 시각 분리)
+// · 기본 강화: 연결형 노드 스킬 트리(Nodebuster 스타일)
+// · 유물 탭: 보유 유물만 표시(아이콘+명칭+레벨) · 호버 툴팁(효과+디메리트) · 3택 뽑기 + 중복 레벨업(Lv.1~5)
+// · 환생 탭: 1-B 3갈래 패시브 특성 트리(검성/광전사/탐욕) + 2-A 10R 자유 환생 + 풀스크린 환생 이펙트
+// · 시련 탭: 3-C 10R/20R/30R/40R 1회성 승급 시련 보스
 
 import {
-  WEAPONS, WEAPON_ORDER, ORBITAL,
-  STARS, STAR_TIERS, STAR_BY_ID, starCost, starUnlocked, starReqText,
-  TRIPODS, TRIPOD_TIERS, tripodTierUnlocked,
-  RELICS, RELIC_BY_ID, relicDrawCost, relicSlotExpandCost,
-  LINK_BY_ID, GRID_NODES, CONTRACTS, CONTRACT_BY_ID,
-  CONTRACTS_UNLOCK_ROUND, TABS, tabState, tierForRound, relicSlots, fmt, contractsUnlocked, MILESTONES,
-  BASE, runTimeMax, PERMA, permaCost, TIERS,
-} from './config.js?v=20261203v5';
+  BASE, CHAPTERS, TIERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
+  TRIALS, TRIAL_BY_ID, maxUnlockedRound,
+  STARS, STAR_BY_ID, starCost, starUnlocked, starReqText,
+  RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
+  relicSlotExpandCost, relicSlots,
+  PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
+  TABS, tabState, tierForRound, runTimeMax, MILESTONES, fmt, ASSETS,
+} from './config.js?v=20261203v6';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -24,12 +26,11 @@ const el = (tag, cls, html) => {
 };
 
 const TAB_GUIDE = {
-  stars: '<b>골드</b>로 검술을 강화한다. 일반 도전이 끝나도 골드와 강화는 <b>유지</b>되며, 언제든 즉시 강화할 수 있다.',
-  skills: '검류 4종의 <b>트라이포트 특성</b>을 티어별로 1개씩 골라 공격 스타일을 바꾼다. (무료 변경 가능)',
-  relics: '<b>코어</b>로 3장 중 1장을 고르는 <b>3택 유물 뽑기</b>. 보유 유물을 눌러 최상단 슬롯에 장착한다.',
-  grid: '벽 보스가 떨어뜨린 <b>칩셋</b>을 꽂아 두 검류를 서로 강화한다. 최대 6개.',
-  rebirth: '성장이 벽에 막혔을 때 직접 <b>환생</b>한다. 골드·기본 강화·라운드가 1R로 초기화되는 대신 <b>대량의 코어와 영구 피해 +15%</b>를 얻는다.',
-  contracts: '<b>시련</b>은 다음 판을 더 위험하게 만들고 코어를 더 준다. 최대 3개.',
+  stars: '<b>골드</b>로 선으로 이어진 검술 스킬 트리를 확장한다. 일반 도전이 끝나도 골드와 강화는 <b>유지</b>되며 언제든 즉시 구매 가능하다.',
+  skills: '전투 중 <b>참격 스택</b>을 모아 스킬을 선택한 뒤, 화면에 <b>문양을 드래그</b>해 발동한다. 승급 시련 격파 시 상위 문양이 해금된다.',
+  relics: '<b>보유 중인 유물만</b> 표시되며 마우스를 올리면 상세 효과와 <b>레벨업 디메리트</b>가 뜬다. 중복 획득 시 Lv.1→5로 승급한다.',
+  rebirth: '<b>10R 돌파</b> 시 언제든 자유롭게 환생해 <b>환생 포인트</b>를 획득한다. 골드·기본 트리·라운드가 1R로 초기화되며 3갈래 패시브 특성을 찍는다.',
+  trials: '<b>10R / 20R / 30R / 40R</b>마다 열리는 <b>1회성 승급 시련 보스</b>를 격파해야 다음 챕터 배경과 새 문양 스킬이 정식 해금된다.',
 };
 
 export class UI {
@@ -39,34 +40,36 @@ export class UI {
     this.labOpen = false;
     this.labFrom = 'title';
     this.tab = 'stars';
-    this.skillWeapon = 'blade';
     this.bannerT = 0;
     this.toastT = 0;
-    this.lastMode = '';
-    this.weaponCards = {};
-    this.dom = {
-      hud: $('hud'), roundNum: $('roundNum'), tierTag: $('tierTag'),
-      timeText: $('timeText'), timeBar: $('timeBar'), timerCap: $('timerCap'),
-      dpsText: $('dpsText'), goldText: $('goldText'), coreText: $('coreText'),
-      feverWrap: $('feverWrap'), feverFill: $('feverFill'), feverLabel: $('feverLabel'), feverPct: $('feverPct'),
-      weaponBar: $('weaponBar'),
-      title: $('title'), titleCores: $('titleCores'), titleRecord: $('titleRecord'),
-      results: $('results'), resRound: $('resRound'), resBestRound: $('resBestRound'),
-      resDamage: $('resDamage'), resGold: $('resGold'),
-      lab: $('lab'), labBody: $('labBody'), labCores: $('labCores'), labGold: $('labGold'),
-      labTabs: $('labTabs'), labHint: $('labHint'), labGuide: $('labGuide'),
-      pause: $('pause'), banner: $('banner'), bannerMain: $('bannerMain'), bannerSub: $('bannerSub'),
-      toast: $('toast'), tip: $('tip'),
-      nextWall: $('nextWall'),
-      codex: $('codex'), codexBody: $('codexBody'), codexSum: $('codexSum'),
-      coach: $('coach'), coachTxt: $('coachTxt'),
-      btnHover: $('btnHover'), btnSound: $('btnSound'), btnReduce: $('btnReduce'),
-      comboBadge: $('comboBadge'), comboNum: $('comboNum'),
-      bigToast: $('bigToast'), bigToastMain: $('bigToastMain'), bigToastSub: $('bigToastSub'),
-    };
     this.bigToastT = 0;
-    this.coachKey = '';
-    this.buildWeaponBar();
+    this.lastMode = '';
+    this.skillCards = {};
+
+    this.dom = {
+      hud: $('hud'), roundNum: $('roundNum'), tierTag: $('tierTag'), nextWall: $('nextWall'),
+      bossFrameWrap: $('bossFrameWrap'), bossHpFill: $('bossHpFill'), bossShieldFill: $('bossShieldFill'),
+      bossHpText: $('bossHpText'), timeText: $('timeText'), timeBar: $('timeBar'),
+      chapterFxBadge: $('chapterFxBadge'), bossGimmickBadge: $('bossGimmickBadge'),
+      goldText: $('goldText'), coreText: $('coreText'), prestigeText: $('prestigeText'),
+      stackCard: $('stackCard'), stackNum: $('stackNum'), slashCdText: $('slashCdText'),
+      skillBar: $('skillBar'),
+      title: $('title'), titleWallet: $('titleWallet'), titleRecord: $('titleRecord'),
+      results: $('results'), resHeaderK: $('resHeaderK'), resTrialBadge: $('resTrialBadge'),
+      resRound: $('resRound'), resBestRound: $('resBestRound'), resDamage: $('resDamage'), resKills: $('resKills'),
+      resGold: $('resGold'), resCores: $('resCores'),
+      resOverkill: $('resOverkill'), resRunes: $('resRunes'), resCrits: $('resCrits'), resWeaks: $('resWeaks'),
+      lab: $('lab'), labBody: $('labBody'), labGold: $('labGold'), labCores: $('labCores'), labPrestige: $('labPrestige'),
+      labTabs: $('labTabs'), labHint: $('labHint'), labGuide: $('labGuide'),
+      pause: $('pause'), codex: $('codex'), codexBody: $('codexBody'), codexSum: $('codexSum'),
+      rebirthFx: $('rebirthFx'), rfxMain: $('rfxMain'), rfxSub: $('rfxSub'),
+      banner: $('banner'), bannerMain: $('bannerMain'), bannerSub: $('bannerSub'),
+      toast: $('toast'), tip: $('tip'),
+      bigToast: $('bigToast'), bigToastMain: $('bigToastMain'), bigToastSub: $('bigToastSub'),
+      btnHover: $('btnHover'), btnSound: $('btnSound'), btnReduce: $('btnReduce'),
+    };
+
+    this.buildSkillBar();
     this.buildTabs();
     this.bind();
   }
@@ -81,31 +84,26 @@ export class UI {
     $('btnQuit').addEventListener('click', () => { this.audio.ui(); this.closePause(); this.game.abandon(); });
     $('btnCodex').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.openCodex(); });
     $('btnCodexClose').addEventListener('click', () => { this.audio.ui(); this.closeCodex(); });
-    if (this.dom.btnHover) {
-      this.dom.btnHover.addEventListener('click', () => {
-        const next = this.game.save.hoverAttack === false;
-        this.game.setHoverAttack(next);
-        this.syncToggles();
-        this.audio.ui();
-        this.toast(next ? '조작 · 무클릭 마우스 스와이프' : '조작 · 클릭 드래그', 1300);
-      });
-    }
-    $('btnSound').addEventListener('click', () => {
+    $('btnHudLab').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.openLab('run'); });
+    $('btnHudPause').addEventListener('click', () => { this.audio.resume(); this.audio.ui(); this.togglePause(); });
+
+    this.dom.btnHover.addEventListener('click', () => {
+      const next = this.game.save.hoverAttack === false;
+      this.game.setHoverAttack(next);
+      this.syncToggles();
+      this.audio.ui();
+      this.toast(next ? '조작 · 무클릭 마우스 스와이프' : '조작 · 클릭 드래그', 1300);
+    });
+    this.dom.btnSound.addEventListener('click', () => {
       const m = !this.game.save.muted;
       this.game.setMuted(m);
       this.audio.setMuted(m);
       this.syncToggles();
     });
-    $('btnReduce').addEventListener('click', () => {
+    this.dom.btnReduce.addEventListener('click', () => {
       this.game.setReduced(!this.game.save.reduced);
       this.syncToggles();
       this.toast(this.game.save.reduced ? '화면 연출 · 약하게' : '화면 연출 · 보통', 1200);
-    });
-    $('btnCoachClose').addEventListener('click', () => {
-      this.game.save.tutorial = false;
-      this.game.saveGame();
-      this.dom.coach.classList.add('hidden');
-      this.coachKey = '';
     });
 
     this.dom.labTabs.addEventListener('click', (e) => {
@@ -123,54 +121,28 @@ export class UI {
     });
 
     this.dom.labBody.addEventListener('click', (e) => {
-      // 1) 기본 강화 트리 — 모드 제한 없이 보유 골드 & 선행 조건 충족 시 즉시 구매!
-      const star = e.target.closest('.upg-card');
-      if (star && this.tab === 'stars') {
-        const id = star.dataset.id;
+      // 1) 기본 강화 연결형 스킬 트리 (모든 모드에서 보유 골드로 즉시 구매!)
+      const tNode = e.target.closest('.tree-node');
+      if (tNode && this.tab === 'stars') {
+        const id = tNode.dataset.id;
         if (this.game.buyStar(id)) {
           this.audio.buy();
           this.renderLab();
           this.syncHud();
         } else {
           this.audio.error();
-          this.bump(star);
-          if (!this.game.starUnlocked(id)) {
-            this.toast(starReqText(STAR_BY_ID[id]) || '선행 강화를 먼저 올려야 한다', 1500);
-          }
+          this.bump(tNode);
+          if (!this.game.starUnlocked(id)) this.toast(starReqText(STAR_BY_ID[id]) || '선행 노드 필요', 1500);
         }
         return;
       }
 
-      // 2) 신규 [스킬] 탭 — 무기 전환 & 트라이포트 선택
-      const swBtn = e.target.closest('.skill-wtab');
-      if (swBtn && this.tab === 'skills') {
-        this.skillWeapon = swBtn.dataset.weapon;
-        this.audio.ui();
-        this.renderLab();
-        return;
-      }
-      const tpCard = e.target.closest('.tripod-card');
-      if (tpCard && this.tab === 'skills') {
-        const wid = tpCard.dataset.weapon;
-        const ti = Number(tpCard.dataset.tier);
-        const tid = tpCard.dataset.tripod;
-        if (this.game.selectTripod(wid, ti, tid)) {
-          this.audio.buy();
-          this.renderLab();
-          this.syncHud();
-        } else {
-          this.audio.error();
-          this.bump(tpCard);
-        }
-        return;
-      }
-
-      // 3) 유물 탭 — 3택 뽑기 시작 / 3택 카드 선택 / 상단 장착란 해제 / 슬롯 확장 / 보유 유물 장착 토글
+      // 2) 유물 탭 — 3택 뽑기 / 선택 / 슬롯 확장 / 장착 토글
       const draw = e.target.closest('#btnDraw');
       if (draw && this.tab === 'relics') {
         const r = this.game.startRelicDraft();
         if (r.ok) { this.audio.relic(); this.renderLab(); }
-        else { this.audio.error(); this.toast(r.reason === '모두 모았다' ? '모든 유물을 모았다' : '코어가 모자란다', 1500); }
+        else { this.audio.error(); this.toast(r.reason === '모두 최대' ? '모든 유물이 최대 레벨입니다' : '코어가 부족합니다', 1500); }
         return;
       }
       const pick = e.target.closest('.draft-card');
@@ -179,87 +151,83 @@ export class UI {
         if (r.ok) {
           this.audio.buy();
           this.renderLab();
-          this.toast(`유물 획득 · ${r.relic.kr}`, 1800);
-        } else {
-          this.audio.error();
-        }
+          this.toast(r.leveledUp
+            ? `유물 승급! ${r.relic.kr} Lv.${r.afterLv} (디메리트 주의)`
+            : `유물 획득 · ${r.relic.kr} (${r.copies}장)`, 1900);
+        } else this.audio.error();
         return;
       }
       const expand = e.target.closest('#btnSlotExpand');
       if (expand && this.tab === 'relics') {
         const r = this.game.expandRelicSlot();
-        if (r.ok) {
-          this.audio.buy();
-          this.renderLab();
-          this.toast(`유물 장착 슬롯 확장 (${r.slots}칸)`, 1600);
-        } else {
-          this.audio.error();
-          this.toast(r.reason === '최대 슬롯' ? '최대 슬롯에 도달했다' : '코어가 모자란다', 1400);
-        }
+        if (r.ok) { this.audio.buy(); this.renderLab(); this.toast(`유물 장착 슬롯 확장 (${r.slots}칸)`, 1500); }
+        else { this.audio.error(); this.toast(r.reason === '최대 슬롯' ? '최대 슬롯입니다' : '코어가 부족합니다', 1400); }
         return;
       }
       const eqSlot = e.target.closest('.eq-slot.filled');
       if (eqSlot && this.tab === 'relics') {
-        const id = eqSlot.dataset.id;
-        if (this.game.toggleRelic(id)) { this.audio.ui(); this.renderLab(); }
+        if (this.game.toggleRelic(eqSlot.dataset.id)) { this.audio.ui(); this.renderLab(); }
         return;
       }
-      const relic = e.target.closest('.relic-card');
+      const relic = e.target.closest('.relic-art-card');
       if (relic && this.tab === 'relics') {
-        const id = relic.dataset.id;
-        if (!this.game.save.relics.includes(id)) { this.audio.error(); return; }
-        if (this.game.toggleRelic(id)) { this.audio.ui(); this.renderLab(); }
-        else { this.audio.error(); this.bump(relic); this.toast('장착 슬롯이 가득 찼다 — 상단에서 해제하거나 확장하세요', 1600); }
+        if (this.game.toggleRelic(relic.dataset.id)) { this.audio.ui(); this.renderLab(); }
+        else { this.audio.error(); this.bump(relic); this.toast('장착 슬롯이 가득 찼습니다 — 상단에서 해제하거나 확장하세요', 1600); }
         return;
       }
 
-      // 4) 배선도
-      const chip = e.target.closest('.chip');
-      if (chip && this.tab === 'grid' && chip.dataset.id) {
-        const id = chip.dataset.id;
-        if (chip.classList.contains('equipped')) { this.game.unsocketLink(id); this.audio.ui(); this.renderLab(); }
-        else if (this.game.socketLink(id)) { this.audio.buy(); this.renderLab(); }
-        else this.audio.error();
-        return;
-      }
-
-      // 5) 시련
-      const cc = e.target.closest('.contract-card');
-      if (cc && this.tab === 'contracts') {
-        const id = cc.dataset.id;
-        if (this.game.toggleContract(id)) { this.audio.ui(); this.renderLab(); }
-        else { this.audio.error(); this.bump(cc); }
-        return;
-      }
-
-      // 6) 환생 & 영구 강화
-      const perma = e.target.closest('.perma-card');
-      if (perma && this.tab === 'rebirth') {
-        const id = perma.dataset.perma;
-        if (this.game.buyPerma(id)) { this.audio.buy(); this.renderLab(); }
-        else { this.audio.error(); this.bump(perma); }
+      // 3) 환생 탭 — 1-B 3갈래 패시브 특성 구매 & 2-A 수동 환생 실행 + 이펙트
+      const pt = e.target.closest('.pt-node');
+      if (pt && this.tab === 'rebirth') {
+        const id = pt.dataset.id;
+        if (this.game.buyPrestigeTrait(id)) {
+          this.audio.buy();
+          this.renderLab();
+        } else {
+          this.audio.error();
+          this.bump(pt);
+        }
         return;
       }
       const rb = e.target.closest('#btnRebirth');
       if (rb && this.tab === 'rebirth') {
         if (!this.game.canRebirth()) { this.audio.error(); return; }
-        const ok = this.game.rebirth();
-        if (ok) {
+        const res = this.game.rebirth();
+        if (res) {
           this.audio.rebirth();
+          this.playRebirthEffect(res);
           this.renderLab();
           this.renderTitleMeta();
-          this.bigToast(`환생 완료 · ${ok.rebirths}회`, `코어 +${fmt(ok.bonus)} · 영구 피해 ×${Math.pow(1 + BASE.rebirthMul, ok.rebirths).toFixed(2)}`, 2800);
+        }
+        return;
+      }
+
+      // 4) 시련 탭 — 3-C 1회성 승급 시련 보스 도전
+      const trBtn = e.target.closest('.trial-go-btn');
+      if (trBtn && this.tab === 'trials') {
+        const id = trBtn.dataset.trial;
+        const r = this.game.startTrial(id);
+        if (r.ok) {
+          this.audio.ui();
+          this.hideAll();
+          this.dom.hud.classList.remove('hidden');
+          this.dom.hud.classList.add('show');
+          this.syncHud();
+          this.showBanner(r.trial.kr, r.trial.gimmickDesc, 1600);
+        } else {
+          this.audio.error();
+          this.toast(r.reason === 'already_cleared' ? '이미 승급을 완료한 시련입니다' : '해당 라운드 도달 시 개방됩니다', 1500);
         }
         return;
       }
     });
 
-    // 툴팁 (잠긴 노드 포함 모든 [data-tip] 즉시 표시)
+    // 호버 툴팁 (보유 유물 카드, 잠긴 스킬 트리 노드, 환생 특성 모두 즉시 표시)
     this.dom.labBody.addEventListener('mousemove', (e) => {
       const host = e.target.closest('[data-tip]');
       if (!host) { this.hideTip(); return; }
       const html = host.getAttribute('data-tip');
-      const key = host.dataset.id || host.dataset.tripod || host.dataset.perma || html.slice(0, 24);
+      const key = host.dataset.id || host.dataset.trial || html.slice(0, 28);
       if (this.dom.tip.dataset.owner !== key) {
         this.dom.tip.innerHTML = html;
         this.dom.tip.dataset.owner = key;
@@ -287,172 +255,196 @@ export class UI {
     setTimeout(() => node.classList.remove('bump'), 200);
   }
 
+  playRebirthEffect(res) {
+    if (!this.dom.rebirthFx) return;
+    this.dom.rfxMain.textContent = `환생 각성 · ${res.rebirths}회`;
+    this.dom.rfxSub.textContent = `환생 포인트 +${fmt(res.gained)} 획득 · 1R부터 재출격`;
+    this.dom.rebirthFx.classList.remove('hidden');
+    this.dom.rebirthFx.classList.remove('play');
+    void this.dom.rebirthFx.offsetWidth;
+    this.dom.rebirthFx.classList.add('play');
+    clearTimeout(this._rfxTimer);
+    this._rfxTimer = setTimeout(() => {
+      this.dom.rebirthFx.classList.add('hidden');
+      this.dom.rebirthFx.classList.remove('play');
+    }, 1450);
+  }
+
   startRun() {
     this.hideAll();
     this.game.startRun();
     this.dom.hud.classList.remove('hidden');
     this.dom.hud.classList.add('show');
-    this.syncWeaponBar();
+    this.syncHud();
     const tier = tierForRound(this.game.round);
-    this.showBanner(`${this.game.round}라운드`, tier.kr, 950);
+    const ch = this.game.currentChapter();
+    this.showBanner(`${this.game.round}라운드`, `${ch.kr} · ${tier.kr}`, 950);
   }
 
   hideAll() {
     for (const k of ['title', 'results', 'lab', 'pause', 'codex']) this.dom[k].classList.add('hidden');
-    this.dom.coach.classList.add('hidden');
-    if (this.dom.comboBadge) this.dom.comboBadge.classList.add('hidden');
     if (this.dom.bigToast) this.dom.bigToast.classList.add('hidden');
     this.bigToastT = 0;
-    this._combo = -1;
-    this._feverTxt = '';
-    this.coachKey = '';
     this.dom.hud.classList.add('hidden');
     this.dom.hud.classList.remove('show');
     this.labOpen = false;
     this.hideTip();
   }
 
-  // ───────────────────────────────────────────── HUD (4검류 슬롯)
-  buildWeaponBar() {
-    this.dom.weaponBar.innerHTML = '';
-    // 검류 4종 선형 SVG 아이콘
-    const ICONS = {
-      blade: '<svg viewBox="0 0 36 36"><path d="M6 30 L30 6 M22 6 L30 6 L30 14 M10 20 L16 26 M4 32 L10 26"/></svg>',
-      hammer: '<svg viewBox="0 0 36 36"><path d="M6 26 L26 6 M12 30 L32 10 M21 6 L26 6 L26 11 M27 10 L32 10 L32 15 M8 22 L12 26"/></svg>',
-      drill: '<svg viewBox="0 0 36 36"><path d="M5 31 L31 5 M21 5 L31 5 L31 15 M11 19 L17 25 M16 14 L22 20 M21 9 L27 15"/></svg>',
-      orbital: '<svg viewBox="0 0 36 36"><polygon points="18,3 21,15 33,18 21,21 18,33 15,21 3,18 15,15"/><circle cx="18" cy="18" r="2.8"/></svg>',
-    };
-    const defs = [...WEAPON_ORDER, 'orbital'];
-    defs.forEach((id, idx) => {
-      const isOrb = id === 'orbital';
-      const w = isOrb ? ORBITAL : WEAPONS[id];
-      const keyNum = isOrb ? '4' : (w.key || String(idx + 1));
-      const card = el('div', 'wcard');
-      card.dataset.id = id;
-      card.innerHTML = `
-        <span class="key">${keyNum}</span>
-        <span class="w-icon">${ICONS[id] || ''}</span>
-        <div class="wc-top"><span class="name">${w.kr}</span><span class="en">${isOrb ? '자동 비검' : w.hint}</span></div>
-        <div class="lvl"></div>`;
-      if (!isOrb) {
-        card.addEventListener('click', () => {
-          if (this.game.mode !== 'run') return;
-          if (this.game.switchWeapon(id)) this.audio.ui();
-        });
-      }
-      this.dom.weaponBar.appendChild(card);
-      this.weaponCards[id] = card;
+  // ───────────────────────────────────────────── 하단 드래그 문양 스킬 4종 바
+  buildSkillBar() {
+    this.dom.skillBar.innerHTML = '';
+    RUNE_SKILLS.forEach((sk) => {
+      const btn = el('button', 'skill-slot');
+      btn.dataset.skill = sk.id;
+      btn.innerHTML = `
+        <span class="sk-key">${sk.key}</span>
+        <img class="sk-img" src="${sk.icon}" alt="${sk.kr}" draggable="false" />
+        <div class="sk-cd-mask"></div>
+        <div class="sk-meta">
+          <b>${sk.kr}</b>
+          <span class="sk-cost">⚔ ${sk.cost}</span>
+        </div>
+        <span class="sk-lock-tag"></span>`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.game.mode !== 'run') return;
+        const r = this.game.armSkill(sk.id);
+        if (r.ok) {
+          this.audio.ui();
+          if (r.armed) this.toast(`${sk.kr} 대기 — 화면에 ${sk.shapeKr}`, 1400);
+        } else {
+          this.audio.error();
+          this.bump(btn);
+          const unlocked = runeSkillUnlocked(sk.id, this.game.save);
+          this.toast(unlocked ? `참격 스택 ${this.game.skillStackCost(sk.id)}회 필요 (또는 쿨타임)` : `${sk.needTrial.replace('trial', '')}R 승급 시련 격파 시 해금`, 1400);
+        }
+        this.syncHud();
+      });
+      this.dom.skillBar.appendChild(btn);
+      this.skillCards[sk.id] = btn;
     });
   }
 
-  syncWeaponBar() {
+  syncSkillBar() {
     const g = this.game;
-    const best = Math.max(g.round, (g.save.best && g.save.best.round) || 0);
-    for (const id of WEAPON_ORDER) {
-      const card = this.weaponCards[id];
+    for (const sk of RUNE_SKILLS) {
+      const card = this.skillCards[sk.id];
       if (!card) continue;
-      const unlocked = best >= WEAPONS[id].unlockRound;
-      const sealed = g.stats.disableWeapon === id;
+      const unlocked = runeSkillUnlocked(sk.id, g.save);
+      const cost = g.skillStackCost(sk.id);
+      const cd = g.skillCd[sk.id] || 0;
+      const ready = unlocked && cd <= 0 && g.slashStacks >= cost;
+      const armed = g.armedSkill === sk.id;
+
       card.classList.toggle('locked', !unlocked);
-      card.classList.toggle('sealed', sealed);
-      card.classList.toggle('active', g.weapon === id && unlocked && !sealed);
-      const label = sealed ? '봉인됨' : unlocked ? WEAPONS[id].hint : `${WEAPONS[id].unlockRound}R 해금`;
-      if (card._label !== label) { card._label = label; card.querySelector('.en').textContent = label; }
-      const starId = id === 'blade' ? 'edge' : id === 'hammer' ? 'weight' : 'heat';
-      const n = (g.stars && g.stars[starId]) || 0;
-      if (card._pips !== n) {
-        card._pips = n;
-        card.querySelector('.lvl').innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, n) ? 'on' : ''}"></i>`).join('');
+      card.classList.toggle('ready', ready);
+      card.classList.toggle('armed', armed);
+      card.classList.toggle('on-cd', unlocked && cd > 0);
+      card.querySelector('.sk-cost').textContent = armed ? '그리기!' : `⚔ ${cost}`;
+      const mask = card.querySelector('.sk-cd-mask');
+      if (cd > 0) {
+        mask.style.height = `${Math.min(100, (cd / sk.cd) * 100).toFixed(0)}%`;
+        mask.textContent = cd.toFixed(1);
+      } else {
+        mask.style.height = '0%';
+        mask.textContent = '';
       }
-      if (id === 'drill') {
-        let heat = card.querySelector('.heat');
-        if (!heat) { heat = el('div', 'heat'); card.appendChild(heat); }
-        const k = Math.max(0, Math.min(1, (g.heat || 0) / 2.2));
-        heat.style.width = (k * 100).toFixed(0) + '%';
-        heat.classList.toggle('hot', k > 0.85);
-      }
-    }
-    const orb = this.weaponCards.orbital;
-    if (orb) {
-      const unlocked = g.stats.orbitalBlades > 0;
-      orb.classList.toggle('locked', !unlocked && best < ORBITAL.unlockRound);
-      orb.classList.toggle('active', unlocked);
-      const label = unlocked ? `${g.stats.orbitalBlades}기 회전` : `${ORBITAL.unlockRound}R 해금`;
-      if (orb._label !== label) { orb._label = label; orb.querySelector('.en').textContent = label; }
-      const n = g.stats.orbitalBlades;
-      if (orb._pips !== n) {
-        orb._pips = n;
-        orb.querySelector('.lvl').innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(5, n) ? 'on' : ''}"></i>`).join('');
-      }
+      const lockTag = card.querySelector('.sk-lock-tag');
+      lockTag.textContent = unlocked ? '' : `${sk.needTrial.replace('trial', '')}R 시련`;
     }
   }
 
+  // ───────────────────────────────────────────── HUD 동기화 (통합 보스바+타이머 · 배경 특수효과 · 스택)
   syncHud() {
     const g = this.game;
-    const tier = g.target ? g.target.tier : tierForRound(g.round);
-    this.dom.roundNum.textContent = g.round;
-    const wall = g.target && g.target.wall;
-    this.dom.tierTag.textContent = wall ? `${tier.kr} · 벽` : tier.kr;
+    const t = g.target;
+    const tier = t ? t.tier : tierForRound(g.round);
+    const ch = g.currentChapter();
+
+    this.dom.roundNum.textContent = g.activeTrial ? `시련 ${g.activeTrial.round}` : g.round;
+    const wall = t && t.wall;
+    this.dom.tierTag.textContent = g.activeTrial ? g.activeTrial.kr.split('·')[1].trim() : (wall ? `${tier.kr} · 특수 보스` : tier.kr);
     this.dom.tierTag.style.color = wall ? '#ffd166' : '';
-    const next = BASE.wallRounds.find((r) => r > g.round);
+
     if (this.dom.nextWall) {
-      this.dom.nextWall.textContent = wall ? '벽 돌파 중' : next ? `다음 벽 ${next - g.round}R` : '심연';
-      this.dom.nextWall.classList.toggle('wall', !!wall || (next && next - g.round <= 1));
+      const cap = maxUnlockedRound(g.save);
+      this.dom.nextWall.textContent = g.activeTrial
+        ? '승급 시험'
+        : wall ? '10R 특수 패턴'
+          : g.round === cap ? '승급 시련 직전' : ch.kr;
+      this.dom.nextWall.classList.toggle('wall', !!wall || !!g.activeTrial);
     }
-    this.dom.timeText.textContent = g.timeLeft.toFixed(1) + '초';
-    this.dom.timeBar.style.width = (g.timeFrac * 100).toFixed(1) + '%';
-    this.dom.timerCap.classList.toggle('low', g.timeLeft <= 3.2);
 
-    const dpsTxt = fmt(g.dps), goldTxt = fmt(g.gold), coreTxt = fmt(g.save.cores);
-    if (this._dps !== dpsTxt) { this._dps = dpsTxt; this.dom.dpsText.textContent = dpsTxt; }
-    if (this._gold !== goldTxt) { this._gold = goldTxt; this.dom.goldText.textContent = goldTxt; }
-    if (this._core !== coreTxt) { this._core = coreTxt; this.dom.coreText.textContent = coreTxt; }
-
-    const f = g.feverOn ? 100 : g.fever;
-    this.dom.feverFill.style.width = f.toFixed(1) + '%';
-    this.dom.feverWrap.classList.toggle('on', g.feverOn);
-    const feverTxt = g.feverOn ? '공명 폭주' : '공명';
-    const feverPctTxt = g.feverOn ? '폭주' : `${Math.round(f)}%`;
-    if (this._feverTxt !== feverTxt) { this._feverTxt = feverTxt; this.dom.feverLabel.textContent = feverTxt; }
-    if (this.dom.feverPct && this._feverPct !== feverPctTxt) { this._feverPct = feverPctTxt; this.dom.feverPct.textContent = feverPctTxt; }
-
-    if (this.dom.comboBadge) {
-      const show = g.combo >= 5;
-      this.dom.comboBadge.classList.toggle('hidden', !show);
-      if (show && this._combo !== g.combo) {
-        this._combo = g.combo;
-        this.dom.comboNum.textContent = g.combo;
-        this.dom.comboBadge.classList.remove('pop');
-        void this.dom.comboBadge.offsetWidth;
-        this.dom.comboBadge.classList.add('pop');
-      }
+    // 통합 체력바 + 보호막 + 남은 시간
+    const hpPct = (g.hpFrac * 100).toFixed(1);
+    const shPct = (g.shieldFrac * 100).toFixed(1);
+    this.dom.bossHpFill.style.width = `${hpPct}%`;
+    this.dom.bossShieldFill.style.width = `${shPct}%`;
+    this.dom.bossHpFill.classList.toggle('rage', !!(t && t.wall && t.phase > 0));
+    if (t) {
+      const shTxt = t.shield > 0 ? ` (+막 ${fmt(t.shield)})` : '';
+      this.dom.bossHpText.textContent = `${fmt(t.hp)} / ${fmt(t.maxHp)}${shTxt}`;
     }
-    this.syncWeaponBar();
-    const active = this.weaponCards[g.weapon];
-    if (active) {
-      const w = WEAPONS[g.weapon];
-      if (w) {
-        let bar = active.querySelector('.cd');
-        if (!bar) { bar = el('div', 'cd'); active.appendChild(bar); }
-        const max = Math.max(0.01, w.cd / (g.stats.speed || 1));
-        bar.style.width = Math.max(0, Math.min(1, (g.cd[g.weapon] || 0) / max)) * 100 + '%';
-      }
+
+    const frozen = g.freezeT > 0;
+    this.dom.timeText.textContent = frozen ? `❄ ${g.timeLeft.toFixed(1)}초` : `${g.timeLeft.toFixed(1)}초`;
+    this.dom.timeText.classList.toggle('low', !frozen && g.timeLeft <= 2.6);
+    this.dom.timeText.classList.toggle('frozen', frozen);
+    this.dom.timeBar.style.width = `${(g.timeFrac * 100).toFixed(1)}%`;
+    this.dom.timeBar.classList.toggle('low', !frozen && g.timeLeft <= 2.6);
+    this.dom.timeBar.classList.toggle('frozen', frozen);
+
+    // 챕터 배경 특수효과 배지 & 보스 기믹 배지
+    this.dom.chapterFxBadge.textContent = g.activeTrial ? `⚔ ${g.activeTrial.gimmickDesc}` : ch.fxBadge;
+    this.dom.chapterFxBadge.classList.toggle('active-fx', ch.index > 0 || !!g.activeTrial);
+    if (t && t.special && !g.activeTrial) {
+      this.dom.bossGimmickBadge.textContent = `⚠ ${t.special.name} · ${t.special.desc}`;
+      this.dom.bossGimmickBadge.classList.remove('hidden');
+    } else {
+      this.dom.bossGimmickBadge.classList.add('hidden');
     }
+
+    // 좌측 재화 + 참격 스택 + 내부 쿨타임
+    this.dom.goldText.textContent = fmt(g.gold);
+    this.dom.coreText.textContent = fmt(g.save.cores);
+    this.dom.prestigeText.textContent = fmt(g.save.prestige);
+    this.dom.stackNum.textContent = g.slashStacks;
+    this.dom.stackCard.classList.toggle('ready', g.slashStacks >= g.skillStackCost('star'));
+    this.dom.slashCdText.textContent = `쿨 ${g.effectiveSlashCd().toFixed(2)}초`;
+
+    this.syncSkillBar();
   }
 
-  // ───────────────────────────────────────────── 결산 (정확히 6요소 간소화)
+  // ───────────────────────────────────────────── 결산 RPG 패널 (핵심 / 세부 시각 분리)
   showResults(r) {
     const res = r || this.game.lastResult;
     if (!res) return;
     this.hideAll();
     this.dom.results.classList.remove('hidden');
+    this.dom.resHeaderK.textContent = res.trial ? (res.trialCleared ? '승급 시련 돌파!' : '승급 시련 실패') : '작전 결산';
+    if (res.trial) {
+      this.dom.resTrialBadge.classList.remove('hidden');
+      this.dom.resTrialBadge.classList.toggle('ok', !!res.trialCleared);
+      this.dom.resTrialBadge.textContent = res.trialCleared
+        ? `${res.trial.kr} 격파! 다음 챕터 배경 & 문양 스킬이 정식 해금되었습니다`
+        : `${res.trial.kr} 격파 실패 — 강화를 더 올린 뒤 재도전하세요`;
+    } else {
+      this.dom.resTrialBadge.classList.add('hidden');
+    }
     this.dom.resRound.textContent = `${res.round}R`;
-    if (this.dom.resBestRound) this.dom.resBestRound.textContent = `${res.bestRound || this.game.save.best.round || res.round}R`;
+    this.dom.resBestRound.textContent = `${res.bestRound}R`;
     this.dom.resDamage.textContent = fmt(res.damage);
+    this.dom.resKills.textContent = `처치 ${res.kills}회`;
     this.dom.resGold.textContent = `+${fmt(res.gold)}`;
+    this.dom.resCores.textContent = `+${fmt(res.cores)}`;
+    this.dom.resOverkill.textContent = `${res.maxOverkill || 0}연쇄`;
+    this.dom.resRunes.textContent = `${res.runeCasts || 0}회`;
+    this.dom.resCrits.textContent = `${res.crits || 0}회`;
+    this.dom.resWeaks.textContent = `${res.weakHits || 0}회`;
   }
 
-  // ───────────────────────────────────────────── 강화소
+  // ───────────────────────────────────────────── 강화소 5탭
   buildTabs() {
     this.dom.labTabs.innerHTML = TABS.map((t) => `
       <button data-tab="${t.id}"><i>${t.glyph}</i><span>${t.kr}</span><em>${t.sub}</em></button>`).join('');
@@ -466,6 +458,7 @@ export class UI {
     this.dom.results.classList.add('hidden');
     this.dom.pause.classList.add('hidden');
     this.dom.lab.classList.remove('hidden');
+    this.hideTip();
     this.renderLab();
   }
 
@@ -477,6 +470,7 @@ export class UI {
       this.game.paused = false;
       this.dom.hud.classList.remove('hidden');
       this.dom.hud.classList.add('show');
+      this.syncHud();
     } else if (this.game.mode === 'results') {
       this.dom.results.classList.remove('hidden');
     } else {
@@ -494,210 +488,209 @@ export class UI {
     const g = this.game;
     this.dom.labGold.textContent = fmt(g.gold);
     this.dom.labCores.textContent = fmt(g.save.cores);
+    this.dom.labPrestige.textContent = fmt(g.save.prestige);
+
     for (const b of this.dom.labTabs.querySelectorAll('button')) {
       const st = this.tabInfo(b.dataset.tab);
       b.classList.toggle('locked', !st.open);
       b.classList.toggle('on', b.dataset.tab === this.tab && st.open);
       b.dataset.need = st.need;
       const em = b.querySelector('em');
-      if (em) { em.textContent = st.open ? (TABS.find((t) => t.id === b.dataset.tab) || {}).sub : '잠김'; em.style.display = 'inline'; }
-      b.title = st.open ? (TABS.find((t) => t.id === b.dataset.tab) || {}).sub : st.need;
+      if (em) em.textContent = st.open ? (TABS.find((t) => t.id === b.dataset.tab) || {}).sub : '잠김';
     }
+
     const cur = this.tabInfo(this.tab);
+    this.dom.labGuide.innerHTML = TAB_GUIDE[this.tab] || '';
     if (!cur.open) {
-      this.dom.labGuide.innerHTML = TAB_GUIDE[this.tab] || '';
-      this.dom.labHint.textContent = '조건을 채우면 열린다';
+      this.dom.labHint.textContent = '해금 조건을 달성하면 열린다';
       this.dom.labBody.innerHTML = `
         <div class="locked-note">
           <div class="ln-icon">🔒</div>
-          <div class="ln-title">${(TABS.find((t) => t.id === this.tab) || {}).kr} — 아직 잠겨 있다</div>
+          <div class="ln-title">${(TABS.find((t) => t.id === this.tab) || {}).kr} — 잠겨 있음</div>
           <div class="ln-need">${cur.need}</div>
         </div>`;
       return;
     }
-    this.dom.labGuide.innerHTML = TAB_GUIDE[this.tab] || '';
-    if (this.tab === 'stars') this.renderUpgradeTree();
-    else if (this.tab === 'skills') this.renderSkills();
+
+    if (this.tab === 'stars') this.renderSkillTree();
+    else if (this.tab === 'skills') this.renderRuneSkillsTab();
     else if (this.tab === 'relics') this.renderRelics();
-    else if (this.tab === 'grid') this.renderGrid();
     else if (this.tab === 'rebirth') this.renderRebirth();
-    else this.renderContracts();
+    else this.renderTrials();
   }
 
-  // ── 1) 기본 강화 탭: 별자리 폐기 → 3단계 직관적 스킬트리/그리드 카드
-  renderUpgradeTree() {
+  // ── 1) 기본 강화: Nodebuster / To the Core 스타일 연결형 노드 스킬트리
+  renderSkillTree() {
     const g = this.game;
-    let buyableCount = 0;
-    const sections = STAR_TIERS.map((st) => {
-      const nodes = STARS.filter((n) => n.tier === st.tier);
-      const cards = nodes.map((n) => {
-        const lv = g.starLevel(n.id);
-        const maxed = lv >= n.max;
-        const unlocked = starUnlocked(n, g.stars);
-        const cost = starCost(n, lv);
-        const canBuy = unlocked && !maxed && g.gold >= cost;
-        if (canBuy) buyableCount++;
-        const stateCls = maxed ? 'max' : !unlocked ? 'locked' : canBuy ? 'can-buy' : 'poor';
-        const reqTxt = starReqText(n);
-        const nextLv = Math.min(n.max, lv + 1);
-        const tip = !unlocked
-          ? `<div class="t-name">🔒 ${n.kr}</div>
-             <div class="t-role">${n.role}</div>
-             <div class="t-cost no">해금 조건 · ${reqTxt}</div>
-             <div class="t-next">Lv.1 효과 · ${n.effect(1)}</div>`
-          : `<div class="t-name">${n.kr} <span style="font-size:13px;color:var(--faint)">Lv.${lv}/${n.max}</span></div>
-             <div class="t-role">${n.role}</div>
-             <div class="t-now">현재 효과 · ${lv > 0 ? n.effect(lv) : '미강화'}</div>
-             ${maxed ? '<div class="t-max">최대 레벨 달성</div>' : `<div class="t-next">다음 레벨 · ${n.effect(nextLv)}</div>
-               <div class="t-cost ${canBuy ? '' : 'no'}">비용 · ${fmt(cost)} 골드${canBuy ? ' (강화 가능)' : ' · 골드 부족'}</div>`}`;
-        const badge = maxed ? '<span class="uc-badge max">최대</span>'
-          : !unlocked ? '<span class="uc-badge lock">잠김</span>'
-            : canBuy ? '<span class="uc-badge ok">강화 가능</span>' : '';
-        return `<button class="upg-card ${stateCls}" data-id="${n.id}" data-tip="${escapeAttr(tip)}">
-          ${badge}
-          <div class="uc-head">
-            <span class="uc-glyph">${unlocked ? n.glyph : '🔒'}</span>
-            <span class="uc-name">${n.kr}</span>
-            <span class="uc-lv">${lv}/${n.max}</span>
-          </div>
-          <div class="uc-eff">${unlocked ? (lv > 0 ? n.effect(lv) : n.effect(1)) : reqTxt}</div>
-          <div class="uc-foot">
-            <span class="uc-bar"><i style="width:${Math.round((lv / n.max) * 100)}%"></i></span>
-            <span class="uc-cost">${maxed ? '최대' : !unlocked ? '잠김' : `◈ ${fmt(cost)}`}</span>
-          </div>
-        </button>`;
-      }).join('');
-      return `<div class="upg-tier-sec">
-        <div class="upg-tier-head"><h3>${st.kr}</h3><span>${st.sub}</span></div>
-        <div class="upg-grid">${cards}</div>
-      </div>`;
+    let buyable = 0;
+
+    // SVG 연결선 (부모 req → 자식 노드)
+    const lines = STARS.filter((n) => n.req && STAR_BY_ID[n.req.id]).map((n) => {
+      const p = STAR_BY_ID[n.req.id];
+      const unlocked = starUnlocked(n, g.stars);
+      const bought = g.starLevel(n.id) > 0;
+      const cls = bought ? 'tline bought' : unlocked ? 'tline open' : 'tline lock';
+      return `<line class="${cls}" x1="${p.x}" y1="${p.y}" x2="${n.x}" y2="${n.y}" />`;
     }).join('');
 
-    this.dom.labHint.textContent = buyableCount > 0
-      ? `지금 강화 가능한 항목 ${buyableCount}개 · 보유 골드 ${fmt(g.gold)} · 카드를 눌러 즉시 강화`
-      : `보유 골드 ${fmt(g.gold)} · 보스를 베어 골드를 모아 강화를 해금하세요`;
-    this.dom.labBody.innerHTML = `<div class="upg-tree-wrap">${sections}</div>`;
-  }
+    const nodes = STARS.map((n) => {
+      const lv = g.starLevel(n.id);
+      const maxed = lv >= n.max;
+      const unlocked = starUnlocked(n, g.stars);
+      const cost = starCost(n, lv);
+      const canBuy = unlocked && !maxed && g.gold >= cost;
+      if (canBuy) buyable++;
+      const cls = maxed ? 'max' : !unlocked ? 'locked' : canBuy ? 'can-buy' : 'poor';
+      const reqTxt = starReqText(n);
+      const nextLv = Math.min(n.max, lv + 1);
 
-  // ── 2) 신규 [스킬] 탭 — 로스트아크 트라이포트 방식
-  renderSkills() {
-    const g = this.game;
-    const weaponIds = ['blade', 'hammer', 'drill', 'orbital'];
-    if (!TRIPODS[this.skillWeapon]) this.skillWeapon = 'blade';
+      const tip = !unlocked
+        ? `<div class="t-name">🔒 ${n.kr}</div>
+           <div class="t-role">${n.role}</div>
+           <div class="t-cost no">해금 조건 · ${reqTxt}</div>
+           <div class="t-next">Lv.1 효과 · ${n.effect(1)}</div>`
+        : `<div class="t-name">${n.kr} <span style="font-size:13px;color:var(--faint)">Lv.${lv}/${n.max}</span></div>
+           <div class="t-role">${n.role}</div>
+           <div class="t-now">현재 · ${lv > 0 ? n.effect(lv) : '미강화'}</div>
+           ${maxed ? '<div class="t-max">최대 레벨 달성</div>' : `<div class="t-next">다음 · ${n.effect(nextLv)}</div>
+             <div class="t-cost ${canBuy ? '' : 'no'}">비용 · ${fmt(cost)} 골드${canBuy ? ' (클릭 즉시 강화)' : ' · 골드 부족'}</div>`}`;
 
-    const wTabs = weaponIds.map((wid, idx) => {
-      const def = TRIPODS[wid];
-      const on = wid === this.skillWeapon;
-      return `<button class="skill-wtab ${on ? 'on' : ''}" data-weapon="${wid}">
-        <span class="sw-key">${idx + 1}</span>
-        <b>${def.kr}</b>
-        <em>${def.sub}</em>
+      return `<button class="tree-node ${cls}" data-id="${n.id}" style="left:${n.x}%;top:${n.y}%" data-tip="${escapeAttr(tip)}">
+        ${canBuy ? '<span class="tn-dot"></span>' : ''}
+        <span class="tn-glyph">${unlocked ? n.glyph : '🔒'}</span>
+        <b class="tn-name">${n.kr}</b>
+        <span class="tn-lv">${lv}/${n.max}</span>
+        <span class="tn-cost">${maxed ? 'MAX' : !unlocked ? '잠김' : fmt(cost)}</span>
       </button>`;
     }).join('');
 
-    const curDef = TRIPODS[this.skillWeapon];
-    const selectedArr = (g.save.tripods && g.save.tripods[this.skillWeapon]) || [null, null, null];
-
-    const tierCols = TRIPOD_TIERS.map((td, ti) => {
-      const unlocked = tripodTierUnlocked(ti, g.save, g.round);
-      const list = curDef.tiers[ti] || [];
-      const cards = list.map((tr) => {
-        const active = unlocked && selectedArr[ti] === tr.id;
-        const tip = unlocked
-          ? `<div class="t-name">${tr.kr}</div><div class="t-role">${curDef.kr} · ${td.kr}</div><div class="t-now">${tr.desc}</div>`
-          : `<div class="t-name">🔒 ${tr.kr}</div><div class="t-cost no">해금 조건 · ${td.needText}</div><div class="t-next">${tr.desc}</div>`;
-        return `<button class="tripod-card ${active ? 'active' : ''} ${unlocked ? '' : 'locked'}"
-          data-weapon="${this.skillWeapon}" data-tier="${ti}" data-tripod="${tr.id}" data-tip="${escapeAttr(tip)}">
-          <div class="tp-top">
-            <b>${unlocked ? tr.kr : '🔒 ' + tr.kr}</b>
-            ${active ? '<span class="tp-on">적용 중</span>' : ''}
-          </div>
-          <p>${tr.desc}</p>
-        </button>`;
-      }).join('');
-      return `<div class="tripod-col ${unlocked ? '' : 'locked'}">
-        <div class="tp-col-head">
-          <h4>${td.kr}</h4>
-          <span>${unlocked ? '1개 선택' : td.needText}</span>
-        </div>
-        <div class="tp-list">${cards}</div>
-      </div>`;
-    }).join('');
-
-    this.dom.labHint.textContent = `${curDef.kr} 트라이포트 · 티어당 1개 특성을 자유롭게 선택·변경할 수 있다`;
+    this.dom.labHint.textContent = `참격 쿨타임 ${g.effectiveSlashCd().toFixed(2)}초 · 제한시간 ${runTimeMax(g.stats).toFixed(1)}초 · 지금 강화 가능 ${buyable}개`;
     this.dom.labBody.innerHTML = `
-      <div class="skills-wrap">
-        <div class="skill-wtabs">${wTabs}</div>
-        <div class="tripod-grid">${tierCols}</div>
+      <div class="tree-stage">
+        <div class="tree-branch-labels">
+          <span style="left:14%">속도 · 쿨타임 축</span>
+          <span style="left:35%">일섬 · 오버킬 축</span>
+          <span style="left:65%">약점 · 치명 · 문양 축</span>
+          <span style="left:86%">시간 · 골드 축</span>
+        </div>
+        <svg class="tree-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
+        ${nodes}
       </div>`;
   }
 
-  // ── 3) 유물 탭: 최상단 장착란 + 슬롯 확장 + 3택 뽑기 드래프트 + 점진적 가격
+  // ── 2) 드래그 문양 스킬 4종 안내 탭
+  renderRuneSkillsTab() {
+    const g = this.game;
+    const cards = RUNE_SKILLS.map((sk) => {
+      const unlocked = runeSkillUnlocked(sk.id, g.save);
+      const cost = g.skillStackCost(sk.id);
+      return `<div class="rune-info-card ${unlocked ? 'open' : 'locked'}">
+        <div class="ri-img-wrap">
+          <img src="${sk.icon}" alt="${sk.kr}" />
+          <span class="ri-key">${sk.key}</span>
+        </div>
+        <div class="ri-body">
+          <div class="ri-top">
+            <h3>${sk.kr}</h3>
+            <span class="ri-tag ${unlocked ? 'ok' : 'lock'}">${unlocked ? '해금됨' : `${sk.needTrial.replace('trial', '')}R 승급 시련 해금`}</span>
+          </div>
+          <div class="ri-meta">
+            <span>문양: <b>${sk.shapeKr}</b></span>
+            <span>소모: <b>참격 ${cost}회</b></span>
+            <span>쿨타임: <b>${sk.cd}초</b></span>
+          </div>
+          <p class="ri-eff">${sk.effectShort}</p>
+          <p class="ri-desc">${sk.desc}</p>
+        </div>
+      </div>`;
+    }).join('');
+
+    this.dom.labHint.textContent = '전투 중 1~4 키 또는 하단 스킬 아이콘 클릭 후 화면에 문양을 드래그하면 발동한다';
+    this.dom.labBody.innerHTML = `<div class="rune-info-grid">${cards}</div>`;
+  }
+
+  // ── 3) 유물 탭: 보유 유물만 표시 + 중복 레벨업(Lv.1~5) + 디메리트 툴팁 + RPG 아티팩트 카드
   renderRelics() {
     const g = this.game;
     const slots = relicSlots(g.save);
-    const owned = g.save.relics.length;
-    const cost = relicDrawCost(g.save);
+    const ownedIds = g.ownedRelicIds();
+    const cost = g.relicNextCost();
     const slotCost = relicSlotExpandCost(g.save);
     const canExpand = Number.isFinite(slotCost) && g.save.cores >= slotCost;
     const draft = Array.isArray(g.save.relicDraft) && g.save.relicDraft.length ? g.save.relicDraft : null;
-    const drawable = !draft && g.save.cores >= cost && owned < RELICS.length;
+    const maxCopies = RELIC_LEVEL_COPIES[RELIC_LEVEL_COPIES.length - 1];
+    const allMax = RELICS.every((r) => g.relicCopies(r.id) >= maxCopies);
+    const drawable = !draft && !allMax && g.save.cores >= cost;
 
-    // 최상단 유물 장착란
+    // 상단 장착 슬롯 바
     const eqSlots = Array.from({ length: slots }, (_, idx) => {
       const rid = g.save.equipped[idx];
       const r = rid ? RELIC_BY_ID[rid] : null;
       if (r) {
-        const tip = `<div class="t-name">${r.kr}</div><div class="t-role">장착 중 — 누르면 해제</div><div class="t-now">${r.desc}</div>`;
+        const lv = g.relicLevel(rid);
+        const tip = this.relicTipHtml(r, g.relicCopies(rid), true);
         return `<button class="eq-slot filled" data-id="${r.id}" data-tip="${escapeAttr(tip)}">
-          <span class="eq-glyph">${r.glyph}</span>
-          <span class="eq-name">${r.kr}</span>
+          <img class="eq-thumb" src="${r.icon}" alt="" />
+          <span class="eq-name">${r.kr} <b>Lv.${lv}</b></span>
           <span class="eq-x">해제</span>
         </button>`;
       }
       return `<div class="eq-slot empty"><span>빈 슬롯 ${idx + 1}</span></div>`;
     }).join('');
 
-    // 3택 유물 선택 패널 (뽑기 진행 중일 때 표시)
+    // 3택 뽑기 드래프트 패널 (중복 등장 → 레벨업 & 디메리트 미리보기!)
     let draftHtml = '';
     if (draft) {
-      const choices = draft.map((id) => RELIC_BY_ID[id]).filter(Boolean).map((r) => `
-        <button class="draft-card" data-id="${r.id}">
-          <span class="dc-k">3택 선택</span>
-          <span class="dc-glyph">${r.glyph}</span>
+      const choices = draft.map((id) => RELIC_BY_ID[id]).filter(Boolean).map((r) => {
+        const curC = g.relicCopies(r.id);
+        const curLv = relicLevelFromCopies(curC);
+        const nextLv = relicLevelFromCopies(curC + 1);
+        const tag = curC === 0 ? '신규 아티팩트' : nextLv > curLv ? `승급! Lv.${curLv} → Lv.${nextLv}` : `중복 +1 (Lv.${curLv} · ${curC + 1}장)`;
+        const showLv = Math.max(1, nextLv);
+        return `<button class="draft-card" data-id="${r.id}">
+          <span class="dc-k ${nextLv > curLv ? 'up' : ''}">${tag}</span>
+          <img class="dc-art" src="${r.icon}" alt="${r.kr}" />
           <b class="dc-name">${r.kr}</b>
-          <span class="dc-desc">${r.desc}</span>
+          <span class="dc-desc">${r.effect(showLv)}</span>
+          <span class="dc-demerit">${showLv >= 2 ? '⚠ ' + r.demerit(showLv) : 'Lv.1 디메리트 없음'}</span>
           <span class="dc-btn">이 유물 선택</span>
-        </button>`).join('');
+        </button>`;
+      }).join('');
       draftHtml = `<div class="draft-panel">
-        <div class="draft-head">유물 3택 — 원하는 특수 유물 1장을 선택하세요</div>
+        <div class="draft-head">아티팩트 3택 — 원하는 유물 1장을 선택하세요 (중복 선택 시 승급)</div>
         <div class="draft-row">${choices}</div>
       </div>`;
     }
 
-    const cards = RELICS.map((r) => {
-      const have = g.save.relics.includes(r.id);
-      const on = g.save.equipped.includes(r.id);
-      const tip = `
-        <div class="t-name">${r.kr}</div>
-        <div class="t-role">${have ? (on ? '장착 중 — 누르면 해제' : '보유 중 — 누르면 상단 슬롯에 장착') : '미보유 유물 (3택 뽑기로 획득)'}</div>
-        <div class="t-now">특수 효과 · ${r.desc}</div>`;
-      return `<button class="relic-card ${have ? '' : 'locked'} ${on ? 'equipped' : ''}" data-id="${r.id}" data-tip="${escapeAttr(tip)}">
-        <span class="rg-glyph">${r.glyph}</span>
-        <span class="rg-name">${have ? r.kr : '???'}</span>
-        <span class="rg-desc">${have ? r.desc : '3택 뽑기로 획득'}</span>
-        ${on ? '<span class="rq">장착</span>' : ''}
-      </button>`;
-    }).join('');
+    // 보유 유물만 표시! (아이콘 + 명칭 + 레벨만 깔끔하게, 호버 시 상세 효과 + 디메리트 툴팁)
+    const ownedCards = ownedIds.length
+      ? ownedIds.map((id) => {
+        const r = RELIC_BY_ID[id];
+        const copies = g.relicCopies(id);
+        const lv = relicLevelFromCopies(copies);
+        const nextNeed = relicNextThreshold(copies);
+        const on = g.save.equipped.includes(id);
+        const tip = this.relicTipHtml(r, copies, on);
+        return `<button class="relic-art-card ${on ? 'equipped' : ''}" data-id="${id}" data-tip="${escapeAttr(tip)}">
+          ${on ? '<span class="ra-eq">장착</span>' : ''}
+          <span class="ra-lv">Lv.${lv}</span>
+          <img class="ra-img" src="${r.icon}" alt="${r.kr}" draggable="false" />
+          <div class="ra-foot">
+            <b>${r.kr}</b>
+            <span>${nextNeed ? `${copies} / ${nextNeed}장` : 'MAX'}</span>
+          </div>
+        </button>`;
+      }).join('')
+      : '<div class="owned-empty">보유 중인 유물이 없습니다. 위 <b>유물 3택 뽑기</b>로 첫 아티팩트를 획득하세요.</div>';
 
-    this.dom.labHint.textContent = `장착 ${g.save.equipped.length}/${slots}칸 · 보유 ${owned}/${RELICS.length}종 · 다음 뽑기 비용 ${fmt(cost)} 코어`;
+    this.dom.labHint.textContent = `보유 ${ownedIds.length}종 · 장착 ${g.save.equipped.length}/${slots}칸 · 다음 뽑기 ${fmt(cost)} 코어 (호버 시 상세/디메리트 표시)`;
     this.dom.labBody.innerHTML = `
       <div class="relics-wrap">
         <div class="eq-bar-wrap">
           <div class="eq-bar-head">
-            <span>장착 중인 유물 <b>${g.save.equipped.length} / ${slots}</b></span>
+            <span>장착 중인 아티팩트 <b>${g.save.equipped.length} / ${slots}</b></span>
             <button id="btnSlotExpand" class="slot-expand-btn" ${canExpand ? '' : 'disabled'}>
-              ${Number.isFinite(slotCost) ? `+ 슬롯 확장 · ❖ ${fmt(slotCost)}` : '슬롯 최대 확장 완료'}
+              ${Number.isFinite(slotCost) ? `+ 슬롯 확장 · ${fmt(slotCost)} 코어` : '슬롯 최대 확장'}
             </button>
           </div>
           <div class="eq-slots">${eqSlots}</div>
@@ -705,276 +698,165 @@ export class UI {
         ${draftHtml}
         <div class="relic-draw">
           <button id="btnDraw" ${drawable ? '' : 'disabled'}>
-            ${draft ? '위 3장 중 1장을 선택하세요' : owned >= RELICS.length ? '모든 유물 수집 완료' : `유물 3택 뽑기 · ❖ ${fmt(cost)} 코어`}
+            <img src="${ASSETS.currency.core}" alt="" />
+            ${draft ? '위 3장 중 1장을 선택하세요' : allMax ? '모든 아티팩트 MAX 달성' : `유물 3택 뽑기 · ${fmt(cost)} 코어`}
           </button>
-          <span>보유 코어 <b>${fmt(g.save.cores)}</b> · 남은 유물 ${RELICS.length - owned}종 (보유 수에 따라 비용 상승)</span>
+          <span>뽑기 횟수 ${g.save.relicDraws || 0}회 (점진 상승${g.stats.relicDiscount > 0 ? ` · 탐욕 -${Math.round(g.stats.relicDiscount * 100)}% 할인` : ''})</span>
         </div>
-        <div class="relic-grid">${cards}</div>
+        <div class="owned-relic-grid">${ownedCards}</div>
       </div>`;
   }
 
-  renderGrid() {
-    const g = this.game;
-    const links = g.save.links;
-    const nodePos = Object.fromEntries(GRID_NODES.map((n) => [n.id, n]));
-    const edges = links.map((id) => {
-      const l = LINK_BY_ID[id];
-      if (!l) return '';
-      const a = nodePos[l.a], b = nodePos[l.b];
-      if (!a || !b) return '';
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="rgba(34,243,255,0.85)" stroke-width="0.6" stroke-linecap="round"/>`;
-    }).join('');
-    const activeNodes = new Set();
-    for (const id of links) { const l = LINK_BY_ID[id]; if (l) { activeNodes.add(l.a); activeNodes.add(l.b); } }
-    const chips = g.save.chips.length
-      ? [...new Set(g.save.chips)].map((id) => {
-        const l = LINK_BY_ID[id];
-        const on = links.includes(id);
-        const tip = `<div class="t-name">${l.kr}</div><div class="t-role">${nodeName(l.a)} ↔ ${nodeName(l.b)}</div><div class="t-now">${l.desc} · 두 검류 피해 +${Math.round(l.boost * 100)}%</div>`;
-        return `<button class="chip ${on ? 'equipped' : ''}" data-id="${id}" data-tip="${escapeAttr(tip)}">
-          <b>${l.kr}</b><span>${nodeName(l.a)} ↔ ${nodeName(l.b)}</span><span>${on ? '분리' : '연결'}</span>
-        </button>`;
-      }).join('')
-      : '<div class="chip empty"><b>칩셋 없음</b><span>10라운드 벽 보스를 처음 부수면 칩셋이 떨어진다</span></div>';
-    this.dom.labHint.textContent = `연결 ${links.length} / 6 · 보유 칩셋 ${new Set(g.save.chips).size}개`;
-    this.dom.labBody.innerHTML = `
-      <div class="grid-wrap">
-        <div class="grid-board">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none">${edges}</svg>
-          ${GRID_NODES.map((n) => `
-            <div class="gnode ${activeNodes.has(n.id) ? 'active' : ''}" style="left:${n.x}%;top:${n.y}%">
-              <b>${n.id === 'core' ? '✦' : (WEAPONS[n.id] ? WEAPONS[n.id].glyph : ORBITAL.glyph)}</b>
-              <span>${n.kr}</span>
-            </div>`).join('')}
-        </div>
-        <div class="chips">${chips}</div>
-      </div>`;
+  relicTipHtml(r, copies, equipped) {
+    const lv = Math.max(1, relicLevelFromCopies(copies));
+    const nextNeed = relicNextThreshold(copies);
+    return `
+      <div class="t-name">${r.kr} <span style="color:var(--gold)">Lv.${lv}</span></div>
+      <div class="t-role">${equipped ? '장착 중 — 클릭해 해제' : '보유 중 — 클릭해 장착'} · 누적 ${copies}장${nextNeed ? ` (다음 승급 ${nextNeed}장)` : ' (최대)'}</div>
+      <div class="t-now">✦ 특수 효과 · ${r.effect(lv)}</div>
+      <div class="t-cost no">⚠ 디메리트 · ${r.demerit(lv)}</div>`;
   }
 
-  // ── 5) 환생 탭: 수동 전략 환생 (Prestige)
+  // ── 4) 환생 탭: 1-B 3갈래 패시브 특성 트리 + 2-A 10R 자유 환생
   renderRebirth() {
     const g = this.game;
     const canRb = g.canRebirth();
-    const bonus = canRb ? g.rebirthBonus() : 0;
-    const rebirths = g.save.rebirths || 0;
-    const curMul = Math.pow(1 + BASE.rebirthMul, rebirths);
-    const nextMul = Math.pow(1 + BASE.rebirthMul, rebirths + 1);
+    const gain = g.rebirthPrestigeBonus();
     const peak = Math.max(g.round, (g.save.best && g.save.best.round) || 0);
 
-    const cards = PERMA.map((n) => {
-      const lv = g.permaLevel(n.id);
-      const maxed = lv >= n.max;
-      const cost = permaCost(n, lv);
-      const poor = !maxed && g.save.cores < cost;
-      const nextLv = Math.min(n.max, lv + 1);
-      const tip = `
-        <div class="t-name">${n.kr} <span style="font-size:13px;color:var(--faint)">${lv}/${n.max}</span></div>
-        <div class="t-role">${n.role}</div>
-        <div class="t-now">현재 효과 · ${lv > 0 ? n.effect(lv) : '없음'}</div>
-        ${maxed ? '<div class="t-max">최대 레벨</div>' : `<div class="t-next">다음 레벨 · ${n.effect(nextLv)}</div>
-          <div class="t-cost ${poor ? 'no' : ''}">비용 ${fmt(cost)} 코어${poor ? ' · 코어 부족' : ''}</div>`}`;
-      return `<button class="perma-card ${maxed ? 'max' : ''} ${poor ? 'poor' : ''}" data-perma="${n.id}" data-id="p-${n.id}" data-tip="${escapeAttr(tip)}">
-        <span class="pg-glyph">${n.glyph}</span>
-        <span class="pg-name">${n.kr}</span>
-        <span class="pg-lv">${lv} / ${n.max}</span>
-        <span class="pg-eff">${lv > 0 ? n.effect(lv) : n.role}</span>
-        <span class="pg-cost">${maxed ? '최대' : fmt(cost) + ' 코어'}</span>
-      </button>`;
+    const branchesHtml = PRESTIGE_BRANCHES.map((br) => {
+      const list = PRESTIGE_TRAITS.filter((t) => t.branch === br.id);
+      const nodes = list.map((tr) => {
+        const lv = g.prestigeTraitLevel(tr.id);
+        const maxed = lv >= tr.max;
+        const unlocked = prestigeTraitUnlocked(tr, g.save.prestigeTraits);
+        const cost = prestigeTraitCost(tr, lv);
+        const canBuy = unlocked && !maxed && (g.save.prestige || 0) >= cost;
+        const cls = maxed ? 'max' : !unlocked ? 'locked' : canBuy ? 'can-buy' : 'poor';
+        const reqName = tr.req ? `${PRESTIGE_TRAIT_BY_ID[tr.req.id].kr} Lv.${tr.req.lv} 필요` : '기본 해금';
+        const tip = !unlocked
+          ? `<div class="t-name">🔒 ${tr.kr}</div><div class="t-cost no">해금 조건 · ${reqName}</div><div class="t-next">${tr.desc(1)}</div>`
+          : `<div class="t-name">${tr.kr} Lv.${lv}/${tr.max}</div>
+             <div class="t-now">현재 · ${lv > 0 ? tr.desc(lv) : '미습득'}</div>
+             ${maxed ? '<div class="t-max">최대 레벨</div>' : `<div class="t-next">다음 · ${tr.desc(lv + 1)}</div>
+               <div class="t-cost ${canBuy ? '' : 'no'}">비용 · ${fmt(cost)} 환생 포인트</div>`}`;
+        return `<button class="pt-node ${cls}" data-id="${tr.id}" data-tip="${escapeAttr(tip)}">
+          <div class="pt-top"><b>${unlocked ? tr.kr : '🔒 ' + tr.kr}</b><span>${lv}/${tr.max}</span></div>
+          <p>${unlocked ? tr.desc(Math.max(1, lv)) : reqName}</p>
+          <div class="pt-cost">${maxed ? 'MAX' : !unlocked ? '잠김' : `${fmt(cost)} P`}</div>
+        </button>`;
+      }).join('<div class="pt-arrow">↓</div>');
+
+      return `<div class="pt-branch" style="--br:${br.color}">
+        <div class="pt-bhead"><span>${br.glyph}</span><div><h4>[${br.kr}]</h4><em>${br.sub}</em></div></div>
+        <div class="pt-col">${nodes}</div>
+      </div>`;
     }).join('');
 
-    this.dom.labHint.textContent = `환생 ${rebirths}회 · 영구 피해 ×${curMul.toFixed(2)} · 유물 장착 칸 ${relicSlots(g.save)}`;
+    this.dom.labHint.textContent = `환생 ${g.save.rebirths || 0}회 · 보유 환생 포인트 ${fmt(g.save.prestige)} P · 도달 라운드가 높을수록 포인트 급증`;
     this.dom.labBody.innerHTML = `
       <div class="rebirth-wrap">
-        <div class="rb-big">영구 피해 <b>×${curMul.toFixed(2)}</b> → 환생 시 <b>×${nextMul.toFixed(2)}</b> (환생 ${rebirths}회)<br>
-          <span class="rb-sub">환생 시 <b>골드 · 기본 강화 · 현재 라운드(1R)</b>가 초기화되며, 코어 · 유물 · 트라이포트 · 영구 강화는 보존된다.</span>
+        <div class="rb-banner">
+          <div class="rb-info">
+            <div class="rb-title">2-A 자유 환생 · 최고 도달 <b>${peak}R</b> → 환생 시 <b class="p-val">+${fmt(gain)} P</b></div>
+            <div class="rb-sub">골드·기본 스킬 트리·현재 라운드가 1R로 초기화되며, <b>환생 포인트·패시브 특성·유물·코어·승급 시련</b>은 영구 보존됩니다.</div>
+          </div>
+          <button id="btnRebirth" class="rb-btn" ${canRb ? '' : 'disabled'}>
+            <img src="${ASSETS.currency.prestige}" alt="" />
+            ${canRb ? `환생하기 (+${fmt(gain)} P)` : `${BASE.rebirthUnlock}R 돌파 시 개방`}
+          </button>
         </div>
-        <div class="rb-row">
-          <div class="rb-stat"><span>최고 도달 라운드</span><b>${peak}R</b></div>
-          <div class="rb-stat"><span>환생 시 획득 코어</span><b>+${fmt(bonus)}</b></div>
-          <div class="rb-stat"><span>제한시간</span><b>${runTimeMax(g.stats, g.save).toFixed(1)}초</b></div>
-        </div>
-        <button id="btnRebirth" class="rb-btn" ${canRb ? '' : 'disabled'}>
-          ${canRb ? `환생하기 · 코어 +${fmt(bonus)} 획득 (1R 초기화)` : `${BASE.rebirthUnlock}라운드 도달 시 환생 가능`}
-        </button>
-        <div class="perma-grid">${cards}</div>
+        <div class="pt-grid">${branchesHtml}</div>
       </div>`;
   }
 
-  renderContracts() {
+  // ── 5) 시련 탭: 3-C 1회성 승급 시련 보스 (10R / 20R / 30R / 40R)
+  renderTrials() {
     const g = this.game;
-    const unlocked = contractsUnlocked(g.save, g.round);
-    this.dom.labHint.textContent = unlocked ? '최대 3개 · 위험할수록 코어가 커진다' : `${CONTRACTS_UNLOCK_ROUND}라운드에 닿으면 열린다`;
-    const cards = CONTRACTS.map((c) => {
-      const on = g.save.contracts.includes(c.id);
-      const tip = `<div class="t-name">${c.kr}</div><div class="t-role">다음 판부터 적용</div><div class="t-now">${c.desc}</div>`;
-      return `<button class="contract-card ${on ? 'on' : ''} ${unlocked ? '' : 'locked'}" data-id="${c.id}" data-tip="${escapeAttr(tip)}">
-        <div class="cc-top"><span class="cc-glyph">${c.glyph}</span><span class="cc-name">${c.kr}</span></div>
-        <span class="cc-desc">${c.desc}</span>
-        <span class="cc-reward">코어 ×${c.coreMul.toFixed(2)}</span>
-      </button>`;
-    }).join('');
-    const mul = g.save.contracts.reduce((a, id) => a * (CONTRACT_BY_ID[id] ? CONTRACT_BY_ID[id].coreMul : 1), 1);
-    this.dom.labBody.innerHTML = `
-      <div class="contracts-wrap">
-        <div class="contract-grid">${cards}</div>
-        <div class="contract-note">다음 판 코어 <b>×${mul.toFixed(2)}</b> · ${g.save.contracts.length}/3 선택</div>
+    const best = Math.max(g.round, (g.save.best && g.save.best.round) || 0);
+    const cleared = g.save.trialsCleared || [];
+
+    const cards = TRIALS.map((tr) => {
+      const done = cleared.includes(tr.id);
+      const ready = !done && best >= tr.round;
+      const sk = tr.unlockSkill ? RUNE_SKILL_BY_ID[tr.unlockSkill] : null;
+      const ch = CHAPTERS.find((c) => c.id === tr.chapterId);
+      const cls = done ? 'done' : ready ? 'ready' : 'locked';
+      return `<div class="trial-card ${cls}">
+        <div class="tr-bg" style="background-image:url('${tr.bg}')"></div>
+        <div class="tr-content">
+          <div class="tr-head">
+            <span class="tr-r">${tr.round}R 승급 시험</span>
+            <span class="tr-state ${cls}">${done ? '승급 완료 ✓' : ready ? '도전 가능' : `${tr.round}R 도달 필요`}</span>
+          </div>
+          <h3>${tr.kr}</h3>
+          <p class="tr-sub">${tr.sub}</p>
+          <div class="tr-gimmick">⚠ ${tr.gimmickDesc}</div>
+          <div class="tr-rewards">
+            <span>해금: <b>${ch ? ch.kr : ''}</b>${sk ? ` + <b>${sk.kr}</b>` : ' (최종 심연)'}</span>
+            <span>보상: 코어 +${tr.rewardCores} · 환생 +${tr.rewardPrestige}P</span>
+          </div>
+          <button class="trial-go-btn" data-trial="${tr.id}" ${ready ? '' : 'disabled'}>
+            ${done ? '승급 완료' : ready ? '승급 시련 도전' : `${tr.round}R 돌파 후 도전`}
+          </button>
+        </div>
       </div>`;
+    }).join('');
+
+    this.dom.labHint.textContent = `승급 완료 ${cleared.length} / ${TRIALS.length} · 현재 개방 상한 ${maxUnlockedRound(g.save) > 99 ? '무제한' : maxUnlockedRound(g.save) + 'R'}`;
+    this.dom.labBody.innerHTML = `<div class="trials-grid">${cards}</div>`;
   }
 
+  // ───────────────────────────────────────────── 타이틀 / 도감 / 일시정지 / 배너·토스트
   renderTitleMeta() {
-    const s = this.game.save;
-    this.dom.titleRecord.textContent = s.best.round > 0
-      ? `최고 기록 · ${s.best.round}라운드 · 골드 ${fmt(this.game.gold)} · 환생 ${s.rebirths || 0}회`
-      : '아직 부순 적이 없다';
-    this.dom.titleCores.textContent = `골드 ${fmt(this.game.gold)} · 코어 ${fmt(s.cores)}`;
-  }
-
-  // ───────────────────────────────────────────── 배너/토스트/일시정지/도감
-  showBanner(main, sub = '', ms = 1100) {
-    this.dom.bannerMain.textContent = main;
-    this.dom.bannerSub.textContent = sub;
-    this.dom.banner.classList.remove('hidden');
-    this.dom.banner.style.animation = 'none';
-    void this.dom.banner.offsetWidth;
-    this.dom.banner.style.animation = '';
-    this.bannerT = ms / 1000;
-  }
-
-  toast(text, ms = 1500) {
-    this.dom.toast.textContent = text;
-    this.dom.toast.classList.remove('hidden');
-    this.dom.toast.style.animation = 'none';
-    void this.dom.toast.offsetWidth;
-    this.dom.toast.style.animation = '';
-    this.toastT = ms / 1000;
-  }
-
-  bigToast(main, sub = '', ms = 2600) {
-    if (!this.dom.bigToast) return;
-    this.dom.bigToastMain.textContent = main;
-    this.dom.bigToastSub.textContent = sub;
-    this.dom.bigToast.classList.remove('hidden');
-    this.dom.bigToast.style.animation = 'none';
-    void this.dom.bigToast.offsetWidth;
-    this.dom.bigToast.style.animation = '';
-    this.bigToastT = ms / 1000;
-  }
-
-  openPause() {
-    if (this.game.mode !== 'run') return;
-    this.game.paused = true;
-    this.dom.pause.classList.remove('hidden');
-    this.syncToggles();
-  }
-
-  syncToggles() {
-    if (this.dom.btnHover) {
-      const h = this.game.save.hoverAttack !== false;
-      this.dom.btnHover.textContent = h ? '조작 · 무클릭 스와이프' : '조작 · 클릭 드래그';
-      this.dom.btnHover.classList.toggle('on', h);
-    }
-    if (this.dom.btnSound) {
-      this.dom.btnSound.textContent = this.game.save.muted ? '소리 · 꺼짐' : '소리 · 켜짐';
-      this.dom.btnSound.classList.toggle('on', !this.game.save.muted);
-    }
-    if (this.dom.btnReduce) {
-      this.dom.btnReduce.textContent = this.game.save.reduced ? '화면 연출 · 약하게' : '화면 연출 · 보통';
-      this.dom.btnReduce.classList.toggle('on', !!this.game.save.reduced);
-    }
+    const g = this.game;
+    this.dom.titleWallet.textContent = `골드 ${fmt(g.gold)} · 코어 ${fmt(g.save.cores)}`;
+    this.dom.titleRecord.textContent = `최고 기록 · ${g.save.best.round || 0}라운드 · 환생 ${g.save.rebirths || 0}회 · 승급 ${g.save.trialsCleared.length}/4`;
   }
 
   openCodex() {
     this.dom.title.classList.add('hidden');
     this.dom.codex.classList.remove('hidden');
-    this.renderCodex();
-    this.audio.ui();
+    const s = this.game.save;
+    this.dom.codexSum.innerHTML = `
+      <div><span>최고 라운드</span><b>${s.best.round || 0}R</b></div>
+      <div><span>총 처치</span><b>${fmt(s.totalKills || 0)}</b></div>
+      <div><span>최대 오버킬</span><b>${s.best.overkill || 0}연쇄</b></div>
+      <div><span>환생 횟수</span><b>${s.rebirths || 0}회</b></div>
+      <div><span>누적 피해</span><b>${fmt(s.totalDamage || 0)}</b></div>`;
+
+    const chCards = CHAPTERS.map((ch) => {
+      const open = !ch.needTrial || (s.trialsCleared || []).includes(ch.needTrial);
+      return `<div class="codex-ch-card ${open ? '' : 'locked'}">
+        <div class="cc-thumb" style="background-image:url('${ch.bg}')"></div>
+        <b>${ch.kr} (${ch.from}~${ch.to > 99 ? '∞' : ch.to}R)</b>
+        <span>${ch.fxTitle}: ${ch.fxDesc}</span>
+      </div>`;
+    }).join('');
+
+    const mileCards = MILESTONES.map((m) => {
+      const got = !!(s.milestones && s.milestones[m.id]);
+      return `<div class="mile-cell ${got ? 'got' : ''}"><span>${got ? '★' : '☆'}</span><b>${m.kr}</b><em>${m.need}</em></div>`;
+    }).join('');
+
+    this.dom.codexBody.innerHTML = `
+      <section class="codex-sec"><h3>5챕터 배경 · 특수효과</h3><div class="codex-ch-grid">${chCards}</div></section>
+      <section class="codex-sec"><h3>이정표 <span>${Object.keys(s.milestones || {}).length} / ${MILESTONES.length}</span></h3><div class="mile-cells">${mileCards}</div></section>`;
+  }
+
+  closeCodex() {
+    this.dom.codex.classList.add('hidden');
+    this.dom.title.classList.remove('hidden');
   }
 
   isCodexOpen() { return !this.dom.codex.classList.contains('hidden'); }
 
-  closeCodex() {
-    this.dom.codex.classList.add('hidden');
-    if (this.game.mode === 'title') this.dom.title.classList.remove('hidden');
-    this.renderTitleMeta();
-  }
-
-  renderCodex() {
-    const s = this.game.save;
-    const seen = s.seenTiers || {};
-    const cleared = s.best.round || 0;
-    const roman = { rubble: '◈', vault: '▣', fusor: '⚡', obsidian: '⬣', void: '✧' };
-    const desc = {
-      rubble: '부서진 오파츠 잔해. 발도 참격을 익히는 곳.',
-      vault: '황동과 강철 장갑의 거대한 증기 금고.',
-      fusor: '자이로 고리와 시안 플라즈마가 도는 티타늄 융합로.',
-      obsidian: '마그마 균열이 흐르는 유리질 흑요석 거신.',
-      void: '끝을 알 수 없는 공허의 비석.',
-    };
-    const cards = TIERS.map((t) => {
-      const open = !!seen[t.id] || cleared >= t.from;
-      const clean = cleared >= t.to || (t.to > 900 && cleared >= 51);
-      return `<div class="tier-card ${open ? 'cleared' : 'locked'}">
-        <span class="tc-glyph" style="color:${t.accent}">${roman[t.id] || '◈'}</span>
-        <span class="tc-name">${open ? t.kr : '???'}</span>
-        <span class="tc-range">${open ? `${t.from} ~ ${t.to > 900 ? '∞' : t.to} 라운드` : '미조우'}</span>
-        <span class="tc-desc">${open ? desc[t.id] : '더 깊이 가면 만난다'}</span>
-        <span class="tc-mark">${clean ? '돌파 완료' : open ? '조우함' : '잠김'}</span>
-      </div>`;
-    }).join('');
-    this.dom.codexSum.innerHTML = `
-      <div><span>최고 라운드</span><b>${cleared}</b></div>
-      <div><span>총 도전</span><b>${fmt(s.runs || 0)}</b></div>
-      <div><span>환생</span><b>${fmt(s.rebirths || 0)}</b></div>
-      <div><span>누적 피해</span><b>${fmt(s.totalDamage || 0)}</b></div>
-      <div><span>유물</span><b>${s.relics.length} / ${RELICS.length}</b></div>
-      <div><span>최장 생존</span><b>${(s.bestTime || 0).toFixed(1)}초</b></div>`;
-    const relicCells = RELICS.map((r) => {
-      const have = s.relics.includes(r.id);
-      const on = s.equipped.includes(r.id);
-      return `<div class="relic-cell ${have ? '' : 'locked'} ${on ? 'on' : ''}">
-        <span class="rc-glyph">${r.glyph}</span>
-        <span class="rc-name">${have ? r.kr : '???'}</span>
-        <span class="rc-desc">${have ? r.desc : '미발견'}</span>
-      </div>`;
-    }).join('');
-    const contractCells = CONTRACTS.map((c) => {
-      const seenC = !!s.seenContracts[c.id];
-      return `<div class="contract-cell ${seenC ? '' : 'locked'}">
-        <span>${c.glyph}</span><b>${seenC ? c.kr : '???'}</b><em>${seenC ? c.desc : '아직 맺지 않은 계약'}</em>
-      </div>`;
-    }).join('');
-    this.dom.codexBody.innerHTML = `
-      <div class="codex-sec"><h3>모노리스</h3><div class="tier-row">${cards}</div></div>
-      <div class="codex-sec"><h3>유물 <span>${s.relics.length} / ${RELICS.length}</span></h3><div class="relic-cells">${relicCells}</div></div>
-      <div class="codex-sec"><h3>시련 <span>${Object.keys(s.seenContracts || {}).length} / ${CONTRACTS.length}</span></h3><div class="contract-cells">${contractCells}</div></div>
-      <div class="codex-sec"><h3>이정표 <span>${MILESTONES.filter((m) => (s.milestones || {})[m.id]).length} / ${MILESTONES.length}</span></h3>
-        <div class="mile-cells">${MILESTONES.map((m) => {
-          const got = !!(s.milestones || {})[m.id];
-          return `<div class="mile-cell ${got ? 'got' : ''}"><span>${got ? '★' : '☆'}</span><b>${m.kr}</b><em>${m.need}</em></div>`;
-        }).join('')}</div></div>`;
-  }
-
-  coachFor() {
-    const g = this.game;
-    const s = g.save;
-    if (!s.tutorial) return null;
-    if (g.mode !== 'run' && g.mode !== 'break') return null;
-    const step = s.tutorialStep || 0;
-    if (step === 0) return '클릭 없이 마우스로 보스를 <b>가로질러 스와이프</b>하세요';
-    if (step === 1 && g.gold >= 35) return '<b>Tab</b> — 모은 골드로 기본 강화와 스킬 트라이포트를 여세요';
-    return null;
-  }
-
-  syncCoach() {
-    const txt = this.coachFor();
-    if (!txt) {
-      if (this.coachKey) { this.dom.coach.classList.add('hidden'); this.coachKey = ''; }
-      return;
-    }
-    if (txt !== this.coachKey) {
-      this.dom.coachTxt.innerHTML = txt;
-      this.dom.coach.classList.remove('hidden');
-      this.coachKey = txt;
+  togglePause() {
+    if (this.game.paused) this.closePause();
+    else {
+      this.game.paused = true;
+      this.syncToggles();
+      this.dom.pause.classList.remove('hidden');
     }
   }
 
@@ -983,8 +865,59 @@ export class UI {
     this.dom.pause.classList.add('hidden');
   }
 
-  update(dt) {
-    const g = this.game;
+  syncToggles() {
+    const s = this.game.save;
+    this.dom.btnHover.textContent = s.hoverAttack !== false ? '조작 · 무클릭 스와이프' : '조작 · 클릭 드래그';
+    this.dom.btnHover.classList.toggle('on', s.hoverAttack !== false);
+    this.dom.btnSound.textContent = s.muted ? '소리 · 꺼짐' : '소리 · 켜짐';
+    this.dom.btnSound.classList.toggle('on', !s.muted);
+    this.dom.btnReduce.textContent = s.reduced ? '화면 연출 · 약하게' : '화면 연출 · 보통';
+    this.dom.btnReduce.classList.toggle('on', !!s.reduced);
+  }
+
+  showBanner(main, sub = '', ms = 1100) {
+    this.dom.bannerMain.textContent = main;
+    this.dom.bannerSub.textContent = sub;
+    this.dom.banner.classList.remove('hidden');
+    this.bannerT = ms / 1000;
+  }
+
+  toast(msg, ms = 1400) {
+    this.dom.toast.textContent = msg;
+    this.dom.toast.classList.remove('hidden');
+    this.toastT = ms / 1000;
+  }
+
+  bigToast(main, sub, ms = 2400) {
+    this.dom.bigToastMain.textContent = main;
+    this.dom.bigToastSub.textContent = sub;
+    this.dom.bigToast.classList.remove('hidden');
+    this.bigToastT = ms / 1000;
+  }
+
+  onEvents(events) {
+    for (const ev of events) {
+      if (ev.type === 'roundStart') {
+        const tier = tierForRound(ev.round);
+        if (ev.wall) this.showBanner(`${ev.round}R 특수 보스`, tier.kr, 1200);
+        else if (ev.round % 10 === 1 && ev.round > 1) this.showBanner(ev.chapter.kr, ev.chapter.fxDesc, 1500);
+      } else if (ev.type === 'bossSkill') {
+        this.toast(`⚠ 보스 스킬 · ${ev.name}`, 1400);
+      } else if (ev.type === 'trialReady') {
+        this.bigToast(`${ev.round}R 승급 시련 개방!`, '강화 → [시련] 탭에서 승급 보스를 격파해 다음 챕터를 해금하세요', 2600);
+      } else if (ev.type === 'trialClear') {
+        this.bigToast(`${ev.trial.kr} 격파!`, `코어 +${ev.trial.rewardCores} · 환생 +${ev.trial.rewardPrestige}P`, 2600);
+      } else if (ev.type === 'tabUnlock') {
+        this.toast(`새 탭 개방 · [${ev.kr}]`, 1800);
+      } else if (ev.type === 'milestone') {
+        this.bigToast(`이정표 달성 · ${ev.milestone.kr}`, ev.milestone.need, 2300);
+      } else if (ev.type === 'results') {
+        this.showResults(ev.result);
+      }
+    }
+  }
+
+  tick(dt) {
     if (this.bannerT > 0) {
       this.bannerT -= dt;
       if (this.bannerT <= 0) this.dom.banner.classList.add('hidden');
@@ -997,109 +930,16 @@ export class UI {
       this.bigToastT -= dt;
       if (this.bigToastT <= 0) this.dom.bigToast.classList.add('hidden');
     }
-    if (g.mode === 'run' || g.mode === 'break') {
-      this.dom.hud.classList.remove('hidden');
+    if (this.game.mode === 'run' || this.game.mode === 'break') {
       this.syncHud();
     }
-    this.syncCoach();
-    if (g.mode !== this.lastMode) {
-      this.onMode(g.mode);
-      this.lastMode = g.mode;
+    if (this.lastMode !== this.game.mode) {
+      this.lastMode = this.game.mode;
+      if (this.game.mode === 'results' && !this.labOpen) this.showResults();
     }
   }
-
-  onMode(mode) {
-    const g = this.game;
-    if (mode === 'run') {
-      this.dom.results.classList.add('hidden');
-      this.dom.hud.classList.remove('hidden');
-      this.dom.hud.classList.add('show');
-    } else if (mode === 'results') {
-      this.dom.hud.classList.remove('show');
-      this.showResults(g.lastResult);
-      this.audio.endRun();
-    } else if (mode === 'title') {
-      this.dom.hud.classList.add('hidden');
-      if (!this.labOpen) this.dom.title.classList.remove('hidden');
-      this.renderTitleMeta();
-    }
-  }
-
-  handleEvents(events) {
-    for (const ev of events) {
-      switch (ev.type) {
-        case 'tier':
-          this.showBanner(ev.tier.kr, `${ev.tier.from}라운드부터`, 1300);
-          this.audio.tierIn();
-          break;
-        case 'wall':
-          this.showBanner('벽 보스', `체력 ×${ev.mul.toFixed(1)}`, 900);
-          this.audio.wallIn();
-          break;
-        case 'unlock': {
-          const nm = ev.id === 'orbital' ? ORBITAL.kr : WEAPONS[ev.id] ? WEAPONS[ev.id].kr : ev.id;
-          this.toast(`${nm} 해금`, 1400);
-          this.audio.unlock();
-          break;
-        }
-        case 'tabUnlock': {
-          this.bigToast(`강화 · ${ev.kr} 탭이 열렸다`, 'Tab 을 눌러 확인한다', 2200);
-          const b = this.dom.labTabs.querySelector(`button[data-tab="${ev.id}"]`);
-          if (b) { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 2400); }
-          this.audio.unlock();
-          break;
-        }
-        case 'phase':
-          this.showBanner('격노', ev.phase === 2 ? '장갑이 모두 부서졌다 · 약점이 몰려온다' : '표면이 갈라졌다 · 약점이 잦아진다', 1100);
-          this.audio.phase();
-          break;
-        case 'milestone':
-          this.bigToast(`이정표 · ${ev.kr}`, ev.need, 2800);
-          break;
-        case 'clear':
-          if (ev.round % 10 === 0) this.showBanner(`${ev.round}라운드 돌파`, '', 700);
-          break;
-        case 'fever':
-          if (ev.on) { this.showBanner('공명 폭주', '', 700); this.audio.fever(); }
-          break;
-        case 'sealHit':
-          this.audio.seal();
-          break;
-        case 'relic':
-          this.toast(`유물 · ${ev.relic.kr}`, 1800);
-          this.audio.relic();
-          break;
-        case 'chip':
-          this.toast(`칩셋 · ${LINK_BY_ID[ev.id] ? LINK_BY_ID[ev.id].kr : ''}`, 1800);
-          break;
-        case 'cut':
-          if ((this.game.save.tutorialStep || 0) === 0) {
-            this.game.save.tutorialStep = 1;
-            this.game.saveGame();
-          }
-          break;
-        case 'starBuy':
-          if ((this.game.save.tutorialStep || 0) <= 1) {
-            this.game.save.tutorialStep = 2;
-            this.game.saveGame();
-          }
-          break;
-        case 'awaken':
-          this.showBanner(`심연 ${ev.level}각성`, `코어 +${fmt(ev.amount)}`, 1200);
-          break;
-        default:
-          break;
-      }
-    }
-  }
-}
-
-function nodeName(id) {
-  if (id === 'orbital') return ORBITAL.kr;
-  if (id === 'core') return '심장';
-  return WEAPONS[id] ? WEAPONS[id].kr : id;
 }
 
 function escapeAttr(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

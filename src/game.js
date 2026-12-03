@@ -1,932 +1,1247 @@
-// MONOLITH BREAKER — 게임 코어 (DOM 없음 · v5 이슈 #1 전면 개편)
+// MONOLITH BREAKER — 코어 게임 엔진 (v6 · 이슈 #2 2차 전면 개편)
 //
-// · 기본 강화 & 골드: 일반 런 종료 시 유지, 어떤 화면에서든 즉시 구매 가능
-// · 수동 전략 환생: 플레이어가 직접 실행 → 골드/기본강화/라운드 초기화 + 대량 코어/영구 배율 지급
-// · 검류 4종 + 로스트아크 트라이포트 특성 + 출혈/잔상/폭발 실시간 반영
-// · 유물 3택 뽑기 + 점진적 가격 상승 + 슬롯 확장 + 플레이 스타일 변경 특수 효과 15종
+// · 참격 단일화 + 내부 쿨타임(초기 1.0초 → 업그레이드로 단축) + 중심 일섬 / 외곽 스침 / 약점 적중 차등
+// · 드래그 문양 스킬 4종(☆ 별 / ⚡ 번개 / ✕ 십자 / ○ 원형) — 참격 스택 차감 & 제스처 인식기
+// · 오버킬 데미지 이월 & 초고속 연쇄 처치(0.08~0.12초 템포)
+// · 8초 런 타이머 · 비선형 보스 HP · 5챕터 배경 특수효과 · 10R 단위 특수 스킬 보스
+// · 1회성 승급 시련 보스(10R/20R/30R/40R) · 유물 중복 레벨업+디메리트 · 환생 3갈래 패시브 특성 트리
 
 import {
-  BASE, HP, WALLS, TIERS, WEAPONS, WEAPON_ORDER, ORBITAL,
-  tierForRound, tierIndex, targetMaxHp, bossValue, coreGain, runTimeMax, rebirthCores,
-  isWallRound, wallStep, STARS, STAR_BY_ID, starCost, starUnlocked,
-  TRIPODS, TRIPOD_TIERS, tripodTierUnlocked,
-  RELICS, RELIC_BY_ID, relicDrawCost, relicSlotExpandCost,
-  LINK_BY_ID, CONTRACTS, CONTRACT_BY_ID, CONTRACTS_UNLOCK_ROUND,
-  contractsUnlocked, freshMilestones, MILESTONES, bossSilhouette,
-  PERMA, PERMA_BY_ID, permaCost,
-  TABS, tabState, gridBoost, relicSlots, weaponDps, totalDps,
-  createSave, normalizeSave, loadSaveFrom, saveTo,
-  clamp, hashSeed, mulberry32,
-} from './config.js?v=20261203v5';
+  BASE, TIERS, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
+  TRIALS, TRIAL_BY_ID, maxUnlockedRound, nextPendingTrial,
+  STARS, STAR_BY_ID, starCost, starUnlocked,
+  RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicDrawCost, relicSlotExpandCost, relicSlots,
+  PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked, prestigeGain,
+  TABS, tabState, targetMaxHp, bossValue, coreGain, runTimeMax,
+  isWallRound, tierForRound, chapterForRound, specialBossSpec,
+  createSave, loadSaveFrom, saveTo, clamp, mulberry32, freshMilestones, bossSilhouette,
+} from './config.js?v=20261203v6';
 
 const TAU = Math.PI * 2;
 const HITSTOP = 0.042;
 
+// ───────────────────────────────────────────────────────────── 선분-타원 교차 + 중심 거리(외곽 스침 판정)
 export function chordInfo(cx, cy, rx, ry, x1, y1, x2, y2) {
   const ax = (x1 - cx) / rx, ay = (y1 - cy) / ry;
   const bx = (x2 - cx) / rx, by = (y2 - cy) / ry;
   const dx = bx - ax, dy = by - ay;
-  const a = dx * dx + dy * dy;
-  const inside1 = ax * ax + ay * ay <= 1;
-  const inside2 = bx * bx + by * by <= 1;
-  if (a < 1e-9) {
-    return { hit: inside1, frac: 0, through: false, inside1, inside2, mx: x1, my: y1 };
-  }
-  const b = 2 * (ax * dx + ay * dy);
-  const c = ax * ax + ay * ay - 1;
-  const disc = b * b - 4 * a * c;
-  if (disc <= 0) return { hit: false, frac: 0, through: false, inside1, inside2, mx: x1, my: y1 };
-  const sq = Math.sqrt(disc);
-  const t0 = (-b - sq) / (2 * a);
-  const t1 = (-b + sq) / (2 * a);
-  const tA = Math.max(0, Math.min(1, t0));
-  const tB = Math.max(0, Math.min(1, t1));
-  if (tB <= tA) return { hit: false, frac: 0, through: false, inside1, inside2, mx: x1, my: y1 };
-  const frac = (tB - tA) * Math.sqrt(a);
-  const mid = (tA + tB) / 2;
+  const A = dx * dx + dy * dy;
+  if (A < 1e-6) return { hit: false };
+  const B = 2 * (ax * dx + ay * dy);
+  const C = ax * ax + ay * ay - 1;
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return { hit: false };
+  const s = Math.sqrt(disc);
+  const t1 = (-B - s) / (2 * A);
+  const t2 = (-B + s) / (2 * A);
+  const a = Math.max(0, Math.min(1, t1));
+  const b = Math.max(0, Math.min(1, t2));
+  if (b <= a) return { hit: false };
+  const ix1 = x1 + (x2 - x1) * a, iy1 = y1 + (y2 - y1) * a;
+  const ix2 = x1 + (x2 - x1) * b, iy2 = y1 + (y2 - y1) * b;
+  const inside1 = ax * ax + ay * ay < 1;
+  const inside2 = bx * bx + by * by < 1;
+  const through = !inside1 && !inside2 && t1 > 0 && t2 < 1;
+  const chord = Math.hypot(ix2 - ix1, iy2 - iy1);
+  const mx = (ix1 + ix2) / 2, my = (iy1 + iy2) / 2;
+  // 타원 중심으로부터 절단선 중점까지의 정규화 거리 (0 = 정중앙, 1 = 최외곽 모서리)
+  const centerDist = Math.hypot((mx - cx) / rx, (my - cy) / ry);
   return {
-    hit: true, frac,
-    through: !inside1 && !inside2,
-    inside1, inside2,
-    mx: cx + (ax + dx * mid) * rx,
-    my: cy + (ay + dy * mid) * ry,
+    hit: true, through, inside1, inside2,
+    ix1, iy1, ix2, iy2, mx, my, chord, centerDist,
+    frac: clamp(chord / (2 * Math.min(rx, ry)), 0, 1.4),
   };
 }
 
+// ───────────────────────────────────────────────────────────── 드래그 문양 제스처 인식기 (관대하고 쾌적한 기하 판정)
+// 별(☆): 방향 급전환(>=3회) 또는 충분한 다각 경로
+// 번개(⚡): 지그재그 꺾임(>=2회) + 세로/대각 전개
+// X자(✕): 2회 이상 교차/급반전 대각선 또는 V/X 궤적
+// 원형(○): 누적 회전각 >= 210° 또는 시작점 근접 회귀
+export function recognizeGesture(pts, targetSkillId = null) {
+  if (!Array.isArray(pts) || pts.length < 4) return { matched: false, reason: 'short' };
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  let totalLen = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+    if (i > 0) totalLen += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+  }
+  const bw = maxX - minX, bh = maxY - minY;
+  const diag = Math.hypot(bw, bh);
+  if (totalLen < 110 || diag < 45) return { matched: false, reason: 'too_small', totalLen, diag };
+
+  // 방향 급전환(코너) 횟수 및 누적 회전각 계산 (다운샘플링 18px)
+  const simp = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const prev = simp[simp.length - 1];
+    if (Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y) >= 18) simp.push(pts[i]);
+  }
+  if (simp[simp.length - 1] !== pts[pts.length - 1]) simp.push(pts[pts.length - 1]);
+
+  let turns = 0;
+  let sharpTurns = 0;
+  let totalAngle = 0;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  let sweep = 0;
+  for (let i = 1; i < simp.length; i++) {
+    const a0 = Math.atan2(simp[i - 1].y - cy, simp[i - 1].x - cx);
+    const a1 = Math.atan2(simp[i].y - cy, simp[i].x - cx);
+    let da = a1 - a0;
+    while (da > Math.PI) da -= TAU;
+    while (da < -Math.PI) da += TAU;
+    sweep += da;
+  }
+  for (let i = 1; i < simp.length - 1; i++) {
+    const v1x = simp[i].x - simp[i - 1].x, v1y = simp[i].y - simp[i - 1].y;
+    const v2x = simp[i + 1].x - simp[i].x, v2y = simp[i + 1].y - simp[i].y;
+    const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+    if (l1 < 8 || l2 < 8) continue;
+    const dot = clamp((v1x * v2x + v1y * v2y) / (l1 * l2), -1, 1);
+    const ang = Math.acos(dot);
+    totalAngle += ang;
+    if (ang > 0.72) turns++;
+    if (ang > 1.35) sharpTurns++;
+  }
+
+  // 자가 교차 횟수
+  let intersections = 0;
+  const segInter = (a, b, c, d) => {
+    const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
+    return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+  };
+  for (let i = 0; i < simp.length - 3; i++) {
+    for (let j = i + 2; j < simp.length - 1; j++) {
+      if (segInter(simp[i], simp[i + 1], simp[j], simp[j + 1])) intersections++;
+    }
+  }
+
+  const endDist = Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y);
+  const closedRatio = endDist / Math.max(1, diag);
+  const absSweepDeg = Math.abs(sweep) * (180 / Math.PI);
+
+  // 지정 스킬이 조준(armed)되어 있으면 해당 문양 판정을 직관적이고 관대하게 통과
+  if (targetSkillId === 'star') {
+    const ok = turns >= 3 || intersections >= 1 || (totalLen > diag * 1.9 && turns >= 2);
+    return { matched: ok, skillId: 'star', turns, intersections, totalLen };
+  }
+  if (targetSkillId === 'lightning') {
+    const ok = turns >= 2 || sharpTurns >= 1 || (totalLen > diag * 1.25 && turns >= 1);
+    return { matched: ok, skillId: 'lightning', turns, sharpTurns, totalLen };
+  }
+  if (targetSkillId === 'cross') {
+    const ok = intersections >= 1 || sharpTurns >= 1 || (turns >= 2 && totalLen > diag * 1.35);
+    return { matched: ok, skillId: 'cross', intersections, sharpTurns, totalLen };
+  }
+  if (targetSkillId === 'circle') {
+    const ok = absSweepDeg >= 200 || (closedRatio < 0.55 && totalLen > diag * 2.1);
+    return { matched: ok, skillId: 'circle', absSweepDeg, closedRatio, totalLen };
+  }
+
+  // 자유 그리기 자동 판별 우선순위
+  if (absSweepDeg >= 260 && intersections === 0 && closedRatio < 0.5) return { matched: true, skillId: 'circle' };
+  if (intersections >= 2 || turns >= 4) return { matched: true, skillId: 'star' };
+  if (intersections >= 1 && sharpTurns >= 1) return { matched: true, skillId: 'cross' };
+  if (turns >= 2) return { matched: true, skillId: 'lightning' };
+  return { matched: false, reason: 'no_match' };
+}
+
+// ───────────────────────────────────────────────────────────── 메인 게임 클래스
 export class MonolithBreaker {
   constructor(opts = {}) {
-    this.storage = opts.storage || null;
-    this.save = normalizeSave(opts.save || (this.storage ? loadSaveFrom(this.storage) : createSave()));
     this.rng = opts.rng || Math.random;
-    this.mode = 'title';
-    this.time = 0;
-    this.timeScale = 1;
-    this.paused = false;
-    this.events = [];
-    this.viewW = 1600;
-    this.viewH = 900;
+    this.storage = opts.storage === undefined ? null : opts.storage;
+    this.save = opts.save ? opts.save : loadSaveFrom(this.storage);
+    this.devSession = false;
 
+    this.mode = 'title';       // 'title' | 'run' | 'break' | 'ending' | 'results'
+    this.paused = false;
     this.round = 1;
+    this.activeTrial = null;   // 3-C 승급 시련 진행 중이면 해당 TRIAL 객체
+
+    this.gold = this.save.gold || 0;
+    this.stars = { ...(this.save.stars || {}) };
     this.timeLeft = BASE.runTime;
     this.timeMax = BASE.runTime;
+    this.freezeT = 0;          // 오각성 폭발 빙결(타이머·보스 패턴 정지)
+    this.runTime = 0;
     this.damage = 0;
+    this.goldBank = 0;
+    this.coresBank = 0;
+    this.kills = 0;
     this.hits = 0;
     this.crits = 0;
+    this.weakHits = 0;
+    this.runeCasts = 0;
+    this.runMaxOverkill = 0;
+    this.hitstop = 0;
+    this.breakHold = 0;
+    this.endHold = 0;
 
-    // 영구 유지 골드 & 기본 강화 (수동 환생 시에만 초기화)
-    this.gold = this.save.gold || 0;
-    this.goldBank = 0;
-    this.coresRun = 0;
-    this.stars = { ...(this.save.stars || {}) };
+    // 참격 단일화 & 스택 & 문양 스킬
+    this.slashCd = 0;          // 남은 참격 내부 쿨타임
+    this.slashCdLast = BASE.slashCd;
+    this.slashStacks = 0;      // 누적 참격 횟수 (문양 스킬 소모)
+    this.slashHitCounter = 0;  // 흑요석 심장(4회 폭발) 카운터
+    this.armedSkill = null;    // 현재 선택(그리기 대기) 중인 문양 스킬 id
+    this.skillCd = { star: 0, lightning: 0, cross: 0, circle: 0 };
+    this.gesturePts = [];      // 화면에 그려지는 드래그 궤적 잔상
+    this.gestureActive = false;
 
-    this.weapon = 'blade';
-    this.cd = { blade: 0, hammer: 0, drill: 0 };
-    this.holding = false;
-    this.heat = 0;
-    this.overheatTick = 0;
-    this.overheatFired = false;
+    // 오버킬 이월 큐
+    this.overkill = null;      // { rem, chain, x1, y1, x2, y2, skillId }
+    this.nextFirstStrike = false;
+    this.usedFirstStrikeOnBoss = false;
+
     this.pointer = { x: 0, y: 0 };
     this.stroke = null;
-    this.combo = 0;
-    this.comboT = 0;
-    this.orbital = [];
-    this.orbitalT = [];
-    this.breakT = 0;
-    this.endT = 0;
-    this.hitstop = 0;
     this.seals = [];
-    this.sealT = 0;
-    this.fever = 0;
-    this.feverT = 0;
-    this.feverChain = 0;
-    this.stats = null;
+    this.sealCd = 1.6;
+    this.bossSkillCd = 4.5;
     this.target = null;
-    this.runContractMul = 1;
+    this.events = [];
     this.lastResult = null;
-    this.bladeCounter = 0;
-    this.hitCounter = 0;
-    this.nextFirstStrike = false;
-    this.bleedTick = 0;
-    this.runtime = 0;
-    this.bestAtStart = { ...this.save.best };
-    this.tabsSeen = {};
+    this.seenTabs = new Set(['stars', 'skills']);
+
+    this.w = 1280;
+    this.h = 720;
+    this.cx = 640;
+    this.cy = 370;
+    this.baseR = 160;
+    this.shape = { rx: 160, ry: 150 };
+
     this.resetStats();
-    this.layout(1600, 900);
     this.spawnTarget(1);
+    this.refreshTabs(true);
   }
 
-  // ─────────────────────────────────────────────────────────── 트라이포트 헬퍼
-  getTripod(weaponId, tierIdx) {
-    const arr = this.save.tripods && this.save.tripods[weaponId];
-    if (!Array.isArray(arr)) return null;
-    if (!tripodTierUnlocked(tierIdx, this.save, this.round)) return null;
-    return arr[tierIdx] || null;
-  }
-
-  hasTripod(weaponId, tripodId) {
-    const arr = this.save.tripods && this.save.tripods[weaponId];
-    if (!Array.isArray(arr)) return false;
-    const ti = arr.indexOf(tripodId);
-    if (ti < 0) return false;
-    return tripodTierUnlocked(ti, this.save, this.round);
-  }
-
-  selectTripod(weaponId, tierIdx, tripodId) {
-    const def = TRIPODS[weaponId];
-    if (!def || !def.tiers[tierIdx]) return false;
-    if (!tripodTierUnlocked(tierIdx, this.save, this.round)) return false;
-    if (!def.tiers[tierIdx].some((t) => t.id === tripodId)) return false;
-    if (!this.save.tripods) this.save.tripods = {};
-    if (!Array.isArray(this.save.tripods[weaponId])) this.save.tripods[weaponId] = [null, null, null];
-    this.save.tripods[weaponId][tierIdx] = tripodId;
-    this.resetStats();
-    this.events.push({ type: 'tripod', weaponId, tierIdx, tripodId });
-    this.saveGame();
-    return true;
-  }
-
-  // ─────────────────────────────────────────────────────────── 스탯 계산
+  // ─────────────────────────────────────────────────────────── 스탯 합산 (기본 트리 + 유물(Lv.1~5 & 디메리트) + 환생 3갈래 특성)
   resetStats() {
     const s = {
-      powerMul: 1, bladeMul: 1, hammerMul: 1, drillMul: 1, orbitalMul: 1,
-      orbitalBlades: 0, orbitalSpeed: 1,
-      speed: BASE.speed, crit: BASE.crit, critMult: BASE.critMult,
-      sealDmg: BASE.sealDamage, sealFever: BASE.sealFever, feverGain: 1, feverPower: BASE.feverDmg,
-      dmgMul: 1, startFever: 0, voidMul: 1, wallDmg: 1, startRound: 1,
-      links: [], noSeals: false, regen: 0, disableWeapon: null, hpMul: 1,
-      timeLv: 0, timeRelic: 0, goldMul: 1, coreMul: 1,
-      comboMax: BASE.comboMax, comboLifeBonus: 0, startGold: 0,
-      rangeMul: 1, thrustExtra: 0, bladeCdMul: 1, hammerCdMul: 1,
+      powerMul: 1,
+      dmgMul: 1,
+      slashCdMul: 1,
+      iaiBonus: 0,
+      edgeMul: 1,
+      rangeMul: 1,
+      weakMax: 0,
+      weakMult: BASE.weakMult,
+      crit: BASE.crit,
+      critMult: BASE.critMult,
+      runeMul: 1,
+      runeCostReduce: 0,
+      runeForceCrit: false,
+      overkillMul: 1,
+      overkillSpeed: 1,
+      extraStackChance: 0,
+      goldMul: 1,
+      bossGoldMul: 1,
+      coreMul: 1,
+      startGold: 0,
+      timeLv: 0,
+      timeBonus: 0,
+      timePenalty: 0,
+      hpMul: 1,
+      bossShieldMul: 1,
+      afterFirstMul: 1,
+      relicDiscount: 0,
       relicFlags: {},
     };
 
-    // 수동 환생 영구 배율 (+15% 복리)
-    s.dmgMul *= Math.pow(1 + BASE.rebirthMul, this.save.rebirths || 0);
-
-    // 영구 강화 (코어)
-    for (const node of PERMA) {
-      const lv = (this.save.perma && this.save.perma[node.id]) || 0;
-      if (lv > 0 && node.apply) node.apply(s, lv);
+    // 1) 기본 강화 스킬트리
+    for (const [id, lv] of Object.entries(this.stars)) {
+      const node = STAR_BY_ID[id];
+      if (node && lv > 0) node.apply(s, lv);
     }
 
-    // 장착 유물
+    // 2) 장착 유물 (중복 레벨업 Lv.1~5 + 디메리트 동시 적용)
     for (const id of this.save.equipped || []) {
       const r = RELIC_BY_ID[id];
-      if (r && r.apply) r.apply(s);
+      const copies = (this.save.relicCopies && this.save.relicCopies[id]) || 0;
+      const lv = relicLevelFromCopies(copies);
+      if (r && lv > 0) r.apply(s, lv);
     }
 
-    // 키네틱 배선
-    s.links = [...(this.save.links || [])];
-    const boost = gridBoost(s);
-    s.bladeMul *= boost.blade;
-    s.hammerMul *= boost.hammer;
-    s.drillMul *= boost.drill;
-    s.orbitalMul *= boost.orbital;
-    s.dmgMul *= boost.all || 1;
-
-    // 시련 계약
-    for (const id of this.save.contracts || []) {
-      const c = CONTRACT_BY_ID[id];
-      if (!c) continue;
-      if (c.dmgMul) s.dmgMul *= c.dmgMul;
-      if (c.hpMul) s.hpMul *= c.hpMul;
-      if (c.feverDmg) s.feverPower *= c.feverDmg;
-      if (c.noSeals) s.noSeals = true;
-      if (c.regen) s.regen += c.regen;
-      if (c.startRound) s.startRound = Math.max(s.startRound, 1 + c.startRound);
-      if (c.disable) s.disableWeapon = this.wrapByTag();
+    // 3) 1-B 환생 3갈래 패시브 특성 트리 (단순 배율 없음!)
+    for (const [id, lv] of Object.entries(this.save.prestigeTraits || {})) {
+      const tr = PRESTIGE_TRAIT_BY_ID[id];
+      if (tr && lv > 0) tr.apply(s, lv);
     }
 
-    // 기본 강화 트리 (골드 · 환생 전까지 유지)
-    for (const node of STARS) {
-      const lv = this.stars[node.id] || 0;
-      if (lv > 0 && node.apply) node.apply(s, lv);
-    }
-
-    // 스킬 트라이포트 패시브 반영
-    if (this.hasTripod('blade', 'wide_draw')) s.rangeMul *= 1.18;
-    if (this.hasTripod('blade', 'endless_draw')) { s.bladeCdMul *= 0.75; s.comboMax += 6; }
-    if (this.hasTripod('hammer', 'heavy_thrust')) s.hammerMul *= 1.32;
-    if (this.hasTripod('hammer', 'flurry_storm')) s.hammerCdMul *= 0.70;
-    if (this.hasTripod('drill', 'focus_beam')) s.drillMul *= 1.35;
-    if (this.hasTripod('orbital', 'twin_spin')) s.orbitalSpeed *= 1.32;
-    if (this.hasTripod('orbital', 'razor_orb')) s.orbitalMul *= 1.40;
-    if (this.hasTripod('orbital', 'extra_orb')) s.orbitalBlades += 1;
-    if (this.hasTripod('orbital', 'myriad_swords') && s.orbitalBlades > 0) {
-      s.dmgMul *= 1 + s.orbitalBlades * 0.1;
-    }
-
-    s.startRound = clamp(s.startRound, 1, 12);
     this.stats = s;
-    this.syncOrbitals();
+    this.timeMax = runTimeMax(s);
+    return s;
   }
 
-  wrapByTag() {
-    if (!this._sealWeapon) {
-      const pool = WEAPON_ORDER.filter((w) => w !== 'blade');
-      this._sealWeapon = pool[hashSeed(this.save.runs * 31 + 7) % pool.length] || 'hammer';
+  // 현재 챕터 / 배경 효과
+  currentChapter() {
+    if (this.activeTrial) {
+      return CHAPTERS.find((c) => c.id === this.activeTrial.chapterId) || CHAPTERS[0];
     }
-    return this._sealWeapon;
+    return chapterForRound(this.round);
+  }
+
+  // 실제 참격 내부 쿨타임 (초기 1.0초 → 강화 시 최소 0.12초, 챕터/시련 빙결 효과 반영)
+  effectiveSlashCd() {
+    const ch = this.currentChapter();
+    const bgMul = this.activeTrial && this.activeTrial.gimmick.slashCdMul
+      ? this.activeTrial.gimmick.slashCdMul
+      : (ch.slashCdMul || 1);
+    return Math.max(BASE.slashCdMin, BASE.slashCd * this.stats.slashCdMul * bgMul);
+  }
+
+  // 문양 스킬 실제 스택 소모량 (공허의 왕관 유물 감소 적용, 최소 2회)
+  skillStackCost(skillId) {
+    const sk = RUNE_SKILL_BY_ID[skillId];
+    if (!sk) return 99;
+    return Math.max(2, sk.cost - (this.stats.runeCostReduce || 0));
   }
 
   get power() { return BASE.power * this.stats.powerMul; }
-  get dps() { return totalDps(this.power, this.stats); }
-  get critAvg() { return 1 + this.stats.crit * (this.stats.critMult - 1); }
-  get hpFrac() { return this.target ? clamp(this.target.hp / this.target.maxHp, 0, 1) : 0; }
-  get feverOn() { return this.feverT > 0; }
-  get timeFrac() { return clamp(this.timeLeft / Math.max(0.001, this.timeMax), 0, 1); }
+  get hpFrac() { return this.target ? clamp(this.target.hp / Math.max(1, this.target.maxHp), 0, 1) : 0; }
+  get shieldFrac() { return this.target && this.target.maxShield > 0 ? clamp(this.target.shield / this.target.maxShield, 0, 1) : 0; }
+  get timeFrac() { return clamp(this.timeLeft / Math.max(1, this.timeMax), 0, 1); }
 
-  starLevel(id) { return this.stars[id] || 0; }
-
-  // ─────────────────────────────────────────────────────────── 레이아웃 · 판정
   layout(w, h) {
-    this.viewW = Math.max(320, w);
-    this.viewH = Math.max(260, h);
-    this.cx = this.viewW * 0.5;
-    this.cy = this.viewH * 0.455 + (this.viewH < 800 ? 12 : 0);
-    this.baseR = Math.min(this.viewW * 0.17, this.viewH * 0.26, Math.max(132, (this.viewH - 330) * 0.44));
+    this.w = Math.max(320, w);
+    this.h = Math.max(260, h);
+    this.cx = this.w * 0.5;
+    this.cy = this.h * 0.51;
+    this.baseR = clamp(Math.min(this.w * 0.165, this.h * 0.235), 115, 220);
     this.shape = this.shapeFor(this.target ? this.target.tier : tierForRound(this.round));
   }
 
   shapeFor(tier) {
-    const R = this.baseR || Math.min(this.viewW * 0.2, this.viewH * 0.31);
     const s = bossSilhouette(tier);
-    return { rx: R * s.x, ry: R * s.y };
+    return { rx: this.baseR * s.x, ry: this.baseR * s.y };
   }
 
-  hitTest(x, y, pad = 1.08) {
-    if (!this.target) return false;
-    const s = this.shape;
-    const rMul = (this.stats && this.stats.rangeMul) || 1;
-    const dx = (x - this.cx) / (s.rx * pad * rMul);
-    const dy = (y - this.cy) / (s.ry * pad * rMul);
-    return dx * dx + dy * dy <= 1;
-  }
-
-  segmentHits(x1, y1, x2, y2) { return this.chord(x1, y1, x2, y2).hit; }
-
-  chord(x1, y1, x2, y2) {
-    const rMul = (this.stats && this.stats.rangeMul) || 1;
-    return chordInfo(this.cx, this.cy, this.shape.rx * 1.06 * rMul, this.shape.ry * 1.06 * rMul, x1, y1, x2, y2);
-  }
-
-  // ─────────────────────────────────────────────────────────── 타겟
-  spawnTarget(round) {
-    const tier = tierForRound(round);
-    const wall = isWallRound(round);
-    const mul = this.stats ? this.stats.hpMul : 1;
-    const maxHp = Math.round(targetMaxHp(round) * mul);
-    this.round = round;
-    this.target = {
-      round, tier, tierIdx: tierIndex(tier), wall,
-      hp: maxHp, maxHp, value: bossValue(round),
-      seed: hashSeed(round * 7919 + tierIndex(tier) * 104729 + 17),
-      flash: 0, recoil: 0, spawnT: 0, rot: 0,
-      cracks: [], stage: 0, broken: false, shakeSeed: 0, phase: 0,
-      bleedDps: 0, bleedT: 0,
-    };
-    this.shape = this.shapeFor(tier);
-    if (round >= ORBITAL.unlockRound && !this.orbGiven) this.orbGiven = true;
-    this.seals = [];
-    this.sealT = Math.min(2.2, BASE.sealEvery * 0.5);
-    this.fever = Math.min(100, this.stats ? this.stats.startFever : 0);
-    this.feverT = 0;
-    this.feverChain = 0;
-    this.holding = false;
-    this.heat = 0;
-    this.overheatTick = 0;
-    this.overheatFired = false;
-    this.events.push({ type: 'spawn', round, tier, wall });
-    if (this.mode === 'run') {
-      if (!this.save.seenTiers[tier.id]) {
-        this.save.seenTiers[tier.id] = true;
-        this.events.push({ type: 'tier', tier });
-      }
-      if (wall) this.events.push({ type: 'wall', round, mul: WALLS[round] });
-      for (const id of WEAPON_ORDER) {
-        if (WEAPONS[id].unlockRound === round && round > 1) this.events.push({ type: 'unlock', id });
-      }
-      if (ORBITAL.unlockRound === round) this.events.push({ type: 'unlock', id: 'orbital' });
-    }
-  }
-
-  // ─────────────────────────────────────────────────────────── 런 시작 (골드·기본강화 유지!)
+  // ─────────────────────────────────────────────────────────── 런 시작 · 3-C 승급 시련 시작
   startRun() {
-    // 일반 런에서는 골드와 기본 강화(stars)를 초기화하지 않고 세이브에서 유지한다!
+    this.activeTrial = null;
     this.stars = { ...(this.save.stars || {}) };
-    this.gold = this.save.gold || 0;
+    this.gold = Math.max(0, this.save.gold || 0);
     this.resetStats();
+
     this.mode = 'run';
     this.paused = false;
-    this.round = this.stats.startRound;
-    this.timeMax = runTimeMax(this.stats, this.save);
-    // 시련 시간 압박 적용
-    for (const id of this.save.contracts || []) {
-      const c = CONTRACT_BY_ID[id];
-      if (c && c.timeCut) this.timeMax = Math.max(5, this.timeMax - c.timeCut);
-    }
+    this.round = 1;
+    this.timeMax = runTimeMax(this.stats);
     this.timeLeft = this.timeMax;
-    this.goldBank = 0;
-    this.coresRun = 0;
+    this.freezeT = 0;
+    this.runTime = 0;
     this.damage = 0;
+    this.goldBank = 0;
+    this.coresBank = 0;
+    this.kills = 0;
     this.hits = 0;
     this.crits = 0;
-    this.weapon = 'blade';
-    this.cd = { blade: 0, hammer: 0, drill: 0 };
-    this.fever = Math.min(100, this.stats.startFever || 0);
-    this.feverT = 0;
-    this.breakT = 0;
-    this.endT = 0;
+    this.weakHits = 0;
+    this.runeCasts = 0;
+    this.runMaxOverkill = 0;
     this.hitstop = 0;
-    this.lastResult = null;
-    this.timeScale = 1;
-    this.runtime = 0;
-    this.bladeCounter = 0;
-    this.hitCounter = 0;
+    this.breakHold = 0;
+    this.endHold = 0;
+
+    this.slashCd = 0;
+    this.slashStacks = 0;
+    this.slashHitCounter = 0;
+    this.armedSkill = null;
+    this.skillCd = { star: 0, lightning: 0, cross: 0, circle: 0 };
+    this.gesturePts = [];
+    this.gestureActive = false;
+    this.overkill = null;
     this.nextFirstStrike = false;
-    this.combo = 0;
-    this.comboT = 0;
+    this.usedFirstStrikeOnBoss = false;
     this.stroke = null;
-    this.orbGiven = false;
-    this._sealWeapon = null;
-    this.runContractMul = 1;
-    for (const id of this.save.contracts || []) {
-      const c = CONTRACT_BY_ID[id];
-      if (c && c.coreMul) this.runContractMul *= c.coreMul;
-    }
-    this.bestAtStart = { ...this.save.best };
-    this.tabsSeen = { stars: true, skills: true };
-    for (const t of TABS) {
-      if (tabState(t.id, this.save, Math.max(this.round, this.save.best.round)).open) this.tabsSeen[t.id] = true;
-    }
-    this.refreshTabs();
-    this.events.push({ type: 'start', round: this.round });
-    this.spawnTarget(this.round);
-    this.events.push({ type: 'resume', round: this.round });
+    this.seals = [];
+    this.lastResult = null;
+    this.events = [];
+
+    this.spawnTarget(1);
+    this.refreshTabs(true);
+    this.events.push({ type: 'runStart', round: 1, chapter: this.currentChapter() });
   }
 
-  refreshTabs() {
-    const r = Math.max(this.round, this.save.best.round);
-    for (const t of TABS) {
-      const st = tabState(t.id, this.save, r);
-      if (st.open && !this.tabsSeen[t.id]) {
-        this.tabsSeen[t.id] = true;
-        if (this.mode === 'run' || this.mode === 'break') this.events.push({ type: 'tabUnlock', id: t.id, kr: t.kr });
-      }
-    }
-  }
-
-  // ─────────────────────────────────────────────────────────── 검류 무기
-  isUnlocked(id) {
+  // 3-C: 1회성 승급 시련 보스 도전
+  startTrial(trialId) {
+    const tr = TRIAL_BY_ID[trialId];
+    if (!tr) return { ok: false, reason: 'invalid' };
+    if ((this.save.trialsCleared || []).includes(trialId)) return { ok: false, reason: 'already_cleared' };
     const best = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
-    if (id === 'orbital') return (best >= ORBITAL.unlockRound || this.stats.orbitalBlades > 0) && this.stats.orbitalBlades > 0;
-    if (!WEAPONS[id]) return false;
-    if (this.stats.disableWeapon === id) return false;
-    return best >= WEAPONS[id].unlockRound;
-  }
+    if (best < tr.round) return { ok: false, reason: 'locked' };
 
-  unlockedWeapons() { return WEAPON_ORDER.filter((id) => this.isUnlocked(id)); }
+    this.activeTrial = tr;
+    this.stars = { ...(this.save.stars || {}) };
+    this.gold = Math.max(0, this.save.gold || 0);
+    this.resetStats();
 
-  switchWeapon(id) {
-    if (!this.isUnlocked(id) || this.weapon === id) return this.weapon === id;
-    this.weapon = id;
+    this.mode = 'run';
+    this.paused = false;
+    this.round = tr.round;
+    this.timeMax = tr.timeLimit;
+    this.timeLeft = tr.timeLimit;
+    this.freezeT = 0;
+    this.runTime = 0;
+    this.damage = 0;
+    this.goldBank = 0;
+    this.coresBank = 0;
+    this.kills = 0;
+    this.hits = 0;
+    this.crits = 0;
+    this.weakHits = 0;
+    this.runeCasts = 0;
+    this.runMaxOverkill = 0;
+    this.hitstop = 0;
+    this.breakHold = 0;
+    this.endHold = 0;
+
+    this.slashCd = 0;
+    this.slashStacks = 3; // 시련 진입 시 초기 참격 스택 3 지원
+    this.slashHitCounter = 0;
+    this.armedSkill = null;
+    this.skillCd = { star: 0, lightning: 0, cross: 0, circle: 0 };
+    this.gesturePts = [];
+    this.gestureActive = false;
+    this.overkill = null;
+    this.nextFirstStrike = false;
+    this.usedFirstStrikeOnBoss = false;
     this.stroke = null;
-    this.heat = 0;
-    this.setHolding(false);
-    this.events.push({ type: 'switch', id });
-    return true;
+    this.seals = [];
+    this.lastResult = null;
+    this.events = [];
+
+    this.spawnTrialTarget(tr);
+    this.events.push({ type: 'trialStart', trial: tr });
+    return { ok: true, trial: tr };
   }
 
-  cycleWeapon(dir = 1) {
-    const list = this.unlockedWeapons();
-    if (!list.length) return this.weapon;
-    const i = Math.max(0, list.indexOf(this.weapon));
-    return this.switchWeapon(list[(i + dir + list.length) % list.length]) ? this.weapon : this.weapon;
+  spawnTrialTarget(tr) {
+    const tier = TIERS[tr.tierIdx] || TIERS[1];
+    const baseHp = Math.round(targetMaxHp(tr.round) * 1.15);
+    const maxHp = Math.round(baseHp * (this.stats.hpMul || 1));
+    const shieldPct = (tr.gimmick.shieldPct || 0.25) * (this.stats.bossShieldMul || 1);
+    const maxShield = Math.round(maxHp * shieldPct);
+    this.target = {
+      round: tr.round,
+      tier,
+      wall: true,
+      trial: tr,
+      special: { name: tr.kr, desc: tr.gimmickDesc, ...tr.gimmick },
+      maxHp, hp: maxHp,
+      maxShield, shield: maxShield,
+      value: bossValue(tr.round) * 2,
+      seed: (tr.round * 7919 + 4242) >>> 0,
+      stage: 0, phase: 0,
+      flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false,
+    };
+    this.shape = this.shapeFor(tier);
+    this.seals = [];
+    this.sealCd = 0.8;
+    this.bossSkillCd = tr.gimmick.drainEvery || 5.0;
+    if (this.stats.weakMax > 0) this.spawnSeal();
+  }
+
+  spawnTarget(round) {
+    const tier = tierForRound(round);
+    const ch = chapterForRound(round);
+    const wall = isWallRound(round);
+    const special = specialBossSpec(round);
+    const maxHp = Math.max(10, Math.round(targetMaxHp(round) * (this.stats.hpMul || 1)));
+    const bgShield = ch.shieldFrac || 0;
+    const bossShield = special ? (special.shieldPct || 0) * 0.5 : 0;
+    const maxShield = Math.round(maxHp * (bgShield + bossShield) * (this.stats.bossShieldMul || 1));
+
+    this.target = {
+      round, tier, wall, trial: null, special,
+      maxHp, hp: maxHp,
+      maxShield, shield: maxShield,
+      value: Math.round(bossValue(round) * (wall ? this.stats.bossGoldMul : 1)),
+      seed: (round * 2654435761 + 1013904223) >>> 0,
+      stage: 0, phase: 0,
+      flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false,
+    };
+    this.shape = this.shapeFor(tier);
+    this.seals = [];
+    this.sealCd = 1.0;
+    this.bossSkillCd = special && special.drainEvery ? special.drainEvery : 5.0;
+    this.usedFirstStrikeOnBoss = false;
+    if (this.stats.weakMax > 0) this.spawnSeal();
   }
 
   setPointer(x, y) { this.pointer.x = x; this.pointer.y = y; }
 
-  effectiveSpeed() {
-    const comboBoost = (this.stats.relicFlags.comboHaste && this.combo >= 5) ? 1.35 : 1;
-    return this.stats.speed * comboBoost;
+  // ─────────────────────────────────────────────────────────── 1. 참격 단일화 (내부 쿨타임 + 중심 일섬 / 외곽 스침 / 약점 적중)
+  chord(x1, y1, x2, y2) {
+    const r = this.stats.rangeMul || 1;
+    return chordInfo(this.cx, this.cy, this.shape.rx * r, this.shape.ry * r, x1, y1, x2, y2);
   }
 
-  // ─────────────────────────────────────────────────────────── 1. 발도 참격 (무클릭/드래그 공용)
   slash(x1, y1, x2, y2) {
-    if (this.mode !== 'run') return 0;
-    const seg = Math.hypot(x2 - x1, y2 - y1);
-    if (!this.stroke) this.stroke = { x1, y1, x2, y2, len: 0 };
-    this.stroke.x2 = x2;
-    this.stroke.y2 = y2;
-    this.stroke.len += seg;
-    const c = this.chord(this.stroke.x1, this.stroke.y1, this.stroke.x2, this.stroke.y2);
-    this.events.push({ type: 'slash', x1, y1, x2, y2, hit: c.hit, through: c.through });
-    if (this.weapon !== 'blade') {
+    if (this.mode !== 'run' || !this.target || this.target.broken) return 0;
+    if (this.armedSkill) return 0; // 문양 스킬 그리기 대기 중엔 기본 참격 차단
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 3) return 0;
+    this.events.push({ type: 'slash', x1, y1, x2, y2 });
+
+    if (this.slashCd > 0) {
       this.stroke = null;
       return 0;
     }
-    if (this.cd.blade > 0) return 0;
-    if (this.stroke.len < BASE.minStroke) return 0;
-    if (!c.hit) {
-      if (this.stroke.len > BASE.minStroke * 2.4) this.stroke = null;
-      return 0;
+
+    if (!this.stroke) this.stroke = { x1, y1, x2, y2, len };
+    else { this.stroke.x2 = x2; this.stroke.y2 = y2; this.stroke.len += len; }
+
+    const c = this.chord(this.stroke.x1, this.stroke.y1, this.stroke.x2, this.stroke.y2);
+    if (!c.hit) return 0;
+
+    // 보스 밖으로 빠져나간 순간 즉시 참격 실행
+    const r = (this.stats.rangeMul || 1) * 1.08;
+    const exited = Math.hypot((x2 - this.cx) / (this.shape.rx * r), (y2 - this.cy) / (this.shape.ry * r)) > 1;
+    if (exited && this.stroke.len >= BASE.minStroke) {
+      const st = this.stroke;
+      this.stroke = null;
+      return this.executeSlash(c, st);
     }
-    // chord(1.06)와 정합되도록 1.08 기준 탈출 확인 → 진입 직후 스침 방지 + 100% 관통 일섬!
-    const exited = !this.hitTest(x2, y2, 1.08);
-    if (!exited && !c.through) return 0;
-    return this.cut(c);
-  }
-
-  cut(c, strokeArg) {
-    const stroke = strokeArg || this.stroke;
-    if (!stroke) return 0;
-    const s = this.shape;
-    this.stroke = null;
-    this.cd.blade = (BASE.swingCd * (this.stats.bladeCdMul || 1)) / this.effectiveSpeed();
-
-    const bothInside = c.inside1 && c.inside2;
-    const shallow = stroke.len < s.rx * 0.52;
-    let factor;
-    let kind;
-    if (bothInside) {
-      factor = BASE.cutMin + 0.12 * Math.min(1, c.frac);
-      kind = 'scratch';
-    } else if (c.through) {
-      factor = BASE.cutMax;
-      kind = 'iai';
-    } else {
-      factor = clamp(0.32 + 0.82 * c.frac, 0.32, 1.45);
-      kind = 'cut';
-    }
-    if (shallow && !c.through) factor *= 0.6;
-    if (kind === 'scratch') { this.combo = 0; this.comboT = 0; }
-
-    // 트라이포트: 연격 증폭 & 차원 양단
-    const stepMul = this.hasTripod('blade', 'combo_amp') ? 2 : 1;
-    const rhythm = kind === 'scratch' ? 1 : 1 + Math.min(this.combo, this.stats.comboMax) * BASE.comboStep * stepMul;
-    let dmg = this.power * WEAPONS.blade.mult * this.stats.bladeMul * factor * rhythm;
-    if (kind === 'iai' && this.hasTripod('blade', 'dim_cleave')) dmg *= 1.55;
-
-    const forceCrit = kind === 'iai';
-    const extraCrit = this.hasTripod('blade', 'keen_edge') ? 0.15 : 0;
-    const seal = this.sealNear(c.mx, c.my, 58) || this.sealAlong(stroke.x1, stroke.y1, stroke.x2, stroke.y2, 46);
-    if (seal) {
-      dmg = this.sealHit(seal, dmg);
-      if (this.hasTripod('blade', 'seal_rend')) dmg *= 1.55;
-    }
-
-    const dealt = this.addDamage(dmg, {
-      weapon: 'blade', x: c.mx, y: c.my, heavy: kind === 'iai',
-      forceCrit, extraCrit, kind, frac: c.frac, through: c.through,
-      x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
-    });
-    if (kind !== 'scratch') {
-      this.combo += 1;
-      this.comboT = BASE.comboLife + (this.stats.comboLifeBonus || 0);
-    }
-    this.events.push({
-      type: 'cut', kind, x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
-      mx: c.mx, my: c.my, frac: c.frac, combo: this.combo, dmg: dealt,
-    });
-
-    // 트라이포트: 출혈 검흔
-    if (this.hasTripod('blade', 'bleed_cut')) this.applyBleed(dmg * 0.45, 3.0);
-
-    // 트라이포트(잔상 베기) & 유물(일섬의 메아리)
-    if (kind === 'iai' && this.target && !this.target.broken) {
-      let echoFrac = 0;
-      if (this.hasTripod('blade', 'afterimage')) echoFrac += 0.35;
-      if (this.stats.relicFlags.iaiEcho) echoFrac += 0.50;
-      if (echoFrac > 0) {
-        this.addDamage(dmg * echoFrac, { weapon: 'blade', proc: true, x: c.mx, y: c.my });
-        this.events.push({ type: 'proc', kind: 'afterimage', x: c.mx, y: c.my });
-      }
-    }
-
-    this.bladeCounter++;
-    if (this.bladeCounter % 8 === 0 && this.hasLink('blade-drill')) {
-      this.addDamage(this.power * 2.2 * this.stats.drillMul, { weapon: 'drill', proc: true, x: this.cx, y: this.cy });
-      this.events.push({ type: 'proc', kind: 'sear', x: this.cx, y: this.cy });
-    }
-    if (this.hasLink('blade-orbital') && this.orbital.length) {
-      this.addDamage(this.power * 0.4 * this.stats.orbitalMul, { weapon: 'orbital', proc: true, x: this.cx, y: this.cy });
-    }
-    return dealt;
+    return 0;
   }
 
   endStroke() {
     const st = this.stroke;
     this.stroke = null;
-    if (!st || this.mode !== 'run' || this.weapon !== 'blade') return 0;
-    if (st.len < BASE.minStroke || this.cd.blade > 0) return 0;
+    if (!st || this.mode !== 'run' || this.armedSkill) return 0;
+    if (st.len < BASE.minStroke || this.slashCd > 0) return 0;
     const c = this.chord(st.x1, st.y1, st.x2, st.y2);
     if (!c.hit) return 0;
-    return this.cut(c, st);
+    return this.executeSlash(c, st);
   }
 
-  // ─────────────────────────────────────────────────────────── 2. 연속 찌르기 (클릭/무클릭 스와이프)
-  strike(x, y) {
-    if (this.mode !== 'run' || this.weapon !== 'hammer') return 0;
-    if (this.cd.hammer > 0) return 0;
-    this.cd.hammer = (WEAPONS.hammer.cd * (this.stats.hammerCdMul || 1)) / this.effectiveSpeed();
-    const hit = this.hitTest(x, y, 1.2);
-    this.events.push({ type: 'slam', x, y, hit });
-    if (!hit) return 0;
+  executeSlash(c, stroke) {
+    // 내부 쿨타임 적용 (초기 1.0초 → 업그레이드로 단축)
+    const cd = this.effectiveSlashCd();
+    this.slashCd = cd;
+    this.slashCdLast = cd;
 
-    const seal = this.sealNear(x, y, 64);
-    let dmg = this.power * WEAPONS.hammer.mult * this.stats.hammerMul;
-    if (this.hasTripod('hammer', 'heart_pierce') && this.hpFrac <= 0.5) dmg *= 1.65;
-    if (seal) dmg = this.sealHit(seal, dmg);
+    const ch = this.currentChapter();
+    const chEdge = this.activeTrial && this.activeTrial.gimmick.edgeMul
+      ? this.activeTrial.gimmick.edgeMul
+      : (ch.edgeMul || 1);
 
-    const extraCritMult = this.hasTripod('hammer', 'vital_poke') ? 0.6 : 0;
-    let dealt = 0;
+    // 중심 관통(일섬) vs 중앙 베기 vs 외곽 모서리 스침 판정!
+    const isOuterEdge = c.centerDist > 0.64;
+    let kind = 'slash';
+    let mult = 1.0;
+    let forceCrit = false;
 
-    // 트라이포트: 쾌속 3연타
-    if (this.hasTripod('hammer', 'triple_poke')) {
-      for (let i = 0; i < 3; i++) {
-        if (!this.target || this.target.broken) break;
-        dealt += this.addDamage(dmg * 0.4, {
-          weapon: 'hammer', heavy: i === 2, extraCritMult,
-          x: x + (this.rng() - 0.5) * 28, y: y + (this.rng() - 0.5) * 28, seal: i === 0 && !!seal,
+    if (isOuterEdge) {
+      kind = 'edge';
+      mult = BASE.edgeMult * this.stats.edgeMul * chEdge;
+    } else if (c.through && c.frac >= 0.45) {
+      kind = 'iai';
+      mult = BASE.iaiMult + (this.stats.iaiBonus || 0);
+      forceCrit = true;
+    } else {
+      kind = 'slash';
+      mult = 0.85 + Math.min(0.45, c.frac * 0.4);
+    }
+
+    let dmg = this.power * mult;
+
+    // 약점(빛나는 표식) 관통 시 대폭 추가 피해!
+    const seal = this.sealNear(c.mx, c.my, 58) || this.sealAlong(stroke.x1, stroke.y1, stroke.x2, stroke.y2, 48);
+    if (seal) {
+      dmg = this.hitSeal(seal, dmg);
+    }
+
+    // 참격 스택 적립 (+1, 확률적 추가 스택)
+    this.addSlashStack(1);
+    if (this.stats.extraStackChance > 0 && this.rng() < this.stats.extraStackChance) {
+      this.addSlashStack(1);
+    }
+
+    const dealt = this.applyDamage(dmg, {
+      source: 'slash', kind, heavy: kind === 'iai', forceCrit,
+      x: c.mx, y: c.my, x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
+      seal: !!seal, edge: kind === 'edge',
+    });
+
+    this.events.push({
+      type: 'cut', kind, x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
+      mx: c.mx, my: c.my, frac: c.frac, dmg: dealt, seal: !!seal,
+    });
+
+    // 유물: 흑요석 심장 (4회 참격마다 검기 폭발)
+    if (this.stats.relicFlags.burst4Mul && this.target && !this.target.broken) {
+      this.slashHitCounter++;
+      if (this.slashHitCounter % 4 === 0) {
+        this.events.push({ type: 'proc', kind: 'aura', x: c.mx, y: c.my });
+        this.applyDamage(this.power * this.stats.relicFlags.burst4Mul, {
+          source: 'relic', proc: true, heavy: true, x: c.mx, y: c.my,
+          x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
         });
       }
-    } else {
-      dealt = this.addDamage(dmg, { weapon: 'hammer', heavy: true, extraCritMult, x, y, seal: !!seal });
-    }
-
-    // 기본 강화: 찌르기 연타 & 트라이포트: 천검 난무 추가 연타
-    const extraChance = (this.stats.thrustExtra || 0) + (this.hasTripod('hammer', 'flurry_storm') ? 0.25 : 0);
-    if (extraChance > 0 && this.rng() < extraChance && this.target && !this.target.broken) {
-      const mul = this.hasTripod('hammer', 'flurry_storm') ? 1.0 : 0.65;
-      dealt += this.addDamage(dmg * mul, { weapon: 'hammer', proc: true, extraCritMult, x: x + 16, y: y - 12 });
-    }
-
-    if (this.hasTripod('hammer', 'sword_wave') && this.target && !this.target.broken) {
-      this.addDamage(dmg * 0.45, { weapon: 'hammer', proc: true, x, y });
-      this.events.push({ type: 'proc', kind: 'wave', x, y });
-    }
-    if (this.hasTripod('hammer', 'pierce_bleed')) this.applyBleed(dmg * 0.35, 3.0);
-    if (this.hasTripod('hammer', 'res_siphon')) this.addFever(5);
-
-    if (this.hasLink('blade-hammer')) {
-      this.addDamage(this.power * 0.5 * this.stats.bladeMul, { weapon: 'blade', proc: true, x, y });
-      this.events.push({ type: 'proc', kind: 'wave', x, y });
-    }
-    if (this.hasLink('hammer-drill')) {
-      this.addDamage(this.power * 0.75 * this.stats.drillMul, { weapon: 'drill', proc: true, x, y });
-      this.events.push({ type: 'proc', kind: 'vent', x, y });
-    }
-    if (this.hasLink('hammer-orbital') && this.orbital.length) {
-      this.addDamage(this.orbital.length * this.power * 0.28 * this.stats.orbitalMul, { weapon: 'orbital', proc: true, x, y });
     }
     return dealt;
   }
 
-  setHolding(on) {
-    if (this.holding !== on) this.events.push({ type: on ? 'beamOn' : 'beamOff', x: this.pointer.x, y: this.pointer.y });
-    this.holding = !!on;
-    if (!on && !this.hasTripod('drill', 'heat_keep')) this.heat = 0;
+  addSlashStack(n = 1) {
+    this.slashStacks = Math.max(0, Math.min(99, (this.slashStacks | 0) + n));
   }
 
-  hasLink(id) { return (this.stats.links || []).includes(id); }
+  // ─────────────────────────────────────────────────────────── 2. 드래그 문양 스킬 시스템
+  canArmSkill(skillId) {
+    const sk = RUNE_SKILL_BY_ID[skillId];
+    if (!sk || this.mode !== 'run') return false;
+    if (!runeSkillUnlocked(skillId, this.save)) return false;
+    if ((this.skillCd[skillId] || 0) > 0) return false;
+    if (this.slashStacks < this.skillStackCost(skillId)) return false;
+    return true;
+  }
 
-  applyBleed(dps, dur = 3.0) {
+  armSkill(skillId) {
+    if (this.armedSkill === skillId) {
+      this.armedSkill = null;
+      this.gesturePts = [];
+      this.gestureActive = false;
+      return { ok: true, armed: null };
+    }
+    if (!this.canArmSkill(skillId)) return { ok: false };
+    this.armedSkill = skillId;
+    this.gesturePts = [];
+    this.gestureActive = false;
+    this.stroke = null;
+    this.events.push({ type: 'skillArmed', skillId });
+    return { ok: true, armed: skillId };
+  }
+
+  cancelArmedSkill() {
+    this.armedSkill = null;
+    this.gesturePts = [];
+    this.gestureActive = false;
+  }
+
+  beginGesture(x, y) {
+    if (this.mode !== 'run') return;
+    this.gestureActive = true;
+    this.gesturePts = [{ x, y }];
+  }
+
+  moveGesture(x, y) {
+    if (!this.gestureActive) return;
+    const prev = this.gesturePts[this.gesturePts.length - 1];
+    if (!prev || Math.hypot(x - prev.x, y - prev.y) >= 6) {
+      this.gesturePts.push({ x, y });
+    }
+  }
+
+  finishGesture() {
+    if (!this.gestureActive) return { ok: false, reason: 'inactive' };
+    const pts = this.gesturePts.slice();
+    this.gestureActive = false;
+    this.gesturePts = [];
+
+    const targetId = this.armedSkill;
+    const rec = recognizeGesture(pts, targetId);
+    if (!rec.matched) {
+      this.events.push({ type: 'gestureFail', skillId: targetId, reason: rec.reason });
+      return { ok: false, reason: rec.reason || 'mismatch' };
+    }
+    const skillId = targetId || rec.skillId;
+    if (!this.canArmSkill(skillId)) {
+      this.armedSkill = null;
+      return { ok: false, reason: 'cannot_cast' };
+    }
+    this.armedSkill = null;
+    return this.castRuneSkill(skillId, pts);
+  }
+
+  castRuneSkill(skillId, pts = []) {
+    const sk = RUNE_SKILL_BY_ID[skillId];
+    if (!sk || !this.target || this.target.broken) return { ok: false };
+    const cost = this.skillStackCost(skillId);
+    if (this.slashStacks < cost || (this.skillCd[skillId] || 0) > 0) return { ok: false };
+
+    this.slashStacks -= cost;
+    this.skillCd[skillId] = sk.cd;
+    this.runeCasts++;
+    this.hitstop = Math.max(this.hitstop, 0.085);
+
+    const forceCrit = !!this.stats.runeForceCrit || skillId === 'cross';
+    const baseDmg = this.power * sk.dmgMul * this.stats.runeMul;
+    let totalDealt = 0;
+
+    this.events.push({ type: 'runeSkill', skillId, pts, x: this.cx, y: this.cy, color: sk.color });
+
+    if (skillId === 'star') {
+      // 오각성 폭발: 460% 범위 폭발 + 2.2초 빙결(타이머·보스 패턴 정지)
+      this.freezeT = Math.max(this.freezeT, 2.2);
+      totalDealt = this.applyDamage(baseDmg, {
+        source: 'rune', skillId, heavy: true, forceCrit, shieldMul: 1.5,
+        x: this.cx, y: this.cy,
+        x1: this.cx - this.shape.rx * 1.6, y1: this.cy + this.shape.ry * 0.4,
+        x2: this.cx + this.shape.rx * 1.6, y2: this.cy - this.shape.ry * 0.4,
+      });
+    } else if (skillId === 'lightning') {
+      // 뇌전 연쇄참: 5연속 145% 참격 + 보호막 2.5배 파쇄
+      const hits = sk.hits || 5;
+      for (let i = 0; i < hits; i++) {
+        if (!this.target || this.target.broken) break;
+        const ox = this.cx + (this.rng() - 0.5) * this.shape.rx * 0.9;
+        const oy = this.cy + (this.rng() - 0.5) * this.shape.ry * 0.9;
+        totalDealt += this.applyDamage(baseDmg, {
+          source: 'rune', skillId, heavy: i === hits - 1, forceCrit, shieldMul: 2.5,
+          x: ox, y: oy,
+          x1: ox - 120, y1: oy - 80, x2: ox + 120, y2: oy + 80,
+        });
+      }
+    } else if (skillId === 'cross') {
+      // 십자 대절단: 보호막 즉시 붕괴 + 980% 확정 치명타 대절단
+      if (this.target.shield > 0) {
+        this.target.shield = 0;
+        this.events.push({ type: 'shieldBreak', x: this.cx, y: this.cy });
+      }
+      totalDealt = this.applyDamage(baseDmg, {
+        source: 'rune', skillId, heavy: true, forceCrit: true,
+        x: this.cx, y: this.cy,
+        x1: this.cx - this.shape.rx * 1.8, y1: this.cy - this.shape.ry * 1.2,
+        x2: this.cx + this.shape.rx * 1.8, y2: this.cy + this.shape.ry * 1.2,
+      });
+    } else if (skillId === 'circle') {
+      // 만월 광역참: 1,220% 광역 회전참 + 약점 3개 강제 노출
+      totalDealt = this.applyDamage(baseDmg, {
+        source: 'rune', skillId, heavy: true, forceCrit, shieldMul: 1.8,
+        x: this.cx, y: this.cy,
+        x1: this.cx - this.shape.rx * 1.8, y1: this.cy,
+        x2: this.cx + this.shape.rx * 1.8, y2: this.cy,
+      });
+      if (this.target && !this.target.broken) {
+        for (let i = 0; i < 3; i++) this.spawnSeal(true);
+      }
+    }
+    return { ok: true, skillId, dmg: totalDealt };
+  }
+
+  // ─────────────────────────────────────────────────────────── 약점 노출 시스템
+  spawnSeal(force = false) {
     if (!this.target || this.target.broken) return;
-    this.target.bleedDps = Math.max(this.target.bleedDps || 0, dps);
-    this.target.bleedT = Math.max(this.target.bleedT || 0, dur);
-  }
-
-  addFever(amount) {
-    if (this.feverOn) return;
-    this.fever = Math.min(100, this.fever + amount * this.stats.feverGain);
-    if (this.fever >= 100) this.igniteFever();
-  }
-
-  // ─────────────────────────────────────────────────────────── 약점 인장
-  spawnSeal() {
-    if (this.stats.noSeals || !this.target) return;
+    const cap = force ? Math.max(3, this.stats.weakMax) : this.stats.weakMax;
+    if (cap <= 0 || this.seals.length >= cap) return;
     const a = this.rng() * TAU;
-    const r = 0.35 + this.rng() * 0.55;
-    const seal = { nx: Math.cos(a) * r, ny: Math.sin(a) * r, t: 0, life: BASE.sealLife, id: Math.floor(this.rng() * 1e9) };
+    const r = 0.22 + this.rng() * 0.45;
+    const seal = {
+      nx: Math.cos(a) * r, ny: Math.sin(a) * r,
+      vx: (this.rng() - 0.5) * 0.65, vy: (this.rng() - 0.5) * 0.65,
+      t: 0, life: BASE.sealLife, id: Math.floor(this.rng() * 1e9),
+    };
     this.seals.push(seal);
-    if (this.seals.length > 4) this.seals.shift();
     this.events.push({ type: 'seal', seal });
   }
 
   sealWorld(seal) {
-    const s = this.shape;
-    return { x: this.cx + seal.nx * s.rx * 0.74, y: this.cy + seal.ny * s.ry * 0.74 };
+    return { x: this.cx + seal.nx * this.shape.rx * 0.72, y: this.cy + seal.ny * this.shape.ry * 0.72 };
   }
 
-  sealNear(x, y, rad = 40) {
-    for (let i = this.seals.length - 1; i >= 0; i--) {
-      const s = this.seals[i];
-      if (s.hit) continue;
-      const p = this.sealWorld(s);
-      if (Math.hypot(p.x - x, p.y - y) <= rad) return s;
+  sealNear(x, y, rad) {
+    for (const s of this.seals) {
+      if (s.dead) continue;
+      const w = this.sealWorld(s);
+      if (Math.hypot(x - w.x, y - w.y) <= rad) return s;
     }
     return null;
   }
 
-  sealAlong(x1, y1, x2, y2, rad = 34) {
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    const steps = Math.max(2, Math.ceil(len / 16));
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const s = this.sealNear(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, rad);
-      if (s) return s;
+  sealAlong(x1, y1, x2, y2, rad) {
+    const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy;
+    if (l2 < 1) return this.sealNear(x1, y1, rad);
+    for (const s of this.seals) {
+      if (s.dead) continue;
+      const w = this.sealWorld(s);
+      const t = clamp(((w.x - x1) * dx + (w.y - y1) * dy) / l2, 0, 1);
+      if (Math.hypot(w.x - (x1 + dx * t), w.y - (y1 + dy * t)) <= rad) return s;
     }
     return null;
   }
 
-  sealHit(seal, baseDmg) {
-    seal.hit = true;
+  hitSeal(seal, baseDmg) {
     seal.dead = true;
-    const extraFever = this.stats.relicFlags.sealBurst ? 35 : 0;
-    this.addFever(BASE.sealFever + extraFever);
+    this.weakHits++;
     const w = this.sealWorld(seal);
     this.events.push({ type: 'sealHit', x: w.x, y: w.y });
-    if (this.stats.relicFlags.sealBurst) {
-      this.events.push({ type: 'proc', kind: 'wave', x: w.x, y: w.y });
+    // 유물: 균열의 모래시계 (약점 적중 시 시간 연장)
+    if (this.stats.relicFlags.weakTime) {
+      this.timeLeft = Math.min(this.timeMax, this.timeLeft + this.stats.relicFlags.weakTime);
     }
-    return baseDmg * this.stats.sealDmg;
+    return baseDmg * this.stats.weakMult;
   }
 
-  igniteFever() {
-    this.fever = 0;
-    this.feverT = BASE.feverTime;
-    this.feverChain = 0;
-    this.hitstop = Math.max(this.hitstop, 0.08);
-    this.events.push({ type: 'fever', on: true });
-  }
-
-  // ─────────────────────────────────────────────────────────── 피해 계산 (유물·트라이포트 특수효과 통합)
-  addDamage(raw, opts = {}) {
+  // ─────────────────────────────────────────────────────────── 3. 피해 적용 + 오버킬 데미지 이월 큐
+  applyDamage(raw, opts = {}) {
     if (this.mode !== 'run' || !this.target || this.target.broken) return 0;
     if (!(raw > 0)) return 0;
+
     const t = this.target;
     const flags = this.stats.relicFlags || {};
-
-    // 유물: 최후 3초의 각성 (남은 시간 3초 이하 치명타 100% + 피해 1.5배)
-    const last3 = !!(flags.last3s && this.timeLeft <= 3.0);
-    const critChance = clamp(this.stats.crit + (opts.extraCrit || 0) + (last3 ? 1 : 0), 0, 1);
-    const crit = opts.forceCrit || (!opts.noCrit && this.rng() < critChance);
-
     let dmg = raw * this.stats.dmgMul;
-    if (t.wall) dmg *= this.stats.wallDmg;
-    if (this.round > 50) dmg *= this.stats.voidMul;
-    if (this.feverOn) dmg *= this.stats.feverPower;
-    if (last3) dmg *= 1.5;
-    if (flags.execute25 && (t.hp / t.maxHp) <= 0.25) dmg *= 1.8;
-    if (flags.bleedBonus && (t.bleedT || 0) > 0) dmg *= 1.45;
-    if (this.nextFirstStrike && !opts.proc) {
-      this.nextFirstStrike = false;
-      dmg *= 3.0;
+
+    // 유물: 심연의 눈 (남은 시간 3초 이하 치명타 100% + 배율)
+    const last3 = !!(flags.last3sMul && this.timeLeft <= 3.0);
+    // 유물: 균열의 검집 (보스 처치 후 다음 라운드 첫 참격 증폭 / 이후 디메리트)
+    if (!opts.proc && !opts.overkill) {
+      if (this.nextFirstStrike && flags.firstStrikeMul) {
+        this.nextFirstStrike = false;
+        this.usedFirstStrikeOnBoss = true;
+        dmg *= flags.firstStrikeMul;
+      } else if (this.usedFirstStrikeOnBoss && this.stats.afterFirstMul < 1) {
+        dmg *= this.stats.afterFirstMul;
+      }
     }
 
+    const critChance = clamp(this.stats.crit + (last3 ? 1 : 0), 0, 1);
+    const crit = !!opts.forceCrit || (!opts.noCrit && this.rng() < critChance);
     if (crit) {
-      let cm = this.stats.critMult + (opts.extraCritMult || 0);
-      if (flags.bossCrit && (t.wall || this.round >= 20)) cm += 1.2;
-      dmg *= cm;
+      dmg *= this.stats.critMult;
+      this.crits++;
     }
-    if (opts.proc) dmg *= 0.9;
+    if (last3) dmg *= flags.last3sMul;
     dmg = Math.max(1, Math.round(dmg));
 
-    const before = t.hp;
-    t.hp = Math.max(0, t.hp - dmg);
-    const real = before - t.hp;
+    // 보호막 선차감 (문양 스킬은 shieldMul로 1.5~2.5배 파쇄)
+    let rem = dmg;
+    let shieldDealt = 0;
+    if (t.shield > 0) {
+      const sm = opts.shieldMul || 1;
+      const eff = Math.round(rem * sm);
+      if (eff >= t.shield) {
+        shieldDealt = t.shield;
+        rem = Math.max(0, Math.round((eff - t.shield) / sm));
+        t.shield = 0;
+        this.events.push({ type: 'shieldBreak', x: opts.x || this.cx, y: opts.y || this.cy });
+      } else {
+        shieldDealt = eff;
+        t.shield -= eff;
+        rem = 0;
+      }
+    }
+
+    const hpBefore = t.hp;
+    const hpDealt = Math.min(hpBefore, rem);
+    const excessRaw = Math.max(0, rem - hpBefore);
+    t.hp = Math.max(0, hpBefore - hpDealt);
+
+    const real = hpDealt + shieldDealt;
     this.damage += real;
     this.hits += 1;
-    if (crit) this.crits += 1;
 
-    // 골드 — 보스 체력 감소 비율만큼 즉시 + 세이브 동기화
-    let gold = (real / t.maxHp) * t.value * this.stats.goldMul;
-    if (crit && flags.critGold && !opts.proc) gold += t.value * 0.04 * this.stats.goldMul;
-    if (crit && flags.orbGold && opts.weapon === 'orbital') gold += t.value * 0.025 * this.stats.goldMul;
+    // 골드 지급 (보스 체력 감소 비율 + 오버킬 연쇄 황금 톱니바퀴 보너스)
+    let gold = (hpDealt / Math.max(1, t.maxHp)) * t.value * this.stats.goldMul;
+    if (opts.overkill && flags.overkillGold) gold *= 1 + flags.overkillGold;
     this.gold += gold;
     this.save.gold = Math.floor(this.gold);
     this.goldBank += gold;
 
-    t.flash = Math.min(1, t.flash + (opts.heavy ? 1 : opts.weapon === 'drill' ? 0.35 : 0.55));
-    t.recoil = Math.min(1.4, t.recoil + (opts.heavy ? 0.95 : 0.3));
-    if (opts.heavy) this.hitstop = Math.max(this.hitstop, crit ? HITSTOP * 1.7 : HITSTOP);
+    t.flash = Math.min(1, t.flash + (opts.heavy ? 1 : 0.55));
+    t.recoil = Math.min(1.4, t.recoil + (opts.heavy ? 0.95 : 0.35));
+
+    if (opts.heavy) this.hitstop = Math.max(this.hitstop, crit ? HITSTOP * 1.85 : HITSTOP * 1.15);
     else if (crit) this.hitstop = Math.max(this.hitstop, HITSTOP * 0.75);
 
     this.events.push({
-      type: 'hit', weapon: opts.weapon || 'blade', dmg: real, crit, heavy: !!opts.heavy,
-      x: opts.x, y: opts.y, frac: t.hp / t.maxHp, seal: !!opts.seal, proc: !!opts.proc,
-      kind: opts.kind, gold,
+      type: 'hit', dmg: real, crit, heavy: !!opts.heavy,
+      x: opts.x || this.cx, y: opts.y || this.cy,
+      frac: t.hp / Math.max(1, t.maxHp), seal: !!opts.seal, edge: !!opts.edge,
+      overkill: !!opts.overkill, chain: opts.chain || 0, gold,
+      x1: opts.x1, y1: opts.y1, x2: opts.x2, y2: opts.y2,
     });
 
-    // 유물: 검기 폭발의 핵 (베기/타격 5회마다 320% 검기 폭발)
-    if (!opts.proc && flags.burst5 && t.hp > 0) {
-      this.hitCounter = (this.hitCounter || 0) + 1;
-      if (this.hitCounter % 5 === 0) {
-        this.events.push({ type: 'proc', kind: 'aura', x: opts.x || this.cx, y: opts.y || this.cy });
-        this.addDamage(this.power * 3.2, { weapon: 'blade', proc: true, heavy: true, x: opts.x || this.cx, y: opts.y || this.cy });
-      }
-    }
-
+    // 단계별 손상 & 10R 특수 보스 페이즈 보호막
     const stage = t.hp / t.maxHp <= 0.2 ? 4 : t.hp / t.maxHp <= 0.4 ? 3 : t.hp / t.maxHp <= 0.6 ? 2 : t.hp / t.maxHp <= 0.8 ? 1 : 0;
     if (stage > t.stage) {
       t.stage = stage;
       this.events.push({ type: 'stage', stage, x: this.cx, y: this.cy });
     }
-    if (t.wall) {
-      const fr = t.hp / t.maxHp;
-      if (fr <= BASE.wallPhaseAt[0] && t.phase < 1) {
+    if (t.wall && t.special && t.hp > 0) {
+      const f = t.hp / t.maxHp;
+      if (t.phase === 0 && f <= 0.65) {
         t.phase = 1;
-        this.sealT = Math.min(this.sealT, 0.9);
-        this.hitstop = Math.max(this.hitstop, 0.05);
-        if (flags.phaseTime) this.timeLeft = Math.min(this.timeMax, this.timeLeft + 3.0);
-        this.events.push({ type: 'phase', round: this.round, phase: 1 });
-      } else if (fr <= BASE.wallPhaseAt[1] && t.phase < 2) {
+        this.triggerBossPhaseShield(t);
+      } else if (t.phase === 1 && f <= 0.30) {
         t.phase = 2;
-        this.sealT = Math.min(this.sealT, 0.55);
-        if (flags.phaseTime) this.timeLeft = Math.min(this.timeMax, this.timeLeft + 3.0);
-        this.events.push({ type: 'phase', round: this.round, phase: 2 });
+        this.triggerBossPhaseShield(t);
       }
     }
-    if (t.hp <= 0) this.breakTarget();
+
+    // 보스 격파 & 오버킬 이월 큐 등록!
+    if (t.hp <= 0) {
+      this.onTargetBroken(excessRaw, opts);
+    }
     return real;
   }
 
-  breakTarget() {
-    if (!this.target || this.target.broken) return;
+  triggerBossPhaseShield(t) {
+    const pct = (t.special && t.special.shieldPct ? t.special.shieldPct : 0.22) * (this.stats.bossShieldMul || 1);
+    const sh = Math.round(t.maxHp * pct);
+    t.shield = Math.max(t.shield, sh);
+    t.maxShield = Math.max(t.maxShield, t.shield);
+    this.events.push({ type: 'bossSkill', kind: 'shield', phase: t.phase, name: t.special.name || '보호막 전개', shield: sh });
+  }
+
+  onTargetBroken(excessRaw, opts) {
     const t = this.target;
     t.broken = true;
-    t.stage = 4;
+    this.kills += 1;
+    this.save.totalKills = (this.save.totalKills || 0) + 1;
+
+    // 유물: 균열의 검집 다음 라운드 첫 타격 충전
+    if (this.stats.relicFlags.firstStrikeMul) this.nextFirstStrike = true;
+    // 광전사 특성 / 황금 톱니바퀴: 처치 시 추가 스택
+    if (opts.overkill && this.stats.relicFlags.overkillStackChance && this.rng() < this.stats.relicFlags.overkillStackChance) {
+      this.addSlashStack(1);
+    }
+
+    // 3-C 승급 시련 보스 격파!
+    if (this.activeTrial) {
+      const tr = this.activeTrial;
+      if (!this.save.trialsCleared.includes(tr.id)) this.save.trialsCleared.push(tr.id);
+      this.save.cores += tr.rewardCores;
+      this.save.totalCores += tr.rewardCores;
+      this.save.prestige += tr.rewardPrestige;
+      this.save.totalPrestige += tr.rewardPrestige;
+      this.coresBank += tr.rewardCores;
+      this.overkill = null;
+      this.mode = 'ending';
+      this.endHold = 1.05;
+      this.hitstop = Math.max(this.hitstop, 0.12);
+      this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: true, x: this.cx, y: this.cy, trial: tr });
+      this.events.push({ type: 'trialClear', trial: tr });
+      this.saveGame();
+      return;
+    }
+
+    // 일반 보스 코어 지급
+    const wallMul = t.wall ? 2.0 : 1.0;
+    const cores = coreGain(t.round, this.stats.coreMul * wallMul);
+    this.coresBank += cores;
+    this.save.cores += cores;
+    this.save.totalCores += cores;
+    if (t.round > (this.save.best.round || 0)) this.save.best.round = t.round;
+    this.events.push({ type: 'core', amount: cores, round: t.round, wall: t.wall });
+
+    // 3-C: 미클리어 승급 시련 상한 라운드에 도달했으면 여기서 깔끔히 정지 + 알림
+    const cap = maxUnlockedRound(this.save);
+    if (t.round >= cap) {
+      this.overkill = null;
+      this.mode = 'ending';
+      this.endHold = 0.9;
+      this.hitstop = Math.max(this.hitstop, 0.1);
+      this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: t.wall, x: this.cx, y: this.cy });
+      this.events.push({ type: 'trialReady', round: t.round });
+      this.saveGame();
+      return;
+    }
+
+    // 오버킬 잔여 데미지 계산 및 초고속 연쇄 큐 설정!
+    const chain = (opts.chain || 0) + 1;
+    if (excessRaw >= 1) {
+      const carried = Math.round(excessRaw * (opts.overkill ? 1.0 : this.stats.overkillMul));
+      this.overkill = {
+        rem: carried,
+        chain,
+        x1: opts.x1 || (this.cx - this.shape.rx * 1.7),
+        y1: opts.y1 || (this.cy + this.shape.ry * 0.35),
+        x2: opts.x2 || (this.cx + this.shape.rx * 1.7),
+        y2: opts.y2 || (this.cy - this.shape.ry * 0.35),
+      };
+      if (chain > this.runMaxOverkill) this.runMaxOverkill = chain;
+      if (chain > (this.save.best.overkill || 0)) this.save.best.overkill = chain;
+      // 첫 번째 처치는 묵직한 짧은 히트스톱, 이어지는 연쇄는 0.08~0.11초 초고속 템포!
+      if (!opts.overkill) this.hitstop = Math.max(this.hitstop, 0.09);
+      this.breakHold = clamp(BASE.overkillHold / (this.stats.overkillSpeed || 1), 0.075, 0.13);
+    } else {
+      this.overkill = null;
+      this.breakHold = t.wall ? 0.62 : BASE.breakHold;
+      this.hitstop = Math.max(this.hitstop, t.wall ? 0.09 : 0.055);
+    }
+
     this.mode = 'break';
-    this.breakT = 0;
-    this.breakHold = t.wall ? BASE.breakHoldWall : BASE.breakHold;
-    this.timeScale = this.breakHold > 0 ? 0.22 : 1;
-    this.setHolding(false);
-    this.stroke = null;
-
-    if (this.stats.relicFlags.firstStrike3x) this.nextFirstStrike = true;
-
-    const wallMul = t.wall ? 1.5 : 1;
-    const gain = Math.max(1, Math.round(coreGain(this.round, this.stats.coreMul * this.runContractMul) * wallMul));
-    this.save.cores += gain;
-    this.save.totalCores = (this.save.totalCores || 0) + gain;
-    this.coresRun += gain;
-    this.events.push({ type: 'core', amount: gain, x: this.cx, y: this.cy - this.baseR * 0.2, round: this.round, wall: t.wall });
-
-    if (this.round >= 55 && this.round % 5 === 0) {
-      this.awaken = (this.awaken || 0) + 1;
-      const bonus = Math.max(5, Math.round(coreGain(this.round, this.stats.coreMul) * 1.5));
-      this.save.cores += bonus;
-      this.save.totalCores = (this.save.totalCores || 0) + bonus;
-      this.coresRun += bonus;
-      this.events.push({ type: 'awaken', round: this.round, amount: bonus, level: this.awaken });
-    }
-
-    if (t.wall) {
-      const pool = Object.keys(LINK_BY_ID).filter((id) => !this.save.chips.includes(id));
-      if (pool.length) {
-        const id = pool[Math.floor(this.rng() * pool.length)];
-        this.save.chips.push(id);
-        this.events.push({ type: 'chip', id });
-      }
-    }
-    this.events.push({ type: 'break', round: this.round, tier: t.tier, x: this.cx, y: this.cy, wall: t.wall });
-    this.saveGame();
+    this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: t.wall, x: this.cx, y: this.cy, overkill: !!this.overkill });
+    this.refreshTabs();
   }
 
-  nextRound() {
+  // 다음 라운드 진입 & 오버킬 잔여 데미지 자동 고속 연쇄 타격
+  advanceToNextRound() {
     this.round += 1;
-    if (this.round > this.save.best.round) {
-      this.save.best.round = this.round;
-    }
-    this.refreshTabs();
+    if (this.round > (this.save.best.round || 0)) this.save.best.round = this.round;
     this.spawnTarget(this.round);
     this.mode = 'run';
-    this.timeScale = 1;
-    this.events.push({ type: 'ready', round: this.round });
+    this.refreshTabs();
+    this.events.push({ type: 'roundStart', round: this.round, chapter: this.currentChapter(), wall: this.target.wall });
+
+    // 오버킬 이월 데미지가 남아 있으면 즉시 고속 연쇄 참격 자동 발동!
+    if (this.overkill && this.overkill.rem > 0) {
+      const ok = this.overkill;
+      this.overkill = null;
+      this.events.push({
+        type: 'overkill', chain: ok.chain + 1, dmg: ok.rem,
+        x1: ok.x1, y1: ok.y1, x2: ok.x2, y2: ok.y2,
+      });
+      this.events.push({
+        type: 'cut', kind: 'iai',
+        x1: ok.x1, y1: ok.y1, x2: ok.x2, y2: ok.y2,
+        mx: this.cx, my: this.cy, frac: 1.0, dmg: ok.rem,
+      });
+      this.applyDamage(ok.rem, {
+        source: 'overkill', overkill: true, heavy: true, noCrit: true,
+        chain: ok.chain, x: this.cx, y: this.cy,
+        x1: ok.x1, y1: ok.y1, x2: ok.x2, y2: ok.y2,
+      });
+    }
   }
 
-  // ─────────────────────────────────────────────────────────── 기본 강화 트리 (골드 · 모드 무관 상시 구매)
-  starUnlocked(id) {
-    const node = STAR_BY_ID[id];
-    return starUnlocked(node, this.stars);
-  }
+  // ─────────────────────────────────────────────────────────── 매 프레임 업데이트
+  update(rawDt) {
+    const dt = clamp(rawDt || 0, 0, 0.05);
+    if (this.paused || this.mode === 'title' || this.mode === 'results') return;
 
-  starNextCost(id) {
-    const node = STAR_BY_ID[id];
-    if (!node) return Infinity;
-    const lv = this.starLevel(id);
-    if (lv >= node.max) return Infinity;
-    return starCost(node, lv);
-  }
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - dt);
+      return;
+    }
 
-  canBuyStar(id) {
-    const node = STAR_BY_ID[id];
-    if (!node) return false;
-    if (!starUnlocked(node, this.stars)) return false;
-    if (this.starLevel(id) >= node.max) return false;
-    return this.gold >= starCost(node, this.starLevel(id));
-  }
+    // 문양 스킬 쿨타임 & 참격 내부 쿨타임 감소
+    this.slashCd = Math.max(0, this.slashCd - dt);
+    for (const id of Object.keys(this.skillCd)) {
+      if (this.skillCd[id] > 0) this.skillCd[id] = Math.max(0, this.skillCd[id] - dt);
+    }
 
-  buyStar(id) {
-    if (!this.canBuyStar(id)) return false;
-    const node = STAR_BY_ID[id];
-    const cost = starCost(node, this.starLevel(id));
-    this.gold = Math.max(0, this.gold - cost);
-    this.stars[id] = this.starLevel(id) + 1;
-    this.save.gold = Math.floor(this.gold);
-    this.save.stars = { ...this.stars };
-    this.resetStats();
-    if (id === 'time') {
-      const next = runTimeMax(this.stats, this.save);
-      const add = Math.max(0, next - this.timeMax);
-      this.timeMax = next;
-      if (this.mode === 'run' || this.mode === 'break') {
-        this.timeLeft = Math.min(this.timeMax, this.timeLeft + add);
+    if (this.mode === 'break') {
+      this.breakHold -= dt;
+      if (this.breakHold <= 0) this.advanceToNextRound();
+      return;
+    }
+
+    if (this.mode === 'ending') {
+      this.endHold -= dt;
+      if (this.endHold <= 0) this.finalizeRun();
+      return;
+    }
+
+    // 런 진행 중
+    this.runTime += dt;
+    const ch = this.currentChapter();
+    const drainMul = this.activeTrial && this.activeTrial.gimmick.timeDrain
+      ? this.activeTrial.gimmick.timeDrain
+      : (ch.timeDrain || 1);
+
+    if (this.freezeT > 0) {
+      this.freezeT = Math.max(0, this.freezeT - dt);
+    } else {
+      this.timeLeft = Math.max(0, this.timeLeft - dt * drainMul);
+    }
+
+    if (this.target) {
+      this.target.spawnT = Math.min(1, this.target.spawnT + dt * 4.2);
+      this.target.flash = Math.max(0, this.target.flash - dt * 5.0);
+      this.target.recoil = Math.max(0, this.target.recoil - dt * 6.0);
+      this.target.rot += dt * 0.4;
+
+      // 10R 특수 보스 주기적 스킬 (참격 스택 흡수 등)
+      if (this.freezeT <= 0 && this.target.special && this.target.special.drainEvery > 0) {
+        this.bossSkillCd -= dt;
+        if (this.bossSkillCd <= 0) {
+          this.bossSkillCd = this.target.special.drainEvery;
+          const drain = this.target.special.drainAmt || 2;
+          if (this.slashStacks > 0) {
+            this.slashStacks = Math.max(0, this.slashStacks - drain);
+            this.events.push({ type: 'bossSkill', kind: 'drain', name: '참격 스택 흡수', amount: drain });
+          }
+        }
       }
     }
-    this.events.push({ type: 'starBuy', id, level: this.stars[id], cost });
+
+    // 약점(빛나는 표식) 갱신 & 이동
+    const drift = !!(ch.sealDrift || (this.target && this.target.special && this.target.special.drift));
+    for (let i = this.seals.length - 1; i >= 0; i--) {
+      const s = this.seals[i];
+      s.t += dt;
+      if (drift && this.freezeT <= 0) {
+        s.nx += s.vx * dt;
+        s.ny += s.vy * dt;
+        if (Math.hypot(s.nx, s.ny) > 0.65) { s.vx *= -1; s.vy *= -1; }
+      }
+      if (s.dead || s.t >= s.life) this.seals.splice(i, 1);
+    }
+    if (this.stats.weakMax > 0 && this.seals.length < this.stats.weakMax) {
+      this.sealCd -= dt;
+      if (this.sealCd <= 0) {
+        this.spawnSeal();
+        this.sealCd = 1.6;
+      }
+    }
+
+    if (this.timeLeft <= 0) {
+      this.endRun();
+    }
+  }
+
+  endRun() {
+    if (this.mode !== 'run' && this.mode !== 'break') return;
+    this.overkill = null;
+    this.armedSkill = null;
+    this.gesturePts = [];
+    this.gestureActive = false;
+    this.mode = 'ending';
+    this.endHold = BASE.endHold;
+  }
+
+  abandon() {
+    if (this.mode !== 'run' && this.mode !== 'break') return;
+    this.paused = false;
+    this.endRun();
+  }
+
+  finalizeRun() {
+    this.mode = 'results';
+    this.paused = false;
+    this.save.runs = (this.save.runs || 0) + 1;
+    this.save.totalDamage = (this.save.totalDamage || 0) + this.damage;
+    this.save.gold = Math.floor(this.gold);
+    this.save.stars = { ...this.stars };
+
+    const trialClearedNow = !!(this.activeTrial && this.target && this.target.broken);
+    const trialInfo = this.activeTrial;
+    if (!trialInfo) {
+      if (this.round > (this.save.best.round || 0)) this.save.best.round = this.round;
+      if (this.damage > (this.save.best.damage || 0)) this.save.best.damage = this.damage;
+    }
+
+    const fresh = freshMilestones(this.save);
+    for (const m of fresh) this.events.push({ type: 'milestone', milestone: m });
+
+    this.lastResult = {
+      round: this.round,
+      bestRound: this.save.best.round || this.round,
+      kills: this.kills,
+      damage: this.damage,
+      gold: Math.round(this.goldBank),
+      cores: this.coresBank,
+      prestigePreview: prestigeGain(this.save.best.round || this.round),
+      maxOverkill: this.runMaxOverkill,
+      runeCasts: this.runeCasts,
+      crits: this.crits,
+      weakHits: this.weakHits,
+      time: this.runTime,
+      trial: trialInfo,
+      trialCleared: trialClearedNow,
+    };
+    this.activeTrial = null;
     this.saveGame();
-    return true;
+    this.events.push({ type: 'results', result: this.lastResult });
+    return this.lastResult;
   }
 
-  // 영구 강화 (코어)
-  permaLevel(id) { return (this.save.perma && this.save.perma[id]) || 0; }
-
-  permaNextCost(id) {
-    const node = PERMA_BY_ID[id];
-    if (!node) return Infinity;
-    const lv = this.permaLevel(id);
-    if (lv >= node.max) return Infinity;
-    return permaCost(node, lv);
+  // ─────────────────────────────────────────────────────────── 기본 강화 (연결형 스킬트리 · 모든 모드에서 즉시 구매)
+  starLevel(id) { return (this.stars && this.stars[id]) || 0; }
+  starNextCost(id) {
+    const n = STAR_BY_ID[id];
+    return n ? starCost(n, this.starLevel(id)) : Infinity;
   }
-
-  buyPerma(id) {
-    const node = PERMA_BY_ID[id];
-    if (!node) return false;
-    const lv = this.permaLevel(id);
-    if (lv >= node.max) return false;
-    const cost = permaCost(node, lv);
-    if ((this.save.cores || 0) < cost) return false;
-    this.save.cores -= cost;
-    this.save.perma[id] = lv + 1;
+  starUnlocked(id) {
+    const n = STAR_BY_ID[id];
+    return !!n && starUnlocked(n, this.stars);
+  }
+  canBuyStar(id) {
+    const n = STAR_BY_ID[id];
+    if (!n) return false;
+    if (!starUnlocked(n, this.stars)) return false;
+    const lv = this.starLevel(id);
+    if (lv >= n.max) return false;
+    return this.gold >= starCost(n, lv);
+  }
+  buyStar(id) {
+    if (!this.canBuyStar(id)) return false;
+    const n = STAR_BY_ID[id];
+    const lv = this.starLevel(id);
+    const cost = starCost(n, lv);
+    this.gold -= cost;
+    this.stars[id] = lv + 1;
+    this.save.gold = Math.floor(this.gold);
+    this.save.stars = { ...this.stars };
+    const prevMax = this.timeMax;
     this.resetStats();
-    this.events.push({ type: 'permaBuy', id, level: this.save.perma[id], cost });
+    if (this.mode === 'run' && this.timeMax > prevMax) {
+      this.timeLeft = Math.min(this.timeMax, this.timeLeft + (this.timeMax - prevMax));
+    }
     this.saveGame();
+    this.events.push({ type: 'starBuy', id, lv: lv + 1 });
     return true;
   }
 
-  starProgress() {
-    let have = 0, total = 0;
-    for (const n of STARS) { have += this.starLevel(n.id); total += n.max; }
-    return { have, total, frac: total ? have / total : 0 };
-  }
+  // ─────────────────────────────────────────────────────────── 유물 (3택 뽑기 + 중복 레벨업 Lv.1~5 + 디메리트)
+  relicCopies(id) { return (this.save.relicCopies && this.save.relicCopies[id]) || 0; }
+  relicLevel(id) { return relicLevelFromCopies(this.relicCopies(id)); }
+  ownedRelicIds() { return RELICS.map((r) => r.id).filter((id) => this.relicCopies(id) > 0); }
 
-  // ─────────────────────────────────────────────────────────── 유물 (3택 뽑기 · 점진 가격 · 슬롯 확장)
-  relicCost() { return relicDrawCost(this.save); }
+  relicNextCost() {
+    return relicDrawCost(this.save, this.stats.relicDiscount || 0);
+  }
 
   startRelicDraft() {
-    if (this.save.relicDraft && this.save.relicDraft.length) {
-      return { ok: true, choices: this.save.relicDraft.map((id) => RELIC_BY_ID[id]).filter(Boolean) };
+    if (Array.isArray(this.save.relicDraft) && this.save.relicDraft.length) {
+      return { ok: true, choices: this.save.relicDraft.map((id) => RELIC_BY_ID[id]).filter(Boolean), resumed: true };
     }
-    const cost = this.relicCost();
+    const maxCopies = RELIC_LEVEL_COPIES[RELIC_LEVEL_COPIES.length - 1];
+    const pool = RELICS.filter((r) => this.relicCopies(r.id) < maxCopies);
+    if (!pool.length) return { ok: false, reason: '모두 최대' };
+    const cost = this.relicNextCost();
     if (this.save.cores < cost) return { ok: false, reason: '코어 부족' };
-    const pool = RELICS.filter((r) => !this.save.relics.includes(r.id));
-    if (!pool.length) return { ok: false, reason: '모두 모았다' };
 
     this.save.cores -= cost;
-    const copy = [...pool];
-    const picked = [];
-    while (picked.length < 3 && copy.length > 0) {
-      const idx = Math.floor(this.rng() * copy.length);
-      picked.push(copy.splice(idx, 1)[0]);
+    this.save.relicDraws = (this.save.relicDraws || 0) + 1;
+    const shuffled = [...pool];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    this.save.relicDraft = picked.map((r) => r.id);
-    this.events.push({ type: 'relicDraft', choices: picked });
+    const picks = shuffled.slice(0, Math.min(3, shuffled.length));
+    this.save.relicDraft = picks.map((r) => r.id);
     this.saveGame();
-    return { ok: true, choices: picked, cost };
+    return { ok: true, choices: picks, cost };
   }
 
   pickRelicDraft(id) {
-    const draft = this.save.relicDraft;
-    if (!Array.isArray(draft) || !draft.includes(id)) return { ok: false, reason: '잘못된 선택' };
+    if (!Array.isArray(this.save.relicDraft) || !this.save.relicDraft.includes(id)) {
+      return { ok: false, reason: '잘못된 선택' };
+    }
     const r = RELIC_BY_ID[id];
-    if (!r) return { ok: false, reason: '유물 없음' };
-    if (!this.save.relics.includes(id)) this.save.relics.push(id);
-    if (this.save.equipped.length < relicSlots(this.save) && !this.save.equipped.includes(id)) {
+    if (!r) return { ok: false };
+    const beforeLv = this.relicLevel(id);
+    const maxCopies = RELIC_LEVEL_COPIES[RELIC_LEVEL_COPIES.length - 1];
+    this.save.relicCopies[id] = Math.min(maxCopies, this.relicCopies(id) + 1);
+    const afterLv = this.relicLevel(id);
+    if (!this.save.equipped.includes(id) && this.save.equipped.length < relicSlots(this.save)) {
       this.save.equipped.push(id);
     }
     this.save.relicDraft = null;
     this.resetStats();
-    this.events.push({ type: 'relic', relic: r });
     this.saveGame();
-    return { ok: true, relic: r };
+    return { ok: true, relic: r, copies: this.save.relicCopies[id], beforeLv, afterLv, leveledUp: afterLv > beforeLv };
   }
 
-  // 호환용 단일 호출 (시뮬레이터/테스트에서 3택 후 첫 후보 즉시 선택)
-  drawRelic() {
-    const d = this.startRelicDraft();
-    if (!d.ok) return d;
-    return this.pickRelicDraft(d.choices[0].id);
+  toggleRelic(id) {
+    if (this.relicCopies(id) <= 0) return false;
+    const idx = this.save.equipped.indexOf(id);
+    if (idx >= 0) {
+      this.save.equipped.splice(idx, 1);
+    } else {
+      if (this.save.equipped.length >= relicSlots(this.save)) return false;
+      this.save.equipped.push(id);
+    }
+    this.resetStats();
+    this.saveGame();
+    return true;
   }
 
   expandRelicSlot() {
@@ -935,373 +1250,84 @@ export class MonolithBreaker {
     if (this.save.cores < cost) return { ok: false, reason: '코어 부족' };
     this.save.cores -= cost;
     this.save.relicSlotBuys = (this.save.relicSlotBuys || 0) + 1;
-    this.events.push({ type: 'slotExpand', slots: relicSlots(this.save), cost });
     this.saveGame();
     return { ok: true, slots: relicSlots(this.save) };
   }
 
-  toggleRelic(id) {
-    if (!this.save.relics.includes(id)) return false;
-    const i = this.save.equipped.indexOf(id);
-    if (i >= 0) this.save.equipped.splice(i, 1);
-    else {
-      if (this.save.equipped.length >= relicSlots(this.save)) return false;
-      this.save.equipped.push(id);
-    }
-    this.resetStats();
-    this.events.push({ type: 'equip', id });
-    this.saveGame();
-    return true;
-  }
-
-  // ─────────────────────────────────────────────────────────── 배선
-  socketLink(id) {
-    if (!LINK_BY_ID[id]) return false;
-    if (this.save.links.includes(id)) return false;
-    if (!this.save.chips.includes(id)) return false;
-    if (this.save.links.length >= 6) return false;
-    this.save.links.push(id);
-    this.resetStats();
-    this.events.push({ type: 'socket', id });
-    this.saveGame();
-    return true;
-  }
-
-  unsocketLink(id) {
-    const i = this.save.links.indexOf(id);
-    if (i < 0) return false;
-    this.save.links.splice(i, 1);
-    this.resetStats();
-    this.saveGame();
-    return true;
-  }
-
-  // ─────────────────────────────────────────────────────────── 시련
-  toggleContract(id) {
-    const c = CONTRACT_BY_ID[id];
-    if (!c) return false;
-    if (!contractsUnlocked(this.save, this.round)) return false;
-    const i = this.save.contracts.indexOf(id);
-    if (i >= 0) this.save.contracts.splice(i, 1);
-    else {
-      if (this.save.contracts.length >= 3) return false;
-      this.save.contracts.push(id);
-      this.save.seenContracts[id] = true;
-    }
-    this.resetStats();
-    this.events.push({ type: 'contract', id, on: i < 0 });
-    this.saveGame();
-    return true;
-  }
-
-  // ─────────────────────────────────────────────────────────── 수동 전략 환생 (Prestige)
+  // ─────────────────────────────────────────────────────────── 1-B / 2-A: 환생 & 3갈래 패시브 특성 트리
   canRebirth() {
     const peak = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
     return peak >= BASE.rebirthUnlock;
   }
 
-  rebirthBonus() {
-    if (!this.canRebirth()) return 0;
+  rebirthPrestigeBonus() {
     const peak = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
-    return rebirthCores(peak, (this.stats && this.stats.coreMul) || 1);
+    return prestigeGain(peak);
   }
 
   rebirth() {
     if (!this.canRebirth()) return null;
-    const bonus = this.rebirthBonus();
-    this.save.cores += bonus;
-    this.save.totalCores = (this.save.totalCores || 0) + bonus;
-    this.coresRun += bonus;
+    const gained = this.rebirthPrestigeBonus();
+    this.save.prestige = (this.save.prestige || 0) + gained;
+    this.save.totalPrestige = (this.save.totalPrestige || 0) + gained;
     this.save.rebirths = (this.save.rebirths || 0) + 1;
 
-    // 수동 환생 초기화: 골드 · 기본 강화(stars) · 현재 라운드 → 1R부터 영구 배율과 함께 재시작!
+    // 골드 · 기본 강화 스킬트리 · 현재 라운드(1R) 초기화 (환생 시작 골드 반영)
     this.stars = {};
     this.save.stars = {};
     this.resetStats();
-    const startGold = this.stats.startGold || 0;
-    this.gold = startGold;
-    this.save.gold = startGold;
+    this.gold = this.stats.startGold || 0;
+    this.save.gold = Math.floor(this.gold);
     this.round = 1;
-    this.timeMax = runTimeMax(this.stats, this.save);
-    this.timeLeft = this.timeMax;
-    this.setHolding(false);
-    this.stroke = null;
-    this.combo = 0;
-    this.comboT = 0;
-
-    this.events.push({ type: 'rebirth', amount: bonus, rebirths: this.save.rebirths });
-    this.saveGame();
-    // 환생 즉시 1라운드 새 보스 준비
-    if (this.mode === 'run' || this.mode === 'break') {
-      this.startRun();
-    } else {
-      this.spawnTarget(1);
-    }
-    return { bonus, rebirths: this.save.rebirths };
-  }
-
-  saveGame() {
-    if (!this.storage) return false;
-    if (this.devSession) return false;
-    this.save.gold = Math.floor(this.gold);
-    this.save.stars = { ...this.stars };
-    return saveTo(this.storage, this.save);
-  }
-
-  setMuted(m) { this.save.muted = !!m; this.saveGame(); }
-  setReduced(r) { this.save.reduced = !!r; this.saveGame(); }
-  setHoverAttack(h) { this.save.hoverAttack = !!h; this.saveGame(); }
-
-  // ─────────────────────────────────────────────────────────── 프레임 진행
-  update(dt) {
-    const d = Math.min(0.05, Math.max(0, dt));
-    this.time += d;
-    if (this.hitstop > 0) this.hitstop = Math.max(0, this.hitstop - d);
-    if (this.target) {
-      this.target.spawnT = Math.min(1, this.target.spawnT + d * 3.2);
-      this.target.flash = Math.max(0, this.target.flash - d * 5.2);
-      this.target.recoil = Math.max(0, this.target.recoil - d * 7);
-      this.target.rot += d * (this.target.tier.shape === 'sphere' ? 0.5 : this.target.tier.shape === 'monolith' ? 0.16 : 0.04);
-    }
-
-    if (this.mode === 'run') {
-      if (this.hitstop > 0) return;
-      this.runtime += d;
-      this.cd.blade = Math.max(0, this.cd.blade - d);
-      this.cd.hammer = Math.max(0, this.cd.hammer - d);
-      this.cd.drill = Math.max(0, this.cd.drill - d);
-
-      // 시련 재생 장갑
-      if (this.stats.regen > 0 && this.target && !this.target.broken && this.target.hp < this.target.maxHp) {
-        this.target.hp = Math.min(this.target.maxHp, this.target.hp + this.target.maxHp * this.stats.regen * d);
-      }
-
-      // 트라이포트 출혈 DoT
-      if (this.target && !this.target.broken && this.target.bleedT > 0) {
-        this.target.bleedT = Math.max(0, this.target.bleedT - d);
-        this.bleedTick -= d;
-        if (this.bleedTick <= 0) {
-          this.bleedTick = 0.35;
-          this.addDamage(this.target.bleedDps * 0.35, {
-            weapon: 'blade', proc: true, noCrit: true,
-            x: this.cx + (this.rng() - 0.5) * this.shape.rx * 0.6,
-            y: this.cy + (this.rng() - 0.5) * this.shape.ry * 0.6,
-          });
-        }
-      }
-
-      if (this.combo > 0) {
-        this.comboT -= d;
-        if (this.comboT <= 0) { this.combo = 0; this.comboT = 0; }
-      }
-      this.timeLeft -= d;
-      if (this.timeLeft <= 0) { this.timeLeft = 0; this.endRun(); return; }
-
-      if (!this.stats.noSeals) {
-        this.sealT -= d;
-        const every = this.feverOn ? BASE.feverSealEvery
-          : BASE.sealEvery * (this.target && this.target.wall && this.target.phase > 0 ? BASE.wallPhaseSeal : 1);
-        if (this.sealT <= 0) { this.sealT = every; this.spawnSeal(); }
-      }
-      for (let i = this.seals.length - 1; i >= 0; i--) {
-        const s = this.seals[i];
-        s.t += d;
-        if (s.t >= s.life) {
-          if (!s.hit && !s.dead) {
-            this.fever = Math.max(0, this.fever - BASE.sealMissFever);
-            const w = this.sealWorld(s);
-            this.events.push({ type: 'sealMiss', x: w.x, y: w.y });
-          }
-          this.seals.splice(i, 1);
-        }
-      }
-
-      if (this.feverT > 0) {
-        this.feverT -= d;
-        this.feverChain -= d;
-        if (this.feverChain <= 0) {
-          this.feverChain = 0.42;
-          this.addDamage(this.power * 0.85 * this.stats.dmgMul, {
-            weapon: 'fever', noCrit: false, proc: true,
-            x: this.cx + (this.rng() - 0.5) * this.baseR, y: this.cy + (this.rng() - 0.5) * this.baseR,
-          });
-          this.events.push({ type: 'chain', x: this.cx, y: this.cy });
-        }
-        if (this.feverT <= 0) { this.feverT = 0; this.events.push({ type: 'fever', on: false }); }
-      }
-
-      // 3. 차원 관통검
-      const drillPad = this.hasTripod('drill', 'wide_beam') ? 1.42 : 1.18;
-      if (this.weapon === 'drill' && this.holding && this.hitTest(this.pointer.x, this.pointer.y, drillPad)) {
-        const hRate = WEAPONS.drill.heatRate * (this.hasTripod('drill', 'fast_heat') ? 2.0 : 1.0);
-        this.heat = Math.min(WEAPONS.drill.heatMax, this.heat + d * hRate);
-        const atMax = this.heat >= WEAPONS.drill.heatMax * 0.96;
-
-        // 유물: 과열 방전 코일 (최대 과열 최초 도달 시 400% 방전)
-        if (atMax && !this.overheatFired && this.stats.relicFlags.overheatNova) {
-          this.overheatFired = true;
-          this.addDamage(this.power * 4.0 * this.stats.drillMul, { weapon: 'drill', heavy: true, proc: true, x: this.pointer.x, y: this.pointer.y });
-          this.events.push({ type: 'proc', kind: 'vent', x: this.pointer.x, y: this.pointer.y });
-        }
-        // 트라이포트: 관통 폭발 (최대 열기 유지 시 0.8초마다 280% 폭발)
-        if (atMax && this.hasTripod('drill', 'pierce_nova')) {
-          this.overheatTick -= d;
-          if (this.overheatTick <= 0) {
-            this.overheatTick = 0.8;
-            this.addDamage(this.power * 2.8 * this.stats.drillMul, { weapon: 'drill', heavy: true, proc: true, x: this.pointer.x, y: this.pointer.y });
-            this.events.push({ type: 'proc', kind: 'sear', x: this.pointer.x, y: this.pointer.y });
-          }
-        }
-
-        if (this.cd.drill <= 0) {
-          this.cd.drill = WEAPONS.drill.cd / this.effectiveSpeed() / (this.feverOn ? BASE.feverSpeed : 1);
-          const ramp = 1 + (this.heat - 1) * 0.6;
-          const seal = this.sealNear(this.pointer.x, this.pointer.y, 48);
-          let dmg = this.power * WEAPONS.drill.mult * this.stats.drillMul * Math.max(0.6, ramp);
-          const collapse = atMax && this.hasTripod('drill', 'dim_collapse');
-          if (collapse) dmg *= 1.45;
-          if (seal) dmg = this.sealHit(seal, dmg);
-          this.addDamage(dmg, { weapon: 'drill', extraCrit: collapse ? 0.45 : 0, x: this.pointer.x, y: this.pointer.y, seal: !!seal });
-          if (this.hasTripod('drill', 'melt_bleed')) this.applyBleed(dmg * 1.4, 2.5);
-          if (this.hasTripod('drill', 'beam_res')) this.addFever(1.8);
-        }
-      } else {
-        const coolRate = this.hasTripod('drill', 'heat_keep') ? 1.5 : 3.4;
-        this.heat = Math.max(0, this.heat - d * coolRate);
-        if (this.heat < WEAPONS.drill.heatMax * 0.5) this.overheatFired = false;
-      }
-
-      // 4. 비검 위성
-      if (this.orbital.length) {
-        const n = this.orbital.length;
-        const feverOrb = (this.feverOn && this.hasTripod('orbital', 'fever_swords')) ? 2.2 : (this.feverOn ? 1.3 : 1);
-        const spin = ORBITAL.speed * this.effectiveSpeed() * (this.stats.orbitalSpeed || 1) * feverOrb;
-        for (let i = 0; i < n; i++) {
-          const o = this.orbital[i];
-          o.angle = (this.time * spin + (i / n) * TAU) % TAU;
-          const rr = (this.baseR || 300) * ORBITAL.radius;
-          o.x = this.cx + Math.cos(o.angle) * rr;
-          o.y = this.cy + Math.sin(o.angle) * rr * 0.74;
-          const drillBoost = (this.hasLink('drill-orbital') && this.weapon === 'drill' && this.holding) ? 2.2 : 1;
-          this.orbitalT[i] -= d * drillBoost * feverOrb * (this.stats.orbitalSpeed || 1);
-          if (this.orbitalT[i] <= 0) {
-            this.orbitalT[i] = ORBITAL.cd / this.effectiveSpeed();
-            let dmg = this.power * ORBITAL.mult * this.stats.orbitalMul;
-            let seal = null;
-            if (this.hasTripod('orbital', 'seal_seeker') && this.seals.length) {
-              seal = this.seals.find((s) => !s.hit && !s.dead) || null;
-              if (seal) dmg = this.sealHit(seal, dmg);
-            }
-            this.addDamage(dmg, { weapon: 'orbital', x: o.x, y: o.y, seal: !!seal });
-            if (this.hasTripod('orbital', 'bleed_orb')) this.applyBleed(dmg * 0.8, 2.5);
-            if (this.hasTripod('orbital', 'homing_burst') && this.rng() < 0.25) {
-              this.addDamage(dmg * 1.4, { weapon: 'orbital', proc: true, x: this.cx, y: this.cy });
-              this.events.push({ type: 'proc', kind: 'wave', x: o.x, y: o.y });
-            }
-          }
-        }
-      }
-    } else if (this.mode === 'break') {
-      this.breakT += d;
-      if (this.breakT >= (this.breakHold || BASE.breakHold)) {
-        this.events.push({ type: 'clear', round: this.round });
-        this.nextRound();
-      }
-    } else if (this.mode === 'ending') {
-      this.endT += d;
-      if (this.endT >= 0.65) this.finalizeRun();
-    }
-  }
-
-  syncOrbitals() {
-    const n = clamp(this.stats ? this.stats.orbitalBlades : 0, 0, ORBITAL.maxBlades);
-    if (!this.orbital) this.orbital = [];
-    if (!this.orbitalT) this.orbitalT = [];
-    if (n === this.orbital.length) return;
-    this.orbital = [];
-    this.orbitalT = [];
-    for (let i = 0; i < n; i++) {
-      this.orbital.push({ x: this.cx, y: this.cy, angle: (i / Math.max(1, n)) * TAU, i });
-      this.orbitalT.push(i * 0.06);
-    }
-  }
-
-  // ─────────────────────────────────────────────────────────── 일반 런 종료 (자동 환생 없음! 골드·강화 유지!)
-  endRun() {
-    if (this.mode === 'ending' || this.mode === 'results') return;
-    this.mode = 'ending';
-    this.endT = 0;
-    this.setHolding(false);
-    this.timeScale = 1;
-    this.events.push({ type: 'end', round: this.round });
-  }
-
-  finalizeRun() {
-    if (this.mode === 'results') return null;
-    const prevBest = { ...this.save.best };
-    this.save.runs += 1;
-    this.save.gold = Math.floor(this.gold);
-    this.save.stars = { ...this.stars };
-    this.save.totalDamage = (this.save.totalDamage || 0) + Math.floor(this.damage);
-    if (this.runtime > (this.save.bestTime || 0)) this.save.bestTime = this.runtime;
-
-    const reached = this.round;
-    const isBest = reached > this.save.best.round;
-    if (isBest) this.save.best = { round: reached, cores: Math.floor(this.coresRun), run: this.save.runs };
-    if (reached >= 51) this.save.voidBest = Math.max(this.save.voidBest || 0, reached);
+    this.activeTrial = null;
+    this.overkill = null;
+    this.slashStacks = 0;
+    this.armedSkill = null;
+    this.spawnTarget(1);
 
     const fresh = freshMilestones(this.save);
-    this.mode = 'results';
-    this.timeScale = 1;
-    this.lastResult = {
-      round: reached,
-      bestRound: this.save.best.round,
-      cleared: Math.max(0, reached - 1),
-      cores: Math.floor(this.coresRun),
-      gold: Math.floor(this.goldBank),
-      totalGold: Math.floor(this.gold),
-      best: isBest,
-      prevBest,
-      totalCores: this.save.cores,
-      rebirths: this.save.rebirths || 0,
-      damage: Math.floor(this.damage),
-      crits: this.crits,
-      hits: this.hits,
-      time: this.runtime,
-      timeMax: this.timeMax,
-      win: reached >= 50,
-      milestones: fresh.map((m) => m.kr),
-      freshMilestones: fresh,
-    };
-    for (const m of fresh) this.events.push({ type: 'milestone', id: m.id, kr: m.kr, need: m.need });
-    this.events.push({ type: 'results', result: this.lastResult });
+    for (const m of fresh) this.events.push({ type: 'milestone', milestone: m });
     this.saveGame();
-    return this.lastResult;
+    this.events.push({ type: 'rebirth', gained, rebirths: this.save.rebirths });
+    return { gained, rebirths: this.save.rebirths };
   }
 
-  abandon() {
-    if (this.mode === 'run' || this.mode === 'break') this.endRun();
-    if (this.mode === 'ending') this.finalizeRun();
-    return this.lastResult;
+  prestigeTraitLevel(id) { return (this.save.prestigeTraits && this.save.prestigeTraits[id]) || 0; }
+  canBuyPrestigeTrait(id) {
+    const tr = PRESTIGE_TRAIT_BY_ID[id];
+    if (!tr) return false;
+    if (!prestigeTraitUnlocked(tr, this.save.prestigeTraits)) return false;
+    const lv = this.prestigeTraitLevel(id);
+    if (lv >= tr.max) return false;
+    return (this.save.prestige || 0) >= prestigeTraitCost(tr, lv);
+  }
+  buyPrestigeTrait(id) {
+    if (!this.canBuyPrestigeTrait(id)) return false;
+    const tr = PRESTIGE_TRAIT_BY_ID[id];
+    const lv = this.prestigeTraitLevel(id);
+    const cost = prestigeTraitCost(tr, lv);
+    this.save.prestige -= cost;
+    this.save.prestigeTraits[id] = lv + 1;
+    this.resetStats();
+    this.saveGame();
+    return true;
   }
 
-  drainEvents() {
-    if (!this.events.length) return [];
-    const out = this.events;
-    this.events = [];
-    return out;
+  // ─────────────────────────────────────────────────────────── 탭 알림 · 설정 · 저장
+  refreshTabs(silent = false) {
+    const best = Math.max(this.round, (this.save.best && this.save.best.round) || 0);
+    for (const t of TABS) {
+      if (this.seenTabs.has(t.id)) continue;
+      if (tabState(t.id, this.save, best).open) {
+        this.seenTabs.add(t.id);
+        if (!silent) this.events.push({ type: 'tabUnlock', id: t.id, kr: t.kr });
+      }
+    }
   }
 
-  step(dt) { this.update(dt); return this.drainEvents(); }
-
-  snapshot() {
-    return {
-      mode: this.mode, round: this.round, timeLeft: this.timeLeft, timeMax: this.timeMax,
-      gold: this.gold, cores: this.save.cores, weapon: this.weapon, stats: this.stats,
-      target: this.target, hpFrac: this.hpFrac, heat: this.heat, orbital: this.orbital,
-      fever: this.fever, feverT: this.feverT, seals: this.seals, combo: this.combo,
-    };
-  }
+  setHoverAttack(on) { this.save.hoverAttack = !!on; this.saveGame(); }
+  setMuted(m) { this.save.muted = !!m; this.saveGame(); }
+  setReduced(r) { this.save.reduced = !!r; this.saveGame(); }
+  saveGame() { if (this.devSession) return false; return saveTo(this.storage, this.save); }
+  drainEvents() { const out = this.events; this.events = []; return out; }
 }
-
-export { TIERS, WEAPONS, WEAPON_ORDER, ORBITAL, STARS, BASE };
