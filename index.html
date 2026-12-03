@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>MONOLITH BREAKER · 모노리스 브레이커</title>
 <meta name="description" content="참격으로 베고, 좌클릭 드래그 문양으로 폭발시키며, 오버킬 연쇄로 끝없이 돌파한다 — MONOLITH BREAKER." />
-<meta name="theme-color" content="#0a0f1e" />
+<meta name="theme-color" content="#141a24" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261203v7" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230a0f1e'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101d30' stroke='%23c9a227' stroke-width='2.5'/%3E%3Cpath d='M10 42 L54 20' stroke='%234fd8ff' stroke-width='2.5'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./styles.css?v=20261203v8" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23141a24'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%231e2430' stroke='%23e2e8f0' stroke-width='2'/%3E%3Cpath d='M10 42 L54 20' stroke='%235ce1e6' stroke-width='2.5'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app">
@@ -18,29 +18,33 @@
     <canvas id="scene"></canvas>
   </main>
 
-  <!-- ══════════ 인게임 전투 HUD (P2-12: aria-live 제거, P2-5: 2단 분리 보스바+타이머) ══════════ -->
+  <!-- ══════════ 인게임 전투 HUD (스팀 인디 미니멀 · hud_boss_bar_frame.png 1584×392 정밀 매칭) ══════════ -->
   <div id="hud" class="hidden">
     <div class="hud-top-center">
-      <div class="hud-boss-head">
-        <span class="bh-round" id="roundLabel">라운드 1</span>
-        <span class="bh-sep">·</span>
-        <em id="tierTag">성소 광석핵</em>
-        <span class="bh-hp-num" id="bossHpText">97 / 97</span>
-        <span class="next-wall" id="nextWall"></span>
-      </div>
       <div class="boss-frame-wrap" id="bossFrameWrap">
         <img class="boss-frame-img" src="./assets/ui/hud_boss_bar_frame.png" alt="" draggable="false" />
+        <!-- 상단 슬레이트 헤더 베이 (x 11.7~88.3%, y 11~42%) -->
+        <div class="hud-boss-head">
+          <div class="bh-left">
+            <span class="bh-round" id="roundLabel">라운드 1</span>
+            <span class="bh-sep">·</span>
+            <em id="tierTag">성소 광석핵</em>
+            <span class="next-wall" id="nextWall"></span>
+          </div>
+          <span class="bh-hp-num" id="bossHpText">97 / 97</span>
+        </div>
+        <!-- 중앙 파인 체력바 홈 (x 11.7~88.3%, y 46.2~68.4%) -->
         <div class="boss-slot">
-          <!-- 상단 66%: 보스 체력 + 보호막 바 -->
           <div class="boss-hp-row">
             <div class="boss-hp-fill" id="bossHpFill"></div>
             <div class="boss-shield-fill" id="bossShieldFill"></div>
+            <div class="boss-hp-ticks" aria-hidden="true"></div>
           </div>
-          <!-- 하단 34%: 남은 시간 바 + 우측 모노스페이스 초 -->
-          <div class="boss-time-row">
-            <div class="boss-time-track"><s id="timeBar"></s></div>
-            <span class="bs-timer" id="timeText">8.0초</span>
-          </div>
+        </div>
+        <!-- 하단 타이머 눈금 베이 (x 11.7~88.3%, y 72~90%) -->
+        <div class="boss-time-row">
+          <div class="boss-time-track"><s id="timeBar"></s></div>
+          <span class="bs-timer" id="timeText">8.0초</span>
         </div>
       </div>
       <div class="hud-sub-badges">
