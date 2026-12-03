@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v12';
-import { buildBoss3D } from './solid.js?v=20261203v12';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v13';
+import { buildBoss3D } from './solid.js?v=20261203v13';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -2182,20 +2182,31 @@ export class Renderer {
     const rz = Math.min(rx, ry);
 
     const slideOff = (t.overkillSlideIn || 0) * 5.2;
+    let parX = 0, parY = 0;
+    if (title) {
+      const p = game.pointer || { x: this.w * 0.5, y: this.h * 0.5 };
+      const tx = clamp((p.x / Math.max(1, this.w) - 0.5) * 2, -1, 1);
+      const ty = clamp((p.y / Math.max(1, this.h) - 0.5) * 2, -1, 1);
+      this._titlePtrX = lerp(this._titlePtrX || 0, tx, Math.min(1, dt * 4.5));
+      this._titlePtrY = lerp(this._titlePtrY || 0, ty, Math.min(1, dt * 4.5));
+      parX = this._titlePtrX * 0.36;
+      parY = -this._titlePtrY * 0.24 + 0.35;
+    }
     this.bossContainer.position.set(
-      bossX + slideOff + (Math.random() - 0.5) * rec * 0.14,
-      bossY + bob + (Math.random() - 0.5) * rec * 0.11,
-      -rec * 0.18,
+      bossX + slideOff + parX + (Math.random() - 0.5) * rec * 0.14,
+      bossY + bob + parY + (Math.random() - 0.5) * rec * 0.11,
+      title ? 0.55 : -rec * 0.18,
     );
+    const titleScaleBoost = title ? 1.28 : 1;
     if (this.boss3D && this.boss3D.isGlb) {
-      const u = Math.max(rx, ry) * 1.12;
+      const u = Math.max(rx, ry) * 1.12 * titleScaleBoost;
       this.bossContainer.scale.set(u, u, u);
     } else {
-      this.bossContainer.scale.set(rx, ry, rz);
+      this.bossContainer.scale.set(rx * titleScaleBoost, ry * titleScaleBoost, rz * titleScaleBoost);
     }
 
-    const yaw = Math.sin(this.t * 0.28 + this.yawPhase) * 0.45 + (t.rot || 0) * 0.14;
-    const pitch = -0.09 + Math.sin(this.t * 0.34) * 0.045;
+    const yaw = Math.sin(this.t * 0.28 + this.yawPhase) * 0.45 + (t.rot || 0) * 0.14 + (title ? (this._titlePtrX || 0) * 0.26 : 0);
+    const pitch = -0.09 + Math.sin(this.t * 0.34) * 0.045 + (title ? (this._titlePtrY || 0) * 0.16 : 0);
     this.bossContainer.rotation.set(pitch, yaw, Math.sin(this.t * 0.22) * 0.025);
 
     // 티어별 고유 3D 애니메이션 + 체력 비례 내부 발광
@@ -2752,12 +2763,17 @@ export class Renderer {
     this.bgPlaneB.scale.set(pw * 1.04, ph * 1.04, 1);
   }
 
-  // ─────────────────────────────────────────────── 선명한 2D 오버레이 (문양 드래그 · 빙결 · 피해 숫자 · 조준선)
+  // ─────────────────────────────────────────────── 선명한 2D 오버레이 (라이브 타이틀 스캔 · 문양 드래그 · 논블로킹 튜토리얼 · 피해 숫자 · 조준선)
   drawOverlay2D(game, tier) {
     const c = this.fxCtx;
     if (!c) return;
     c.setTransform(this.fxDpr, 0, 0, this.fxDpr, 0, 0);
     c.clearRect(0, 0, this.w, this.h);
+
+    if (game.mode === 'title') {
+      this.drawTitleLiveFX(c, game);
+      return;
+    }
 
     if (game.freezeT > 0 || game.overkillTimerFreeze) this.drawFreezeOverlay(c, game);
     this.drawRuneExplosions(c);
@@ -2766,6 +2782,68 @@ export class Renderer {
     this.drawHints(c, game);
     this.drawPopups(c);
     if (game.mode === 'run' || game.mode === 'break') this.drawCursor(c, game);
+  }
+
+  // #15: 라이브 타이틀 — 모노리스 위 스캔 레이저 + 미세 부유 파티클 + 마우스 시차 반응
+  drawTitleLiveFX(c, game) {
+    const px = (this._titlePtrX || 0) * 18;
+    const py = (this._titlePtrY || 0) * 12;
+    const cx = this.cx + px * 0.5;
+    const cy = this.cy + py * 0.5;
+    const R = this.baseR * 1.15;
+
+    c.save();
+    // 1) 미세 부유 파티클 (20개 결정론적 루프)
+    for (let i = 0; i < 20; i++) {
+      const seed = i * 1.618033;
+      const fx = ((seed * 317.3) % 1) * this.w + Math.sin(this.t * 0.6 + i) * 14 + px * (0.3 + (i % 3) * 0.25);
+      const fy = ((1 - ((this.t * (0.045 + (i % 4) * 0.012) + seed) % 1)) * this.h) + py * 0.35;
+      const rad = 1.4 + (i % 3) * 0.9;
+      const a = 0.22 + 0.35 * (0.5 + 0.5 * Math.sin(this.t * 1.8 + i * 2.1));
+      c.fillStyle = i % 5 === 0 ? `rgba(255, 107, 0, ${a.toFixed(3)})` : `rgba(0, 229, 255, ${a.toFixed(3)})`;
+      c.beginPath();
+      c.arc(fx, fy, rad, 0, TAU);
+      c.fill();
+    }
+
+    // 2) 스캔 레이저 수평 스윕
+    const sweep = 0.5 - 0.5 * Math.cos(this.t * 1.15);
+    const scanY = cy - R + sweep * (R * 2);
+    const bandW = Math.min(this.w * 0.68, R * 3.1);
+    const x0 = cx - bandW * 0.5;
+    const x1 = cx + bandW * 0.5;
+
+    const grad = c.createLinearGradient(0, scanY - 34, 0, scanY + 34);
+    grad.addColorStop(0, 'rgba(0, 229, 255, 0)');
+    grad.addColorStop(0.5, 'rgba(0, 229, 255, 0.16)');
+    grad.addColorStop(1, 'rgba(0, 229, 255, 0)');
+    c.fillStyle = grad;
+    c.fillRect(x0, scanY - 34, bandW, 68);
+
+    const lineG = c.createLinearGradient(x0, 0, x1, 0);
+    lineG.addColorStop(0, 'rgba(0, 229, 255, 0)');
+    lineG.addColorStop(0.2, 'rgba(0, 229, 255, 0.72)');
+    lineG.addColorStop(0.5, 'rgba(210, 252, 255, 0.95)');
+    lineG.addColorStop(0.8, 'rgba(0, 229, 255, 0.72)');
+    lineG.addColorStop(1, 'rgba(0, 229, 255, 0)');
+    c.strokeStyle = lineG;
+    c.lineWidth = 1.8;
+    c.beginPath();
+    c.moveTo(x0, scanY);
+    c.lineTo(x1, scanY);
+    c.stroke();
+
+    // 스캔 프레임 코너 브래킷
+    const bx = R * 1.28, by = R * 1.02, br = 16;
+    c.strokeStyle = 'rgba(0, 229, 255, 0.28)';
+    c.lineWidth = 1.4;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const ex = cx + sx * bx, ey = cy + sy * by;
+      c.beginPath();
+      c.moveTo(ex - sx * br, ey); c.lineTo(ex, ey); c.lineTo(ex, ey - sy * br);
+      c.stroke();
+    }
+    c.restore();
   }
 
   drawFreezeOverlay(c, game) {
@@ -2902,35 +2980,111 @@ export class Renderer {
     }
   }
 
+  // #16: 10초 논블로킹 튜토리얼 (1R 점선 화살표 → 첫 참격 시 페이드아웃 · 첫 패턴 충전 시 ○ 1회 가이드)
   drawHints(c, game) {
-    if (game.mode !== 'run' || game.round > 1 || game.hits > 3) return;
+    if (game.mode !== 'run') return;
     const R = this.baseR;
-    const p = (this.t % 2.6) / 2.6;
-    const x1 = this.cx - R * 1.3, x2 = this.cx + R * 1.3;
-    const y1 = this.cy + R * 0.34, y2 = this.cy - R * 0.3;
-    c.save();
-    c.setLineDash([8, 12]);
-    c.strokeStyle = `rgba(200,235,255,${0.32 * (1 - p)})`;
-    c.lineWidth = 1.8;
-    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
-    c.setLineDash([]);
 
-    const hx = lerp(x1, x2, p), hy = lerp(y1, y2, p);
-    const gr = c.createRadialGradient(hx, hy, 0, hx, hy, 28);
-    gr.addColorStop(0, 'rgba(255,255,255,0.95)');
-    gr.addColorStop(0.4, 'rgba(190,230,255,0.42)');
-    gr.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = gr;
-    c.beginPath(); c.arc(hx, hy, 28, 0, TAU); c.fill();
+    // 1) 최초 1라운드 점선 스와이프 화살표 → 첫 참격 성공 시 부드럽게 페이드아웃
+    const wantSwipe = game.round === 1 && game.hits === 0;
+    if (wantSwipe) this._swipeHintAlpha = Math.min(1, (this._swipeHintAlpha || 0) + 0.08);
+    else this._swipeHintAlpha = Math.max(0, (this._swipeHintAlpha || 0) - 0.06);
 
-    c.font = '700 18px "IBM Plex Sans KR", sans-serif';
-    c.fillStyle = 'rgba(225,245,255,0.9)';
-    c.textAlign = 'center';
-    c.shadowColor = 'rgba(0,0,0,0.92)';
-    c.shadowBlur = 10;
-    const hoverMode = !game.save || game.save.hoverAttack !== false;
-    c.fillText(hoverMode ? '클릭 없이 마우스로 보스를 가로질러 벤다' : '보스를 가로질러 길게 드래그해 벤다', this.cx, this.cy + R * 0.78);
-    c.restore();
+    if (this._swipeHintAlpha > 0.02) {
+      const a = this._swipeHintAlpha;
+      const p = (this.t % 2.2) / 2.2;
+      const x1 = this.cx - R * 1.28, x2 = this.cx + R * 1.28;
+      const y1 = this.cy + R * 0.34, y2 = this.cy - R * 0.30;
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      c.save();
+      c.globalAlpha = a;
+      c.setLineDash([9, 10]);
+      c.strokeStyle = 'rgba(0, 229, 255, 0.56)';
+      c.lineWidth = 2.4;
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+      c.setLineDash([]);
+
+      // 화살표 촉
+      c.fillStyle = 'rgba(0, 229, 255, 0.82)';
+      c.beginPath();
+      c.moveTo(x2, y2);
+      c.lineTo(x2 - Math.cos(ang - 0.45) * 14, y2 - Math.sin(ang - 0.45) * 14);
+      c.lineTo(x2 - Math.cos(ang + 0.45) * 14, y2 - Math.sin(ang + 0.45) * 14);
+      c.closePath();
+      c.fill();
+
+      // 이동 글로우 헤드
+      const hx = lerp(x1, x2, p), hy = lerp(y1, y2, p);
+      const gr = c.createRadialGradient(hx, hy, 0, hx, hy, 26);
+      gr.addColorStop(0, 'rgba(255,255,255,0.95)');
+      gr.addColorStop(0.45, 'rgba(0,229,255,0.45)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = gr;
+      c.beginPath(); c.arc(hx, hy, 26, 0, TAU); c.fill();
+
+      const capTxt = '마우스로 가로질러 베기';
+      c.font = '800 17px "IBM Plex Sans KR", sans-serif';
+      const tw = c.measureText(capTxt).width + 28;
+      const capY = this.cy + R * 0.84;
+      c.fillStyle = 'rgba(11, 14, 20, 0.84)';
+      c.strokeStyle = 'rgba(0, 229, 255, 0.60)';
+      c.lineWidth = 1.4;
+      c.fillRect(this.cx - tw / 2, capY - 21, tw, 30);
+      c.strokeRect(this.cx - tw / 2, capY - 21, tw, 30);
+      c.fillStyle = '#e8f6ff';
+      c.textAlign = 'center';
+      c.fillText(capTxt, this.cx, capY);
+      c.restore();
+      return;
+    }
+
+    // 3) 첫 패턴 해금/스택 충전 시 1회만 모노리스 위 반투명 ○ 패턴 가이드 표시
+    const showCircleGuide = !!(
+      game.save && game.save.tutorial && !game.armedSkill
+      && game.runeCasts === 0 && game.slashStacks >= game.skillStackCost('circle')
+      && (game.skillCd.circle || 0) <= 0
+    );
+    if (showCircleGuide) {
+      const rGuide = R * 0.86;
+      const p = (this.t % 2.4) / 2.4;
+      const headA = -Math.PI / 2 + p * TAU;
+      c.save();
+      c.setLineDash([8, 8]);
+      c.strokeStyle = 'rgba(0, 229, 255, 0.46)';
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.arc(this.cx, this.cy, rGuide, 0, TAU);
+      c.stroke();
+      c.setLineDash([]);
+
+      // 진행 호 + 이동 점
+      c.strokeStyle = 'rgba(134, 245, 255, 0.85)';
+      c.lineWidth = 3.2;
+      c.beginPath();
+      c.arc(this.cx, this.cy, rGuide, -Math.PI / 2, headA);
+      c.stroke();
+      const hx = this.cx + Math.cos(headA) * rGuide;
+      const hy = this.cy + Math.sin(headA) * rGuide;
+      c.fillStyle = '#ffffff';
+      c.shadowColor = '#00e5ff';
+      c.shadowBlur = 12;
+      c.beginPath(); c.arc(hx, hy, 5.5, 0, TAU); c.fill();
+      c.shadowBlur = 0;
+
+      const capTxt2 = '좌클릭 한 붓으로 원(○) 그리기';
+      c.font = '800 16px "IBM Plex Sans KR", sans-serif';
+      const tw2 = c.measureText(capTxt2).width + 28;
+      const capY2 = this.cy + rGuide + 30;
+      c.fillStyle = 'rgba(11, 14, 20, 0.86)';
+      c.strokeStyle = 'rgba(0, 229, 255, 0.65)';
+      c.lineWidth = 1.4;
+      c.fillRect(this.cx - tw2 / 2, capY2 - 20, tw2, 28);
+      c.strokeRect(this.cx - tw2 / 2, capY2 - 20, tw2, 28);
+      c.fillStyle = '#8ef5ff';
+      c.textAlign = 'center';
+      c.fillText(capTxt2, this.cx, capY2);
+      c.restore();
+    }
   }
 
   drawPopups(c) {

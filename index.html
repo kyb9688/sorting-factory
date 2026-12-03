@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261203v12" />
+<link rel="stylesheet" href="./styles.css?v=20261203v13" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0e14'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101822' stroke='%23ff6b00' stroke-width='2.2'/%3E%3Cpath d='M10 42 L54 20' stroke='%2300e5ff' stroke-width='2.5'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -81,96 +81,103 @@
     </div>
   </div>
 
-  <!-- ══════════ 타이틀 (초자연 격리소: 오파츠 해체 공장) ══════════ -->
+  <!-- ══════════ 라이브 타이틀 (초자연 격리소: 오파츠 해체 공장 · #15) ══════════ -->
   <section id="title" class="overlay title">
     <div class="title-wrap">
-      <div class="kicker">SUBNATURAL CONTAINMENT // 초자연 격리소: 오파츠 해체 공장</div>
-      <h1>MONOLITH<span>BREAKER</span></h1>
-      <p class="tagline">8.0초 격리 주기 안에 오파츠 모노리스를 참격과 패턴 알고리즘으로 해체하고,<br>오버킬 연쇄와 해체 기술 회로로 더 깊은 섹터를 돌파하라.</p>
+      <div class="kicker">SUBNATURAL CONTAINMENT // 오파츠 해체 공장</div>
+      <h1>MONOLITH <span>BREAKER</span></h1>
+      <p class="tagline">8.0초 격리 주기 안에 오파츠 모노리스를 해체하고 해체 기술 회로를 확장하라.</p>
       <div class="title-actions">
         <button id="btnStart" class="big-btn"><span>해체 개시</span><i>ENTER</i></button>
         <button id="btnLabTitle" class="ghost-btn"><span>해체 회로</span><i id="titleWallet">자금 0</i></button>
         <button id="btnCodex" class="ghost-btn"><span>관측 기록</span><i>LOG</i></button>
         <button id="btnSettingsTitle" class="ghost-btn"><span>설정</span><i>CFG</i></button>
       </div>
-      <div class="record" id="titleRecord">최고 도달 · SECTOR 00</div>
-      <div class="controls">
-        <span><b>마우스 이동</b> 참격(중심 일섬 · 외곽 스침)</span><i></i>
-        <span><b>좌클릭 드래그</b> 패턴 해체 알고리즘(1~4) 즉발</span><i></i>
-        <span><b>Tab</b> 해체 기술 회로</span><i></i>
-        <span><b>F9</b> DEV 패널</span>
-      </div>
+      <div class="record hidden" id="titleRecord"></div>
     </div>
   </section>
 
-  <!-- ══════════ 결산 보고 패널 (panel_frame.png 9-slice 220/42px 해저드 캡 매칭) ══════════ -->
+  <!-- ══════════ 결산 보고 패널 (위계 개편: 히어로 섹터 → 핵심 보상 → 6지표 스트립 · #12) ══════════ -->
   <section id="results" class="overlay results hidden">
     <div class="rpg-panel-9s res-rpg-panel">
       <div class="res-k" id="resHeaderK">해체 작업 보고서</div>
       <div class="res-trial-badge hidden" id="resTrialBadge"></div>
 
-      <div class="res-primary-grid">
-        <div class="res-cell main">
+      <!-- 상단 풀와이드 히어로 배너 -->
+      <div class="res-hero">
+        <div class="res-hero-main">
           <span id="resRoundLabel">도달 섹터</span>
           <b id="resRound">S-01</b>
         </div>
-        <div class="res-cell best-cell">
-          <span>최고 섹터</span>
-          <b id="resBestRound">S-01</b>
+        <div class="res-hero-meta">
+          <span class="res-best-tag" id="resBestRound">BEST S-01</span>
+          <span class="res-new-tag hidden" id="resNewBest">NEW RECORD</span>
         </div>
-        <div class="res-cell">
-          <span>해체 / 누적 피해</span>
-          <b id="resDamage">0</b>
-          <em id="resKills">해체 0회</em>
+      </div>
+
+      <!-- 중단 핵심 보상 강조 카드 -->
+      <div class="res-rewards-row">
+        <div class="res-reward-card gold">
+          <img src="./assets/icons/currency/icon_gold.png" alt="가공 자금" />
+          <div>
+            <span>획득 가공 자금</span>
+            <b id="resGold">+0</b>
+          </div>
         </div>
-        <div class="res-cell gold-cell">
-          <span>획득 가공 자금 / 코어</span>
-          <div class="res-earn-row">
-            <span><img src="./assets/icons/currency/icon_gold.png" alt="" /><b id="resGold">+0</b></span>
-            <span><img src="./assets/icons/currency/icon_core.png" alt="" /><b id="resCores">+0</b></span>
+        <div class="res-reward-card core">
+          <img src="./assets/icons/currency/icon_core.png" alt="에너지 코어" />
+          <div>
+            <span>획득 에너지 코어</span>
+            <b id="resCores">+0</b>
           </div>
         </div>
       </div>
 
-      <div class="res-secondary-strip">
+      <!-- 하단 콤팩트 6지표 스트립 -->
+      <div class="res-mini-strip">
+        <div><span>해체</span><b id="resKills">0회</b></div>
+        <div><span>누적 피해</span><b id="resDamage">0</b></div>
         <div><span>최대 오버킬</span><b id="resOverkill">0연쇄</b></div>
-        <div><span>패턴 알고리즘</span><b id="resRunes">0회</b></div>
+        <div><span>패턴 발동</span><b id="resRunes">0회</b></div>
         <div><span>치명타</span><b id="resCrits">0회</b></div>
         <div><span>약점 관통</span><b id="resWeaks">0회</b></div>
       </div>
 
       <div class="res-trial-cta hidden" id="resTrialCta">
         <span id="resTrialCtaText">섹터 10 격벽 시련 개방</span>
-        <button id="btnResTrialGo" class="trial-cta-btn">격벽 시련 바로 도전</button>
+        <button id="btnResTrialGo" class="trial-cta-btn">격벽 시련 투입</button>
       </div>
 
       <div class="res-actions">
         <button id="btnResTitle" class="ghost-btn"><span>타이틀</span><i>Esc</i></button>
-        <button id="btnLab" class="ghost-btn"><span>해체 회로</span><i>Tab</i></button>
+        <button id="btnLab" class="ghost-btn res-lab-btn">
+          <span>해체 회로</span>
+          <em class="cta-badge hidden" id="resLabBadge">+0</em>
+          <i>Tab</i>
+        </button>
         <button id="btnRetry" class="big-btn"><span id="btnRetryText">재투입</span><i>ENTER</i></button>
       </div>
     </div>
   </section>
 
-  <!-- ══════════ 연구소 제어반 (5탭) ══════════ -->
+  <!-- ══════════ 연구소 제어반 (5탭 · 상단 고정 재화 캡슐 바 · #1, #2, #6, #10) ══════════ -->
   <section id="lab" class="overlay lab hidden">
     <div class="lab-wrap">
       <header class="lab-head">
         <div class="lh-left">
-          <div class="lh-k">OOPART DISMANTLING LAB</div>
+          <div class="lh-k">DISMANTLING LAB</div>
           <h2>해체 연구소</h2>
         </div>
         <nav class="lab-tabs" id="labTabs"></nav>
-        <div class="lh-right">
-          <span class="wallet gold"><img src="./assets/icons/currency/icon_gold.png" alt="가공 자금" /><b id="labGold">0</b><em>자금</em></span>
-          <span class="wallet core"><img src="./assets/icons/currency/icon_core.png" alt="에너지 코어" /><b id="labCores">0</b><em>코어</em></span>
-          <span class="wallet prestige"><img src="./assets/icons/currency/icon_prestige.png" alt="환생 포인트" /><b id="labPrestige">0</b><em>RP</em></span>
+        <div class="lh-right wallet-capsule-bar">
+          <span class="wallet gold" id="walGold"><img src="./assets/icons/currency/icon_gold.png" alt="가공 자금" /><b id="labGold">0</b><em>자금</em></span>
+          <span class="wallet core" id="walCore"><img src="./assets/icons/currency/icon_core.png" alt="에너지 코어" /><b id="labCores">0</b><em>코어</em></span>
+          <span class="wallet prestige" id="walRp"><img src="./assets/icons/currency/icon_prestige.png" alt="환생 포인트" /><b id="labPrestige">0</b><em>RP</em></span>
         </div>
       </header>
-      <div class="lab-guide" id="labGuide">가공 자금과 에너지 코어로 해체 기술 회로를 확장한다.</div>
       <div class="lab-body" id="labBody"></div>
       <footer class="lab-foot">
-        <span class="lab-hint" id="labHint">노드를 클릭해 즉시 업그레이드할 수 있다</span>
+        <span class="lab-hint" id="labHint"></span>
         <button id="btnLabClose" class="ghost-btn"><span>닫기</span><i>Esc</i></button>
       </footer>
     </div>
@@ -191,25 +198,26 @@
     </div>
   </section>
 
-  <!-- ══════════ 일시정지 · 시스템 설정 · Base64 세이브 관리 ══════════ -->
+  <!-- ══════════ 슬림 시스템 설정 · Base64 세이브 관리 (#17) ══════════ -->
   <section id="pause" class="overlay pause hidden">
     <div class="pause-wrap settings-modal">
-      <div class="ph-k">SYSTEM TELEMETRY // SETTINGS</div>
+      <div class="ph-k">SYSTEM SETTINGS</div>
       <h2 id="pauseTitle">시스템 설정</h2>
 
       <div class="set-section">
-        <div class="set-sec-title">전투 조작 및 시각 연출</div>
+        <div class="set-sec-title">시각 연출</div>
         <div class="pause-toggles">
-          <button id="btnHover" class="toggle-btn">조작 · 무클릭 스와이프</button>
           <button id="btnShake" class="toggle-btn">화면 흔들림 · 켜짐</button>
           <button id="btnReduce" class="toggle-btn">Low FX · 꺼짐</button>
           <button id="btnDmgNums" class="toggle-btn">데미지 숫자 · 켜짐</button>
-          <button id="btnSound" class="toggle-btn">전체 음소거 · 꺼짐</button>
         </div>
       </div>
 
       <div class="set-section">
-        <div class="set-sec-title">오디오 출력 (SFX / BGM)</div>
+        <div class="set-sec-head">
+          <div class="set-sec-title">오디오 (SFX / BGM)</div>
+          <button id="btnSound" class="mute-ico-btn" title="전체 음소거 토글" aria-label="전체 음소거"></button>
+        </div>
         <div class="set-sliders">
           <label class="slider-row">
             <span>SFX 효과음</span>
@@ -225,7 +233,7 @@
       </div>
 
       <div class="set-section">
-        <div class="set-sec-title">세이브 데이터 관리 (Base64 Export / Import)</div>
+        <div class="set-sec-title">세이브 관리 (Base64)</div>
         <textarea id="saveB64Box" class="save-b64-box" rows="2" placeholder="내보내기 클릭 시 Base64 코드 생성 · 불러올 코드를 붙여넣기"></textarea>
         <div class="save-io-row">
           <button id="btnSaveExport" class="ghost-btn sm"><span>내보내기 (복사)</span></button>
@@ -237,9 +245,8 @@
       <div class="pause-actions-row">
         <button id="btnResume" class="big-btn"><span id="btnResumeText">계속</span><i>Esc</i></button>
         <button id="btnQuit" class="ghost-btn"><span>작업 중단 및 보고</span><i>Q</i></button>
-        <button id="btnToggleDev" class="ghost-btn sm"><span>DEV 패널</span><i>F9</i></button>
+        <button id="btnToggleDev" class="ghost-btn sm hidden"><span>DEV 패널</span><i>F9</i></button>
       </div>
-      <div class="pause-note">작업을 중단해도 가공 자금·해체 회로·에너지 코어·환생 포인트는 그대로 유지된다.</div>
     </div>
   </section>
 
@@ -300,6 +307,6 @@
   <div id="bigToast" class="big-toast hidden" aria-live="polite"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261203v12"></script>
+<script type="module" src="./src/main.js?v=20261203v13"></script>
 </body>
 </html>

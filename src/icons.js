@@ -37,6 +37,8 @@ const PATHS = {
   magnet:    '<path d="M6 4v8a6 6 0 0 0 12 0V4M6 8h3M15 8h3"/>',
   void:      '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16M4 12h16"/>',
   check:     '<path d="M4 12.5l5 5L20 6.5"/>',
+  volumeOn:  '<polygon points="4,9 9,9 14,5 14,19 9,15 4,15"/><path d="M17.5 8.5a5 5 0 0 1 0 7M20 6a8.5 8.5 0 0 1 0 12"/>',
+  volumeOff: '<polygon points="4,9 9,9 14,5 14,19 9,15 4,15"/><path d="M17 9l5 6M22 9l-5 6"/>',
 };
 
 export function svgIcon(name, size = 16, cls = '') {

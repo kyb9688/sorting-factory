@@ -5,11 +5,11 @@
 //   (단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백)
 // · P1-9: 탭 전환/창 비활성 시 자동 일시정지로 타이머 왜곡 차단
 
-import { Renderer } from './render.js?v=20261203v12';
-import { AudioEngine } from './audio.js?v=20261203v12';
-import { MonolithBreaker } from './game.js?v=20261203v12';
-import { UI } from './ui.js?v=20261203v12';
-import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v12';
+import { Renderer } from './render.js?v=20261203v13';
+import { AudioEngine } from './audio.js?v=20261203v13';
+import { MonolithBreaker } from './game.js?v=20261203v13';
+import { UI, isDevAllowed } from './ui.js?v=20261203v13';
+import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261203v13';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -143,8 +143,8 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // 비클릭 마우스 이동: 무클릭 참격 스와이프
-  const hoverOn = game.save.hoverAttack !== false;
+  // 비클릭 마우스 이동: 무클릭 참격 스와이프 (항상 활성 · #17)
+  const hoverOn = true;
   if (!lastPt) { lastPt = p; lastMoveAt = now; return; }
   const dtSec = Math.max(0.004, (now - lastMoveAt) / 1000);
   const dist = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
@@ -220,6 +220,13 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('pointerdown', () => audio.resume(), { passive: true });
 window.addEventListener('click', () => audio.resume(), { passive: true });
+// #15: 라이브 타이틀에서 오버레이 위 마우스 움직임도 모노리스 시차 반응에 반영
+window.addEventListener('pointermove', (e) => {
+  if (game.mode === 'title') {
+    const p = pos(e);
+    game.setPointer(p.x, p.y);
+  }
+}, { passive: true });
 
 // ────────────────────────────────────────────── 키보드 단축키
 window.addEventListener('keydown', (e) => {
@@ -232,6 +239,7 @@ window.addEventListener('keydown', (e) => {
   audio.resume();
   const k = e.key;
   if (k === 'F9' || (e.ctrlKey && e.shiftKey && (k === 'D' || k === 'd'))) {
+    if (!isDevAllowed()) return;
     e.preventDefault();
     ui.toggleDevPanel();
     return;

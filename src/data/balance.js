@@ -4,8 +4,8 @@
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261203v12';
-export const VERSION = '8.3.0';
+export const CACHE = '20261203v13';
+export const VERSION = '8.4.0';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
 export const BALANCE = {
@@ -262,6 +262,31 @@ export function prestigeGain(peakSector) {
   const base = Math.max(0, (r - BALANCE.rpThreshold) / BALANCE.rpDivisor);
   const raw = Math.floor(Math.pow(base, BALANCE.rpExponent));
   return Math.max(0, safeNum(raw, 0));
+}
+
+/** 다음 RP 획득까지 남은 섹터 게이지 정보 (프로토콜 초기화 계측기용) */
+export function nextRpSectorInfo(peakSector) {
+  const r = Math.max(0, Math.floor(safeNum(peakSector, 0)));
+  const curRp = prestigeGain(r);
+  if (r < BALANCE.rebirthUnlockSector) {
+    const target = BALANCE.rebirthUnlockSector;
+    return {
+      curRp: 0,
+      nextRp: prestigeGain(target),
+      nextSector: target,
+      remainSectors: Math.max(1, target - r),
+      progressFrac: clamp(r / target, 0, 1),
+    };
+  }
+  const nextSector = r + 1;
+  const nextRp = prestigeGain(nextSector);
+  return {
+    curRp,
+    nextRp,
+    nextSector,
+    remainSectors: 1,
+    progressFrac: clamp((r % 5) / 5 || 0.85, 0.15, 1),
+  };
 }
 
 // ───────────────────────────────────────────────────────────── 독립 곱연산 버킷 계산 (전투/툴팁 공용)

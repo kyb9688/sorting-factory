@@ -11,27 +11,27 @@ export {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   softCap, levelCost, bulkCost, maxAffordableCount,
   isSubBarrierSector, isWallRound, isAnyBarrier, bossMultiplier,
-  targetMaxHp, bossValue, coreGain, prestigeGain,
+  targetMaxHp, bossValue, coreGain, prestigeGain, nextRpSectorInfo,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261203v12';
+} from './data/balance.js?v=20261203v13';
 
 export {
   CIRCUIT_AXES, STARS, STAR_BY_ID, LEGACY_STAR_MAP, starUnlocked, starReqText, starCost, starBulkPlan,
-  patternUpgradeCost,
+  patternUpgradeCost, PATTERN_SPECS, patternSpecCost,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, LEGACY_PRESTIGE_MAP, prestigeTraitCost, prestigeTraitUnlocked,
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261203v12';
+} from './data/upgrades.js?v=20261203v13';
 
 import {
   SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
-} from './data/balance.js?v=20261203v12';
+} from './data/balance.js?v=20261203v13';
 import {
-  STARS, LEGACY_STAR_MAP, PRESTIGE_TRAITS, LEGACY_PRESTIGE_MAP, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261203v12';
+  STARS, LEGACY_STAR_MAP, PATTERN_SPECS, PRESTIGE_TRAITS, LEGACY_PRESTIGE_MAP, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
+} from './data/upgrades.js?v=20261203v13';
 
 export const rebirthCores = prestigeGain;
 
@@ -360,6 +360,7 @@ export function createSave() {
     buyMode: 'x1',
     stars: {},
     patternLevels: {},
+    patternSpecs: {},
     prestigeTraits: {},
     relicCopies: {},
     equipped: [],
@@ -408,6 +409,16 @@ export function normalizeSave(raw) {
     for (const sk of RUNE_SKILLS) {
       const lv = Math.floor(num(raw.patternLevels[sk.id], 0));
       if (lv > 0) s.patternLevels[sk.id] = Math.min(BALANCE.patternUpgradeMax, lv);
+    }
+  }
+  for (const sk of RUNE_SKILLS) {
+    const specs = PATTERN_SPECS[sk.id] || [];
+    const src = (raw.patternSpecs && raw.patternSpecs[sk.id]) || {};
+    s.patternSpecs[sk.id] = {};
+    for (const sp of specs) {
+      let lv = Math.floor(num(src[sp.key], 0));
+      if (lv === 0 && sp.key === 'power' && s.patternLevels[sk.id] > 0) lv = s.patternLevels[sk.id];
+      s.patternSpecs[sk.id][sp.key] = Math.min(sp.max, lv);
     }
   }
   if (raw.prestigeTraits && typeof raw.prestigeTraits === 'object') {

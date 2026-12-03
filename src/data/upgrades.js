@@ -9,7 +9,7 @@ import {
   BALANCE, levelCost, bulkCost, maxAffordableCount,
   asymptoticCooldown, effectiveKillTimeBonus, effectiveCritSpec, softCap,
   targetMaxHp, safeNum, fmt,
-} from './balance.js?v=20261203v12';
+} from './balance.js?v=20261203v13';
 
 // ───────────────────────────────────────────────────────────── 1) 마인드맵 방사형 해체 기술 회로 (24노드 · 100% 가공 자금)
 // 중앙 코어(50, 50)에서 4방향으로 뻗어나가는 Nodebuster 스타일 방사형 배치 (스탯:질적 ≈ 3:1)
@@ -125,10 +125,13 @@ export const STARS = [
 
   // ══════════════════ 서쪽 (패턴 · 오버킬 — 6노드: 스탯 4 / 질적 2) ══════════════════
   {
-    id: 'w_overkill_ratio', axis: 'west', kind: 'stat', x: 36, y: 50, kr: '초과 피해 이월', icon: 'chain',
+    id: 'w_overkill_ratio', axis: 'west', kind: 'stat', x: 36, y: 50, kr: '초과 피해 전이', icon: 'chain',
     currency: 'gold', bucket: 'Overkill', max: 10, cost: 70, growth: 1.62, req: { id: 'power', lv: 1 },
-    role: '오버킬 초과 피해 이월률(p_overkill) 증폭',
-    effect: (l) => `이월 ${Math.round(softCap(BALANCE.overkillRatioBase + l * 0.10, BALANCE.overkillRatioSoftCap, BALANCE.overkillRatioAlpha) * 100)}%`,
+    role: '처치 후 남는 초과 피해를 다음 섹터로 전달',
+    effect: (l) => {
+      const pct = Math.round(softCap(BALANCE.overkillRatioBase + l * 0.10, BALANCE.overkillRatioSoftCap, BALANCE.overkillRatioAlpha) * 100);
+      return `초과 피해 전이 ${pct}%`;
+    },
     apply: (s, l) => { s.overkillRatio += l * 0.10; },
   },
   {
@@ -264,6 +267,37 @@ export function starBulkPlan(node, curLevel, budget, mode = 'x1') {
 export function patternUpgradeCost(tierIdx = 0, curLevel = 0) {
   const base = BALANCE.patternUpgradeBaseCost * (1 + tierIdx * 0.55);
   return levelCost(base, BALANCE.patternUpgradeGrowth, curLevel);
+}
+
+// 패턴별 특화 강화 3종 (#7: 위력 / 쿨타임 / 특화 부가효과 — 100% 에너지 코어 전용)
+export const PATTERN_SPECS = {
+  circle: [
+    { key: 'power',   kr: '위상 출력 증폭', max: 5, baseCost: 10, growth: 1.85, desc: (l) => `피해 +${l * 25}%` },
+    { key: 'cd',      kr: '냉각 회로 가속', max: 5, baseCost: 12, growth: 1.90, desc: (l) => `개별 쿨 Lv.${l} 단축` },
+    { key: 'special', kr: '격리 동결 연장', max: 4, baseCost: 14, growth: 2.05, desc: (l) => `동결 ${(1.5 + l * 0.35).toFixed(2)}초` },
+  ],
+  triangle: [
+    { key: 'power',   kr: '위상 출력 증폭', max: 5, baseCost: 15, growth: 1.85, desc: (l) => `피해 +${l * 25}%` },
+    { key: 'cd',      kr: '냉각 회로 가속', max: 5, baseCost: 18, growth: 1.90, desc: (l) => `개별 쿨 Lv.${l} 단축` },
+    { key: 'special', kr: '삼각 연쇄 확장', max: 4, baseCost: 22, growth: 2.10, desc: (l) => `${3 + l}연타 · 보호막 ×${(2.5 + l * 0.5).toFixed(1)}` },
+  ],
+  hourglass: [
+    { key: 'power',   kr: '위상 출력 증폭', max: 5, baseCost: 22, growth: 1.85, desc: (l) => `피해 +${l * 25}%` },
+    { key: 'cd',      kr: '냉각 회로 가속', max: 5, baseCost: 26, growth: 1.90, desc: (l) => `개별 쿨 Lv.${l} 단축` },
+    { key: 'special', kr: '약점 강제 개방', max: 4, baseCost: 30, growth: 2.10, desc: (l) => `약점 ${2 + l}개 탐지 · 피해 +${l * 15}%` },
+  ],
+  star: [
+    { key: 'power',   kr: '초신성 출력 증폭', max: 5, baseCost: 32, growth: 1.90, desc: (l) => `피해 +${l * 30}%` },
+    { key: 'cd',      kr: '냉각 회로 가속',   max: 5, baseCost: 36, growth: 1.95, desc: (l) => `개별 쿨 Lv.${l} 단축` },
+    { key: 'special', kr: '초신성 수확 증폭', max: 4, baseCost: 42, growth: 2.15, desc: (l) => `보상 +${50 + l * 25}% · 동결 ${(2.0 + l * 0.35).toFixed(2)}초` },
+  ],
+};
+
+export function patternSpecCost(skillId, specKey, curLevel = 0) {
+  const list = PATTERN_SPECS[skillId] || [];
+  const item = list.find((x) => x.key === specKey);
+  if (!item || curLevel >= item.max) return Infinity;
+  return levelCost(item.baseCost, item.growth, curLevel);
 }
 
 // ───────────────────────────────────────────────────────────── 2) 프로토콜 초기화(환생) 7종 (100% RP 전용 · #11)
@@ -444,7 +478,7 @@ export const RELICS = [
   {
     id: 'chain_mint', kr: '연쇄 주조기', icon: null, glyph: 'chain',
     tag: '오버킬 · 자금',
-    effect: (lv) => `오버킬 연쇄 1회당 해당 섹터 자금 +${28 + lv * 14}% 누적`,
+    effect: (lv) => `초과 피해 전이 연쇄 1회당 해당 섹터 자금 +${28 + lv * 14}% (처치 후 남는 초과 피해의 전이 연쇄마다 적용)`,
     demerit: (lv) => lv >= 2 ? `디메리트: 비연쇄 자금 -${(lv - 1) * 8}%` : 'Lv.2부터 일반 처치 자금 소폭 감소',
     apply: (s, lv) => {
       s.relicFlags.overkillGoldPerChain = (s.relicFlags.overkillGoldPerChain || 0) + (0.28 + lv * 0.14);

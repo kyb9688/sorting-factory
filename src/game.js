@@ -9,7 +9,7 @@
 import {
   BASE, BALANCE, TIERS, CHAPTERS, RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound,
-  STARS, STAR_BY_ID, starCost, starUnlocked, starBulkPlan, patternUpgradeCost,
+  STARS, STAR_BY_ID, starCost, starUnlocked, starBulkPlan, patternUpgradeCost, PATTERN_SPECS, patternSpecCost,
   RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked, prestigeGain,
   TABS, tabState, targetMaxHp, bossValue, coreGain, runTimeMax,
@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps,
-} from './config.js?v=20261203v12';
-import { recognizeGesture } from './recognizer.js?v=20261203v12';
+} from './config.js?v=20261203v13';
+import { recognizeGesture } from './recognizer.js?v=20261203v13';
 
 export { recognizeGesture };
 
@@ -238,10 +238,48 @@ export class MonolithBreaker {
     return true;
   }
 
+  patternSpecLevel(skillId, specKey) {
+    return (this.save.patternSpecs && this.save.patternSpecs[skillId] && this.save.patternSpecs[skillId][specKey]) || 0;
+  }
+
+  patternSpecNextCost(skillId, specKey) {
+    return patternSpecCost(skillId, specKey, this.patternSpecLevel(skillId, specKey));
+  }
+
+  canUpgradePatternSpec(skillId, specKey) {
+    if (!runeSkillUnlocked(skillId, this.save)) return false;
+    const cost = this.patternSpecNextCost(skillId, specKey);
+    return Number.isFinite(cost) && (this.save.cores || 0) >= cost;
+  }
+
+  upgradePatternSpec(skillId, specKey) {
+    if (!this.canUpgradePatternSpec(skillId, specKey)) return false;
+    const cost = this.patternSpecNextCost(skillId, specKey);
+    this.save.cores = Math.max(0, safeNum(this.save.cores - cost, 0));
+    if (!this.save.patternSpecs) this.save.patternSpecs = {};
+    if (!this.save.patternSpecs[skillId]) this.save.patternSpecs[skillId] = { power: 0, cd: 0, special: 0 };
+    this.save.patternSpecs[skillId][specKey] = this.patternSpecLevel(skillId, specKey) + 1;
+    if (specKey === 'power') {
+      if (!this.save.patternLevels) this.save.patternLevels = {};
+      this.save.patternLevels[skillId] = this.save.patternSpecs[skillId].power;
+    }
+    this.saveGame();
+    this.events.push({ type: 'starBuy', id: `${skillId}:${specKey}`, lv: this.save.patternSpecs[skillId][specKey], currency: 'cores' });
+    return true;
+  }
+
+  countBuyableStars() {
+    let n = 0;
+    for (const node of STARS) {
+      if (this.starBuyPreview(node.id, 'x1').canBuy) n++;
+    }
+    return n;
+  }
+
   effectiveRuneCd(skillId) {
     const sk = RUNE_SKILL_BY_ID[skillId];
     if (!sk) return 6.5;
-    const cdLv = (this.stats.runeCdLv || 0) + this.patternLevel(skillId);
+    const cdLv = (this.stats.runeCdLv || 0) + this.patternLevel(skillId) + this.patternSpecLevel(skillId, 'cd') * 2;
     return effectivePatternCooldown(sk.cd, sk.cdMin || 4.5, cdLv, this.stats.runeCdMul || 1);
   }
 
@@ -319,6 +357,7 @@ export class MonolithBreaker {
     this.timeMax = runTimeMax(this.stats);
     this.timeLeft = this.timeMax;
     this.bannerHold = BASE.bannerGrace;
+    this._bestAtRunStart = (this.save.best && this.save.best.round) || 0;
     this.freezeT = 0;
     this.runTime = 0;
     this.damage = 0;
@@ -389,6 +428,7 @@ export class MonolithBreaker {
     this.timeMax = tr.timeLimit;
     this.timeLeft = tr.timeLimit;
     this.bannerHold = BASE.bannerGrace;
+    this._bestAtRunStart = (this.save.best && this.save.best.round) || 0;
     this.freezeT = 0;
     this.runTime = 0;
     this.damage = 0;
@@ -759,11 +799,13 @@ export class MonolithBreaker {
       this.timeLeft = Math.min(this.timeMax, this.timeLeft + add);
     }
 
-    // #20: 참격 예열 시너지 소비 + 에너지 코어 패턴 강화 레벨(+25%/lv) 반영
+    // #20: 참격 예열 시너지 소비 + 에너지 코어 패턴 특화 강화(power/special) 반영
     const synStacks = this.synergyStacks || 0;
     const synMul = this.synergyDamageMul();
     this.synergyStacks = 0;
-    const patLvMul = 1 + this.patternLevel(skillId) * 0.25;
+    const pwrLv = Math.max(this.patternLevel(skillId), this.patternSpecLevel(skillId, 'power'));
+    const spLv = this.patternSpecLevel(skillId, 'special');
+    const patLvMul = 1 + pwrLv * (skillId === 'star' ? 0.30 : 0.25);
 
     this.runeCasts++;
     this.hitstop = Math.max(this.hitstop, 0.085);
@@ -783,8 +825,8 @@ export class MonolithBreaker {
     });
 
     if (skillId === 'circle') {
-      // 패턴 1 (○): 420% 광역 절단 + 1.5초 격리 시간 동결
-      this.freezeT = Math.max(this.freezeT, 1.5);
+      // 패턴 1 (○): 420% 광역 절단 + 동결 (특화 강화 시 +0.35초/lv)
+      this.freezeT = Math.max(this.freezeT, 1.5 + spLv * 0.35);
       totalDealt = this.applyDamage(baseDmg, {
         source: 'rune', skillId, heavy: true, forceCrit, shieldMul: 1.5,
         x: this.cx, y: this.cy,
@@ -792,8 +834,8 @@ export class MonolithBreaker {
         x2: this.cx + this.shape.rx * 1.7, y2: this.cy - this.shape.ry * 0.25,
       });
     } else if (skillId === 'triangle') {
-      // 패턴 2 (△): 3연속 고속 삼각 위상 절단 + 보호막 2.5배 파쇄
-      const hits = sk.hits || 3;
+      // 패턴 2 (△): 고속 삼각 위상 연쇄 (특화 강화 시 +1타 & 보호막 배율 +0.5x/lv)
+      const hits = (sk.hits || 3) + spLv;
       const triAngles = [-0.55, 0.55, 0.0];
       for (let i = 0; i < hits; i++) {
         if (!this.target || this.target.broken) break;
@@ -802,33 +844,33 @@ export class MonolithBreaker {
         const oy = this.cy + (this.rng() - 0.5) * this.shape.ry * 0.65;
         const rad = this.shape.rx * 1.5;
         totalDealt += this.applyDamage(baseDmg, {
-          source: 'rune', skillId, heavy: i === hits - 1, forceCrit, shieldMul: 2.5,
+          source: 'rune', skillId, heavy: i === hits - 1, forceCrit, shieldMul: 2.5 + spLv * 0.5,
           x: ox, y: oy,
           x1: ox - Math.cos(a) * rad, y1: oy - Math.sin(a) * rad,
           x2: ox + Math.cos(a) * rad, y2: oy + Math.sin(a) * rad,
         });
       }
     } else if (skillId === 'hourglass') {
-      // 패턴 3 (⧖): 1,100% 확정 치명 교차 대절단 + 보호막 즉시 붕괴 + 약점 2개 탐지
+      // 패턴 3 (⧖): 확정 치명 교차 대절단 + 보호막 즉시 붕괴 + 약점 탐지 (특화 시 +1개 & 피해 +15%/lv)
       if (this.target.shield > 0) {
         this.target.shield = 0;
         this.events.push({ type: 'shieldBreak', x: this.cx, y: this.cy });
       }
-      totalDealt = this.applyDamage(baseDmg, {
+      totalDealt = this.applyDamage(baseDmg * (1 + spLv * 0.15), {
         source: 'rune', skillId, heavy: true, forceCrit: true,
         x: this.cx, y: this.cy,
         x1: this.cx - this.shape.rx * 1.8, y1: this.cy - this.shape.ry * 1.15,
         x2: this.cx + this.shape.rx * 1.8, y2: this.cy + this.shape.ry * 1.15,
       });
       if (this.target && !this.target.broken) {
-        for (let i = 0; i < 2; i++) this.spawnSeal(true);
+        for (let i = 0; i < 2 + spLv; i++) this.spawnSeal(true);
       }
     } else if (skillId === 'star') {
-      // 패턴 4 (★ 최종 필살기): 1,650% 확정 치명 초신성 + 2.0초 동결 + 약점 3개 + 처치 보상 +50%
-      this.freezeT = Math.max(this.freezeT, 2.0);
+      // 패턴 4 (★ 최종 필살기): 초신성 붕괴 + 동결 + 약점 3개 + 처치 보상 (특화 시 보상 +25%/lv & 동결 +0.35초/lv)
+      this.freezeT = Math.max(this.freezeT, 2.0 + spLv * 0.35);
       totalDealt = this.applyDamage(baseDmg, {
         source: 'rune', skillId, heavy: true, forceCrit: true, shieldMul: 2.0,
-        rewardBonus: sk.rewardBonus || 0.5,
+        rewardBonus: (sk.rewardBonus || 0.5) + spLv * 0.25,
         x: this.cx, y: this.cy,
         x1: this.cx - this.shape.rx * 1.9, y1: this.cy + this.shape.ry * 0.45,
         x2: this.cx + this.shape.rx * 1.9, y2: this.cy - this.shape.ry * 0.45,
@@ -1395,6 +1437,8 @@ export class MonolithBreaker {
     this.lastResult = {
       round: this.round,
       bestRound: this.save.best.round || this.round,
+      isNewBest: !trialInfo && this.round > (this._bestAtRunStart || 0),
+      isFirstRun: this.save.runs === 1,
       kills: this.kills,
       damage: this.damage,
       gold: Math.round(this.goldBank),

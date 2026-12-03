@@ -7,18 +7,19 @@ import {
   RUNE_SKILLS, RUNE_SKILL_BY_ID, runeSkillUnlocked,
   TRIALS, TRIAL_BY_ID, trialCanChallenge,
   CIRCUIT_AXES, STARS, STAR_BY_ID, starCost, starUnlocked, starBulkPlan, patternUpgradeCost,
+  PATTERN_SPECS, patternSpecCost,
   RELICS, RELIC_BY_ID, relicSlots,
-  PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeGain,
+  PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeGain, nextRpSectorInfo,
   SAVE_KEY, CACHE, VERSION,
   targetMaxHp, bossValue, coreGain, runTimeMax, isWallRound, isSubBarrierSector,
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   softCap, bulkCost, maxAffordableCount,
   effectiveCritSpec, overkillCarryDamage, safeNum,
   createSave, normalizeSave, loadSaveFrom, fmt, mulberry32,
-} from '../src/config.js?v=20261203v12';
-import { buildMesh } from '../src/solid.js?v=20261203v12';
-import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261203v12';
-import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261203v12';
+} from '../src/config.js?v=20261203v13';
+import { buildMesh } from '../src/solid.js?v=20261203v13';
+import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261203v13';
+import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261203v13';
 
 let pass = 0;
 const fails = [];
@@ -45,8 +46,8 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261203v12', 'version: 캐시버스터 20261203v12');
-  eq(VERSION, '8.3.0', 'version: 버전 8.3.0');
+  eq(CACHE, '20261203v13', 'version: 캐시버스터 20261203v13');
+  eq(VERSION, '8.4.0', 'version: 버전 8.4.0');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 호환');
   ok(svgIcon('blade', 16).includes('<svg') && patternEmblemSvg('hourglass').includes('<svg'), 'icons: SVG 아이콘 & 패턴 엠블럼');
   ok(relicArtHtml(RELIC_BY_ID.zero_point_lens).includes('<svg'), 'icons: 신규 유물 SVG 아트워크 렌더');
@@ -294,9 +295,42 @@ function centerSlash(g) {
   ok(diff > m1.verts.length * 0.5, 'solid: 3D 시드 프로시저럴 폴백 보존');
 }
 
+// ══════════════════════════════════ 7. 3단계 UI/UX 엔진 검증 (패턴 특화 3종 · 초과 피해 전이 · RP 계측기 · 결산 플래그 · 음소거 SVG)
+{
+  ok(svgIcon('volumeOn', 16).includes('<svg') && svgIcon('volumeOff', 16).includes('<svg'), '#17: 스피커 음소거 SVG 아이콘 정의');
+  for (const sk of RUNE_SKILLS) {
+    eq((PATTERN_SPECS[sk.id] || []).length, 3, `#7: ${sk.id} 패턴 특화 강화 3종`);
+  }
+  const g3 = mk({ rng: NO_CRIT });
+  g3.save.cores = 200;
+  const cdBefore = g3.effectiveRuneCd('circle');
+  ok(g3.upgradePatternSpec('circle', 'power'), '#7: 원형 패턴 위력 특화 강화');
+  ok(g3.upgradePatternSpec('circle', 'cd'), '#7: 원형 패턴 쿨타임 특화 강화');
+  ok(g3.upgradePatternSpec('circle', 'special'), '#7: 원형 패턴 동결 특화 강화');
+  ok(g3.effectiveRuneCd('circle') < cdBefore, '#7: 쿨타임 특화 강화 후 개별 쿨 감소');
+  eq(g3.patternSpecLevel('circle', 'special'), 1, '#7: 패턴 특화 레벨 저장');
+
+  const rpPre = nextRpSectorInfo(6);
+  eq(rpPre.nextSector, BALANCE.rebirthUnlockSector, '#11 UI: 초기화 해금 전 목표 섹터');
+  eq(rpPre.remainSectors, 4, '#11 UI: 남은 섹터 계산');
+  const rpPost = nextRpSectorInfo(14);
+  eq(rpPost.nextSector, 15, '#11 UI: 해금 이후 다음 섹터');
+  ok(rpPost.nextRp >= rpPost.curRp, '#11 UI: 다음 RP 단조 증가');
+
+  ok(!STARS.some((s) => s.effect(1).includes('이월률')) && !RELICS.some((r) => r.effect(1).includes('이월률')), '#8: 이월률 용어 전면 제거 (초과 피해 전이 통일)');
+
+  g3.startRun();
+  g3.bannerHold = 0;
+  g3.gold = 200;
+  ok(g3.countBuyableStars() >= 1, '#12: 구매 가능 회로 노드 카운트');
+  g3.endRun();
+  const res = g3.finalizeRun();
+  ok(res.isFirstRun === true && res.isNewBest === true, '#12/#16: 첫 런 & 신기록 결산 플래그');
+}
+
 const total = pass + fails.length;
 console.log('');
-console.log('═══ MONOLITH BREAKER · QA (v8.3) ═══');
+console.log('═══ MONOLITH BREAKER · QA (v8.4) ═══');
 console.log(`PASS ${pass} / ${total}`);
 if (fails.length) {
   console.log(`FAIL ${fails.length}`);
