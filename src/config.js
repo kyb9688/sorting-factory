@@ -238,50 +238,60 @@ export const ASSETS = {
   },
 };
 
-// ───────────────────────────────────────────────────────────── 패턴 해체 알고리즘 (한 붓 그리기 4단계 · 공통 GCD 삭제, 개별 쿨 소폭 상향 · 코어 강화 전용)
+export const LEGACY_SKILL_MAP = {
+  circle: 'vcut',
+  triangle: 'zslash',
+  hourglass: 'tristrike',
+  star: 'timecross',
+};
+
+// ───────────────────────────────────────────────────────────── 패턴 해체 알고리즘 (직선 각진 검기 4단계 · 코어 강화 전용)
 export const RUNE_SKILLS = [
   {
-    id: 'circle', key: '1', tierIdx: 0, kr: '원형 동결장', iconId: 'circle', shapeKr: '원(○) 한 붓 드래그',
+    id: 'vcut', key: '1', tierIdx: 0, kr: 'V 꺾기 절단', iconId: 'vcut', shapeKr: 'V자(∨) 한 붓 드래그',
     tierLabel: '1단계 · 최저 난이도',
     icon: './assets/skills/skill_circle.png',
     cost: 3, cd: 6.5, cdMin: 4.5, dmgMul: 4.2,
-    color: '#00e5ff', color2: '#7ceaff',
+    color: '#ff5500', color2: '#ff8a3d',
     needTrial: null,
     effectShort: '420% 광역 절단 + 1.5초 격리 시간 동결',
-    desc: '좌클릭 한 붓으로 원(○)을 그리면 즉시 발동. 420% 위상 절단과 함께 1.5초간 타이머와 모노리스 패턴을 동결한다.',
+    desc: '좌클릭 한 붓으로 V자(∨)를 그리면 즉시 발동. 420% 위상 절단과 함께 1.5초간 타이머와 모노리스 패턴을 동결한다.',
   },
   {
-    id: 'triangle', key: '2', tierIdx: 1, kr: '삼각 위상 연쇄', iconId: 'triangle', shapeKr: '삼각형(△) 한 붓 드래그',
+    id: 'zslash', key: '2', tierIdx: 1, kr: 'Z 위상 연쇄', iconId: 'zslash', shapeKr: 'Z자(Z) 한 붓 드래그',
     tierLabel: '2단계 · 중하 난이도',
     icon: './assets/skills/skill_triangle.png',
     cost: 4, cd: 8.0, cdMin: 5.5, dmgMul: 2.5, hits: 3,
-    color: '#7ceaff', color2: '#ff6b00',
+    color: '#0099b8', color2: '#ff5500',
     needTrial: 'trial10',
-    effectShort: '3연속 250% 삼각 절단(총 750%) + 보호막 2.5배 파쇄',
-    desc: '좌클릭 한 붓으로 삼각형(△)을 그리면 즉시 발동. 3연속 고속 삼각 위상 절단으로 보호막을 2.5배 파쇄한다.',
+    effectShort: '3연속 250% 지그재그 절단(총 750%) + 보호막 2.5배 파쇄',
+    desc: '좌클릭 한 붓으로 Z자를 그리면 즉시 발동. 3연속 고속 지그재그 절단으로 보호막을 2.5배 파쇄한다.',
   },
   {
-    id: 'hourglass', key: '3', tierIdx: 2, kr: '모래시계 대절단', iconId: 'hourglass', shapeKr: '모래시계(⧖) 한 붓 드래그',
+    id: 'tristrike', key: '3', tierIdx: 2, kr: '삼각 대절단', iconId: 'tristrike', shapeKr: '삼각/마름모(△) 한 붓 드래그',
     tierLabel: '3단계 · 중상 난이도',
     icon: './assets/skills/skill_hourglass.png',
     cost: 6, cd: 9.5, cdMin: 7.0, dmgMul: 11.0,
-    color: '#ff6b00', color2: '#00e5ff',
+    color: '#4f46e5', color2: '#ff5500',
     needTrial: 'trial20',
     effectShort: '1,100% 확정 치명 대절단 + 보호막 즉시 붕괴 + 약점 2개 탐지',
-    desc: '좌클릭 한 붓으로 모래시계(⧖)를 그리면 즉시 발동. 교차 절단으로 보호막을 즉시 붕괴시키고 약점 2개를 노출한다.',
+    desc: '좌클릭 한 붓으로 삼각/마름모(△)를 그리면 즉시 발동. 보호막을 즉시 붕괴시키고 약점 2개를 노출한다.',
   },
   {
-    id: 'star', key: '4', tierIdx: 3, kr: '오각성 초신성', iconId: 'star', shapeKr: '오각별(★) 한 붓 드래그',
+    id: 'timecross', key: '4', tierIdx: 3, kr: '크로스 초신성', iconId: 'timecross', shapeKr: '모래시계 교차(⋈) 한 붓 드래그',
     tierLabel: '4단계 · 최종 필살기',
     icon: './assets/skills/skill_star.png',
     cost: 8, cd: 12.0, cdMin: 9.0, dmgMul: 16.5, rewardBonus: 0.5,
-    color: '#ffb020', color2: '#00e5ff',
+    color: '#d97706', color2: '#ff5500',
     needTrial: 'trial30',
     effectShort: '1,650% 최종 필살 붕괴 + 2.0초 동결 + 약점 3개 + 처치 보상 +50%',
-    desc: '좌클릭 한 붓으로 오각별(★)을 그리면 최종 필살기 발동. 압도적 1,650% 확정 치명 피해와 2.0초 동결, 약점 3개 탐지 및 처치 시 보상 +50%를 부여한다.',
+    desc: '좌클릭 한 붓으로 모래시계 교차(⋈)를 그리면 최종 필살기 발동. 압도적 1,650% 확정 치명 피해와 2.0초 동결, 약점 3개 탐지 및 처치 시 보상 +50%를 부여한다.',
   },
 ];
-export const RUNE_SKILL_BY_ID = Object.fromEntries(RUNE_SKILLS.map((s) => [s.id, s]));
+export const RUNE_SKILL_BY_ID = Object.fromEntries([
+  ...RUNE_SKILLS.map((s) => [s.id, s]),
+  ...Object.entries(LEGACY_SKILL_MAP).map(([oldId, newId]) => [oldId, RUNE_SKILLS.find((s) => s.id === newId)]),
+]);
 
 export function runeSkillUnlocked(skillId, save) {
   const sk = RUNE_SKILL_BY_ID[skillId];
@@ -419,14 +429,17 @@ export function normalizeSave(raw) {
     }
   }
   if (raw.patternLevels && typeof raw.patternLevels === 'object') {
-    for (const sk of RUNE_SKILLS) {
-      const lv = Math.floor(num(raw.patternLevels[sk.id], 0));
-      if (lv > 0) s.patternLevels[sk.id] = Math.min(BALANCE.patternUpgradeMax, lv);
+    for (const [rawId, rawLv] of Object.entries(raw.patternLevels)) {
+      const mapped = LEGACY_SKILL_MAP[rawId] || rawId;
+      if (!RUNE_SKILL_BY_ID[mapped]) continue;
+      const lv = Math.floor(num(rawLv, 0));
+      if (lv > 0) s.patternLevels[mapped] = Math.min(BALANCE.patternUpgradeMax, Math.max(s.patternLevels[mapped] || 0, lv));
     }
   }
   for (const sk of RUNE_SKILLS) {
     const specs = PATTERN_SPECS[sk.id] || [];
-    const src = (raw.patternSpecs && raw.patternSpecs[sk.id]) || {};
+    const legacyKey = Object.keys(LEGACY_SKILL_MAP).find((k) => LEGACY_SKILL_MAP[k] === sk.id);
+    const src = (raw.patternSpecs && (raw.patternSpecs[sk.id] || (legacyKey && raw.patternSpecs[legacyKey]))) || {};
     s.patternSpecs[sk.id] = {};
     for (const sp of specs) {
       let lv = Math.floor(num(src[sp.key], 0));

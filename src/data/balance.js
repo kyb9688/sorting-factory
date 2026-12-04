@@ -4,8 +4,8 @@
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261204v20';
-export const VERSION = '8.9.0';
+export const CACHE = '20261204v21';
+export const VERSION = '9.0.0';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
 export const BALANCE = {
@@ -49,7 +49,13 @@ export const BALANCE = {
   slashComboPerStack: 0.03,  // 콤보 스택당 +3% (최대 10스택)
   slashComboMaxStacks: 10,   // 최대 콤보 스택
   slashRateWindow: 0.12,     // 부가효과(스택/예열/약점/프록) rate-limit 창 (초)
-  synergyCdReduceCapPerSec: 1.5, // 초당 패턴 쿨 감소 상한 (초)
+  synergyCdReduceCapPerSec: 0.45, // 초당 패턴 쿨 감소 상한 (초)
+  hoverSlashInterval: 0.18,  // 호버 오토슬래시 주기 (초, 손목 피로 완화)
+  hoverSlashRatio: 0.80,     // 호버 오토슬래시 피해 비율 (수동 100% 우위 유지)
+  orbitNodeDmgResist: 0.50,  // 10배수 격벽 보스 공전 보호 노드 잔존 시 피해 감소율
+  guideLineDuration: 3.2,    // 5/10배수 보스 일섬 절단 가이드라인 유지 시간 (초)
+  guideLineAngleDeg: 22,     // 일섬 절단 가이드라인 허용 각도 오차 (±도)
+  guideLineMult: 3.0,        // 일섬 절단 가이드라인 적중 배율 (3.0x 확정 일섬)
   slashHitRateAssume: 7.0,   // computeEffectiveDps 기준 초당 참격 횟수
   runeGcdBase: 0,            // 공통 쿨타임 삭제 (개별 쿨타임 소폭 상향으로 대체)
   runeGcdMin: 0,
@@ -73,8 +79,8 @@ export const BALANCE = {
   maxStacksBase: 30,         // 참격 스택 기본 상한
   synergyMaxStacks: 10,      // 참격 -> 패턴 예열 최대 스택
   synergyDmgPerStack: 0.10,  // 예열 스택당 패턴 피해 +10%
-  synergyCdReduceSlash: 0.25,// 일반 참격 시 패턴 개별 잔여 쿨 -0.25초
-  synergyCdReduceIai: 0.60,  // 중심 일섬 시 패턴 개별 잔여 쿨 -0.60초
+  synergyCdReduceSlash: 0,   // 일반 참격은 쿨감 없음 (중심 일섬만 쿨감)
+  synergyCdReduceIai: 0.18,  // 중심 일섬 시 패턴 개별 잔여 쿨 -0.18초
   scarMaxVisible: 8,         // 절단 흔적 공명: 모노리스 표면 최대 표시 균열선 (초과분은 scarIntensity로 흡수)
   scarResonanceK: 0.018,     // 절단 흔적 공명: 연타 대응 유효 흔적당 패턴 배율 계수
   scarResonanceCap: 1.45,    // 절단 흔적 공명 배율 소프트캡

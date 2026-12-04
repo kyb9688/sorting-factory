@@ -176,49 +176,65 @@ function buildTemplates() {
     list.push({ id, pts: normalizePoints(rawPts) });
   };
 
-  // 1) circle (○): CW / CCW · 약간 덜 닫힌 원(310°) · 약간 겹친 원(405°)
-  for (const dir of [1, -1]) {
-    add('circle', makeCirclePts(0, dir, 360));
-    add('circle', makeCirclePts(0, dir, 315));
-    add('circle', makeCirclePts(0, dir, 405));
+  // 1) vcut (V / ∧ 꺾기 · 2획 직선)
+  const vVariants = [
+    [{ x: -86, y: -80 }, { x: 0, y: 86 }, { x: 86, y: -80 }],
+    [{ x: -64, y: -90 }, { x: 0, y: 88 }, { x: 64, y: -90 }],
+    [{ x: -96, y: -62 }, { x: 0, y: 74 }, { x: 96, y: -62 }],
+    [{ x: -86, y: 80 }, { x: 0, y: -86 }, { x: 86, y: 80 }],
+    [{ x: -64, y: 90 }, { x: 0, y: -88 }, { x: 64, y: 90 }],
+  ];
+  for (const v of vVariants) {
+    add('vcut', v);
+    add('vcut', v.slice().reverse());
   }
 
-  // 2) triangle (△ / ▽): 3 꼭짓점 × CW/CCW (정삼각 + 넓적한 삼각)
+  // 2) zslash (Z / N 지그재그 · 3획)
+  const zVariants = [
+    [{ x: -84, y: -76 }, { x: 84, y: -76 }, { x: -84, y: 76 }, { x: 84, y: 76 }],
+    [{ x: -72, y: -84 }, { x: 76, y: -64 }, { x: -76, y: 64 }, { x: 72, y: 84 }],
+    [{ x: 84, y: -76 }, { x: -84, y: -76 }, { x: 84, y: 76 }, { x: -84, y: 76 }],
+    [{ x: -76, y: 84 }, { x: -76, y: -84 }, { x: 76, y: 84 }, { x: 76, y: -84 }],
+  ];
+  for (const z of zVariants) {
+    add('zslash', z);
+    add('zslash', z.slice().reverse());
+  }
+
+  // 3) tristrike (△ / ◇ 닫힌 직선 루프)
   const triUp = [
-    { x: 0, y: -100 },
-    { x: 96, y: 78 },
-    { x: -96, y: 78 },
+    { x: 0, y: -98 },
+    { x: 92, y: 76 },
+    { x: -92, y: 76 },
   ];
-  const triDown = [
-    { x: -96, y: -78 },
-    { x: 96, y: -78 },
-    { x: 0, y: 100 },
+  const diamond = [
+    { x: 0, y: -98 },
+    { x: 84, y: 0 },
+    { x: 0, y: 98 },
+    { x: -84, y: 0 },
   ];
-  for (const poly of makeClosedPolyVariants(triUp, false)) add('triangle', poly);
-  for (const poly of makeClosedPolyVariants(triDown, false)) add('triangle', poly);
+  for (const poly of [triUp, diamond]) {
+    for (const v of makeClosedPolyVariants(poly, false)) add('tristrike', v);
+  }
 
-  // 3) hourglass (⧖ / ⋈ / 1획 X 감성): 상변→대각→하변→대각(닫힘/열림) + 가로 리본형
-  const hgVert = [
-    { x: -85, y: -100 },
-    { x: 85, y: -100 },
-    { x: -85, y: 100 },
-    { x: 85, y: 100 },
+  // 4) timecross (⋈ / M 교차 4획)
+  const hg1 = [
+    { x: -74, y: -82 },
+    { x: 74, y: -82 },
+    { x: -74, y: 82 },
+    { x: 74, y: 82 },
   ];
-  const hgHoriz = [
-    { x: -100, y: -85 },
-    { x: -100, y: 85 },
-    { x: 100, y: -85 },
-    { x: 100, y: 85 },
+  const mShape = [
+    { x: -90, y: 78 },
+    { x: -46, y: -78 },
+    { x: 0, y: 42 },
+    { x: 46, y: -78 },
+    { x: 90, y: 78 },
   ];
-  for (const poly of makeClosedPolyVariants(hgVert, true)) add('hourglass', poly);
-  for (const poly of makeClosedPolyVariants(hgHoriz, true)) add('hourglass', poly);
-
-  // 4) star (★): 한 붓 오각별 5개 시작 꼭짓점 × CW/CCW (닫힘 + 끝부분 살짝 열림)
-  const starVerts = [0, 2, 4, 1, 3].map((idx) => {
-    const a = -Math.PI / 2 + (idx / 5) * TAU;
-    return { x: Math.cos(a) * 100, y: Math.sin(a) * 100 };
-  });
-  for (const poly of makeClosedPolyVariants(starVerts, true)) add('star', poly);
+  for (const v of makeClosedPolyVariants(hg1, true)) add('timecross', v);
+  add('timecross', mShape);
+  add('timecross', mShape.slice().reverse());
+  add('timecross', mShape.map((p) => ({ x: p.x, y: -p.y })));
 
   return list;
 }
@@ -306,54 +322,53 @@ export function recognizeGesture(pts, targetSkillId = null) {
     return { matched: false, reason: 'straight_or_short', score: 0, ...f };
   }
 
+  const legacyMap = { circle: 'vcut', triangle: 'zslash', hourglass: 'tristrike', star: 'timecross' };
+  const resolvedTarget = targetSkillId ? (legacyMap[targetSkillId] || targetSkillId) : null;
   const cand = normalizePoints(pts);
-  const bestById = { circle: 0, triangle: 0, hourglass: 0, star: 0 };
+  const bestById = { vcut: 0, zslash: 0, tristrike: 0, timecross: 0 };
 
   for (let i = 0; i < TEMPLATES.length; i++) {
     const t = TEMPLATES[i];
-    if (targetSkillId && t.id !== targetSkillId) continue;
+    if (resolvedTarget && t.id !== resolvedTarget) continue;
     const d = distanceAtBestAngle(cand, t.pts);
     const score = 1 - d / HALF_DIAGONAL;
     if (score > bestById[t.id]) bestById[t.id] = score;
   }
 
-  // 경량 위상 보정: 교차점이 있는 도형(모래시계/별)과 교차 없는 도형(원/삼각)의 미세 혼동 방지
+  // 경량 위상 보정: 직선 각진 검기 4종 구분
   const adjusted = { ...bestById };
-  if (f.intersections >= 2) {
-    adjusted.star += 0.04;
-    adjusted.circle -= 0.08;
-    adjusted.triangle -= 0.06;
-  } else if (f.intersections === 1) {
-    adjusted.hourglass += 0.04;
-    adjusted.circle -= 0.05;
+  if (f.intersections >= 1) {
+    adjusted.timecross += 0.04;
+    adjusted.vcut -= 0.06;
   } else {
-    // 자기 교차 0개
-    if (f.closedRatio < 0.55) {
-      if (f.sharpTurns >= 2 && f.sharpTurns <= 4) adjusted.triangle += 0.025;
-      else if (f.sharpTurns <= 1) adjusted.circle += 0.025;
+    if (f.closedRatio < 0.48) {
+      adjusted.tristrike += 0.035;
+    } else if (f.sharpTurns === 1) {
+      adjusted.vcut += 0.035;
+    } else if (f.sharpTurns >= 2) {
+      adjusted.zslash += 0.03;
     }
-    adjusted.star -= 0.05;
   }
 
-  if (targetSkillId) {
-    const sc = adjusted[targetSkillId] || 0;
-    const rawSc = bestById[targetSkillId] || 0;
-    // 가이드가 켜져 있을 때는 빠르게 대충 그려도 잘 인식되도록 관대한 임계치(0.56)
-    const ok = Math.max(sc, rawSc) >= 0.56;
+  if (resolvedTarget) {
+    const sc = adjusted[resolvedTarget] || 0;
+    const rawSc = bestById[resolvedTarget] || 0;
+    // 가이드가 켜져 있을 때는 빠르게 대충 그려도 잘 인식되도록 관대한 임계치(0.50)
+    const ok = Math.max(sc, rawSc) >= 0.50;
     return {
       matched: ok,
-      skillId: targetSkillId,
+      skillId: resolvedTarget,
       score: Math.max(sc, rawSc),
       reason: ok ? 'ok' : 'mismatch',
       ...f,
     };
   }
 
-  // 자유 그리기: 4종 중 최고 점수 선택 (관대한 임계치 0.64)
+  // 자유 그리기: 4종 중 최고 점수 선택 (관대한 임계치 0.58)
   let bestId = null;
   let bestScore = -1;
   let secondScore = -1;
-  for (const id of ['circle', 'triangle', 'hourglass', 'star']) {
+  for (const id of ['vcut', 'zslash', 'tristrike', 'timecross']) {
     const sc = adjusted[id];
     if (sc > bestScore) {
       secondScore = bestScore;
@@ -365,7 +380,7 @@ export function recognizeGesture(pts, targetSkillId = null) {
   }
 
   const rawBest = bestId ? bestById[bestId] : 0;
-  const threshold = (bestScore - secondScore >= 0.05) ? 0.62 : 0.66;
+  const threshold = (bestScore - secondScore >= 0.04) ? 0.56 : 0.60;
   if (bestId && Math.max(bestScore, rawBest) >= threshold) {
     return {
       matched: true,

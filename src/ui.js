@@ -39,23 +39,28 @@ export function isDevAllowed() {
 // 패턴 연습 패드용 1획 시연 궤적 생성 (정규화 좌표 [-1, 1])
 function buildPatternDemoPoints(skillId) {
   const pts = [];
-  if (skillId === 'circle') {
-    const steps = 64;
-    for (let i = 0; i <= steps; i++) {
-      const a = -Math.PI / 2 + (i / steps) * TAU;
-      pts.push({ x: Math.cos(a) * 0.72, y: Math.sin(a) * 0.72 });
-    }
-    return pts;
-  }
   let verts;
-  if (skillId === 'triangle') {
+  if (skillId === 'vcut' || skillId === 'circle') {
+    verts = [
+      { x: -0.74, y: -0.68 },
+      { x: 0, y: 0.72 },
+      { x: 0.74, y: -0.68 },
+    ];
+  } else if (skillId === 'zslash' || skillId === 'triangle') {
+    verts = [
+      { x: -0.72, y: -0.66 },
+      { x: 0.72, y: -0.66 },
+      { x: -0.72, y: 0.66 },
+      { x: 0.72, y: 0.66 },
+    ];
+  } else if (skillId === 'tristrike' || skillId === 'hourglass') {
     verts = [
       { x: 0, y: -0.76 },
       { x: 0.76, y: 0.62 },
       { x: -0.76, y: 0.62 },
       { x: 0, y: -0.76 },
     ];
-  } else if (skillId === 'hourglass') {
+  } else {
     verts = [
       { x: -0.68, y: -0.72 },
       { x: 0.68, y: -0.72 },
@@ -63,13 +68,6 @@ function buildPatternDemoPoints(skillId) {
       { x: 0.68, y: 0.72 },
       { x: -0.68, y: -0.72 },
     ];
-  } else {
-    // 1획 오각별
-    const order = [0, 2, 4, 1, 3, 0];
-    verts = order.map((idx) => {
-      const a = -Math.PI / 2 + (idx / 5) * TAU;
-      return { x: Math.cos(a) * 0.80, y: Math.sin(a) * 0.80 };
-    });
   }
   const perSeg = 18;
   for (let i = 0; i < verts.length - 1; i++) {
@@ -84,10 +82,10 @@ function buildPatternDemoPoints(skillId) {
 }
 
 const PATTERN_DEMO_PTS = {
-  circle: buildPatternDemoPoints('circle'),
-  triangle: buildPatternDemoPoints('triangle'),
-  hourglass: buildPatternDemoPoints('hourglass'),
-  star: buildPatternDemoPoints('star'),
+  vcut: buildPatternDemoPoints('vcut'),
+  zslash: buildPatternDemoPoints('zslash'),
+  tristrike: buildPatternDemoPoints('tristrike'),
+  timecross: buildPatternDemoPoints('timecross'),
 };
 
 export class UI {
@@ -789,11 +787,12 @@ export class UI {
       const buffered = !!(g.bufferedPattern && g.bufferedPattern.skillId === sk.id);
       const cdTxt = effCd > 0 ? effCd.toFixed(1) : '';
       const cdPct = effCd > 0 ? Math.min(100, Math.round((effCd / maxCd) * 100)) : 0;
-      const tutPulse = !!(sk.id === 'circle' && g.save.tutorial && ready);
+      const tutPulse = !!(sk.id === 'vcut' && g.save.tutorial && ready);
       const key = `${unlocked}|${cost}|${ready}|${armed}|${buffered}|${cdTxt}|${tutPulse}`;
       if (ref.prevKey === key) continue;
       ref.prevKey = key;
 
+      ref.btn.classList.toggle('hidden', !unlocked);
       ref.btn.classList.toggle('locked', !unlocked);
       ref.btn.classList.toggle('ready', ready);
       ref.btn.classList.toggle('armed', armed);
@@ -899,10 +898,10 @@ export class UI {
     this.setTxt('core', this.dom.coreText, fmt(g.save.cores));
     this.setTxt('pres', this.dom.prestigeText, fmt(g.save.prestige));
     this.setTxt('stk', this.dom.stackNum, String(g.slashStacks));
-    this.dom.stackCard.classList.toggle('ready', g.slashStacks >= g.skillStackCost('circle'));
+    this.dom.stackCard.classList.toggle('ready', g.slashStacks >= g.skillStackCost('vcut'));
     const synPct = Math.round((g.synergyDamageMul() - 1) * 100);
     if (this.dom.synergyText) {
-      this.setTxt('syn', this.dom.synergyText, `예열 +${synPct}%`);
+      this.setTxt('syn', this.dom.synergyText, `스킬 충전 +${synPct}%`);
       this.dom.synergyText.classList.toggle('charged', synPct > 0);
     }
     this.setTxt('cd', this.dom.slashCdText, `연격 ×${g.comboMul().toFixed(2)}`);
@@ -955,6 +954,23 @@ export class UI {
     this.dom.resRunes.textContent = `${res.runeCasts || 0}회`;
     this.dom.resCrits.textContent = `${res.crits || 0}회`;
     this.dom.resWeaks.textContent = `${res.weakHits || 0}회`;
+
+    // 다음 해금 목표 1줄 요약
+    const nextGoalEl = $('resNextGoal');
+    if (nextGoalEl) {
+      let goalTxt = '';
+      const best = Math.max(res.round, res.bestRound || 0);
+      if (best < 10 && !this.game.save.trialsCleared.includes('trial10')) {
+        goalTxt = `다음 목표: 섹터 10 돌파 (현재 S-${padSec(best)}/10) — 격벽 시련 & [Z 위상 연쇄] 개방`;
+      } else {
+        for (const t of TABS) {
+          const st = tabState(t.id, this.game.save, best);
+          if (!st.open) { goalTxt = `다음 개방 모듈: [${t.kr}] — ${st.need}`; break; }
+        }
+      }
+      nextGoalEl.textContent = goalTxt;
+      nextGoalEl.classList.toggle('hidden', !goalTxt);
+    }
 
     // #12 & #16: 구매 가능 회로 개수 배지 + 첫 판 결산 펄스 강조
     const buyable = this.game.countBuyableStars();
@@ -1015,16 +1031,29 @@ export class UI {
     this.hideTip();
     this.syncLabWallet();
 
+    if (!this._seenOpenTabs) {
+      this._seenOpenTabs = new Set(TABS.filter((t) => this.tabInfo(t.id).open).map((t) => t.id));
+    }
+    const newlyOpened = [];
     for (const b of this.dom.labTabs.querySelectorAll('button')) {
       const st = this.tabInfo(b.dataset.tab);
+      b.classList.toggle('hidden', !st.open);
       b.classList.toggle('locked', !st.open);
       b.classList.toggle('on', b.dataset.tab === this.tab && st.open);
       b.dataset.need = st.need;
+      if (st.open && !this._seenOpenTabs.has(b.dataset.tab)) {
+        this._seenOpenTabs.add(b.dataset.tab);
+        const tabMeta = TABS.find((t) => t.id === b.dataset.tab);
+        if (tabMeta) newlyOpened.push(tabMeta.kr);
+      }
       const em = b.querySelector('em');
       if (em) {
         em.textContent = st.open ? '' : '잠김';
         em.classList.toggle('hidden', st.open);
       }
+    }
+    if (newlyOpened.length) {
+      this.toast(`신규 모듈 개방 · [${newlyOpened.join(', ')}]`, 2400);
     }
 
     const cur = this.tabInfo(this.tab);
@@ -1070,8 +1099,22 @@ export class UI {
           ? `강화 +${prev.count}Lv · ${fmt(prev.cost)} 자금`
           : `자금 부족 · ${fmt(prev.cost)} 자금`;
 
+    const pct = Math.min(100, Math.round((lv / Math.max(1, n.max)) * 100));
+    const fullText = `${n.kr} ${n.role || ''} ${diffLine}`;
+    const GLOSSARY = [
+      ['일섬', '일섬: 보스 중심을 가로질러 관통하면 치명/쿨감 강화'],
+      ['스킬 충전', '스킬 충전: 참격으로 게이지를 쌓아 패턴 스킬 위력 증폭'],
+      ['약점', '약점: 보스 표면 표식을 베면 추가 치명 피해 & 콤보'],
+      ['초과 피해', '초과 피해: 처치 후 남은 피해가 다음 섹터로 전이'],
+      ['동결', '동결: 격리 타이머를 일시 정지'],
+    ];
+    const tips = GLOSSARY.filter(([k]) => fullText.includes(k)).slice(0, 2).map(([, v]) => v);
+    const glossaryHtml = tips.length
+      ? `<div class="ci-glossary">${tips.map((t) => `<span>${t}</span>`).join('')}</div>`
+      : '';
+
     return `
-      <div class="ci-k">${isQual ? 'QUALITATIVE NODE' : 'CIRCUIT NODE'}</div>
+      <div class="ci-k">${isQual ? 'CORE MODULE' : 'STAT MODULE'}</div>
       <div class="ci-head">
         <span class="ci-ico">${svgIcon(prev.unlocked ? n.icon : 'lock', 20)}</span>
         <div>
@@ -1079,8 +1122,10 @@ export class UI {
           <span>Lv.${lv} / ${n.max}</span>
         </div>
       </div>
-      <div class="ci-role">${n.role}</div>
+      <div class="ci-progress"><i class="ci-progress-fill" style="width:${pct}%"></i></div>
+      ${isQual && n.role ? `<div class="ci-role">${n.role}</div>` : ''}
       <div class="ci-diff">${diffLine}</div>
+      ${glossaryHtml}
       <div class="ci-cost-row">
         <span>${prev.isMax ? '강화 완료' : !prev.unlocked ? '선행 조건' : `비용 (+${prev.previewCount || prev.count || 1}Lv)`}</span>
         <b>${prev.isMax ? 'MAX' : !prev.unlocked ? reqTxt : `${fmt(prev.cost)} 자금`}</b>
@@ -1121,11 +1166,6 @@ export class UI {
       return `<line class="${cls}" x1="${p.x}" y1="${p.y}" x2="${n.x}" y2="${n.y}" />`;
     }).join('');
 
-    const axisLabels = CIRCUIT_AXES.map((ax) => (
-      `<span class="axis-tag axis-${ax.id}" style="left:${ax.x}%;top:${ax.y}%;--axc:${ax.color}">${ax.kr}</span>`
-    )).join('');
-
-    // #1, #2: 노드 위에는 아이콘 + 레벨(2/5) + 가격만 최소 13~14px 선명 표시!
     const nodes = STARS.filter((n) => visibleIds.has(n.id)).map((n) => {
       const lv = g.starLevel(n.id);
       const prev = g.starBuyPreview(n.id, mode);
@@ -1136,9 +1176,9 @@ export class UI {
       const sel = this.selectedNodeId === n.id ? 'selected' : '';
       const showQty = prev.count > 1 ? ` ×${prev.count}` : '';
 
-      return `<button class="tree-node radial ${cls} ${sel} ${isQual ? 'qual-node' : ''} ${isRoot ? 'core-root' : ''}" data-id="${n.id}" style="left:${n.x}%;top:${n.y}%" aria-label="${n.kr}">
+      return `<button class="tree-node radial ${cls} ${sel} axis-${n.axis || 'core'} ${isQual ? 'qual-node' : ''} ${isRoot ? 'core-root' : ''}" data-id="${n.id}" style="left:${n.x}%;top:${n.y}%" aria-label="${n.kr}">
         ${prev.canBuy ? '<span class="tn-dot"></span>' : ''}
-        ${isQual ? '<span class="tn-curr">질적</span>' : ''}
+        ${isQual ? '<span class="tn-curr">특수</span>' : ''}
         <span class="tn-glyph">${svgIcon(prev.unlocked ? n.icon : 'lock', 18)}</span>
         <span class="tn-lv">${lv}/${n.max}</span>
         <span class="tn-cost">${prev.isMax ? 'MAX' : !prev.unlocked ? '잠김' : `${fmt(prev.cost)}${showQty}`}</span>
@@ -1152,7 +1192,7 @@ export class UI {
       <div class="circuit-layout">
         <div class="circuit-main">
           <div class="tree-toolbar">
-            <span class="tt-legend"><b>가공 자금 전용</b> · 드래그 이동 · 휠 확대 · <em class="c-core">질적</em> 변형</span>
+            <span class="tt-legend"><b>가공 자금 전용</b> · 드래그 이동 · 휠 확대 · <em class="c-core">특수</em> 모듈</span>
             <div class="tree-tools-right">
               <div class="tree-zoom-group">
                 <button class="tree-zoom-btn" data-zoom="out" title="축소">-</button>
@@ -1177,7 +1217,6 @@ export class UI {
                 <line class="radial-axis" x1="6" y1="50" x2="94" y2="50" />
                 ${lines}
               </svg>
-              ${axisLabels}
               ${nodes}
             </div>
           </div>
@@ -1733,7 +1772,13 @@ export class UI {
     const maxHp = t ? Math.max(1, t.maxHp || 1) : 1;
     const unstable = this.game && (this.game.round % 5 === 0 || this.game.round >= 15);
     for (const ev of events) {
-      if (ev.type === 'overkill' && (ev.chain || 0) >= 2) {
+      if (ev.type === 'tutorialUnfreeze') {
+        this.toast('절단 확인 · 격리 타이머 정상 가동', 1400);
+      } else if (ev.type === 'orbitBreak') {
+        this.toast('공전 보호 노드 파괴 · 스킬 충전 +2', 1100);
+      } else if (ev.type === 'guideCut') {
+        this.toast('가이드라인 일섬 · 3.0x 치명 절단!', 1200);
+      } else if (ev.type === 'overkill' && (ev.chain || 0) >= 2) {
         this.triggerBossSlice(210);
       } else if (ev.type === 'hit' && ev.dmg >= maxHp * BALANCE.uiSliceHpMult) {
         this.triggerBossSlice(210);
@@ -1748,7 +1793,9 @@ export class UI {
           else if (ev.round % 10 === 1 && ev.round > 1) this.showBanner(ev.chapter.kr, ev.chapter.fxDesc, 1500);
         }
       } else if (ev.type === 'tutorialRune') {
-        this.toast('참격 스택 충전 완료 — 좌클릭 한 붓으로 원(○) 패턴을 그려보세요', 2400);
+        if (!events.some((e) => e.type === 'tutorialUnfreeze')) {
+          this.toast('참격 스택 충전 완료 — 좌클릭 한 붓으로 V자(∨) 패턴을 그려보세요', 2400);
+        }
       } else if (ev.type === 'bossSkill') {
         this.toast(`경고 · 모노리스 패턴 발동: ${ev.name}`, 1400);
       } else if (ev.type === 'trialReady') {

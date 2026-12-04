@@ -46,35 +46,33 @@ export function svgIcon(name, size = 16, cls = '') {
   return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
 }
 
-/** 1획 패턴 해체 알고리즘 4종 전용 홀로그램 SF 엠블럼 (달/2획 X 혼동 완전 제거) */
-export function patternEmblemSvg(id, color = '#00e5ff', color2 = '#ff6b00') {
+/** 1획 직선 각진 검기 4종 전용 클린룸 엠블럼 */
+export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
   let shape = '';
-  if (id === 'circle') {
+  if (id === 'vcut' || id === 'circle') {
     shape = `
-      <circle cx="50" cy="50" r="28" stroke="${color}" stroke-width="3.6" fill="none"/>
-      <circle cx="50" cy="50" r="20" stroke="${color}" stroke-width="1" stroke-dasharray="4 4" opacity="0.55" fill="none"/>
-      <circle cx="50" cy="22" r="3.4" fill="${color2}"/>`;
-  } else if (id === 'triangle') {
+      <polyline points="22,26 50,76 78,26" stroke="${color}" stroke-width="4.2" fill="none" stroke-linejoin="miter"/>
+      <circle cx="22" cy="26" r="3.4" fill="${color2}"/>
+      <circle cx="50" cy="76" r="3.4" fill="${color2}"/>`;
+  } else if (id === 'zslash' || id === 'triangle') {
     shape = `
-      <polygon points="50,20 79,72 21,72" stroke="${color}" stroke-width="3.6" fill="none" stroke-linejoin="miter"/>
-      <polygon points="50,33 67,65 33,65" stroke="${color2}" stroke-width="1.2" opacity="0.65" fill="none"/>
+      <polyline points="24,24 76,24 24,76 76,76" stroke="${color}" stroke-width="4.0" fill="none" stroke-linejoin="miter"/>
+      <circle cx="24" cy="24" r="3.4" fill="${color2}"/>`;
+  } else if (id === 'tristrike' || id === 'hourglass') {
+    shape = `
+      <polygon points="50,20 79,72 21,72" stroke="${color}" stroke-width="3.8" fill="none" stroke-linejoin="miter"/>
+      <polygon points="50,33 67,65 33,65" stroke="${color2}" stroke-width="1.4" opacity="0.7" fill="none"/>
       <circle cx="50" cy="20" r="3.4" fill="${color2}"/>`;
-  } else if (id === 'hourglass') {
-    shape = `
-      <polygon points="24,22 76,22 24,78 76,78" stroke="${color}" stroke-width="3.4" fill="none" stroke-linejoin="miter"/>
-      <line x1="24" y1="22" x2="24" y2="22" stroke="${color2}" stroke-width="4"/>
-      <circle cx="50" cy="50" r="4.2" fill="${color2}"/>
-      <circle cx="24" cy="22" r="3.2" fill="${color2}"/>`;
   } else {
     shape = `
-      <polyline points="50,17 69,78 19,40 81,40 31,78 50,17" stroke="${color}" stroke-width="3.2" fill="none" stroke-linejoin="miter"/>
-      <circle cx="50" cy="51" r="4.5" fill="${color2}"/>
-      <circle cx="50" cy="17" r="3.2" fill="${color2}"/>`;
+      <polygon points="24,22 76,22 24,78 76,78" stroke="${color}" stroke-width="3.6" fill="none" stroke-linejoin="miter"/>
+      <circle cx="50" cy="50" r="4.2" fill="${color2}"/>
+      <circle cx="24" cy="22" r="3.2" fill="${color2}"/>`;
   }
   return `<svg class="sk-emblem" viewBox="0 0 100 100" aria-hidden="true">
-    <rect x="4" y="4" width="92" height="92" fill="#0b0e14" stroke="#243548" stroke-width="2"/>
-    <path d="M14 4h-10v10M86 4h10v10M14 96h-10v-10M86 96h10v-10" stroke="${color}" stroke-width="2.2" fill="none" opacity="0.85"/>
-    <path d="M50 8v84M8 50h84" stroke="#1e2d3e" stroke-width="1" opacity="0.65"/>
+    <rect x="4" y="4" width="92" height="92" fill="#f7f9fc" stroke="#d0d7e2" stroke-width="2"/>
+    <path d="M14 4h-10v10M86 4h10v10M14 96h-10v-10M86 96h10v-10" stroke="${color}" stroke-width="2.2" fill="none" opacity="0.9"/>
+    <path d="M50 8v84M8 50h84" stroke="#dde3ec" stroke-width="1" opacity="0.8"/>
     ${shape}
   </svg>`;
 }

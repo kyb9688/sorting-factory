@@ -53,16 +53,16 @@ export const STARS = [
     apply: (s, l) => { s.iaiBonus += 0.15 * l; },
   },
   {
-    id: 'n_iai_width', axis: 'north', kind: 'qual', x: 67, y: 14, kr: '중심 판정 확장', icon: 'wave',
+    id: 'n_iai_width', axis: 'north', kind: 'qual', x: 67, y: 14, kr: '중심 판정 확장 · 일섬 (보스 중심 관통)', icon: 'wave',
     currency: 'gold', bucket: 'M_precision', max: 5, cost: 280, growth: 2.15, req: { id: 'n_iai', lv: 2 },
-    role: '[질적 변화] 중심 일섬 판정 폭과 절단 범위 대폭 확장',
+    role: '[특수] 보스 중심을 관통하는 일섬 판정 폭과 절단 범위 대폭 확장',
     effect: (l) => `일섬 판정폭 +${l * 4}% · 절단 범위 +${l * 6}%`,
     apply: (s, l) => { s.iaiCenterBonus += 0.04 * l; s.rangeMul *= 1 + 0.06 * l; },
   },
   {
     id: 'n_multicut', axis: 'north', kind: 'qual', x: 33, y: 14, kr: '다중 위상 절단', icon: 'multicut',
     currency: 'gold', bucket: 'N_hit', max: 3, cost: 950, growth: 3.4, req: { id: 'n_haste', lv: 3 },
-    role: '[질적 변화] 1회 참격 시 다중 위상 타격 발동',
+    role: '[특수] 1회 참격 시 다중 위상 타격 발동',
     effect: (l) => `회당 타격 ${1 + l}회 (×${1 + l})`,
     apply: (s, l) => { s.multiCut += l; },
   },
@@ -78,7 +78,7 @@ export const STARS = [
   {
     id: 'e_weak_unlock', axis: 'east', kind: 'qual', x: 64, y: 50, kr: '약점 탐지 해금', icon: 'crosshair',
     currency: 'gold', bucket: 'M_precision', max: 6, cost: 65, growth: 1.85, req: { id: 'power', lv: 1 },
-    role: '[질적 변화] 약점 노출 해금 (0% → 6% 시작) 및 동시 약점 수 확장',
+    role: '[특수] 약점 노출 해금 (0% → 6% 시작) 및 동시 약점 수 확장',
     effect: (l) => l <= 0 ? '미해금 (0%)' : `약점 확률 ${Math.round((BALANCE.weakChanceUnlock + (l - 1) * 0.025) * 100)}% · 최대 ${Math.min(4, 1 + Math.floor(l / 2))}개`,
     apply: (s, l) => {
       if (l > 0) {
@@ -111,15 +111,15 @@ export const STARS = [
   {
     id: 'e_crit_burst', axis: 'east', kind: 'qual', x: 88, y: 50, kr: '치명 연쇄 파동', icon: 'lightning',
     currency: 'gold', bucket: 'M_crit', max: 5, cost: 680, growth: 2.35, req: { id: 'e_crit_chance', lv: 3 },
-    role: '[질적 변화] 치명타 적중 시 충격파 추가 피해 + 확률적 추가 스택',
+    role: '[특수] 치명타 적중 시 충격파 추가 피해 + 확률적 추가 스택',
     effect: (l) => `치명 충격파 +${l * 18}% · 추가스택 ${l * 12}%`,
     apply: (s, l) => { s.critBurstMul += 0.18 * l; s.extraStackChance += 0.12 * l; },
   },
   {
     id: 'e_weak_chain', axis: 'east', kind: 'qual', x: 87, y: 64, kr: '약점 연쇄 공명', icon: 'chain',
     currency: 'gold', bucket: 'M_precision', max: 5, cost: 620, growth: 2.3, req: { id: 'e_weak_mult', lv: 2 },
-    role: '[질적 변화] 약점 관통 시 즉시 새 약점 생성 확률 & 예열 스택 +1',
-    effect: (l) => `연쇄 약점 ${Math.min(100, l * 20)}% · 약점 예열 +${l}`,
+    role: '[특수] 약점 관통 시 즉시 새 약점 생성 확률 & 스킬 충전 +1',
+    effect: (l) => `연쇄 약점 ${Math.min(100, l * 20)}% · 약점 충전 +${l}`,
     apply: (s, l) => { s.weakChainChance += 0.20 * l; s.weakSynergyAdd += l; },
   },
 
@@ -135,10 +135,10 @@ export const STARS = [
     apply: (s, l) => { s.overkillRatio += l * 0.10; },
   },
   {
-    id: 'w_synergy', axis: 'west', kind: 'qual', x: 25, y: 40, kr: '예열 시너지 증폭', icon: 'wave',
+    id: 'w_synergy', axis: 'west', kind: 'qual', x: 25, y: 40, kr: '스킬 충전 시너지', icon: 'wave',
     currency: 'gold', bucket: 'M_glyph', max: 8, cost: 120, growth: 1.68, req: { id: 'w_overkill_ratio', lv: 1 },
-    role: '[질적 변화] 참격→패턴 예열 피해 증폭 & 일섬 쿨감 효율 강화',
-    effect: (l) => `예열 +${(10 + l * 3)}%/스택 · 쿨감 +${l * 10}%`,
+    role: '[특수] 참격→패턴 스킬 충전 피해 증폭 & 일섬 쿨감 효율 강화',
+    effect: (l) => `스킬 충전 +${(10 + l * 3)}%/스택 · 쿨감 +${l * 10}%`,
     apply: (s, l) => { s.synergyBonus += 0.03 * l; s.synergyCdMul *= 1 + 0.10 * l; },
   },
   {
@@ -164,8 +164,8 @@ export const STARS = [
   },
   {
     id: 'w_auto_cutter', axis: 'west', kind: 'qual', x: 13, y: 64, kr: '궤도 절단 드론', icon: 'cog',
-    currency: 'gold', bucket: 'Automation', max: 5, cost: 880, growth: 2.65, req: { id: 'w_overkill_decay', lv: 2 },
-    role: '[질적 변화] 3D 위성 칼날(1~9기)이 공전하며 자동 절단 · 낮은 확률로 검흔/스택 추가',
+    currency: 'gold', bucket: 'Automation', max: 5, cost: 160, growth: 2.2, req: { id: 'w_overkill_ratio', lv: 1 },
+    role: '[특수] 3D 위성 칼날(1~9기)이 공전하며 자동 절단 · 손목 피로 대폭 완화',
     effect: (l) => {
       if (l <= 0) return '비활성';
       const cnt = [0, 1, 2, 4, 6, 9][Math.min(5, l)] || 9;
@@ -192,14 +192,14 @@ export const STARS = [
   {
     id: 's_first_strike', axis: 'south', kind: 'qual', x: 63, y: 74, kr: '선제 일격 보정', icon: 'blade',
     currency: 'gold', bucket: 'M_precision', max: 6, cost: 130, growth: 1.75, req: { id: 's_greed', lv: 1 },
-    role: '[질적 변화] 새 모노리스 출현 첫 타격 피해 대폭 증폭',
+    role: '[특수] 새 모노리스 출현 첫 타격 피해 대폭 증폭',
     effect: (l) => `첫 타격 ×${(1 + l * 0.25).toFixed(2)}`,
     apply: (s, l) => { s.firstHitBonus += l * 0.25; },
   },
   {
     id: 's_kill_time', axis: 'south', kind: 'qual', x: 35, y: 86, kr: '파괴 시간 환원', icon: 'hourglass',
     currency: 'gold', bucket: 'Time_Kill', max: 6, cost: 340, growth: 2.15, req: { id: 's_time', lv: 2 },
-    role: '[질적 변화] 직접 처치 시 잔여 시간 소폭 연장 (런당 최대 +3.0초)',
+    role: '[특수] 직접 처치 시 잔여 시간 소폭 연장 (런당 최대 +3.0초)',
     effect: (l) => `직접 처치 +${effectiveKillTimeBonus(l * 0.14).toFixed(2)}초`,
     apply: (s, l) => { s.killTimeBonus += l * 0.14; },
   },
@@ -275,22 +275,22 @@ export function patternUpgradeCost(tierIdx = 0, curLevel = 0) {
 
 // 패턴별 특화 강화 3종 (#7: 위력 / 쿨타임 / 특화 부가효과 — 100% 에너지 코어 전용)
 export const PATTERN_SPECS = {
-  circle: [
+  vcut: [
     { key: 'power',   kr: '위상 출력 증폭', max: 5, baseCost: 10, growth: 1.85, desc: (l) => `피해 +${l * 25}%` },
     { key: 'cd',      kr: '냉각 회로 가속', max: 5, baseCost: 12, growth: 1.90, desc: (l) => `개별 쿨 Lv.${l} 단축` },
     { key: 'special', kr: '격리 동결 연장', max: 4, baseCost: 14, growth: 2.05, desc: (l) => `동결 ${(1.5 + l * 0.35).toFixed(2)}초` },
   ],
-  triangle: [
+  zslash: [
     { key: 'power',   kr: '위상 출력 증폭', max: 5, baseCost: 15, growth: 1.85, desc: (l) => `피해 +${l * 25}%` },
     { key: 'cd',      kr: '냉각 회로 가속', max: 5, baseCost: 18, growth: 1.90, desc: (l) => `개별 쿨 Lv.${l} 단축` },
-    { key: 'special', kr: '삼각 연쇄 확장', max: 4, baseCost: 22, growth: 2.10, desc: (l) => `${3 + l}연타 · 보호막 ×${(2.5 + l * 0.5).toFixed(1)}` },
+    { key: 'special', kr: '지그재그 연쇄 확장', max: 4, baseCost: 22, growth: 2.10, desc: (l) => `${3 + l}연타 · 보호막 ×${(2.5 + l * 0.5).toFixed(1)}` },
   ],
-  hourglass: [
+  tristrike: [
     { key: 'power',   kr: '위상 출력 증폭', max: 5, baseCost: 22, growth: 1.85, desc: (l) => `피해 +${l * 25}%` },
     { key: 'cd',      kr: '냉각 회로 가속', max: 5, baseCost: 26, growth: 1.90, desc: (l) => `개별 쿨 Lv.${l} 단축` },
     { key: 'special', kr: '약점 강제 개방', max: 4, baseCost: 30, growth: 2.10, desc: (l) => `약점 ${2 + l}개 탐지 · 피해 +${l * 15}%` },
   ],
-  star: [
+  timecross: [
     { key: 'power',   kr: '초신성 출력 증폭', max: 5, baseCost: 32, growth: 1.90, desc: (l) => `피해 +${l * 30}%` },
     { key: 'cd',      kr: '냉각 회로 가속',   max: 5, baseCost: 36, growth: 1.95, desc: (l) => `개별 쿨 Lv.${l} 단축` },
     { key: 'special', kr: '초신성 수확 증폭', max: 4, baseCost: 42, growth: 2.15, desc: (l) => `보상 +${50 + l * 25}% · 동결 ${(2.0 + l * 0.35).toFixed(2)}초` },
@@ -498,8 +498,8 @@ export const RELICS = [
   },
   {
     id: 'overdrive_coil', kr: '오버드라이브 코일', icon: null, glyph: 'magnet',
-    tag: '스택 · 예열',
-    effect: (lv) => `참격 스택 상한 +${lv * 15} · 예열 충전 2배 · 예열 효율 +${lv * 4}%`,
+    tag: '스택 · 스킬 충전',
+    effect: (lv) => `참격 스택 상한 +${lv * 15} · 스킬 충전 2배 · 충전 효율 +${lv * 4}%`,
     demerit: (lv) => lv >= 2 ? `디메리트: 보스 내구도 +${(lv - 1) * 7}%` : 'Lv.2부터 보스 내구도 소폭 증가',
     apply: (s, lv) => {
       s.maxStacksBonus += lv * 15;
@@ -555,36 +555,36 @@ export const TRIALS = [
   {
     id: 'trial10', round: 10, prevTrial: null,
     kr: '섹터 10 격벽 시련 · 연구소 감시체',
-    sub: '격파 시 [삼각 위상 연쇄 △] 해금 + 에너지 코어·RP 대량 지급',
+    sub: '격파 시 [Z 위상 연쇄 Z] 해금 + 에너지 코어·RP 대량 지급',
     gimmickDesc: '빙결 보호막 22% 전개 · 제한시간 14초 내 해체',
     tierIdx: 0, bg: './assets/bg/bg_02_frost_peak.png',
     hpMul: 1.10, timeLimit: 14,
     get hp() { return Math.round(targetMaxHp(10) * this.hpMul); },
-    unlockChapter: '극저온 격리실 마스터리', unlockSkill: 'triangle',
+    unlockChapter: '극저온 격리실 마스터리', unlockSkill: 'zslash',
     rewardCores: 18, rewardPrestige: 12,
     gimmick: { shieldPct: 0.22, drainEvery: 0, slashDmgMul: 0.92 },
   },
   {
     id: 'trial20', round: 20, prevTrial: 'trial10',
     kr: '섹터 20 격벽 시련 · 빙결 프리즘',
-    sub: '격파 시 [모래시계 대절단 ⧖] 해금 + 에너지 코어·RP 대량 지급',
+    sub: '격파 시 [삼각 대절단 △] 해금 + 에너지 코어·RP 대량 지급',
     gimmickDesc: '보호막 22% · 5초마다 참격 스택 2회 흡수 · 제한시간 18초',
     tierIdx: 1, bg: './assets/bg/bg_03_twilight_ruins.png',
     hpMul: 1.05, timeLimit: 18,
     get hp() { return Math.round(targetMaxHp(20) * this.hpMul); },
-    unlockChapter: '고열 레이저 해체실 마스터리', unlockSkill: 'hourglass',
+    unlockChapter: '고열 레이저 해체실 마스터리', unlockSkill: 'tristrike',
     rewardCores: 40, rewardPrestige: 40,
     gimmick: { shieldPct: 0.22, drainEvery: 5.0, drainAmt: 2, edgeMul: 0.65 },
   },
   {
     id: 'trial30', round: 30, prevTrial: 'trial20',
     kr: '섹터 30 격벽 시련 · 가압 금고 코어',
-    sub: '격파 시 [오각성 초신성 ★] 해금 + 에너지 코어·RP 대량 지급',
+    sub: '격파 시 [크로스 초신성 ⋈] 해금 + 에너지 코어·RP 대량 지급',
     gimmickDesc: '자기장 보호막 24% · 이동 약점 · 제한시간 22초',
     tierIdx: 2, bg: './assets/bg/bg_04_abyss_forge.png',
     hpMul: 0.92, timeLimit: 22,
     get hp() { return Math.round(targetMaxHp(30) * this.hpMul); },
-    unlockChapter: '심층 자기장 격납고 마스터리', unlockSkill: 'star',
+    unlockChapter: '심층 자기장 격납고 마스터리', unlockSkill: 'timecross',
     rewardCores: 85, rewardPrestige: 120,
     gimmick: { shieldPct: 0.24, drainEvery: 0, sealDrift: true },
   },

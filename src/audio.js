@@ -18,7 +18,40 @@ export class AudioEngine {
     this.bgmBus = null;
     this.bgmNodes = null;
     this.noiseBuf = null;
+    this.samples = {};
+    this._samplesLoaded = false;
     this.pending = [];
+  }
+
+  preloadSamples() {
+    if (this._samplesLoaded || !this.ctx || typeof fetch !== 'function') return;
+    this._samplesLoaded = true;
+    const names = ['slash_metal', 'shatter_stone', 'skill_impact', 'currency_chime', 'ui_click'];
+    for (const name of names) {
+      fetch(`./assets/sfx/${name}.ogg`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
+        .then((audioBuf) => { if (audioBuf) this.samples[name] = audioBuf; })
+        .catch(() => {});
+    }
+  }
+
+  playSample(name, { gain = 0.55, rate = 1.0 } = {}) {
+    const buf = this.samples && this.samples[name];
+    if (!buf || !this.ctx || !this.sfxBus || this.muted || this.sfxVol <= 0.001) return false;
+    if (this.activeVoices >= this.maxVoices) return true;
+    try {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = Math.max(0.75, Math.min(1.35, rate));
+      const g = this.ctx.createGain();
+      g.gain.value = Math.min(0.9, gain * this.master);
+      src.connect(g).connect(this.sfxBus);
+      this.activeVoices++;
+      src.onended = () => { this.activeVoices = Math.max(0, this.activeVoices - 1); };
+      src.start();
+      return true;
+    } catch (e) { return false; }
   }
 
   unlock() {
@@ -44,6 +77,7 @@ export class AudioEngine {
         this.bgmBus.gain.value = this.muted ? 0 : this.bgmVol * 0.18;
         this.bgmBus.connect(comp);
         this.ensureBgm();
+        this.preloadSamples();
       } catch (e) { return null; }
     }
     if (this.ctx.state === 'suspended') {
@@ -211,13 +245,14 @@ export class AudioEngine {
     const now = performance.now();
     if (now - (this._lastCutCue || 0) < minMs) return;
     this._lastCutCue = now;
-    const pitch = 1 + Math.min(10, combo) * 0.045;
+    const pitch = Math.max(0.85, Math.min(1.15, 0.92 + Math.min(10, combo) * 0.023));
     if (ev.kind === 'edge') {
       // 외곽 스침: 얇고 약한 긁힘음
       this.noise(0.06, { gain: 0.14, hp: 2800, lp: 6500 });
       this.tone(720 * pitch, 0.05, { type: 'sine', gain: 0.12, to: 420 * pitch });
       return;
     }
+    this.playSample('slash_metal', { gain: ev.kind === 'iai' ? 0.65 : 0.45, rate: pitch });
     const iai = ev.kind === 'iai';
     this.noise(iai ? 0.16 : 0.09, { gain: iai ? 0.42 : 0.24, hp: 1600, lp: 9200 });
     this.tone((iai ? 1480 : 940) * pitch, iai ? 0.18 : 0.09, { type: 'sawtooth', gain: iai ? 0.24 : 0.14, to: (iai ? 220 : 320) * pitch });

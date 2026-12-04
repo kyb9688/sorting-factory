@@ -108,8 +108,9 @@ export class MonolithBreaker {
     this.slashStacks = 0;
     this.synergyStacks = 0;      // #20: 참격→패턴 예열 스택 (최대 10)
     this.slashHitCounter = 0;
+    this.hoverSlashCd = 0;
     this.armedSkill = null;
-    this.skillCd = { circle: 0, triangle: 0, hourglass: 0, star: 0 };
+    this.skillCd = { vcut: 0, zslash: 0, tristrike: 0, timecross: 0 };
     this.runeGcd = 0;            // 공통 쿨타임 삭제 (항상 0 유지)
     this.runeGcdLast = 0;
     this.runeCritWindowT = 0;    // 프리즘 축전기: 패턴 후 확정 치명 창
@@ -511,7 +512,7 @@ export class MonolithBreaker {
     this.slashHitCounter = 0;
     this.autoCutterCd = this.stats.autoCutterLv > 0 ? this.effectiveAutoCutterInterval() * 0.5 : 0;
     this.armedSkill = null;
-    this.skillCd = { circle: 0, triangle: 0, hourglass: 0, star: 0 };
+    this.skillCd = { vcut: 0, zslash: 0, tristrike: 0, timecross: 0 };
     this.runeGcd = 0;
     this.runeGcdLast = 0;
     this.runeCritWindowT = 0;
@@ -530,6 +531,10 @@ export class MonolithBreaker {
     this._notifiedTrials = new Set();
     this.nextFirstStrike = false;
     this.usedFirstStrikeOnBoss = false;
+    this.tutorialFreeze = (!this.activeTrial && startSec === 1 && !this.save.slashGuideDone);
+    this.orbitNodes = [];
+    this.guideLine = null;
+    this.guideLineCd = 1.6;
     this.stroke = null;
     this.seals = [];
     this.lastResult = null;
@@ -591,8 +596,9 @@ export class MonolithBreaker {
     this.slashStacks = 3 + Math.max(0, this.stats.startStackBonus || 0);
     this.synergyStacks = 0;
     this.slashHitCounter = 0;
+    this.hoverSlashCd = 0;
     this.armedSkill = null;
-    this.skillCd = { circle: 0, triangle: 0, hourglass: 0, star: 0 };
+    this.skillCd = { vcut: 0, zslash: 0, tristrike: 0, timecross: 0 };
     this.runeGcd = 0;
     this.runeGcdLast = 0;
     this.runeCritWindowT = 0;
@@ -611,6 +617,10 @@ export class MonolithBreaker {
     this._notifiedTrials = new Set();
     this.nextFirstStrike = false;
     this.usedFirstStrikeOnBoss = false;
+    this.tutorialFreeze = false;
+    this.orbitNodes = [];
+    this.guideLine = null;
+    this.guideLineCd = 1.6;
     this.stroke = null;
     this.seals = [];
     this.lastResult = null;
@@ -670,6 +680,20 @@ export class MonolithBreaker {
     this.bossSkillCd = special && special.drainEvery ? special.drainEvery : 5.0;
     this.shieldRegenCd = 5.0;
     this.usedFirstStrikeOnBoss = false;
+    this.orbitNodes = [];
+    if (round % 10 === 0) {
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2;
+        this.orbitNodes.push({
+          angle: ang,
+          dist: 1.18,
+          x: this.cx + Math.cos(ang) * this.shape.rx * 1.18,
+          y: this.cy + Math.sin(ang) * this.shape.ry * 1.18,
+        });
+      }
+    }
+    this.guideLine = null;
+    this.guideLineCd = (round % 5 === 0) ? 1.4 : 99;
     // #14: 기본 약점 노출 확률 0%, 해금(6%+) 후 확률에 따라 노출
     if (this.effectiveWeakChance() > 0 && this.rng() < this.effectiveWeakChance()) this.spawnSeal();
   }
@@ -749,6 +773,12 @@ export class MonolithBreaker {
 
   executeSlash(c, stroke) {
     this.bannerHold = 0; // 첫 참격 시 배너 유예 즉시 해제하고 전투 돌입
+    if (this.tutorialFreeze) {
+      this.tutorialFreeze = false;
+      this.save.slashGuideDone = true;
+      this.saveGame();
+      this.events.push({ type: 'tutorialUnfreeze' });
+    }
     this.slashGateT = BALANCE.slashMinInterval;
     this.lastHitInsidePt = { x: c.mx, y: c.my };
 
@@ -785,6 +815,43 @@ export class MonolithBreaker {
     }
 
     let dmg = this.power * mult * BALANCE.slashContactMul * this.comboMul() * (this.stats.slashDmgMul || 1) * chSlashDmg;
+    if (stroke && stroke.isHover) dmg *= BALANCE.hoverSlashRatio;
+
+    // Phase 4: 5/10배수 보스 일섬 가이드라인 (±22° 정렬 시 3.0x 확정 일섬)
+    if (this.guideLine && this.guideLine.life > 0 && stroke && !stroke.isHover) {
+      const sAng = Math.atan2(stroke.y2 - stroke.y1, stroke.x2 - stroke.x1);
+      let diff = Math.abs(((sAng - this.guideLine.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      if (diff > Math.PI * 0.5) diff = Math.PI - diff;
+      const tol = (BALANCE.guideLineAngleDeg * Math.PI) / 180;
+      if (diff <= tol) {
+        kind = 'iai';
+        dmg *= BALANCE.guideLineMult;
+        forceCrit = true;
+        this.guideLine = null;
+        this.guideLineCd = 2.8;
+        this.events.push({ type: 'guideCut', x: c.mx, y: c.my });
+      }
+    }
+
+    // Phase 4: 10배수 격벽 보스 공전 보호 노드 파괴 시 스킬 충전 +2
+    if (this.orbitNodes && this.orbitNodes.length && stroke) {
+      const sx1 = stroke.x1, sy1 = stroke.y1, sx2 = stroke.x2, sy2 = stroke.y2;
+      const sdx = sx2 - sx1, sdy = sy2 - sy1;
+      const sl2 = Math.max(1, sdx * sdx + sdy * sdy);
+      for (let i = this.orbitNodes.length - 1; i >= 0; i--) {
+        const nd = this.orbitNodes[i];
+        const t = Math.max(0, Math.min(1, ((nd.x - sx1) * sdx + (nd.y - sy1) * sdy) / sl2));
+        const px = sx1 + sdx * t, py = sy1 + sdy * t;
+        if (Math.hypot(nd.x - px, nd.y - py) <= 28) {
+          this.orbitNodes.splice(i, 1);
+          this.synergyStacks = Math.min(BALANCE.synergyMaxStacks, (this.synergyStacks || 0) + 2);
+          this.events.push({ type: 'orbitBreak', x: nd.x, y: nd.y });
+          if (this.target && this.target.shield > 0) {
+            this.target.shield = Math.max(0, this.target.shield - Math.round(this.target.maxShield * 0.18));
+          }
+        }
+      }
+    }
     // 환생 4번 고속 해체 임계치: 기본 절단력 대비 임계 비율 이하 하위 모노리스 즉시 파쇄!
     if (this.target && !this.activeTrial && this.stats.instantBreakRatio > 0 && mult > 0) {
       const threshHp = this.power * this.stats.instantBreakRatio;
@@ -821,8 +888,8 @@ export class MonolithBreaker {
       }
     }
 
-    // P2-8: 첫 판 튜토리얼 — 스택이 1번 패턴(원형 동결장) 조건에 처음 도달하면 안내 이벤트 발송
-    if (this.save.tutorial && !this._tutShown && this.slashStacks >= this.skillStackCost('circle')) {
+    // P2-8: 첫 판 튜토리얼 — 스택이 1번 패턴 조건에 처음 도달하면 안내 이벤트 발송
+    if (this.save.tutorial && !this._tutShown && this.slashStacks >= this.skillStackCost('vcut')) {
       this._tutShown = true;
       this.events.push({ type: 'tutorialRune' });
     }
@@ -987,8 +1054,9 @@ export class MonolithBreaker {
     return true;
   }
 
-  castRuneSkill(skillId, pts = []) {
-    const sk = RUNE_SKILL_BY_ID[skillId];
+  castRuneSkill(rawSkillId, pts = []) {
+    const sk = RUNE_SKILL_BY_ID[rawSkillId];
+    const skillId = sk ? sk.id : rawSkillId;
     if (!sk || !this.target || this.target.broken) return { ok: false };
     const cost = this.skillStackCost(skillId);
     if (this.slashStacks < cost || (this.skillCd[skillId] || 0) > 0) {
@@ -1027,7 +1095,7 @@ export class MonolithBreaker {
     }
     const pwrLv = Math.max(this.patternLevel(skillId), this.patternSpecLevel(skillId, 'power'));
     const spLv = this.patternSpecLevel(skillId, 'special');
-    const patLvMul = 1 + pwrLv * (skillId === 'star' ? 0.30 : 0.25);
+    const patLvMul = 1 + pwrLv * (skillId === 'timecross' ? 0.30 : 0.25);
 
     this.runeCasts++;
     this.hitstop = Math.max(this.hitstop, scarsSnapshot.length > 0 ? 0.095 : 0.085);
@@ -1037,7 +1105,7 @@ export class MonolithBreaker {
       this.saveGame();
     }
 
-    const forceCrit = !!this.stats.runeForceCrit || skillId === 'hourglass' || skillId === 'star';
+    const forceCrit = !!this.stats.runeForceCrit || skillId === 'tristrike' || skillId === 'timecross';
     const baseDmg = this.power * sk.dmgMul * this.stats.runeMul * patLvMul * synMul * scarMul;
     let totalDealt = 0;
 
@@ -1049,8 +1117,8 @@ export class MonolithBreaker {
       this.events.push({ type: 'scarResonance', scars: scarsSnapshot, mul: scarMul, x: this.cx, y: this.cy });
     }
 
-    if (skillId === 'circle') {
-      // 패턴 1 (○): 420% 광역 절단 + 동결 (특화 강화 시 +0.35초/lv)
+    if (skillId === 'vcut') {
+      // 패턴 1 (V): 420% 광역 절단 + 동결 (특화 강화 시 +0.35초/lv)
       this.freezeT = Math.max(this.freezeT, 1.5 + spLv * 0.35);
       totalDealt = this.applyDamage(baseDmg, {
         source: 'rune', skillId, heavy: true, forceCrit, shieldMul: 1.5,
@@ -1058,8 +1126,8 @@ export class MonolithBreaker {
         x1: this.cx - this.shape.rx * 1.7, y1: this.cy + this.shape.ry * 0.25,
         x2: this.cx + this.shape.rx * 1.7, y2: this.cy - this.shape.ry * 0.25,
       });
-    } else if (skillId === 'triangle') {
-      // 패턴 2 (△): 고속 삼각 위상 연쇄 (특화 강화 시 +1타 & 보호막 배율 +0.5x/lv)
+    } else if (skillId === 'zslash') {
+      // 패턴 2 (Z): 고속 지그재그 연쇄 (특화 강화 시 +1타 & 보호막 배율 +0.5x/lv)
       const hits = (sk.hits || 3) + spLv;
       const triAngles = [-0.55, 0.55, 0.0];
       for (let i = 0; i < hits; i++) {
@@ -1075,8 +1143,8 @@ export class MonolithBreaker {
           x2: ox + Math.cos(a) * rad, y2: oy + Math.sin(a) * rad,
         });
       }
-    } else if (skillId === 'hourglass') {
-      // 패턴 3 (⧖): 확정 치명 교차 대절단 + 보호막 즉시 붕괴 + 약점 탐지 (특화 시 +1개 & 피해 +15%/lv)
+    } else if (skillId === 'tristrike') {
+      // 패턴 3 (△): 확정 치명 대절단 + 보호막 즉시 붕괴 + 약점 탐지 (특화 시 +1개 & 피해 +15%/lv)
       if (this.target.shield > 0) {
         this.target.shield = 0;
         this.events.push({ type: 'shieldBreak', x: this.cx, y: this.cy });
@@ -1090,8 +1158,8 @@ export class MonolithBreaker {
       if (this.target && !this.target.broken) {
         for (let i = 0; i < 2 + spLv; i++) this.spawnSeal(true);
       }
-    } else if (skillId === 'star') {
-      // 패턴 4 (★ 최종 필살기): 초신성 붕괴 + 동결 + 약점 3개 + 처치 보상 (특화 시 보상 +25%/lv & 동결 +0.35초/lv)
+    } else if (skillId === 'timecross') {
+      // 패턴 4 (⋈ 최종 필살기): 초신성 붕괴 + 동결 + 약점 3개 + 처치 보상 (특화 시 보상 +25%/lv & 동결 +0.35초/lv)
       this.freezeT = Math.max(this.freezeT, 2.0 + spLv * 0.35);
       totalDealt = this.applyDamage(baseDmg, {
         source: 'rune', skillId, heavy: true, forceCrit: true, shieldMul: 2.0,
@@ -1196,6 +1264,10 @@ export class MonolithBreaker {
       if (!t.hitOnce && !opts.overkill) {
         t.hitOnce = true;
         if (this.stats.firstHitBonus > 0) dmg *= 1 + this.stats.firstHitBonus;
+      }
+
+      if (!opts.overkill && this.orbitNodes && this.orbitNodes.length > 0) {
+        dmg *= (1 - BALANCE.orbitNodeDmgResist);
       }
 
       // 공허의 왕관: 남은 시간 2.0초 이하일 때 절단력·치명타 급증
@@ -1519,6 +1591,23 @@ export class MonolithBreaker {
       this.executeSlash(ps.c, ps.stroke);
     }
 
+    // 호버 오토슬래시 (손목 피로 완화 · 보스 타원 내부 커서 유지 시 0.18초마다 80% 위력 자동 참격)
+    this.hoverSlashCd = Math.max(0, (this.hoverSlashCd || 0) - dt);
+    if (
+      this.mode === 'run' && this.hoverAttack && !this.gestureActive && !this.armedSkill
+      && this.isTargetHittable() && this.hoverSlashCd <= 0 && this.slashGateT <= 0
+      && this.pointInShape(this.pointer.x, this.pointer.y)
+    ) {
+      this.hoverSlashCd = BALANCE.hoverSlashInterval;
+      const ang = ((this.slashHitCounter || 0) * 0.85) % Math.PI - Math.PI * 0.5;
+      const rad = Math.max(this.shape.rx, this.shape.ry) * 1.15;
+      const px = this.pointer.x, py = this.pointer.y;
+      const c = this.chord(px - Math.cos(ang) * rad, py - Math.sin(ang) * rad, px + Math.cos(ang) * rad, py + Math.sin(ang) * rad);
+      if (c.hit) {
+        this.executeSlash(c, { x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2, isHover: true });
+      }
+    }
+
     const ch = this.currentChapter();
     const drainMul = this.activeTrial && this.activeTrial.gimmick.timeDrain
       ? this.activeTrial.gimmick.timeDrain
@@ -1543,8 +1632,8 @@ export class MonolithBreaker {
     }
 
     this.runTime += dt;
-    // 2회 이상 연속 처치(overkillTimerFreeze) 중에는 현재 잔여 시간 그대로 일시 정지 (절대 원점으로 초기화되지 않음!)
-    if (this.overkillTimerFreeze) {
+    // 2회 이상 연속 처치(overkillTimerFreeze) 또는 1R 첫 절단 전(tutorialFreeze)에는 시간 정지
+    if (this.tutorialFreeze || this.overkillTimerFreeze) {
       // 현재 timeLeft 그대로 유지 (Freeze)
     } else if (this.bannerHold > 0) {
       this.bannerHold = Math.max(0, this.bannerHold - dt);
@@ -1601,6 +1690,30 @@ export class MonolithBreaker {
 
       // #9 Part 3.2: 자동 집속 열선 레이저 (3D beamGroup 연동)
       this.updateThermalBeam(dt);
+
+      // Phase 4: 10배수 공전 보호 노드 회전 & 5/10배수 일섬 가이드라인
+      if (this.orbitNodes && this.orbitNodes.length && this.freezeT <= 0) {
+        for (const nd of this.orbitNodes) {
+          nd.angle += dt * 1.45;
+          nd.x = this.cx + Math.cos(nd.angle) * this.shape.rx * nd.dist;
+          nd.y = this.cy + Math.sin(nd.angle) * this.shape.ry * nd.dist;
+        }
+      }
+      if (this.round % 5 === 0 && !this.tutorialFreeze && this.freezeT <= 0) {
+        if (this.guideLine) {
+          this.guideLine.life -= dt;
+          if (this.guideLine.life <= 0) {
+            this.guideLine = null;
+            this.guideLineCd = 2.6;
+          }
+        } else {
+          this.guideLineCd -= dt;
+          if (this.guideLineCd <= 0) {
+            const ang = (this.rng() - 0.5) * Math.PI * 0.85;
+            this.guideLine = { angle: ang, life: BALANCE.guideLineDuration, maxLife: BALANCE.guideLineDuration };
+          }
+        }
+      }
 
       if (this.freezeT <= 0 && this.target.special && this.target.special.drainEvery > 0) {
         this.bossSkillCd -= dt;

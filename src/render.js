@@ -422,23 +422,23 @@ export class Renderer {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.info.autoReset = false;
 
-    // 씬 · 카메라 (딥 네이비 보이드 #070c16)
+    // 씬 · 카메라 (화이트 클린룸 스튜디오 #eef1f5)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#070c16');
-    this.scene.fog = new THREE.FogExp2('#070c16', 0.044);
+    this.scene.background = new THREE.Color('#eef1f5');
+    this.scene.fog = new THREE.FogExp2('#eef1f5', 0.018);
 
     this.fov = 38;
     this.baseCamZ = 10.0;
     this.camera = new THREE.PerspectiveCamera(this.fov, 16 / 9, 0.1, 80);
     this.camera.position.set(0, 0, this.baseCamZ);
 
-    // PMREM 스튜디오 환경맵 (황동·티타늄·흑요석 PBR 반사의 핵심!)
+    // PMREM 스튜디오 환경맵 (황동·티타늄·흑요석 PBR 반사)
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const roomEnv = new RoomEnvironment();
     this.envRT = pmrem.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.6;
+    this.scene.environmentIntensity = 0.78;
     roomEnv.dispose();
     pmrem.dispose();
 
@@ -489,12 +489,12 @@ export class Renderer {
   }
 
   buildLights() {
-    // 은은한 스튜디오 반구광
-    this.hemiLight = new THREE.HemisphereLight('#7a94b8', '#0a0c12', 0.48);
+    // 화이트 클린룸 스튜디오 반구광
+    this.hemiLight = new THREE.HemisphereLight('#ffffff', '#cfd6e2', 0.95);
     this.scene.add(this.hemiLight);
 
     // 위에서 내리쬐는 메인 스포트라이트 (그림자 투사)
-    this.spotLight = new THREE.SpotLight('#e8f2ff', 36, 24, Math.PI * 0.24, 0.65, 1.5);
+    this.spotLight = new THREE.SpotLight('#ffffff', 42, 24, Math.PI * 0.24, 0.65, 1.5);
     this.spotLight.position.set(0, 6.2, 2.2);
     this.spotLight.castShadow = true;
     this.spotLight.shadow.mapSize.set(1024, 1024);
@@ -503,8 +503,8 @@ export class Renderer {
     this.scene.add(this.spotLight);
     this.scene.add(this.spotLight.target);
 
-    // 전면 좌상단 키 라이트 (다면체 입체감)
-    this.keyLight = new THREE.DirectionalLight('#fff2df', 1.12);
+    // 전면 좌상단 키 라이트 (옵시디언 다면체 엣지 대비)
+    this.keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
     this.keyLight.position.set(-4.2, 4.6, 5.5);
     this.scene.add(this.keyLight);
 
@@ -650,11 +650,11 @@ export class Renderer {
     this.scene.add(this.envRoot);
     this.envGroups = {};
 
-    // 5) 5챕터 2D 배경 풀스크린 평면 + 리팩토링 딤 레이어(rgba(5,9,15,0.52))
+    // 5) 화이트 클린룸 스튜디오 배경 평면 (#eef1f5) — 다크 배경 비활성화
     const bgGeo = new THREE.PlaneGeometry(1, 1);
-    this.bgMatA = new THREE.MeshBasicMaterial({ color: 0xb2bac6, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
-    this.bgMatB = new THREE.MeshBasicMaterial({ color: 0xb2bac6, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
-    this.bgDimMat = new THREE.MeshBasicMaterial({ color: 0x05090f, transparent: true, opacity: 0.52, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgMatA = new THREE.MeshBasicMaterial({ color: 0xeef1f5, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgMatB = new THREE.MeshBasicMaterial({ color: 0xeef1f5, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgDimMat = new THREE.MeshBasicMaterial({ color: 0xeef1f5, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
     this.bgPlaneA = new THREE.Mesh(bgGeo, this.bgMatA);
     this.bgPlaneB = new THREE.Mesh(bgGeo, this.bgMatB);
     this.bgDimPlane = new THREE.Mesh(bgGeo, this.bgDimMat);
@@ -664,12 +664,14 @@ export class Renderer {
     this.bgPlaneA.renderOrder = -100;
     this.bgPlaneB.renderOrder = -99;
     this.bgDimPlane.renderOrder = -98;
+    this.bgPlaneA.visible = false;
     this.bgPlaneB.visible = false;
+    this.bgDimPlane.visible = false;
     this.scene.add(this.bgPlaneA, this.bgPlaneB, this.bgDimPlane);
 
-    // 6) 3D 보스 보호막 오라 (10R 특수 보스 / 4챕터 용광로 화염막)
+    // 6) 3D 보스 보호막 오라 (10R 특수 보스)
     this.shieldMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#4fd8ff'),
+      color: new THREE.Color('#ff5500'),
       wireframe: true,
       transparent: true,
       opacity: 0.35,
@@ -1205,7 +1207,8 @@ export class Renderer {
           const nm = m.clone();
           nm.side = THREE.DoubleSide; // 2분할 ClippingPlane 절단 시 내부 비어 보임 방지
           if (nm.isMeshStandardMaterial) {
-            nm.envMapIntensity = 1.15;
+            nm.envMapIntensity = 1.25;
+            if (nm.color) nm.color.multiplyScalar(0.62); // 옵시디언 흑체 명도 대비 확보
             if (!nm.emissive) nm.emissive = new THREE.Color(0x000000);
             nm._baseEmissive = nm.emissive.clone();
             nm._baseEmissiveIntensity = nm.emissiveIntensity || 0;
@@ -1235,7 +1238,7 @@ float crackPattern(vec3 p){
 float frontMask = smoothstep(0.0, 0.25, max(dot(normalize(vViewNrm), vec3(0.0, 0.0, 1.0)), 0.0));
 if (uCrack > 0.001) {
   float cr = crackPattern(vLocalPos);
-  totalEmissiveRadiance += vec3(0.15, 0.85, 1.0) * cr * (1.8 * uCrack);
+  totalEmissiveRadiance += vec3(1.0, 0.33, 0.0) * cr * (2.1 * uCrack);
 }
 if (uScarCount > 0 && frontMask > 0.01) {
   float wob = sin(vLocalPos.x * 16.0 + vLocalPos.y * 13.0) * 0.006;
@@ -1247,8 +1250,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
     float aa = max(0.0028, fwidth(band) * 1.2);
     float line = 1.0 - smoothstep(0.0045, 0.0045 + aa, band);
     float hot = clamp((sc.w - 0.45) / 0.65, 0.0, 1.0);
-    vec3 col = mix(vec3(0.16, 0.86, 1.0), vec3(1.0, 0.98, 0.92), hot);
-    totalEmissiveRadiance += col * line * frontMask * (0.7 + sc.w * 0.7 + uCrack * 0.25);
+    vec3 col = mix(vec3(1.0, 0.36, 0.0), vec3(1.0, 0.94, 0.84), hot);
+    totalEmissiveRadiance += col * line * frontMask * (0.8 + sc.w * 0.8 + uCrack * 0.25);
   }
 }`);
             };
@@ -1393,33 +1396,29 @@ if (uScarCount > 0 && frontMask > 0.01) {
     for (const [k, grp] of Object.entries(this.envGroups)) {
       grp.visible = k === kind;
     }
-    const accent = new THREE.Color(kind === 'rock' || kind === 'monolith' ? '#22f3ff' : (tier.accent || '#22f3ff'));
-    const accent2 = new THREE.Color(kind === 'rock' ? '#ffd166' : (tier.accent2 || '#22f3ff'));
+    const accent = new THREE.Color('#ff5500');
+    const accent2 = new THREE.Color('#ff7a00');
     this.rimLight.color.copy(accent);
     this.underLight.color.copy(accent2);
     this.floorGlowMat.color.copy(accent);
     this.dustMat.uniforms.uColor.value.copy(accent);
-    this.starsMat.uniforms.uColor.value.copy(new THREE.Color('#9eefff'));
-    this.starsMat.uniforms.uOpacity.value = kind === 'monolith' ? 0.72 : 0.44;
+    this.starsMat.uniforms.uColor.value.copy(new THREE.Color('#b8c3d4'));
+    this.starsMat.uniforms.uOpacity.value = 0.14;
     if (this.gridMat) {
-      this.gridMat.uniforms.uColor.value.set(kind === 'crystal' ? '#ff9d5c' : kind === 'vault' ? '#ffd166' : '#22f3ff');
+      this.gridMat.uniforms.uColor.value.set('#c4ccd9');
     }
 
-    // 전 티어 딥 네이비 보이드 통일 팔레트(#070c16 ~ #0b1426)
+    // 화이트 클린룸 스튜디오 통일 팔레트 (#eef1f5)
     const bgHex = {
-      rock: '#070c16',
-      vault: '#090e18',
-      sphere: '#060e1c',
-      crystal: '#0b0c18',
-      monolith: '#070c18',
-    }[kind] || '#070c16';
+      rock: '#eef1f5',
+      vault: '#eceff4',
+      sphere: '#edf1f6',
+      crystal: '#eff0f4',
+      monolith: '#eef1f5',
+    }[kind] || '#eef1f5';
     this.scene.background.set(bgHex);
     this.scene.fog.color.set(bgHex);
-    this.coneMat.uniforms.uColor.value.copy(
-      kind === 'vault' ? new THREE.Color('#ffe0a8')
-        : kind === 'crystal' ? new THREE.Color('#ffba90')
-          : new THREE.Color('#6fefff'),
-    );
+    this.coneMat.uniforms.uColor.value.copy(new THREE.Color('#ffffff'));
   }
 
   // 체력 단계에 따른 3D 깊이감 분화구 생성 + 2티어 증기 금고 장갑판 물리 탈락
@@ -1818,8 +1817,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
     slot.len = len;
     slot.thick = opts.thick || 0.5;
     slot.coreMat.color.set(opts.coreColor || '#ffffff');
-    slot.bodyMat.color.set(opts.bodyColor || '#22f3ff');
-    slot.edgeMat.color.set(opts.edgeColor || '#ff8a3d');
+    slot.bodyMat.color.set(opts.bodyColor || '#ff5500');
+    slot.edgeMat.color.set(opts.edgeColor || '#ff7a00');
     slot.grp.position.set((p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5, 1.08);
     slot.grp.rotation.set(0, 0, ang);
     slot.grp.scale.set(len, slot.thick, 1);
@@ -1950,7 +1949,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this.popups.push({
         x: this.cx, y: this.cy - this.baseR * 0.82,
         vx: 0, vy: -140, g: 240, life: 0.95, max: 0.95,
-        text: `예열 ×${ev.synergyMul.toFixed(2)} 증폭!`, core: true, scale: 1.08,
+        text: `스킬 충전 ×${ev.synergyMul.toFixed(2)} 증폭!`, core: true, scale: 1.08,
       });
     }
 
@@ -1966,17 +1965,22 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.spawnImpactFlash3D(this.cx, this.cy, 1.55);
     this.spawnSparksBurst3D(this.cx, this.cy, 1.5);
     this.spawnSparksBurst3D(this.cx, this.cy, 1.2, sk.color);
-    if (id === 'triangle') {
-      this.spawnBeam3D(this.cx, this.cy - r * 0.9, this.cx + r * 0.9, this.cy + r * 0.75, { thick: 1.55, life: 0.14, bodyColor: sk.color });
-      this.spawnBeam3D(this.cx + r * 0.9, this.cy + r * 0.75, this.cx - r * 0.9, this.cy + r * 0.75, { thick: 1.55, life: 0.14, bodyColor: '#ffad66' });
-      this.spawnBeam3D(this.cx - r * 0.9, this.cy + r * 0.75, this.cx, this.cy - r * 0.9, { thick: 1.55, life: 0.14, bodyColor: sk.color });
+    if (id === 'vcut' || id === 'circle') {
+      this.spawnBeam3D(this.cx - r * 0.85, this.cy - r * 0.8, this.cx, this.cy + r * 0.85, { thick: 1.65, life: 0.14, bodyColor: sk.color });
+      this.spawnBeam3D(this.cx, this.cy + r * 0.85, this.cx + r * 0.85, this.cy - r * 0.8, { thick: 1.65, life: 0.14, bodyColor: '#ff8a3d' });
+    } else if (id === 'zslash' || id === 'triangle') {
+      this.spawnBeam3D(this.cx - r * 0.85, this.cy - r * 0.78, this.cx + r * 0.85, this.cy - r * 0.78, { thick: 1.55, life: 0.14, bodyColor: sk.color });
+      this.spawnBeam3D(this.cx + r * 0.85, this.cy - r * 0.78, this.cx - r * 0.85, this.cy + r * 0.78, { thick: 1.65, life: 0.14, bodyColor: '#ff5500' });
+      this.spawnBeam3D(this.cx - r * 0.85, this.cy + r * 0.78, this.cx + r * 0.85, this.cy + r * 0.78, { thick: 1.55, life: 0.14, bodyColor: sk.color });
       for (let k = 0; k < 3; k++) this.addChain(game);
-    } else if (id === 'hourglass') {
-      this.spawnBeam3D(this.cx - r, this.cy - r * 0.85, this.cx + r, this.cy + r * 0.85, { thick: 1.7, life: 0.14, bodyColor: sk.color });
-      this.spawnBeam3D(this.cx + r, this.cy - r * 0.85, this.cx - r, this.cy + r * 0.85, { thick: 1.5, life: 0.14, bodyColor: '#ffd166' });
-    } else if (id === 'star') {
-      this.spawnBeam3D(this.cx - r * 1.1, this.cy + r * 0.35, this.cx + r * 1.1, this.cy - r * 0.35, { thick: 1.85, life: 0.14, bodyColor: '#ffe194', edgeColor: '#ff6b00' });
-      this.spawnRing3D(this.cx, this.cy, 0.35, 3.8, 0.42, '#ffb020', 0.085);
+    } else if (id === 'tristrike' || id === 'hourglass') {
+      this.spawnBeam3D(this.cx, this.cy - r * 0.9, this.cx + r * 0.9, this.cy + r * 0.75, { thick: 1.65, life: 0.14, bodyColor: sk.color });
+      this.spawnBeam3D(this.cx + r * 0.9, this.cy + r * 0.75, this.cx - r * 0.9, this.cy + r * 0.75, { thick: 1.65, life: 0.14, bodyColor: '#ff5500' });
+      this.spawnBeam3D(this.cx - r * 0.9, this.cy + r * 0.75, this.cx, this.cy - r * 0.9, { thick: 1.65, life: 0.14, bodyColor: sk.color });
+    } else if (id === 'timecross' || id === 'star') {
+      this.spawnBeam3D(this.cx - r, this.cy - r * 0.85, this.cx + r, this.cy + r * 0.85, { thick: 1.8, life: 0.14, bodyColor: sk.color });
+      this.spawnBeam3D(this.cx + r, this.cy - r * 0.85, this.cx - r, this.cy + r * 0.85, { thick: 1.8, life: 0.14, bodyColor: '#ff5500' });
+      this.spawnRing3D(this.cx, this.cy, 0.35, 3.8, 0.42, '#ff7a00', 0.085);
     }
   }
 
@@ -2483,8 +2487,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
       life,
       maxLife: life,
       hot: 1.0,
-      bodyCol: new THREE.Color(isCyan ? '#4fd8ff' : '#ff9442'),
-      hotCol: new THREE.Color('#fff4d6'),
+      bodyCol: new THREE.Color(isCyan ? '#ff5500' : '#11161d'),
+      hotCol: new THREE.Color('#ff8a3d'),
     });
   }
 
@@ -3310,45 +3314,11 @@ if (uScarCount > 0 && frontMask > 0.01) {
   }
 
   syncChapterBg(ch, dt) {
-    if (!this.bgPlaneA || !ch || !ch.bg) return;
-    if (this.bgCurUrl !== ch.bg) {
-      if (this.bgCurUrl) {
-        this.bgPrevUrl = this.bgCurUrl;
-        this.bgMatA.map = this.getBgTexture(this.bgPrevUrl);
-        this.bgMatA.needsUpdate = true;
-        this.bgMatB.map = this.getBgTexture(ch.bg);
-        this.bgMatB.needsUpdate = true;
-        this.bgPlaneB.visible = true;
-        this.bgFade = 0;
-      } else {
-        this.bgMatA.map = this.getBgTexture(ch.bg);
-        this.bgMatA.needsUpdate = true;
-        this.bgPlaneB.visible = false;
-        this.bgFade = 1;
-      }
-      this.bgCurUrl = ch.bg;
-    }
-    if (this.bgFade < 1) {
-      this.bgFade = Math.min(1, this.bgFade + dt * 1.4);
-      this.bgMatB.opacity = this.bgFade;
-      if (this.bgFade >= 1) {
-        this.bgMatA.map = this.bgMatB.map;
-        this.bgMatA.needsUpdate = true;
-        this.bgMatB.opacity = 0;
-        this.bgPlaneB.visible = false;
-      }
-    }
-    // z=-24 에서 화면을 cover 비율로 빈틈없이 채움 (16:9 1672x941 원본 유지)
-    const dist = this.baseCamZ - (-24);
-    const visH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.fov * 0.5));
-    const visW = visH * (this.w / Math.max(1, this.h));
-    const imgAspect = 1672 / 941;
-    let pw = visW, ph = visH;
-    if (visW / visH > imgAspect) ph = visW / imgAspect;
-    else pw = visH * imgAspect;
-    this.bgPlaneA.scale.set(pw * 1.04, ph * 1.04, 1);
-    this.bgPlaneB.scale.set(pw * 1.04, ph * 1.04, 1);
-    if (this.bgDimPlane) this.bgDimPlane.scale.set(pw * 1.04, ph * 1.04, 1);
+    // 화이트 클린룸 스튜디오(#eef1f5) 유지를 위해 다크 2D 배경 평면 비활성화
+    if (this.bgPlaneA) this.bgPlaneA.visible = false;
+    if (this.bgPlaneB) this.bgPlaneB.visible = false;
+    if (this.bgDimPlane) this.bgDimPlane.visible = false;
+    return;
   }
 
   // ─────────────────────────────────────────────── 선명한 2D 오버레이 (라이브 타이틀 스캔 · 문양 드래그 · 논블로킹 튜토리얼 · 피해 숫자 · 조준선)
@@ -3461,18 +3431,17 @@ if (uScarCount > 0 && frontMask > 0.01) {
       c.shadowColor = fx.color || '#00e5ff';
       c.shadowBlur = 24;
       c.lineWidth = 4 + a * 4;
-      if (fx.skillId === 'circle') {
-        c.beginPath();
-        c.arc(this.cx, this.cy, R * 0.85, 0, TAU);
+      if (fx.skillId === 'vcut' || fx.skillId === 'circle') {
+        this.traceVcut(c, this.cx, this.cy, R * 0.88);
         c.stroke();
-      } else if (fx.skillId === 'triangle') {
+      } else if (fx.skillId === 'zslash' || fx.skillId === 'triangle') {
+        this.traceZslash(c, this.cx, this.cy, R * 0.88);
+        c.stroke();
+      } else if (fx.skillId === 'tristrike' || fx.skillId === 'hourglass') {
         this.traceTriangle(c, this.cx, this.cy, R * 0.92);
         c.stroke();
-      } else if (fx.skillId === 'hourglass') {
+      } else if (fx.skillId === 'timecross' || fx.skillId === 'star') {
         this.traceHourglass(c, this.cx, this.cy, R * 0.86);
-        c.stroke();
-      } else if (fx.skillId === 'star') {
-        this.traceStar(c, this.cx, this.cy, R);
         c.stroke();
       }
       c.restore();
@@ -3495,18 +3464,18 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const alpha = (stage === 3 ? 0.56 : stage === 2 ? 0.36 : 0.20) * pulse;
 
     c.save();
-    c.globalCompositeOperation = 'lighter';
+    c.globalCompositeOperation = 'source-over';
     const g = c.createRadialGradient(ox, oy, 0, ox, oy, radius);
-    g.addColorStop(0, `rgba(255, 248, 224, ${alpha})`);
-    g.addColorStop(0.45, `rgba(79, 216, 255, ${alpha * 0.75})`);
-    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.addColorStop(0, `rgba(255, 240, 214, ${alpha})`);
+    g.addColorStop(0.45, `rgba(255, 85, 0, ${alpha * 0.78})`);
+    g.addColorStop(1, 'rgba(255, 85, 0, 0)');
     c.fillStyle = g;
     c.beginPath();
     c.arc(ox, oy, radius, 0, TAU);
     c.fill();
 
     const rays = stage === 3 ? 7 : stage === 2 ? 5 : 3;
-    c.strokeStyle = `rgba(180, 248, 255, ${alpha * 0.85})`;
+    c.strokeStyle = `rgba(255, 122, 0, ${alpha * 0.9})`;
     c.lineWidth = stage === 3 ? 2.2 : 1.5;
     for (let i = 0; i < rays; i++) {
       const a = (i / rays) * TAU + (t.seed % 7) * 0.4;
@@ -3540,7 +3509,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const tr = game.trail;
     if (!tr || tr.length < 2) return;
     c.save();
-    c.globalCompositeOperation = 'lighter';
+    c.globalCompositeOperation = 'source-over';
     c.lineCap = 'round';
     c.lineJoin = 'round';
     for (let i = 1; i < tr.length; i++) {
@@ -3548,16 +3517,16 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const frac = i / (tr.length - 1);
       const alpha = clamp(b.life / (b.maxLife || 0.12), 0, 1) * frac;
       if (alpha <= 0.01) continue;
-      const w = 0.2 + 1.2 * frac;
-      c.strokeStyle = `rgba(34, 243, 255, ${alpha * 0.72})`;
-      c.lineWidth = w * 2.4;
+      const w = 0.6 + 1.5 * frac;
+      c.strokeStyle = `rgba(255, 85, 0, ${alpha * 0.68})`;
+      c.lineWidth = w * 2.2;
       c.beginPath();
       c.moveTo(a.x, a.y);
       c.lineTo(b.x, b.y);
       c.stroke();
 
-      c.strokeStyle = `rgba(234, 255, 255, ${alpha})`;
-      c.lineWidth = w;
+      c.strokeStyle = `rgba(17, 22, 29, ${alpha * 0.88})`;
+      c.lineWidth = w * 0.85;
       c.beginPath();
       c.moveTo(a.x, a.y);
       c.lineTo(b.x, b.y);
@@ -3580,20 +3549,36 @@ if (uScarCount > 0 && frontMask > 0.01) {
     c.beginPath();
     c.ellipse(ox, oy, Math.max(12, rx), Math.max(12, ry), 0, 0, TAU);
     c.clip();
-    c.globalCompositeOperation = 'lighter';
+    c.globalCompositeOperation = 'source-over';
     for (const sb of this.scarBursts) {
       if (sb.delay > 0) continue;
       const a = clamp(sb.life / sb.maxLife, 0, 1);
       c.beginPath();
       c.moveTo(ox + sb.dx1, oy + sb.dy1);
       c.lineTo(ox + sb.dx2, oy + sb.dy2);
-      c.strokeStyle = `rgba(140, 246, 255, ${0.55 * a})`;
-      c.lineWidth = 2.0 * a;
-      c.shadowColor = '#00e5ff';
+      c.strokeStyle = `rgba(255, 85, 0, ${0.72 * a})`;
+      c.lineWidth = 2.1 * a;
+      c.shadowColor = '#ff5500';
       c.shadowBlur = 6;
       c.stroke();
     }
     c.restore();
+  }
+
+  traceVcut(c, cx, cy, R) {
+    c.beginPath();
+    c.moveTo(cx - R * 0.82, cy - R * 0.72);
+    c.lineTo(cx, cy + R * 0.78);
+    c.lineTo(cx + R * 0.82, cy - R * 0.72);
+  }
+
+  traceZslash(c, cx, cy, R) {
+    const hw = R * 0.80, hh = R * 0.72;
+    c.beginPath();
+    c.moveTo(cx - hw, cy - hh);
+    c.lineTo(cx + hw, cy - hh);
+    c.lineTo(cx - hw, cy + hh);
+    c.lineTo(cx + hw, cy + hh);
   }
 
   traceTriangle(c, cx, cy, R) {
@@ -3631,29 +3616,26 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const sk = RUNE_SKILL_BY_ID[armed];
       const R = this.baseR * 0.95;
       c.save();
-      c.strokeStyle = 'rgba(0, 229, 255, 0.58)';
+      c.strokeStyle = 'rgba(255, 85, 0, 0.72)';
       c.setLineDash([10, 8]);
       c.lineWidth = 3;
-      if (armed === 'circle') {
-        c.beginPath();
-        c.arc(this.cx, this.cy, R * 0.86, 0, TAU);
+      if (armed === 'vcut' || armed === 'circle') {
+        this.traceVcut(c, this.cx, this.cy, R * 0.86);
         c.stroke();
-      } else if (armed === 'triangle') {
+      } else if (armed === 'zslash' || armed === 'triangle') {
+        this.traceZslash(c, this.cx, this.cy, R * 0.86);
+        c.stroke();
+      } else if (armed === 'tristrike' || armed === 'hourglass') {
         this.traceTriangle(c, this.cx, this.cy, R * 0.9);
         c.stroke();
-      } else if (armed === 'hourglass') {
+      } else if (armed === 'timecross' || armed === 'star') {
         this.traceHourglass(c, this.cx, this.cy, R * 0.84);
-        c.stroke();
-      } else if (armed === 'star') {
-        this.traceStar(c, this.cx, this.cy, R);
         c.stroke();
       }
       c.setLineDash([]);
       c.font = '700 18px "IBM Plex Sans KR", sans-serif';
-      c.fillStyle = '#8ef5ff';
+      c.fillStyle = '#ff5500';
       c.textAlign = 'center';
-      c.shadowColor = 'rgba(0,0,0,0.95)';
-      c.shadowBlur = 10;
       c.fillText(`${sk ? sk.kr : ''} 대기 중 — 한 붓으로 ${sk ? sk.shapeKr : '패턴을 그리세요'} (우클릭 취소)`, this.cx, this.cy - R - 24);
       c.restore();
     }
@@ -3696,8 +3678,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (game.mode !== 'run') return;
     const R = this.baseR;
 
-    // 1) #8 Part D: 진짜 첫 1타 성공 전까지만 표시하고, 첫 타격 즉시 영구 숨김
-    const showGuide = !!(game.save && !game.save.slashGuideDone && game.round === 1 && game.hits === 0 && game.mode === 'run');
+    // 1) #8 Part D + Phase 4: 첫 1타 성공 전까지 시간 정지 + #ff5500 절단 가이드
+    const showGuide = !!(game.tutorialFreeze || (game.save && !game.save.slashGuideDone && game.round === 1 && game.hits === 0 && game.mode === 'run'));
     if (showGuide) {
       const a = 1;
       const p = (this.t % 2.2) / 2.2;
@@ -3707,13 +3689,13 @@ if (uScarCount > 0 && frontMask > 0.01) {
       c.save();
       c.globalAlpha = a;
       c.setLineDash([9, 10]);
-      c.strokeStyle = 'rgba(0, 229, 255, 0.56)';
-      c.lineWidth = 2.4;
+      c.strokeStyle = 'rgba(255, 85, 0, 0.85)';
+      c.lineWidth = 3.0;
       c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
       c.setLineDash([]);
 
       // 화살표 촉
-      c.fillStyle = 'rgba(0, 229, 255, 0.82)';
+      c.fillStyle = '#ff5500';
       c.beginPath();
       c.moveTo(x2, y2);
       c.lineTo(x2 - Math.cos(ang - 0.45) * 14, y2 - Math.sin(ang - 0.45) * 14);
@@ -3725,33 +3707,81 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const hx = lerp(x1, x2, p), hy = lerp(y1, y2, p);
       const gr = c.createRadialGradient(hx, hy, 0, hx, hy, 26);
       gr.addColorStop(0, 'rgba(255,255,255,0.95)');
-      gr.addColorStop(0.45, 'rgba(0,229,255,0.45)');
-      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      gr.addColorStop(0.45, 'rgba(255,85,0,0.55)');
+      gr.addColorStop(1, 'rgba(255,85,0,0)');
       c.fillStyle = gr;
       c.beginPath(); c.arc(hx, hy, 26, 0, TAU); c.fill();
 
-      const capTxt = '마우스로 가로질러 베기';
-      c.font = '800 17px "IBM Plex Sans KR", sans-serif';
+      const capTxt = '모노리스를 가로질러 1회 그어 절단하세요 · 첫 절단 전까지 시간 정지';
+      c.font = '800 15px "IBM Plex Sans KR", sans-serif';
       const tw = c.measureText(capTxt).width + 28;
       const capY = this.cy + R * 1.15;
-      c.fillStyle = 'rgba(11, 14, 20, 0.84)';
-      c.strokeStyle = 'rgba(0, 229, 255, 0.60)';
-      c.lineWidth = 1.4;
+      c.fillStyle = 'rgba(17, 22, 29, 0.90)';
+      c.strokeStyle = 'rgba(255, 85, 0, 0.85)';
+      c.lineWidth = 1.6;
       c.fillRect(this.cx - tw / 2, capY - 21, tw, 30);
       c.strokeRect(this.cx - tw / 2, capY - 21, tw, 30);
-      c.fillStyle = '#e8f6ff';
+      c.fillStyle = '#ffffff';
       c.textAlign = 'center';
       c.fillText(capTxt, this.cx, capY);
       c.restore();
       return;
     }
 
-    // 3) 첫 패턴 해금/스택 충전 시 1회만 모노리스 위 반투명 ○ 패턴 가이드 표시 (#7 B-3: 1초 후 소멸)
+    // 2) 10배수 격벽 보스 공전 보호 노드 & 5/10배수 일섬 가이드라인
+    if (game.orbitNodes && game.orbitNodes.length) {
+      c.save();
+      for (const nd of game.orbitNodes) {
+        c.strokeStyle = 'rgba(255, 85, 0, 0.45)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(this.cx, this.cy);
+        c.lineTo(nd.x, nd.y);
+        c.stroke();
+
+        c.fillStyle = '#11161d';
+        c.strokeStyle = '#ff5500';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(nd.x, nd.y, 13, 0, TAU);
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = '#ff5500';
+        c.beginPath();
+        c.arc(nd.x, nd.y, 4.5, 0, TAU);
+        c.fill();
+      }
+      c.restore();
+    }
+
+    if (game.guideLine && game.guideLine.life > 0) {
+      const gl = game.guideLine;
+      const gx = Math.cos(gl.angle) * R * 1.35;
+      const gy = Math.sin(gl.angle) * R * 1.35;
+      const pulse = 0.65 + 0.35 * Math.sin(this.t * 14);
+      c.save();
+      c.strokeStyle = `rgba(255, 85, 0, ${pulse})`;
+      c.lineWidth = 3.5;
+      c.setLineDash([12, 8]);
+      c.beginPath();
+      c.moveTo(this.cx - gx, this.cy - gy);
+      c.lineTo(this.cx + gx, this.cy + gy);
+      c.stroke();
+      c.setLineDash([]);
+      c.font = '800 13px "IBM Plex Sans KR", sans-serif';
+      c.fillStyle = '#ff5500';
+      c.textAlign = 'center';
+      c.fillText(`일섬 가이드 3.0× (${gl.life.toFixed(1)}s)`, this.cx, this.cy - R * 1.12);
+      c.restore();
+    }
+
+    // 3) 첫 패턴 해금/스택 충전 시 1회만 모노리스 위 반투명 V 패턴 가이드 표시 (#7 B-3: 1초 후 소멸)
     const showCircleGuide = !!(
       !this._circleGuideDone
       && game.save && game.save.tutorial && !game.armedSkill
-      && game.runeCasts === 0 && game.slashStacks >= game.skillStackCost('circle')
-      && (game.skillCd.circle || 0) <= 0
+      && game.runeCasts === 0 && game.slashStacks >= game.skillStackCost('vcut')
+      && (game.skillCd.vcut || 0) <= 0
     );
     if (showCircleGuide) {
       this._circleGuideT = (this._circleGuideT || 0) + (this._lastDt || 0.016);

@@ -48,8 +48,8 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261204v20', 'version: 캐시버스터 20261204v20');
-  eq(VERSION, '8.9.0', 'version: 버전 8.9.0');
+  eq(CACHE, '20261204v21', 'version: 캐시버스터 20261204v21');
+  eq(VERSION, '9.0.0', 'version: 버전 9.0.0');
   const vfxKeys = Object.keys(ASSETS.vfx || {});
   const vfxAlphaKeys = Object.keys(ASSETS.vfxAlpha || {});
   eq(vfxKeys.length, 6, 'assets: 2D VFX Additive 텍스처 6종 등록');
@@ -57,7 +57,7 @@ function centerSlash(g) {
   ok(vfxKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfx[k]))), 'assets: VFX 6종 파일 존재 확인');
   ok(vfxAlphaKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfxAlpha[k]))), 'assets: VFX alpha 3종 파일 존재 확인');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 호환');
-  ok(svgIcon('blade', 16).includes('<svg') && patternEmblemSvg('hourglass').includes('<svg'), 'icons: SVG 아이콘 & 패턴 엠블럼');
+  ok(svgIcon('blade', 16).includes('<svg') && patternEmblemSvg('tristrike').includes('<svg'), 'icons: SVG 아이콘 & 패턴 엠블럼');
   ok(relicArtHtml(RELIC_BY_ID.zero_point_lens).includes('<svg'), 'icons: 신규 유물 SVG 아트워크 렌더');
 
   // 3중 재화 1:1 완전 분리 (#4)
@@ -143,10 +143,10 @@ function centerSlash(g) {
 
   // 100% 에너지 코어 패턴 강화
   g.save.cores = 0;
-  eq(g.upgradePattern('circle'), false, '#4: 코어 0일 때 패턴 강화 불가');
+  eq(g.upgradePattern('vcut'), false, '#4: 코어 0일 때 패턴 강화 불가');
   g.save.cores = 100;
-  eq(g.upgradePattern('circle'), true, '#4: 에너지 코어로 패턴 알고리즘 강화 성공');
-  eq(g.patternLevel('circle'), 1, '#4: 패턴 코어 강화 Lv.1 반영');
+  eq(g.upgradePattern('vcut'), true, '#4: 에너지 코어로 패턴 알고리즘 강화 성공');
+  eq(g.patternLevel('vcut'), 1, '#4: 패턴 코어 강화 Lv.1 반영');
 
   // 신규 유물 메커니즘 검증: 영점 조준경(약점 시 콤보+40% & 3타 치명), 심연의 눈(외곽 0), 크로노 공명기(상한 준수)
   g.save.relicCopies.zero_point_lens = 1;
@@ -168,22 +168,28 @@ function centerSlash(g) {
   ok(g.hits > hitsBeforeGate, '#8 무쿨: 0.06초 경과 후 예약 참격 즉시 타격');
 }
 
-// ══════════════════════════════════ 4. #19 $1 4패턴 · 추가1 공통쿨 삭제 · #22 입력 버퍼링
+// ══════════════════════════════════ 4. #19 $1 직선 각진 검기 4패턴 · 추가1 공통쿨 삭제 · #22 입력 버퍼링
 {
-  const circleCw = Array.from({ length: 28 }, (_, i) => {
-    const a = (i / 27) * Math.PI * 2;
-    return { x: 300 + Math.cos(a) * 110, y: 220 + Math.sin(a) * 110 };
-  });
-  const triPts = [{ x: 300, y: 110 }, { x: 400, y: 290 }, { x: 200, y: 290 }, { x: 300, y: 110 }];
-  const hgPts = [{ x: 220, y: 120 }, { x: 380, y: 120 }, { x: 220, y: 310 }, { x: 380, y: 310 }, { x: 220, y: 120 }];
-  const starPts = [{ x: 300, y: 100 }, { x: 360, y: 300 }, { x: 200, y: 180 }, { x: 400, y: 180 }, { x: 240, y: 300 }, { x: 300, y: 100 }];
+  const interp = (verts) => {
+    const out = [];
+    for (let i = 0; i < verts.length - 1; i++) {
+      const a = verts[i], b = verts[i + 1];
+      for (let s = 0; s < 8; s++) out.push({ x: a.x + (b.x - a.x) * (s / 8), y: a.y + (b.y - a.y) * (s / 8) });
+    }
+    out.push(verts[verts.length - 1]);
+    return out;
+  };
+  const vcutPts = interp([{ x: 200, y: 120 }, { x: 300, y: 310 }, { x: 400, y: 120 }]);
+  const zslashPts = interp([{ x: 210, y: 120 }, { x: 390, y: 120 }, { x: 210, y: 300 }, { x: 390, y: 300 }]);
+  const triPts = interp([{ x: 300, y: 110 }, { x: 400, y: 290 }, { x: 200, y: 290 }, { x: 300, y: 110 }]);
+  const timecrossPts = interp([{ x: 220, y: 120 }, { x: 380, y: 120 }, { x: 220, y: 310 }, { x: 380, y: 310 }, { x: 220, y: 120 }]);
   const straight = [{ x: 100, y: 200 }, { x: 220, y: 202 }, { x: 380, y: 204 }, { x: 500, y: 206 }];
 
-  eq(recognizeGesture(circleCw).skillId, 'circle', '#19: 원(○) 인식');
-  eq(recognizeGesture([...circleCw].reverse()).skillId, 'circle', '#19: 원(○) 반시계 인식');
-  eq(recognizeGesture(triPts).skillId, 'triangle', '#19: 삼각형(△) 인식');
-  eq(recognizeGesture(hgPts).skillId, 'hourglass', '#19: 모래시계(⧖) 인식');
-  eq(recognizeGesture(starPts).skillId, 'star', '#19: 오각별(★) 인식');
+  eq(recognizeGesture(vcutPts).skillId, 'vcut', '#19: V꺾기(∨) 인식');
+  eq(recognizeGesture([...vcutPts].reverse()).skillId, 'vcut', '#19: V꺾기 역방향 인식');
+  eq(recognizeGesture(zslashPts).skillId, 'zslash', '#19: Z베기 인식');
+  eq(recognizeGesture(triPts).skillId, 'tristrike', '#19: 삼각(△) 인식');
+  eq(recognizeGesture(timecrossPts).skillId, 'timecross', '#19: 모래시계 교차(⋈) 인식');
   eq(recognizeGesture(straight).matched, false, '#19: 직선 참격 오인식 차단');
 
   // 추가수정 1: 공통 쿨타임(GCD) 완전 삭제 + 개별 쿨타임 소폭 상향(6.5~12.0s, 하한 4.5~9.0s)
@@ -194,21 +200,21 @@ function centerSlash(g) {
   g.bannerHold = 0;
   g.target.hp = 500000; g.target.maxHp = 500000;
   g.slashStacks = 15;
-  g.beginGesture(circleCw[0].x, circleCw[0].y);
-  for (let i = 1; i < circleCw.length; i++) g.moveGesture(circleCw[i].x, circleCw[i].y);
+  g.beginGesture(vcutPts[0].x, vcutPts[0].y);
+  for (let i = 1; i < vcutPts.length; i++) g.moveGesture(vcutPts[i].x, vcutPts[i].y);
   const c1 = g.finishGesture();
-  ok(c1.ok && c1.skillId === 'circle', '#19: 원형 동결장 발동');
-  ok(g.skillCd.circle >= 6.4, '추가1: 개별 쿨타임 소폭 증가 반영 (원형 6.5초)', `cd=${g.skillCd.circle}`);
+  ok(c1.ok && c1.skillId === 'vcut', '#19: V 꺾기 절단 발동');
+  ok(g.skillCd.vcut >= 6.4, '추가1: 개별 쿨타임 반영 (V 꺾기 6.5초)', `cd=${g.skillCd.vcut}`);
   eq(g.runeGcd, 0, '추가1: 발동 후 공통 GCD 없음');
-  eq(g.canArmSkill('triangle'), true, '추가1: 공통 쿨 삭제 — 다른 패턴(삼각형) 즉시 사용 가능');
+  eq(g.canArmSkill('zslash'), true, '추가1: 공통 쿨 삭제 — 다른 패턴(Z베기) 즉시 사용 가능');
 
   // #22 입력 버퍼링
   g.hitstop = 0;
   g.target.hp = 10;
   g.applyDamage(10, { source: 'slash', final: true, heavy: false });
   eq(g.mode, 'break', '#22: 전환 상태 진입');
-  g.beginGesture(triPts[0].x, triPts[0].y);
-  for (let i = 1; i < triPts.length; i++) g.moveGesture(triPts[i].x, triPts[i].y);
+  g.beginGesture(zslashPts[0].x, zslashPts[0].y);
+  for (let i = 1; i < zslashPts.length; i++) g.moveGesture(zslashPts[i].x, zslashPts[i].y);
   const buf = g.finishGesture();
   eq(buf.ok && buf.buffered, true, '#22: 전환 중 완성 패턴 입력 버퍼 예약');
   const prevCasts = g.runeCasts;
@@ -320,12 +326,30 @@ function centerSlash(g) {
   }
   const g3 = mk({ rng: NO_CRIT });
   g3.save.cores = 200;
-  const cdBefore = g3.effectiveRuneCd('circle');
-  ok(g3.upgradePatternSpec('circle', 'power'), '#7: 원형 패턴 위력 특화 강화');
-  ok(g3.upgradePatternSpec('circle', 'cd'), '#7: 원형 패턴 쿨타임 특화 강화');
-  ok(g3.upgradePatternSpec('circle', 'special'), '#7: 원형 패턴 동결 특화 강화');
-  ok(g3.effectiveRuneCd('circle') < cdBefore, '#7: 쿨타임 특화 강화 후 개별 쿨 감소');
-  eq(g3.patternSpecLevel('circle', 'special'), 1, '#7: 패턴 특화 레벨 저장');
+  const cdBefore = g3.effectiveRuneCd('vcut');
+  ok(g3.upgradePatternSpec('vcut', 'power'), '#7: V꺾기 패턴 위력 특화 강화');
+  ok(g3.upgradePatternSpec('vcut', 'cd'), '#7: V꺾기 패턴 쿨타임 특화 강화');
+  ok(g3.upgradePatternSpec('vcut', 'special'), '#7: V꺾기 패턴 동결 특화 강화');
+  ok(g3.effectiveRuneCd('vcut') < cdBefore, '#7: 쿨타임 특화 강화 후 개별 쿨 감소');
+  eq(g3.patternSpecLevel('vcut', 'special'), 1, '#7: 패턴 특화 레벨 저장');
+
+  // Phase 2/4 신규 검증: 레거시 스킬 마이그레이션 + 튜토리얼 동결 + 10배수 공전 노드
+  const legMig = normalizeSave({ patternLevels: { circle: 2, triangle: 1 } });
+  eq(legMig.patternLevels.vcut, 2, 'Phase 2: 구 패턴 circle → vcut 마이그레이션');
+  eq(legMig.patternLevels.zslash, 1, 'Phase 2: 구 패턴 triangle → zslash 마이그레이션');
+
+  const gTut = mk({ rng: NO_CRIT });
+  gTut.startRun();
+  ok(gTut.tutorialFreeze === true, 'Phase 4: 첫 R1 시작 시 시간 정지(tutorialFreeze)');
+  const tBefore = gTut.timeLeft;
+  gTut.update(0.5);
+  eq(gTut.timeLeft, tBefore, 'Phase 4: 첫 절단 전까지 잔여 시간 감소 없음');
+  centerSlash(gTut);
+  eq(gTut.tutorialFreeze, false, 'Phase 4: 첫 절단 성공 시 시간 정지 해제');
+
+  const gWall = mk({ rng: NO_CRIT });
+  gWall.spawnTarget(10);
+  eq(gWall.orbitNodes.length, 3, 'Phase 4: 10배수 격벽 보스 공전 보호 노드 3개 생성');
 
   const rpPre = nextRpSectorInfo(6);
   eq(rpPre.nextSector, BALANCE.rebirthUnlockSector, '#11 UI: 초기화 해금 전 목표 섹터');
