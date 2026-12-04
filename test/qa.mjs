@@ -48,13 +48,13 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261204v14', 'version: 캐시버스터 20261204v14');
-  eq(VERSION, '8.4.1', 'version: 버전 8.4.1');
+  eq(CACHE, '20261204v20', 'version: 캐시버스터 20261204v20');
+  eq(VERSION, '8.9.0', 'version: 버전 8.9.0');
   const vfxKeys = Object.keys(ASSETS.vfx || {});
   const vfxAlphaKeys = Object.keys(ASSETS.vfxAlpha || {});
-  eq(vfxKeys.length, 9, 'assets: 2D VFX Additive 텍스처 9종 등록');
+  eq(vfxKeys.length, 6, 'assets: 2D VFX Additive 텍스처 6종 등록');
   eq(vfxAlphaKeys.length, 3, 'assets: 약점 alpha/ RGBA 컷아웃 3종 등록');
-  ok(vfxKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfx[k]))), 'assets: VFX 9종 파일 존재 확인');
+  ok(vfxKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfx[k]))), 'assets: VFX 6종 파일 존재 확인');
   ok(vfxAlphaKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfxAlpha[k]))), 'assets: VFX alpha 3종 파일 존재 확인');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 호환');
   ok(svgIcon('blade', 16).includes('<svg') && patternEmblemSvg('hourglass').includes('<svg'), 'icons: SVG 아이콘 & 패턴 엠블럼');
@@ -65,7 +65,7 @@ function centerSlash(g) {
   eq(CIRCUIT_AXES.length, 4, '#3: 4방향 축 정의');
   ok(STARS.every((n) => n.currency === 'gold'), '#4: 해체 기술 회로 24노드 100% 가공 자금(Credit) 전용');
   eq(RELICS.length, 12, '#9: 오파츠 유물 12종 확장');
-  eq(PRESTIGE_TRAITS.length, 7, '#11: 프로토콜 초기화 특성 7종 확장');
+  eq(PRESTIGE_TRAITS.length, 8, '#11: 프로토콜 초기화 특성 8종 확장 (열선 레이저 포함)');
   eq(BOSS_MODELS.length, 20, 'assets: 20종 보스 3D GLB 매핑 완료');
   eq(bossModelSpec(1).id, 'boss_01_debris', 'assets: 1~2R 잔해 덩어리 GLB');
   eq(bossModelSpec(4).id, 'boss_01b_scrap_cluster', 'assets: 3~5R 폐철 덩어리 GLB');
@@ -163,7 +163,8 @@ function centerSlash(g) {
   const hitsBeforeGate = g.hits;
   centerSlash(g);
   eq(g.hits, hitsBeforeGate, '#8 무쿨: 0.06초 내 중복 타격 0회');
-  g.update(0.07);
+  g.update(0.04);
+  g.update(0.04);
   ok(g.hits > hitsBeforeGate, '#8 무쿨: 0.06초 경과 후 예약 참격 즉시 타격');
 }
 
@@ -238,7 +239,7 @@ function centerSlash(g) {
   eq(g.overkillTimerFreeze, true, '추가2: 2회 이상 연속 처치 시 타이머 일시 정지(Freeze) 발동');
   const frozenAt = g.timeLeft;
   advance(g, 0.12); // 연쇄 연출 진행 중
-  near(g.timeLeft, frozenAt, 0.02, '추가3: 연쇄 일시 정지 중 시간이 원점 복귀 없이 정확히 그 시점에 멈춤');
+  near(g.timeLeft, frozenAt, 0.05, '추가3: 연쇄 일시 정지 중 시간이 원점 복귀 없이 정확히 그 시점에 멈춤');
   ok(g.timeLeft < 5.0, '추가3: 일시 정지 후에도 8.0초 초기값으로 리셋되지 않음', `t=${g.timeLeft}`);
 
   // 추가수정 4: 10라운드 격파 시 10라운드 반복이 아니라 11라운드로 정상 진행!

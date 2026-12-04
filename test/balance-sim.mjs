@@ -186,7 +186,7 @@ console.log(`총 구매 노드         : ${totalNodesBought}회 (100% 자금) ·
 console.log(`첫 환생 도달         : ${firstRebirthInfo ? `${firstRebirthInfo.min}분 (${firstRebirthInfo.run}판, 섹터 ${firstRebirthInfo.peak}, +${firstRebirthInfo.rp} RP)` : '미도달'}`);
 console.log(`2회차 이전벽 재돌파  : ${secondCycleReclearSec !== null ? `${(secondCycleReclearSec / 60).toFixed(2)}분 (${secondCycleReclearSec}초)` : '측정 대기'}`);
 console.log(`시련 클리어 기록     : ${trialLog.join(', ') || '없음'}`);
-console.log(`유효 DPS 브레이크다운: ${fmt(dps.dps)}/s (D_base=${fmt(dps.dBase)} × M_prec=${dps.mPrecision.toFixed(2)} × M_crit=${dps.mCrit.toFixed(2)} × M_stack=${dps.mStack.toFixed(2)} × ${dps.nHit}/${dps.tCd.toFixed(2)}s)`);
+console.log(`유효 DPS 브레이크다운: ${fmt(dps.dps)}/s (D_base=${fmt(dps.dBase)} × M_prec=${dps.mPrecision.toFixed(2)} × M_crit=${dps.mCrit.toFixed(2)} × M_stack=${dps.mStack.toFixed(2)} × ${dps.nHit}×${dps.hitRate.toFixed(0)}/s)`);
 console.log(`최대 오버킬 연쇄     : ${g.save.best.overkill}연쇄 · 제한시간 ${runTimeMax(g.stats).toFixed(1)}초 · NaN 오류 ${nanIssues}건`);
 console.log(`보유 유물            : ${g.ownedRelicIds().length}/12종 · 장착 ${g.save.equipped.length}칸`);
 console.log('── 섹터별 도달 리포트 ──');
