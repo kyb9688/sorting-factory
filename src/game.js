@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
-} from './config.js?v=20261204v14';
-import { recognizeGesture } from './recognizer.js?v=20261204v14';
+} from './config.js?v=20261204v20';
+import { recognizeGesture } from './recognizer.js?v=20261204v20';
 
 export { recognizeGesture };
 
@@ -137,6 +137,10 @@ export class MonolithBreaker {
     this.bossSkillCd = 4.5;
     this.shieldRegenCd = 5.0;
     this.autoCutterCd = 0;
+    this.orbital = [];
+    this.orbitalCd = 0;
+    this.orbitalIdx = 0;
+    this.thermalBeam = { active: false, cd: 3.0, timer: 0, heat: 0, tickCd: 0, tx: 0, ty: 0 };
     this.target = null;
     this.events = [];
     this.lastResult = null;
@@ -175,7 +179,7 @@ export class MonolithBreaker {
       startSectorSkip: 0, startSectorRatio: 0,
       instantBreakRatio: 0, prestigeRelicSlots: 0,
       timeLv: 0, timeBonus: 0, timePenalty: 0, killTimeBonus: 0,
-      autoCutterLv: 0, last3sMul: 1,
+      autoCutterLv: 0, orbitalLv: 0, thermalBeamLv: 0, last3sMul: 1,
       hpMul: 1, bossShieldMul: 1, afterFirstMul: 1, relicDiscount: 0,
       relicFlags: {},
     };
@@ -222,9 +226,104 @@ export class MonolithBreaker {
   }
 
   effectiveAutoCutterInterval() {
-    const lv = this.stats.autoCutterLv || 0;
+    const lv = this.stats.orbitalLv || this.stats.autoCutterLv || 0;
     if (lv <= 0) return Infinity;
-    return asymptoticCooldown(lv - 1, BALANCE.autoCutterBaseInterval, BALANCE.autoCutterMinInterval, BALANCE.autoCutterK);
+    return asymptoticCooldown(lv - 1, BALANCE.orbitalFireBase, BALANCE.orbitalFireMin, BALANCE.orbitalFireK);
+  }
+
+  updateOrbitals(dt) {
+    const lv = this.stats.orbitalLv || this.stats.autoCutterLv || 0;
+    if (lv <= 0 || !this.target || this.target.broken) {
+      if (this.orbital.length) this.orbital = [];
+      return;
+    }
+    const desired = [0, 1, 2, 4, 6, 9][Math.min(5, lv)] || 9;
+    if (this.orbital.length !== desired) {
+      this.orbital = Array.from({ length: desired }, (_, i) => ({
+        angle: (i / desired) * TAU,
+        x: this.cx,
+        y: this.cy,
+        diveT: 0,
+      }));
+    }
+    const rx = (this.shape.rx || 150) * 1.28;
+    const ry = (this.shape.ry || 150) * 1.22;
+    for (let i = 0; i < this.orbital.length; i++) {
+      const o = this.orbital[i];
+      o.angle = (o.angle + dt * 1.85) % TAU;
+      if (o.diveT > 0) o.diveT = Math.max(0, o.diveT - dt * 5.0);
+      const rScale = o.diveT > 0 ? 1 - Math.sin(o.diveT * Math.PI) * 0.85 : 1;
+      o.x = this.cx + Math.cos(o.angle) * rx * rScale;
+      o.y = this.cy + Math.sin(o.angle) * ry * rScale;
+    }
+    this.orbitalCd -= dt;
+    if (this.orbitalCd <= 0) {
+      this.orbitalCd = this.effectiveAutoCutterInterval();
+      const idx = (this.orbitalIdx++) % this.orbital.length;
+      const d = this.orbital[idx];
+      if (d) d.diveT = 1.0;
+      const ang = d ? d.angle : (this.rng() - 0.5) * 1.4;
+      const rad = Math.max(this.shape.rx, this.shape.ry) * 1.25;
+      const x1 = this.cx - Math.cos(ang) * rad, y1 = this.cy - Math.sin(ang) * rad;
+      const x2 = this.cx + Math.cos(ang) * rad, y2 = this.cy + Math.sin(ang) * rad;
+      const dmg = this.power * BALANCE.slashContactMul * BALANCE.orbitalContactMul * (1 + lv * 0.15);
+      const dealt = this.applyDamage(dmg, {
+        source: 'orbital', kind: 'slash', heavy: false, forceCrit: false,
+        x: this.cx, y: this.cy, x1, y1, x2, y2,
+      });
+      if (this.rng() < 0.25) {
+        this.addSlashStack(1);
+        const scars = this.target.scars || (this.target.scars = []);
+        const sc = { dx1: x1 - this.cx, dy1: y1 - this.cy, dx2: x2 - this.cx, dy2: y2 - this.cy, kind: 'slash', glow: 0.55 };
+        scars.push(sc);
+        if (scars.length > BALANCE.scarMaxVisible) {
+          scars.shift();
+          this.target.scarIntensity = (this.target.scarIntensity || 0) + 0.8;
+        }
+      }
+      this.events.push({ type: 'cut', kind: 'slash', x1, y1, x2, y2, mx: this.cx, my: this.cy, frac: 0.85, dmg: dealt });
+    }
+  }
+
+  updateThermalBeam(dt) {
+    const lv = this.stats.thermalBeamLv || 0;
+    const tb = this.thermalBeam;
+    if (lv <= 0 || !this.target || this.target.broken) {
+      tb.active = false;
+      tb.heat = 0;
+      return;
+    }
+    if (!tb.active) {
+      tb.cd -= dt;
+      if (tb.cd <= 0) {
+        tb.active = true;
+        tb.timer = BALANCE.thermalBeamDuration;
+        tb.heat = 0;
+        tb.tickCd = 0;
+      }
+      return;
+    }
+    tb.timer -= dt;
+    tb.heat = Math.min(1, tb.heat + dt / Math.max(0.5, BALANCE.thermalBeamDuration * 0.75));
+    const seal = this.seals && this.seals[0];
+    const targetPt = seal ? this.sealWorld(seal) : { x: this.cx, y: this.cy };
+    tb.tx = targetPt.x;
+    tb.ty = targetPt.y;
+    tb.tickCd -= dt;
+    if (tb.tickCd <= 0) {
+      tb.tickCd = 0.16;
+      const dmg = this.power * BALANCE.slashContactMul * BALANCE.thermalBeamContactMul * (1 + (lv - 1) * 0.45) * (0.65 + tb.heat * 0.75);
+      this.applyDamage(dmg, {
+        source: 'beam', kind: 'beam', heavy: false, forceCrit: false,
+        shieldMul: BALANCE.thermalBeamShieldMul,
+        x: tb.tx, y: tb.ty,
+      });
+    }
+    if (tb.timer <= 0) {
+      tb.active = false;
+      tb.heat = 0;
+      tb.cd = BALANCE.thermalBeamCooldown;
+    }
   }
 
   patternLevel(skillId) {
@@ -403,6 +502,10 @@ export class MonolithBreaker {
     this.synergyCdSecT = 0;
     this.trail = [];
     this.hitstopCooldown = 0;
+    this.orbital = [];
+    this.orbitalCd = this.stats.orbitalLv > 0 ? 0.6 : 0;
+    this.orbitalIdx = 0;
+    this.thermalBeam = { active: false, cd: 2.5, timer: 0, heat: 0, tickCd: 0, tx: this.cx, ty: this.cy };
     this.slashStacks = BALANCE.startStacks + Math.max(0, this.stats.startStackBonus || 0);
     this.synergyStacks = 0;
     this.slashHitCounter = 0;
@@ -582,22 +685,42 @@ export class MonolithBreaker {
   slash(x1, y1, x2, y2) {
     if (this.mode !== 'run' || !this.target || this.target.broken) return 0;
     if (this.armedSkill) return 0;
-    const len = Math.hypot(x2 - x1, y2 - y1);
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
     if (len < 3) return 0;
+    const ux = dx / len;
+    const uy = dy / len;
 
-    if (!this.stroke) this.stroke = { x1, y1, x2, y2, len };
-    else { this.stroke.x2 = x2; this.stroke.y2 = y2; this.stroke.len += len; }
+    let zigzagTriggered = false;
+    if (!this.stroke) {
+      this.stroke = { x1, y1, x2, y2, len, insideTravel: 0, prevUx: ux, prevUy: uy };
+    } else {
+      const dot = this.stroke.prevUx * ux + this.stroke.prevUy * uy;
+      this.stroke.x2 = x2;
+      this.stroke.y2 = y2;
+      this.stroke.len += len;
+      this.stroke.prevUx = ux;
+      this.stroke.prevUy = uy;
+      if (dot < BALANCE.slashZigzagDot && this.stroke.len >= BASE.minStroke) {
+        zigzagTriggered = true;
+      }
+    }
 
     const c = this.chord(this.stroke.x1, this.stroke.y1, this.stroke.x2, this.stroke.y2);
     if (!c.hit) return 0;
 
     const r = (this.stats.rangeMul || 1) * 1.08;
-    const exited = Math.hypot((x2 - this.cx) / (this.shape.rx * r), (y2 - this.cy) / (this.shape.ry * r)) > 1;
-    if (exited && this.stroke.len >= BASE.minStroke) {
+    const inside = Math.hypot((x2 - this.cx) / (this.shape.rx * r), (y2 - this.cy) / (this.shape.ry * r)) <= 1;
+    if (inside) this.stroke.insideTravel += len;
+
+    const exited = !inside;
+    const insideAuto = inside && (zigzagTriggered || this.stroke.insideTravel >= BALANCE.slashInsideAutoCutPx) && this.stroke.len >= BASE.minStroke;
+    if ((exited && this.stroke.len >= BASE.minStroke) || insideAuto) {
       const st = this.stroke;
       this.stroke = null;
       // 지터 방지 가드: 정직한 40px 이상 스와이프는 항상 통과, 짧은 지터는 18px 이상 이동 시만 성립
-      if (st.len < 40 && this.lastHitInsidePt) {
+      if (st.len < 40 && !insideAuto && this.lastHitInsidePt) {
         const moved = Math.hypot(c.mx - this.lastHitInsidePt.x, c.my - this.lastHitInsidePt.y);
         if (moved < BALANCE.slashMinTravelPx) return 0;
       }
@@ -656,7 +779,6 @@ export class MonolithBreaker {
     } else if (c.through && c.frac >= 0.45) {
       kind = 'iai';
       mult = Math.min(BALANCE.iaiMultCap, BALANCE.iaiMult + (this.stats.iaiBonus || 0));
-      forceCrit = true;
     } else {
       kind = 'slash';
       mult = BALANCE.normalMult + Math.min(0.35, c.frac * 0.3);
@@ -1141,11 +1263,16 @@ export class MonolithBreaker {
     t.flash = Math.min(1, t.flash + (opts.heavy ? 1 : 0.55));
     t.recoil = Math.min(1.4, t.recoil + (opts.heavy ? 0.95 : 0.35));
 
-    if (opts.heavy) this.hitstop = Math.max(this.hitstop, crit ? HITSTOP * 1.85 : HITSTOP * 1.15);
-    else if (crit) this.hitstop = Math.max(this.hitstop, HITSTOP * 0.75);
+    if (opts.source === 'rune') {
+      this.hitstop = Math.max(this.hitstop, HITSTOP * 1.6);
+    } else if (!opts.overkill && !opts.proc && this.hitstopCooldown <= 0 && (opts.heavy || crit)) {
+      this.hitstop = Math.max(this.hitstop, crit ? HITSTOP * 1.15 : HITSTOP * 0.95);
+      this.hitstopCooldown = 0.16;
+    }
 
     this.events.push({
       type: 'hit', dmg: real, crit, heavy: !!opts.heavy,
+      source: opts.source || 'slash', kind: opts.kind || 'slash',
       x: opts.x || this.cx, y: opts.y || this.cy,
       frac: t.hp / Math.max(1, t.maxHp), seal: !!opts.seal, edge: !!opts.edge,
       overkill: !!opts.overkill, chain: opts.chain || 0, gold,
@@ -1397,13 +1524,9 @@ export class MonolithBreaker {
       ? this.activeTrial.gimmick.timeDrain
       : (ch.timeDrain || 1);
 
-    // #8 B-4: 짧은 히트스톱 중에도 timeLeft는 계속 흐르게 하여 실시간 지연 방지
+    // #9 Part 1.3: 히트스톱 중에는 timeLeft를 차감하지 않음 (짧은 0.03~0.085s + 0.16s 쿨다운)
     if (this.hitstop > 0) {
       this.hitstop = Math.max(0, this.hitstop - dt);
-      if (!this.overkillTimerFreeze && this.bannerHold <= 0 && this.freezeT <= 0 && this.mode === 'run') {
-        this.timeLeft = Math.max(0, this.timeLeft - dt * drainMul);
-        if (this.timeLeft <= 0) this.endRun();
-      }
       return;
     }
 
@@ -1473,25 +1596,11 @@ export class MonolithBreaker {
         }
       }
 
-      // 2.3 불편함 해소(Friction -> Automation): 에너지 코어 자동 보조 절단기!
-      if (this.stats.autoCutterLv > 0 && this.target.hp > 0 && !this.target.broken) {
-        this.autoCutterCd -= dt;
-        if (this.autoCutterCd <= 0) {
-          this.autoCutterCd = this.effectiveAutoCutterInterval();
-          const ang = (this.rng() - 0.5) * 1.4;
-          const rad = Math.max(this.shape.rx, this.shape.ry) * 1.45;
-          const x1 = this.cx - Math.cos(ang) * rad, y1 = this.cy - Math.sin(ang) * rad;
-          const x2 = this.cx + Math.cos(ang) * rad, y2 = this.cy + Math.sin(ang) * rad;
-          const autoMult = Math.min(BALANCE.iaiMultCap, BALANCE.iaiMult + (this.stats.iaiBonus || 0)) * 0.85;
-          this.addSlashStack(1);
-          const dealt = this.applyDamage(this.power * autoMult, {
-            source: 'auto', kind: 'iai', heavy: false, forceCrit: false,
-            x: this.cx, y: this.cy, x1, y1, x2, y2,
-          });
-          this.events.push({ type: 'proc', kind: 'afterimage', x: this.cx, y: this.cy });
-          this.events.push({ type: 'cut', kind: 'slash', x1, y1, x2, y2, mx: this.cx, my: this.cy, frac: 0.9, dmg: dealt });
-        }
-      }
+      // #9 Part 3.1: 3D 궤도 절단 드론 (1~9기 공전 + 주기적 급강하 관통)
+      this.updateOrbitals(dt);
+
+      // #9 Part 3.2: 자동 집속 열선 레이저 (3D beamGroup 연동)
+      this.updateThermalBeam(dt);
 
       if (this.freezeT <= 0 && this.target.special && this.target.special.drainEvery > 0) {
         this.bossSkillCd -= dt;

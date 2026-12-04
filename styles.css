@@ -390,11 +390,13 @@ html, body {
 .danger-btn:hover { background: rgba(120, 18, 36, 0.85); border-color: var(--danger); color: #fff; }
 .danger-btn.armed { background: var(--danger); border-color: #fff; color: #fff; animation: pulse 0.55s infinite; }
 
-/* ══════════════════════════ 라이브 타이틀 (#15) ══════════════════════════ */
+/* ══════════════════════════ 라이브 타이틀 (#15 · 좌측 정렬로 중앙 모노리스/반사상 비움) ══════════════════════════ */
 .title {
-  background: radial-gradient(ellipse at 50% 48%, rgba(11, 14, 20, 0.05), rgba(11, 14, 20, 0.56) 78%);
+  justify-content: flex-start;
+  padding-left: clamp(32px, 6.5vw, 108px);
+  background: radial-gradient(ellipse at 60% 50%, rgba(11, 14, 20, 0.04), rgba(11, 14, 20, 0.58) 78%);
 }
-.title-wrap { text-align: center; display: flex; flex-direction: column; align-items: center; }
+.title-wrap { text-align: left; display: flex; flex-direction: column; align-items: flex-start; max-width: 540px; }
 .kicker {
   font-family: var(--display); font-size: 11.5px; letter-spacing: 0.24em; color: var(--cyan-soft); font-weight: 700;
   padding: 5px 16px; border: 1px solid var(--cyan-dim); border-left: 3px solid var(--orange);
@@ -402,13 +404,13 @@ html, body {
 }
 .title h1 {
   margin-top: 18px; font-family: var(--display); font-weight: 700;
-  font-size: clamp(46px, 6.2vw, 88px); line-height: 1.02; letter-spacing: 0.08em;
-  display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0.28em;
+  font-size: clamp(46px, 5.8vw, 82px); line-height: 1.02; letter-spacing: 0.08em;
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0.24em;
   color: var(--ink); text-shadow: 0 0 36px rgba(0, 229, 255, 0.28), 0 12px 34px rgba(5, 8, 14, 0.94);
 }
 .title h1 span { display: inline; color: var(--cyan); }
 .tagline { margin-top: 16px; font-size: 15.5px; line-height: 1.65; color: var(--ink); text-shadow: 0 2px 12px rgba(5, 8, 14, 0.96); }
-.title-actions { display: flex; gap: 10px; margin-top: 26px; flex-wrap: wrap; justify-content: center; }
+.title-actions { display: flex; gap: 10px; margin-top: 26px; flex-wrap: wrap; justify-content: flex-start; }
 .record { margin-top: 18px; font-family: var(--display); font-size: 13.5px; color: var(--orange-hi); font-weight: 700; letter-spacing: 0.06em; text-shadow: 0 2px 8px rgba(5, 8, 14, 0.92); }
 
 /* ══════════════════════════ 결산 보고서 위계 개편 (#12) ══════════════════════════ */
@@ -688,8 +690,8 @@ html, body {
 }
 .tree-node.poor { opacity: 0.78; }
 .tree-node.poor .tn-cost { color: rgba(255, 176, 32, 0.44); }
-.tree-node.locked { opacity: 0.44; background: rgba(11, 14, 20, 0.92); border-color: var(--line-dim); cursor: help; }
-.tree-node.locked .tn-glyph, .tree-node.locked .tn-name, .tree-node.locked .tn-cost { color: var(--faint); }
+.tree-node.locked { opacity: 0.72; background: rgba(16, 24, 36, 0.92); border-color: rgba(143, 166, 188, 0.36); cursor: help; }
+.tree-node.locked .tn-glyph, .tree-node.locked .tn-name, .tree-node.locked .tn-cost { color: var(--dim); }
 .tree-node.max { border-color: var(--orange); box-shadow: 0 0 14px rgba(255, 107, 0, 0.28); }
 .tree-node.max .tn-cost { color: var(--orange-hi); }
 

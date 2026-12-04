@@ -4,8 +4,8 @@
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261204v19';
-export const VERSION = '8.8.1';
+export const CACHE = '20261204v20';
+export const VERSION = '8.9.0';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
 export const BALANCE = {
@@ -33,7 +33,18 @@ export const BALANCE = {
   basePower: 13,             // D_base 초기 절단력 (1판 직후 1~2노드 즉시 구매)
   slashMinInterval: 0.06,    // 무쿨 연속 베기 단일 하한 게이트 (초)
   slashMinTravelPx: 18,      // 지터 방지: 마지막 타격 이후 보스 안쪽 최소 이동 거리(px)
+  slashInsideAutoCutPx: 68,  // 보스 내부 연속 지그재그 자동 확정 누적 거리(px)
+  slashZigzagDot: -0.25,     // 보스 내부 급격한 방향 반전 판정 내적 임계값
   slashContactMul: 0.26,     // 참격 1타 접촉 피해 계수 (연타 7타/초 기준 v8.7 DPS 100~125% 유지)
+  autoCutterContactMul: 0.24,// 자동 설비 1타 기준 계수 (수동 참격 대비 보조 화력)
+  orbitalContactMul: 0.20,   // 궤도 절단 드론 1타 접촉 계수
+  orbitalFireBase: 2.2,      // 궤도 드론 초기 발사 주기 (초)
+  orbitalFireMin: 0.55,      // 궤도 드론 최소 발사 주기 (초)
+  orbitalFireK: 0.28,        // 궤도 드론 주기 점근 계수
+  thermalBeamContactMul: 0.16, // 자동 집속 열선 레이저 틱 계수
+  thermalBeamShieldMul: 1.8, // 열선 레이저 보호막 추가 배율
+  thermalBeamCooldown: 7.5,  // 열선 레이저 재가동 쿨타임 (초)
+  thermalBeamDuration: 2.8,  // 열선 레이저 조사 시간 (초)
   slashComboWindow: 0.60,    // 연속 참격 콤보 유지 시간 (초)
   slashComboPerStack: 0.03,  // 콤보 스택당 +3% (최대 10스택)
   slashComboMaxStacks: 10,   // 최대 콤보 스택

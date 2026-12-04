@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261204v14';
-import { svgIcon, patternEmblemSvg, relicArtHtml } from './icons.js?v=20261204v14';
-import { recognizeGesture } from './recognizer.js?v=20261204v14';
+} from './config.js?v=20261204v20';
+import { svgIcon, patternEmblemSvg, relicArtHtml } from './icons.js?v=20261204v20';
+import { recognizeGesture } from './recognizer.js?v=20261204v20';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {

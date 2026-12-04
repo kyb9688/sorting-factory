@@ -9,7 +9,7 @@ import {
   BALANCE, levelCost, bulkCost, maxAffordableCount,
   asymptoticCooldown, effectiveKillTimeBonus, effectiveCritSpec, softCap,
   targetMaxHp, safeNum, fmt,
-} from './balance.js?v=20261204v14';
+} from './balance.js?v=20261204v20';
 
 // ───────────────────────────────────────────────────────────── 1) 마인드맵 방사형 해체 기술 회로 (24노드 · 100% 가공 자금)
 // 중앙 코어(50, 50)에서 4방향으로 뻗어나가는 Nodebuster 스타일 방사형 배치 (스탯:질적 ≈ 3:1)
@@ -24,7 +24,7 @@ export const STARS = [
   // ── 중앙 코어 (1노드): 1판 직후 즉시 구매 가능 (cost=35)
   {
     id: 'power', axis: 'core', kind: 'stat', x: 50, y: 50, kr: '중앙 절단 코어', icon: 'core',
-    currency: 'gold', bucket: 'D_base', max: 20, cost: 30, growth: 1.56, req: null,
+    currency: 'gold', bucket: 'D_base', max: 20, cost: 22, growth: 1.56, req: null,
     role: '모든 해체 회로의 기점 · 기본 절단력 강화',
     effect: (l) => `기본 절단력 ×${(1 + 0.16 * l).toFixed(2)}`,
     apply: (s, l) => { s.powerMul *= 1 + 0.16 * l; },
@@ -163,11 +163,15 @@ export const STARS = [
     apply: (s, l) => { s.stackK += l * 0.018; },
   },
   {
-    id: 'w_auto_cutter', axis: 'west', kind: 'qual', x: 13, y: 64, kr: '자동 보조 절단기', icon: 'cog',
+    id: 'w_auto_cutter', axis: 'west', kind: 'qual', x: 13, y: 64, kr: '궤도 절단 드론', icon: 'cog',
     currency: 'gold', bucket: 'Automation', max: 5, cost: 880, growth: 2.65, req: { id: 'w_overkill_decay', lv: 2 },
-    role: '[질적 변화] 일정 주기마다 모노리스 중심을 자동 정밀 절단',
-    effect: (l) => l <= 0 ? '비활성' : `${asymptoticCooldown(l - 1, BALANCE.autoCutterBaseInterval, BALANCE.autoCutterMinInterval, BALANCE.autoCutterK).toFixed(2)}초마다 자동 일섬`,
-    apply: (s, l) => { s.autoCutterLv += l; },
+    role: '[질적 변화] 3D 위성 칼날(1~9기)이 공전하며 자동 절단 · 낮은 확률로 검흔/스택 추가',
+    effect: (l) => {
+      if (l <= 0) return '비활성';
+      const cnt = [0, 1, 2, 4, 6, 9][Math.min(5, l)] || 9;
+      return `${cnt}기 공전 · ${asymptoticCooldown(l - 1, BALANCE.orbitalFireBase, BALANCE.orbitalFireMin, BALANCE.orbitalFireK).toFixed(2)}초마다 급강하`;
+    },
+    apply: (s, l) => { s.autoCutterLv += l; s.orbitalLv += l; },
   },
 
   // ══════════════════ 남쪽 (자금 · 시간 · 편의 — 5노드: 스탯 3 / 질적 2) ══════════════════
@@ -351,6 +355,12 @@ export const PRESTIGE_TRAITS = [
     id: 'pt_start_fund', branch: 'limit', tier: 2, kr: '초기 자금 & 프리셋 유지', max: 6, cost: 28, growth: 2.1, req: { id: 'pt_limit_break', lv: 1 },
     desc: (l) => `환생 시 자금 +${fmt(l * 450)} · 핵심 회로 Lv.${l} 프리셋 자동 유지`,
     apply: (s, l) => { s.rebirthStartGold += l * 450; s.rebirthPresetLv += l; },
+  },
+  // 8. 자동 집속 열선 레이저 (3D 설비 부활)
+  {
+    id: 'pt_thermal_beam', branch: 'limit', tier: 3, kr: '자동 집속 열선 레이저', max: 3, cost: 36, growth: 2.2, req: { id: 'pt_power', lv: 1 },
+    desc: (l) => `주기적 고열 플라즈마 빔 조사 (보호막 1.8x · 열선 피해 ×${(1 + (l - 1) * 0.45).toFixed(2)})`,
+    apply: (s, l) => { s.thermalBeamLv += l; },
   },
 ];
 export const PRESTIGE_TRAIT_BY_ID = Object.fromEntries(PRESTIGE_TRAITS.map((t) => [t.id, t]));

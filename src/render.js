@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261204v14';
-import { buildBoss3D } from './solid.js?v=20261204v14';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261204v20';
+import { buildBoss3D } from './solid.js?v=20261204v20';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1373,7 +1373,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
         const cloned = mats.map((m) => {
           const rm = m.clone();
           rm.transparent = true;
-          rm.opacity = 0.18;
+          rm.opacity = 0.12;
           rm.depthWrite = false;
           rm.clippingPlanes = [this.bossReflectionPlane];
           this.bossReflectionMats.push(rm);
@@ -1981,6 +1981,11 @@ if (uScarCount > 0 && frontMask > 0.01) {
   }
 
   addScarResonance(ev, game) {
+    // #9 Part 1.4: 공명 폭파 시 3D 셰이더 검흔(uScar) 즉시 소거
+    if (this.scarCountUni) this.scarCountUni.value = 0;
+    this.scarWriteIdx = 0;
+    if (this.scarTimes) this.scarTimes.fill(0);
+
     const scars = ev.scars || [];
     if (!scars.length) return;
     const lowFx = !!(game && game.save && game.save.settings && game.save.settings.lowFx);
@@ -2098,7 +2103,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     // 3D 표면에 부착되는 균열 데칼 + 셰이더 균열 누적 (vfx_weakpoint_crack · 보스 회전 추종)
     this.haloFlash = Math.min(1.0, (this.haloFlash || 0) + (ev.crit || ev.heavy ? 0.85 : 0.45));
     this.hitCrackBoost = Math.min(2.0, (this.hitCrackBoost || 0) + 0.05);
-    if (ev.weapon !== 'drill' || Math.random() < 0.38) {
+    if (ev.source !== 'beam' || Math.random() < 0.38) {
       this.addCrack3D(x, y, !!ev.crit || !!ev.heavy, tier, !!ev.seal, game);
     }
 
@@ -2114,7 +2119,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.impactLight.color.set(ev.crit ? '#ffe8b8' : tier.accent || '#ffcf8a');
     this.impactLight.intensity = ev.crit || ev.heavy ? 18 : 10;
 
-    const count = ev.proc ? 5 : ev.weapon === 'hammer' ? 14 : ev.weapon === 'drill' ? 4 : ev.weapon === 'orbital' ? 5 : 6;
+    const count = ev.proc ? 5 : ev.source === 'beam' ? 4 : ev.source === 'orbital' ? 5 : ev.kind === 'iai' ? 8 : 6;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * TAU;
       const sp = 1.6 + Math.random() * (heavy ? 7.2 : 4.6);
@@ -2126,11 +2131,11 @@ if (uScarCount > 0 && frontMask > 0.01) {
       );
     }
 
-    // 3D 에너지 샤드 (수량 절반 이하, 스파크 3배 비중)
-    if (ev.weapon === 'blade' || ev.weapon === 'hammer' || ev.crit) {
-      const n = heavy ? 3 : 2;
+    // #9 Part 1.2: source/kind 기반 3D 에너지 샤드 파편 복구 (일반 참격에서도 2~3개)
+    if (ev.source === 'slash' || ev.source === 'orbital' || ev.source === 'auto' || ev.crit) {
+      const n = (ev.kind === 'iai' || ev.crit) ? 3 : 2;
       for (let i = 0; i < n; i++) {
-        this.spawnShard3D(wp.x, wp.y, wp.z, tier, heavy ? 1.25 : 0.9);
+        this.spawnShard3D(wp.x, wp.y, wp.z, tier, (ev.kind === 'iai' || heavy) ? 1.2 : 0.85);
       }
       if (heavy) this.spawnSparksBurst3D(x, y, 1.05, tier.accent);
     }
@@ -2651,6 +2656,11 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const pitch = -0.09 + Math.sin(this.t * 0.34) * 0.045 + (title ? (this._titlePtrY || 0) * 0.16 : 0);
     this.bossContainer.rotation.set(pitch, yaw, Math.sin(this.t * 0.22) * 0.025);
 
+    // #9 Part 1.4: 3D 보스 중심을 2D 화면 좌표로 투영해 2D 오버레이 부유와 완벽 동기화
+    this._vecA.copy(this.bossContainer.position).project(this.camera);
+    this._bossScreenX = (this._vecA.x * 0.5 + 0.5) * this.w;
+    this._bossScreenY = (-this._vecA.y * 0.5 + 0.5) * this.h;
+
     // 티어별 고유 3D 애니메이션 + 체력 비례 내부 발광 + #7 A-1 표면 균열 셰이더 + #7 B-2 후광/접지 그림자
     const bobNorm = clamp((bob + 0.075) / 0.15, 0, 1);
     const fy = this.floorWorldY();
@@ -2908,16 +2918,18 @@ if (uScarCount > 0 && frontMask > 0.01) {
   }
 
   updateBeam3D(game, dt) {
-    const on = game.weapon === 'drill' && game.holding && game.mode === 'run';
+    const tb = game.thermalBeam;
+    const on = !!(tb && tb.active && game.mode === 'run' && game.target && !game.target.broken);
     this.beamGroup.visible = on;
     if (!on) return;
 
-    const p = game.pointer || { x: this.cx, y: this.cy };
-    const heat = clamp((game.heat || 0) / 2.0, 0, 1);
-    const origin = this.screenToWorld(this.cx + (p.x - this.cx) * 0.12, this.h * 1.04, 2.2);
-    const target = this.screenToWorld(p.x, p.y, 0.72);
+    const tx = tb.tx || this.cx;
+    const ty = tb.ty || this.cy;
+    const heat = clamp(tb.heat || 0, 0, 1);
+    const origin = this.screenToWorld(this.cx + (tx - this.cx) * 0.12, this.h * 1.04, 2.2);
+    const target = this.screenToWorld(tx, ty, 0.72);
     if (this.boss3D && this.boss3D.hitMesh && this.bossContainer.visible) {
-      this._ndc.set((p.x / this.w) * 2 - 1, -(p.y / this.h) * 2 + 1);
+      this._ndc.set((tx / this.w) * 2 - 1, -(ty / this.h) * 2 + 1);
       this._raycaster.setFromCamera(this._ndc, this.camera);
       const hits = this._raycaster.intersectObject(this.boss3D.hitMesh, false);
       if (hits.length > 0) target.copy(hits[0].point);
@@ -3473,10 +3485,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const hpRatio = clamp(t.hp / Math.max(1, t.maxHp), 0, 1);
     if (hpRatio > 0.70) return;
 
-    const bobPx = Math.sin(this.t * 1.1) * 4;
-    const rec = (t.recoil || 0) * 8;
-    const ox = this.cx + (this.shakeDirX || 0) * rec;
-    const oy = this.cy + bobPx + (this.shakeDirY || 0) * rec;
+    const ox = this._bossScreenX != null ? this._bossScreenX : this.cx;
+    const oy = this._bossScreenY != null ? this._bossScreenY : this.cy;
 
     const stage = hpRatio <= 0.15 ? 3 : hpRatio <= 0.40 ? 2 : 1;
     const pulseHz = stage === 3 ? 14.0 : stage === 2 ? 6.0 : 3.2;
@@ -3561,10 +3571,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (!hasBursts) return;
 
     const t = game.target;
-    const bobPx = Math.sin(this.t * 1.1) * 4;
-    const rec = t ? (t.recoil || 0) * 8 : 0;
-    const ox = this.cx + (this.shakeDirX || 0) * rec;
-    const oy = this.cy + bobPx + (this.shakeDirY || 0) * rec;
+    const ox = this._bossScreenX != null ? this._bossScreenX : this.cx;
+    const oy = this._bossScreenY != null ? this._bossScreenY : this.cy;
     const rx = this.shape.rx * 0.94;
     const ry = this.shape.ry * 0.94;
 
@@ -3725,7 +3733,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const capTxt = '마우스로 가로질러 베기';
       c.font = '800 17px "IBM Plex Sans KR", sans-serif';
       const tw = c.measureText(capTxt).width + 28;
-      const capY = this.cy + R * 0.84;
+      const capY = this.cy + R * 1.15;
       c.fillStyle = 'rgba(11, 14, 20, 0.84)';
       c.strokeStyle = 'rgba(0, 229, 255, 0.60)';
       c.lineWidth = 1.4;
