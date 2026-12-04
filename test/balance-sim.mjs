@@ -86,7 +86,7 @@ function playSession(trialId = null) {
           break;
         }
       }
-      if (humanCd <= 0 && g.slashCd <= 0) {
+      if (humanCd <= 0 && g.slashGateT <= 0) {
         const s = g.shape;
         // 75% 중심 일섬, 25% 일반 베기 (현실적 조작 편차 반영)
         const yOff = rng() < 0.75 ? 0 : s.ry * 0.42;

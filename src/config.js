@@ -37,8 +37,7 @@ export const rebirthCores = prestigeGain;
 
 export const BASE = {
   power: BALANCE.basePower,
-  slashCd: BALANCE.slashCdBase,
-  slashCdMin: BALANCE.slashCdMin,
+  slashMinInterval: BALANCE.slashMinInterval,
   crit: BALANCE.critBase,
   critMult: BALANCE.critMultBase,
   iaiMult: BALANCE.iaiMult,
@@ -87,7 +86,7 @@ export const CHAPTERS = [
     fxTitle: '표준 격리 환경',
     fxDesc: '특수 페널티 없음 · 기본 참격·패턴 해체 훈련 구역',
     fxBadge: '격리 홀 01 · 표준 환경',
-    slashCdMul: 1.0, edgeMul: 1.0, shieldFrac: 0, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
+    slashDmgMul: 1.0, edgeMul: 1.0, shieldFrac: 0, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
     needTrial: null,
   },
   {
@@ -95,9 +94,9 @@ export const CHAPTERS = [
     kr: '극저온 격리실', bg: './assets/bg/bg_02_frost_peak.png',
     tone: 'frost',
     fxTitle: '극저온 냉각 간섭',
-    fxDesc: '극저온 냉각으로 참격 쿨타임 +15% 증가',
-    fxBadge: '극저온 간섭 · 쿨타임 +15%',
-    slashCdMul: 1.15, edgeMul: 1.0, shieldFrac: 0, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
+    fxDesc: '극저온 냉각으로 참격 피해 -12% 감소',
+    fxBadge: '극저온 간섭 · 참격 -12%',
+    slashDmgMul: 0.88, edgeMul: 1.0, shieldFrac: 0, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
     needTrial: 'trial10',
   },
   {
@@ -107,7 +106,7 @@ export const CHAPTERS = [
     fxTitle: '고열 복사 장막',
     fxDesc: '외곽 스침 -35% · 동시 약점 최대 2개 제한 · 보호막 8%',
     fxBadge: '고열 장막 · 외곽 -35% · 약점 2제한',
-    slashCdMul: 1.0, edgeMul: 0.65, shieldFrac: 0.08, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 2, runeCostAdd: 0,
+    slashDmgMul: 1.0, edgeMul: 0.65, shieldFrac: 0.08, shieldRegen: 0, timeDrain: 1.0, sealDrift: false, weakCap: 2, runeCostAdd: 0,
     needTrial: 'trial20',
   },
   {
@@ -117,7 +116,7 @@ export const CHAPTERS = [
     fxTitle: '전자기 방어막',
     fxDesc: '모든 모노리스 18% 자기장 보호막 전개 · 5초마다 보호막 재생',
     fxBadge: '전자기 방어막 · 보호막 18%·재생',
-    slashCdMul: 1.0, edgeMul: 1.0, shieldFrac: 0.18, shieldRegen: 0.06, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
+    slashDmgMul: 1.0, edgeMul: 1.0, shieldFrac: 0.18, shieldRegen: 0.06, timeDrain: 1.0, sealDrift: false, weakCap: 0, runeCostAdd: 0,
     needTrial: 'trial30',
   },
   {
@@ -127,7 +126,7 @@ export const CHAPTERS = [
     fxTitle: '공허 시공간 왜곡',
     fxDesc: '타이머 소모 +15% · 약점 이동 · 패턴 알고리즘 스택 소모 +1',
     fxBadge: '공허 왜곡 · 시간 +15% · 약점이동 · 스택+1',
-    slashCdMul: 1.05, edgeMul: 0.85, shieldFrac: 0.10, shieldRegen: 0, timeDrain: 1.15, sealDrift: true, weakCap: 0, runeCostAdd: 1,
+    slashDmgMul: 0.95, edgeMul: 0.85, shieldFrac: 0.10, shieldRegen: 0, timeDrain: 1.15, sealDrift: true, weakCap: 0, runeCostAdd: 1,
     needTrial: 'trial40',
   },
 ];
@@ -225,9 +224,6 @@ export const ASSETS = {
     panel: './assets/ui/panel_frame.png',
   },
   vfx: {
-    slashCyan: './assets/vfx/vfx_slash_cyan.png',
-    slashCrit: './assets/vfx/vfx_slash_crit_orange.png',
-    slashPierce: './assets/vfx/vfx_slash_pierce.png',
     impactFlash: './assets/vfx/vfx_impact_flash.png',
     shockwave: './assets/vfx/vfx_shockwave_ring.png',
     sparks: './assets/vfx/vfx_sparks_additive.png',
@@ -391,6 +387,7 @@ export function createSave() {
     muted: false,
     reduced: false,
     tutorial: true,
+    slashGuideDone: false,
   };
 }
 
@@ -515,6 +512,7 @@ export function normalizeSave(raw) {
   s.muted = !!raw.muted;
   s.reduced = !!s.settings.lowFx;
   s.tutorial = raw.tutorial !== false;
+  s.slashGuideDone = !!raw.slashGuideDone;
   return s;
 }
 

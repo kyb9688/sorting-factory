@@ -905,7 +905,7 @@ export class UI {
       this.setTxt('syn', this.dom.synergyText, `예열 +${synPct}%`);
       this.dom.synergyText.classList.toggle('charged', synPct > 0);
     }
-    this.setTxt('cd', this.dom.slashCdText, `쿨 ${g.effectiveSlashCd().toFixed(2)}초`);
+    this.setTxt('cd', this.dom.slashCdText, `연격 ×${g.comboMul().toFixed(2)}`);
 
     this.syncSkillBar();
   }
@@ -1147,7 +1147,7 @@ export class UI {
 
     const dps = g.effectiveDps();
     const wPct = Math.round(g.effectiveWeakChance() * 100);
-    this.dom.labHint.textContent = `DPS ${fmt(dps.dps)} · 쿨 ${dps.tCd.toFixed(2)}초 · 치명 ${Math.round(Math.min(1, g.stats.crit) * 100)}% · 약점 ${wPct}% · 구매 가능 ${buyable}개`;
+    this.dom.labHint.textContent = `DPS ${fmt(dps.dps)} · 연타 ${dps.hitRate.toFixed(0)}/초 · 치명 ${Math.round(Math.min(1, g.stats.crit) * 100)}% · 약점 ${wPct}% · 구매 가능 ${buyable}개`;
     this.dom.labBody.innerHTML = `
       <div class="circuit-layout">
         <div class="circuit-main">

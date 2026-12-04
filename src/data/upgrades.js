@@ -39,11 +39,11 @@ export const STARS = [
     apply: (s, l) => { s.powerMul *= (1 + 0.15 * l) * Math.pow(1.20, Math.floor(l / 5)); },
   },
   {
-    id: 'n_haste', axis: 'north', kind: 'stat', x: 37, y: 26, kr: '위상 가속 회로', icon: 'accel',
-    currency: 'gold', bucket: 'T_cd', max: 14, cost: 75, growth: 1.56, req: { id: 'n_power1', lv: 1 },
-    role: '점근선 공식으로 참격 쿨타임 단축 (하한 0.22초)',
-    effect: (l) => `참격 쿨 ${asymptoticCooldown(l).toFixed(2)}초`,
-    apply: (s, l) => { s.hasteLv += l; },
+    id: 'n_haste', axis: 'north', kind: 'stat', x: 37, y: 26, kr: '연속 참격 콤보', icon: 'accel',
+    currency: 'gold', bucket: 'M_combo', max: 14, cost: 75, growth: 1.56, req: { id: 'n_power1', lv: 1 },
+    role: '연속 참격 콤보 배율 강화 (레벨당 +2.5%, 최대 +35%)',
+    effect: (l) => `연속 콤보 +${(l * 2.5).toFixed(1)}%`,
+    apply: (s, l) => { s.hasteLv += l; s.comboBonus = (s.comboBonus || 0) + l * 0.025; },
   },
   {
     id: 'n_iai', axis: 'north', kind: 'stat', x: 63, y: 26, kr: '중심 일섬 보정', icon: 'crosshair',
@@ -415,11 +415,11 @@ export const RELICS = [
     id: 'obsidian_heart', kr: '흑요석 심장', icon: './assets/icons/relics/relic_03_obsidian_heart.png', glyph: 'star',
     tag: '패턴 · 스택',
     effect: (lv) => `패턴 피해 +${45 + lv * 28}% · 스택 획득 +${lv * 15}%`,
-    demerit: (lv) => lv >= 2 ? `디메리트: 참격 기본 쿨 +${(lv - 1) * 6}%` : 'Lv.2부터 참격 쿨 소폭 증가',
+    demerit: (lv) => lv >= 2 ? `디메리트: 참격 피해 -${(lv - 1) * 5}%` : 'Lv.2부터 참격 피해 소폭 감소',
     apply: (s, lv) => {
       s.runeMul *= 1 + 0.45 + lv * 0.28;
       s.extraStackChance += lv * 0.15;
-      if (lv >= 2) s.slashCdMul *= 1 + (lv - 1) * 0.06;
+      if (lv >= 2) s.slashDmgMul *= Math.max(0.65, 1 - (lv - 1) * 0.05);
     },
   },
   {
@@ -456,11 +456,12 @@ export const RELICS = [
   },
   {
     id: 'zero_point_lens', kr: '영점 조준경', icon: null, glyph: 'crosshair',
-    tag: '약점 · 쿨초기화',
-    effect: (lv) => `약점 관통 시 참격 쿨타임 즉시 초기화 + 약점 배율 +${(0.30 * lv).toFixed(2)}x`,
+    tag: '약점 · 콤보폭주',
+    effect: (lv) => `약점 관통 시 3초간 콤보 +40% & 다음 3타 확정 치명 + 약점 배율 +${(0.30 * lv).toFixed(2)}x`,
     demerit: (lv) => lv >= 2 ? `디메리트: 외곽 스침 -${(lv - 1) * 18}%` : 'Lv.2부터 외곽 스침 피해 감소',
     apply: (s, lv) => {
-      s.relicFlags.weakResetCd = true;
+      s.relicFlags.weakComboBoost = 0.40;
+      s.relicFlags.weakCritCharges = 3;
       s.weakMult += 0.30 * lv;
       if (lv >= 2) s.edgeMul *= Math.max(0.25, 1 - (lv - 1) * 0.18);
     },
@@ -551,7 +552,7 @@ export const TRIALS = [
     get hp() { return Math.round(targetMaxHp(10) * this.hpMul); },
     unlockChapter: '극저온 격리실 마스터리', unlockSkill: 'triangle',
     rewardCores: 18, rewardPrestige: 12,
-    gimmick: { shieldPct: 0.22, drainEvery: 0, slashCdMul: 1.08 },
+    gimmick: { shieldPct: 0.22, drainEvery: 0, slashDmgMul: 0.92 },
   },
   {
     id: 'trial20', round: 20, prevTrial: 'trial10',

@@ -129,10 +129,11 @@ function centerSlash(g) {
   eq(g.seals.length, 0, '#14: 초기 미해금 시 약점 미생성');
 
   for (let i = 0; i < 600 && g.mode !== 'results'; i++) {
-    if (g.mode === 'run' && g.slashCd <= 0) centerSlash(g);
+    if (g.mode === 'run' && g.slashGateT <= 0) centerSlash(g);
     g.update(1 / 30); g.drainEvents();
   }
   ok(g.gold >= starCost(STAR_BY_ID.power, 0), 'pacing: 1판 직후 중앙 절단 코어 즉시 구매 가능', `gold=${Math.floor(g.gold)}, cost=${starCost(STAR_BY_ID.power, 0)}`);
+  eq(g.save.slashGuideDone, true, '#8 가이드: 첫 1타 후 slashGuideDone 영구 저장');
 
   // 100% 가공 자금 구매 + O(1) x10
   g.gold = 200000; g.save.gold = 200000;
@@ -147,16 +148,23 @@ function centerSlash(g) {
   eq(g.upgradePattern('circle'), true, '#4: 에너지 코어로 패턴 알고리즘 강화 성공');
   eq(g.patternLevel('circle'), 1, '#4: 패턴 코어 강화 Lv.1 반영');
 
-  // 신규 유물 메커니즘 검증: 영점 조준경(약점 시 쿨초기화), 심연의 눈(외곽 0), 크로노 공명기(상한 준수)
+  // 신규 유물 메커니즘 검증: 영점 조준경(약점 시 콤보+40% & 3타 치명), 심연의 눈(외곽 0), 크로노 공명기(상한 준수)
   g.save.relicCopies.zero_point_lens = 1;
   g.save.equipped = ['zero_point_lens'];
   g.resetStats();
   g.startRun();
   g.bannerHold = 0;
-  g.slashCd = 0.8;
   g.spawnSeal(true);
   g.hitSeal(g.seals[0], 100);
-  eq(g.slashCd, 0, '#9 유물: 영점 조준경 약점 관통 시 참격 쿨타임 즉시 초기화');
+  ok(g.weakComboT > 0 && g.weakCritLeft >= 3, '#9 유물: 영점 조준경 약점 관통 시 콤보+40% & 3타 확정 치명');
+  // #8 무쿨 연속 베기: 0.06초 하한 및 관통 재진입 즉시 타격 검증
+  const h1 = centerSlash(g);
+  ok(h1 > 0 && g.slashGateT > 0 && g.slashGateT <= 0.061, '#8 무쿨: 0.06초 하한 게이트 작동');
+  const hitsBeforeGate = g.hits;
+  centerSlash(g);
+  eq(g.hits, hitsBeforeGate, '#8 무쿨: 0.06초 내 중복 타격 0회');
+  g.update(0.07);
+  ok(g.hits > hitsBeforeGate, '#8 무쿨: 0.06초 경과 후 예약 참격 즉시 타격');
 }
 
 // ══════════════════════════════════ 4. #19 $1 4패턴 · 추가1 공통쿨 삭제 · #22 입력 버퍼링
@@ -286,7 +294,7 @@ function centerSlash(g) {
         for (const sk of [...RUNE_SKILLS].reverse()) {
           if (gMax.canArmSkill(sk.id)) { gMax.castRuneSkill(sk.id, []); break; }
         }
-        if (gMax.slashCd <= 0) centerSlash(gMax);
+        if (gMax.slashGateT <= 0) centerSlash(gMax);
       }
       gMax.update(1 / 30); gMax.drainEvents();
       simT += 1 / 30;

@@ -206,18 +206,24 @@ export class AudioEngine {
   }
 
   cut(ev) {
+    const combo = ev.combo || 0;
+    const minMs = combo >= 4 ? 55 : 38;
+    const now = performance.now();
+    if (now - (this._lastCutCue || 0) < minMs) return;
+    this._lastCutCue = now;
+    const pitch = 1 + Math.min(10, combo) * 0.045;
     if (ev.kind === 'edge') {
       // 외곽 스침: 얇고 약한 긁힘음
       this.noise(0.06, { gain: 0.14, hp: 2800, lp: 6500 });
-      this.tone(720, 0.05, { type: 'sine', gain: 0.12, to: 420 });
+      this.tone(720 * pitch, 0.05, { type: 'sine', gain: 0.12, to: 420 * pitch });
       return;
     }
     const iai = ev.kind === 'iai';
     this.noise(iai ? 0.16 : 0.09, { gain: iai ? 0.42 : 0.24, hp: 1600, lp: 9200 });
-    this.tone(iai ? 1480 : 940, iai ? 0.18 : 0.09, { type: 'sawtooth', gain: iai ? 0.24 : 0.14, to: iai ? 220 : 320 });
+    this.tone((iai ? 1480 : 940) * pitch, iai ? 0.18 : 0.09, { type: 'sawtooth', gain: iai ? 0.24 : 0.14, to: (iai ? 220 : 320) * pitch });
     if (iai) {
       this.tone(165, 0.22, { type: 'sine', gain: 0.42, to: 52 });
-      this.tone(2400, 0.12, { type: 'triangle', gain: 0.18, to: 1120, delay: 0.02 });
+      this.tone(2400 * pitch, 0.12, { type: 'triangle', gain: 0.18, to: 1120 * pitch, delay: 0.02 });
     }
   }
 

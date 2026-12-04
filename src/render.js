@@ -15,7 +15,7 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261204v14';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261204v14';
 import { buildBoss3D } from './solid.js?v=20261204v14';
 
 const TAU = Math.PI * 2;
@@ -635,6 +635,12 @@ export class Renderer {
     this.scarBursts = [];
     this.coreAbsorbs = [];
     this.crackUniform = { value: 0 };
+    this.MAX_SHADER_SCARS = 20;
+    this.scarVecs = Array.from({ length: 20 }, () => new THREE.Vector4(1, 0, 0, 0));
+    this.scarTimes = new Float32Array(20);
+    this.scarCountUni = { value: 0 };
+    this.scarVecsUni = { value: this.scarVecs };
+    this.scarWriteIdx = 0;
     this.hitCrackBoost = 0;
     this.preloadVfxTextures();
 
@@ -896,6 +902,54 @@ export class Renderer {
     this.sparkMesh.count = 0;
     this.scene.add(this.sparkMesh);
 
+    // 2.5) #8 Part B-2: 직선 광선 칼날 빔 풀 (12개 · 양끝 바늘형 리본 + 3겹 코어/시안/오렌지)
+    const mkNeedleGeo = (w) => {
+      const g = new THREE.BufferGeometry();
+      const hw = w * 0.5;
+      // 4정점 다이아몬드(양끝 0.012 바늘, 중앙 hw)
+      const tip = 0.006;
+      const verts = new Float32Array([
+        -0.5, -tip, 0,   0.0, -hw, 0,   0.5, -tip, 0,
+        -0.5,  tip, 0,   0.0,  hw, 0,   0.5,  tip, 0,
+      ]);
+      const idx = [0, 1, 3, 1, 4, 3, 1, 2, 4, 2, 5, 4];
+      g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      g.setIndex(idx);
+      return g;
+    };
+    const coreGeo = mkNeedleGeo(0.16);
+    const bodyGeo = mkNeedleGeo(0.42);
+    const edgeGeo = mkNeedleGeo(0.68);
+    this.beamPool = [];
+    for (let i = 0; i < 12; i++) {
+      const grp = new THREE.Group();
+      const mkMat = (col) => new THREE.MeshBasicMaterial({
+        color: new THREE.Color(col),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const edgeMat = mkMat('#ff8a3d');
+      const bodyMat = mkMat('#22f3ff');
+      const coreMat = mkMat('#ffffff');
+      const edgeMesh = new THREE.Mesh(edgeGeo, edgeMat);
+      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+      const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      edgeMesh.renderOrder = 21;
+      bodyMesh.renderOrder = 22;
+      coreMesh.renderOrder = 23;
+      grp.add(edgeMesh, bodyMesh, coreMesh);
+      grp.visible = false;
+      this.scene.add(grp);
+      this.beamPool.push({
+        grp, edgeMat, bodyMat, coreMat,
+        active: false, life: 0, maxLife: 0.11, len: 1, thick: 1,
+      });
+    }
+
     // 3) 3D 표면 정렬 약점 마커 풀 (최대 5개 · vfx_weakpoint_reticle + vfx_weakpoint_core, 밝은 배경 alpha/ 자동 전환)
     this.sealPool = [];
     for (let i = 0; i < 5; i++) {
@@ -1156,34 +1210,46 @@ export class Renderer {
             nm._baseEmissive = nm.emissive.clone();
             nm._baseEmissiveIntensity = nm.emissiveIntensity || 0;
             const crackUni = this.crackUniform;
-            nm.customProgramCacheKey = () => 'monolith_crack_v1';
+            const scarCountUni = this.scarCountUni;
+            const scarVecsUni = this.scarVecsUni;
+            nm.customProgramCacheKey = () => 'monolith_crack_v2';
             nm.onBeforeCompile = (shader) => {
               shader.uniforms.uCrack = crackUni;
+              shader.uniforms.uScarCount = scarCountUni;
+              shader.uniforms.uScar = scarVecsUni;
               shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nvarying vec3 vLocalPos;')
-                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalPos = position;');
+                .replace('#include <common>', '#include <common>\nvarying vec3 vLocalPos;\nvarying vec3 vViewNrm;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalPos = position;\nvViewNrm = normalize(normalMatrix * normal);');
               shader.fragmentShader = shader.fragmentShader
                 .replace('#include <common>', `#include <common>
-varying vec3 vLocalPos; uniform float uCrack;
+varying vec3 vLocalPos; varying vec3 vViewNrm;
+uniform float uCrack; uniform int uScarCount; uniform vec4 uScar[20];
 float crackPattern(vec3 p){
   vec3 q = p * 5.2;
   float a = abs(sin(q.x*2.1 + q.y*1.7 + sin(q.z*3.0)));
   float b = abs(sin(q.y*2.6 - q.z*2.2 + cos(q.x*2.5)));
   float c = abs(sin(q.z*1.9 + q.x*2.8));
   return smoothstep(0.08*uCrack, 0.0, min(a, min(b, c)));
-}
-float slashLine(vec3 p, vec3 n, float d, float w){
-  return smoothstep(w, 0.0, abs(dot(p, normalize(n)) - d));
 }`)
                 .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+float frontMask = smoothstep(0.0, 0.25, max(dot(normalize(vViewNrm), vec3(0.0, 0.0, 1.0)), 0.0));
 if (uCrack > 0.001) {
   float cr = crackPattern(vLocalPos);
-  float s1 = slashLine(vLocalPos, vec3(0.45,1.0,0.15),  0.12, 0.045*uCrack);
-  float s2 = slashLine(vLocalPos, vec3(-0.35,1.0,-0.1),-0.18, 0.040*uCrack);
-  float s3 = slashLine(vLocalPos, vec3(0.2,1.0,0.3),   -0.02, 0.055*uCrack);
-  float glowMask = clamp(cr*0.9 + (s1+s2+s3)*1.2, 0.0, 1.0);
-  vec3 crackColor = mix(vec3(0.15,0.85,1.0), vec3(1.0,0.78,0.25), s2);
-  totalEmissiveRadiance += crackColor * glowMask * (2.2 * uCrack);
+  totalEmissiveRadiance += vec3(0.15, 0.85, 1.0) * cr * (1.8 * uCrack);
+}
+if (uScarCount > 0 && frontMask > 0.01) {
+  float wob = sin(vLocalPos.x * 16.0 + vLocalPos.y * 13.0) * 0.006;
+  for (int i = 0; i < 20; i++) {
+    if (i >= uScarCount) break;
+    vec4 sc = uScar[i];
+    vec2 nrm = normalize(sc.xy + vec2(1e-5, 0.0));
+    float band = abs(dot(vLocalPos.xy, nrm) - sc.z + wob);
+    float aa = max(0.006, fwidth(band) * 1.4);
+    float line = 1.0 - smoothstep(0.010, 0.010 + aa, band);
+    float hot = clamp((sc.w - 0.65) / 1.15, 0.0, 1.0);
+    vec3 col = mix(vec3(0.16, 0.86, 1.0), vec3(1.0, 0.98, 0.92), hot);
+    totalEmissiveRadiance += col * line * frontMask * (1.4 + sc.w * 1.4 + uCrack * 0.5);
+  }
 }`);
             };
           }
@@ -1624,6 +1690,9 @@ if (uCrack > 0.001) {
   clearCracksAndCraters() {
     this.hitCrackBoost = 0;
     if (this.crackUniform) this.crackUniform.value = 0;
+    if (this.scarCountUni) this.scarCountUni.value = 0;
+    this.scarWriteIdx = 0;
+    if (this.scarTimes) this.scarTimes.fill(0);
     for (const c of this.craters3D) {
       this.craterGroup.remove(c.grp);
       c.geos.forEach((g) => g.dispose());
@@ -1725,43 +1794,63 @@ if (uCrack > 0.001) {
     return slot;
   }
 
-  /** 참격/관통 텍스처 궤적 스폰 (vfx_slash_cyan / vfx_slash_pierce) */
-  spawnSlashTex3D(x1, y1, x2, y2, kind = 'cyan', opts = {}) {
+  /** #8 Part B-2: 직선 광선 칼날 빔 스폰 (양끝 바늘형 + 3겹 + 길이 1.35배) */
+  spawnBeam3D(x1, y1, x2, y2, opts = {}) {
+    if (!this.beamPool || !this.beamPool.length) return;
     const p1 = this.screenToWorld(x1, y1, 1.08);
     const p2 = this.screenToWorld(x2, y2, 1.08);
-    const mx = (p1.x + p2.x) * 0.5;
-    const my = (p1.y + p2.y) * 0.5;
-    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-    const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const rawLen = Math.hypot(dx, dy);
+    const len = clamp(rawLen * 1.35, 1.6, 8.8) * (opts.scale || 1);
+    const ang = rawLen > 0.001 ? Math.atan2(dy, dx) : (opts.rot || 0);
 
-    if (kind === 'pierce') {
-      const lenW = clamp(dist * 1.45, 3.6, 8.2) * (opts.scale || 1);
-      const hW = lenW * 0.44;
-      this.spawnVfxQuad('slashPierce', {
-        x: mx, y: my, z: 1.12,
-        sx0: lenW * 0.78, sy0: hW * 0.75,
-        sx1: lenW * 1.08, sy1: hW * 1.02,
-        rot: ang,
-        life: opts.life || 0.18,
-        color: opts.color || '#ffffff',
-        opacity: opts.opacity != null ? opts.opacity : 0.98,
-        renderOrder: 22,
-      });
-      return;
+    let slot = null;
+    for (let i = 0; i < this.beamPool.length; i++) {
+      if (!this.beamPool[i].active) { slot = this.beamPool[i]; break; }
     }
+    if (!slot) {
+      slot = this.beamPool.reduce((a, b) => (a.life < b.life ? a : b), this.beamPool[0]);
+    }
+    slot.active = true;
+    slot.life = opts.life || 0.11;
+    slot.maxLife = slot.life;
+    slot.len = len;
+    slot.thick = opts.thick || 1.0;
+    slot.coreMat.color.set(opts.coreColor || '#ffffff');
+    slot.bodyMat.color.set(opts.bodyColor || '#22f3ff');
+    slot.edgeMat.color.set(opts.edgeColor || '#ff8a3d');
+    slot.grp.position.set((p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5, 1.08);
+    slot.grp.rotation.set(0, 0, ang);
+    slot.grp.scale.set(len, slot.thick, 1);
+    slot.grp.visible = true;
+  }
 
-    // vfx_slash_cyan: 텍스처 자체가 대각(-41°) 초승달 아크이므로 진행각에 +0.72rad 보정
-    const size = clamp(dist * 1.18, 2.3, 4.4) * (opts.scale || 1);
-    this.spawnVfxQuad('slashCyan', {
-      x: mx, y: my, z: 1.08,
-      sx0: size * 0.72, sy0: size * 0.72,
-      sx1: size * 1.04, sy1: size * 1.04,
-      rot: ang + 0.72,
-      life: opts.life || 0.16,
-      color: opts.color || '#ffffff',
-      opacity: opts.opacity != null ? opts.opacity : 0.95,
-      renderOrder: 21,
-    });
+  /** #8 Part C: 실제 참격 각도·오프셋을 보스 로컬 좌표계 검흔 유니폼 배열에 기록 */
+  pushSurfaceScar(x1, y1, x2, y2, heavy = false) {
+    if (!this.boss3D || !this.boss3D.group || !this.scarVecs) return;
+    this.boss3D.group.updateMatrixWorld(true);
+    const w1 = this.screenToWorld(x1, y1, 0);
+    const w2 = this.screenToWorld(x2, y2, 0);
+    const l1 = this.boss3D.group.worldToLocal(w1.clone());
+    const l2 = this.boss3D.group.worldToLocal(w2.clone());
+    const dx = l2.x - l1.x;
+    const dy = l2.y - l1.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.01) return;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const mx = (l1.x + l2.x) * 0.5;
+    const my = (l1.y + l2.y) * 0.5;
+    const offset = mx * nx + my * ny;
+
+    const idx = this.scarWriteIdx % this.MAX_SHADER_SCARS;
+    this.scarWriteIdx = (this.scarWriteIdx + 1) % this.MAX_SHADER_SCARS;
+    this.scarVecs[idx].set(nx, ny, offset, heavy ? 1.8 : 1.5);
+    this.scarTimes[idx] = 0.35;
+    if (this.scarCountUni.value < this.MAX_SHADER_SCARS) {
+      this.scarCountUni.value += 1;
+    }
   }
 
   /** 타격 순간 십자 성광 플래시 (vfx_impact_flash: 90~120ms) */
@@ -1776,21 +1865,6 @@ if (uCrack > 0.001) {
       color,
       opacity: 0.98,
       renderOrder: 24,
-    });
-  }
-
-  /** 치명타·약점 적중 X자 더블 슬래시 (vfx_slash_crit_orange: 1.18→0.96 수축, 160~210ms) */
-  spawnCritSlash3D(sx, sy, scale = 1, color = '#ffffff') {
-    const wp = this.screenToWorld(sx, sy, 1.14);
-    const base = 3.1 * scale;
-    this.spawnVfxQuad('slashCrit', {
-      x: wp.x, y: wp.y, z: 1.14,
-      s0: base * 1.18, s1: base * 0.95,
-      rot: (Math.random() - 0.5) * 0.35,
-      life: 0.19,
-      color,
-      opacity: 0.98,
-      renderOrder: 23,
     });
   }
 
@@ -1845,7 +1919,7 @@ if (uCrack > 0.001) {
     const c = this.bossContainer.position;
     // #21: 연쇄 대상 관통 절단선 + 임팩트 + 충격파 + 파편 폭발 + OVERKILL xN 팝업
     if (ev.x1 != null && ev.x2 != null) {
-      this.spawnSlashTex3D(ev.x1, ev.y1, ev.x2, ev.y2, 'pierce', { scale: 1.15, life: 0.21 });
+      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 1.5, life: 0.13, bodyColor: '#ff9442', edgeColor: '#ffd166' });
     }
     this.spawnImpactFlash3D(this.cx, this.cy, 1.35);
     this.spawnSparksBurst3D(this.cx, this.cy, 1.3);
@@ -1892,16 +1966,15 @@ if (uCrack > 0.001) {
     this.spawnSparksBurst3D(this.cx, this.cy, 1.5);
     this.spawnSparksBurst3D(this.cx, this.cy, 1.2, sk.color);
     if (id === 'triangle') {
-      this.spawnSlashTex3D(this.cx, this.cy - r * 0.9, this.cx + r * 0.9, this.cy + r * 0.75, 'pierce', { life: 0.22 });
-      this.spawnSlashTex3D(this.cx + r * 0.9, this.cy + r * 0.75, this.cx - r * 0.9, this.cy + r * 0.75, 'pierce', { life: 0.22, color: '#ffad66' });
-      this.spawnSlashTex3D(this.cx - r * 0.9, this.cy + r * 0.75, this.cx, this.cy - r * 0.9, 'pierce', { life: 0.22 });
+      this.spawnBeam3D(this.cx, this.cy - r * 0.9, this.cx + r * 0.9, this.cy + r * 0.75, { thick: 1.55, life: 0.14, bodyColor: sk.color });
+      this.spawnBeam3D(this.cx + r * 0.9, this.cy + r * 0.75, this.cx - r * 0.9, this.cy + r * 0.75, { thick: 1.55, life: 0.14, bodyColor: '#ffad66' });
+      this.spawnBeam3D(this.cx - r * 0.9, this.cy + r * 0.75, this.cx, this.cy - r * 0.9, { thick: 1.55, life: 0.14, bodyColor: sk.color });
       for (let k = 0; k < 3; k++) this.addChain(game);
     } else if (id === 'hourglass') {
-      this.spawnCritSlash3D(this.cx, this.cy, 1.45);
-      this.spawnSlashTex3D(this.cx - r, this.cy - r * 0.85, this.cx + r, this.cy + r * 0.85, 'pierce', { life: 0.24 });
+      this.spawnBeam3D(this.cx - r, this.cy - r * 0.85, this.cx + r, this.cy + r * 0.85, { thick: 1.7, life: 0.14, bodyColor: sk.color });
+      this.spawnBeam3D(this.cx + r, this.cy - r * 0.85, this.cx - r, this.cy + r * 0.85, { thick: 1.5, life: 0.14, bodyColor: '#ffd166' });
     } else if (id === 'star') {
-      this.spawnCritSlash3D(this.cx, this.cy, 1.65);
-      this.spawnSlashTex3D(this.cx - r * 1.1, this.cy + r * 0.35, this.cx + r * 1.1, this.cy - r * 0.35, 'pierce', { scale: 1.25, life: 0.26, color: '#ffe194' });
+      this.spawnBeam3D(this.cx - r * 1.1, this.cy + r * 0.35, this.cx + r * 1.1, this.cy - r * 0.35, { thick: 1.85, life: 0.14, bodyColor: '#ffe194', edgeColor: '#ff6b00' });
       this.spawnRing3D(this.cx, this.cy, 0.35, 3.8, 0.42, '#ffb020', 0.085);
     }
   }
@@ -1956,26 +2029,18 @@ if (uCrack > 0.001) {
     this.spawnRing3D(this.cx, this.cy, 0.15, 3.8, 0.75, '#4fd8ff', 0.07);
   }
 
-  addSlash(ev) {
-    const len = Math.hypot(ev.x2 - ev.x1, ev.y2 - ev.y1);
-    if (len < 12) return;
-    this.spawnSlashTex3D(ev.x1, ev.y1, ev.x2, ev.y2, 'cyan', { scale: 0.72, life: 0.12, opacity: 0.48 });
-  }
+  addSlash() {}
 
   addCut(ev, game) {
     const iai = ev.kind === 'iai';
     if (ev.combo >= 5) this.comboPop = 1;
+    this.pushSurfaceScar(ev.x1, ev.y1, ev.x2, ev.y2, iai || ev.seal);
     if (iai) {
-      // 일섬: vfx_slash_pierce 관통 빔 + vfx_slash_cyan 아크 + 임팩트 플래시 + 스파크 버스트
-      const dx = ev.x2 - ev.x1, dy = ev.y2 - ev.y1;
-      const ex1 = ev.x1 - dx * 0.25, ey1 = ev.y1 - dy * 0.25;
-      const ex2 = ev.x2 + dx * 0.25, ey2 = ev.y2 + dy * 0.25;
-      this.spawnSlashTex3D(ex1, ey1, ex2, ey2, 'pierce', { scale: 1.05, life: 0.19 });
-      this.spawnSlashTex3D(ev.x1, ev.y1, ev.x2, ev.y2, 'cyan', { scale: 1.1, life: 0.17 });
+      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 1.6, life: 0.13 });
       this.spawnImpactFlash3D(ev.mx, ev.my, 1.15);
       this.spawnSparksBurst3D(ev.mx, ev.my, 1.12);
     } else {
-      this.spawnSlashTex3D(ev.x1, ev.y1, ev.x2, ev.y2, 'cyan', { scale: 0.96, life: 0.16 });
+      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 1.0, life: 0.10 });
       this.spawnImpactFlash3D(ev.mx, ev.my, 0.85);
     }
     this.spawnRing3D(ev.mx, ev.my, 0.28, iai ? 2.2 : 1.35, iai ? 0.34 : 0.24, '#ffffff', iai ? 0.036 : 0.022);
@@ -2038,11 +2103,10 @@ if (uCrack > 0.001) {
       this.addCrack3D(x, y, !!ev.crit || !!ev.heavy, tier, !!ev.seal, game);
     }
 
-    // 2D VFX 텍스처 타격 연출 (vfx_impact_flash · vfx_slash_crit_orange · vfx_sparks_additive)
+    // 2D VFX 텍스처 타격 연출 (vfx_impact_flash · vfx_sparks_additive)
     const heavy = ev.heavy || ev.crit;
     this.spawnImpactFlash3D(x, y, ev.seal ? 1.4 : ev.crit ? 1.2 : heavy ? 1.0 : 0.78);
     if (ev.crit || ev.seal) {
-      this.spawnCritSlash3D(x, y, ev.seal ? 1.18 : 0.96);
       this.spawnSparksBurst3D(x, y, ev.seal ? 1.3 : 1.05);
     } else if (!ev.proc) {
       this.spawnSparksBurst3D(x, y, 0.8);
@@ -2304,9 +2368,8 @@ if (uCrack > 0.001) {
   }
 
   addSealHit(ev, game) {
-    // README §4 약점 적중: vfx_slash_crit_orange + 코어 1.6배 번쩍 + 임팩트 + 충격파 + 스파크 + 균열 데칼
+    // 약점 적중: 코어 1.6배 번쩍 + 임팩트 + 충격파 + 스파크 + 균열 데칼
     const p = this.screenToWorld(ev.x, ev.y, 1.15);
-    this.spawnCritSlash3D(ev.x, ev.y, 1.25);
     this.spawnImpactFlash3D(ev.x, ev.y, 1.45);
     this.spawnSparksBurst3D(ev.x, ev.y, 1.35);
     this.spawnVfxQuad('wpCore', {
@@ -2640,6 +2703,17 @@ if (uCrack > 0.001) {
       if (this.crackUniform) {
         const maxByHp = 0.35 + 1.65 * dmgHeat;
         this.crackUniform.value = dmgHeat <= 0.001 ? 0 : Math.min(maxByHp, Math.max(this.hitCrackBoost || 0, dmgHeat * 1.25));
+      }
+      if (this.scarCountUni && this.scarCountUni.value > 0) {
+        for (let i = 0; i < this.scarCountUni.value; i++) {
+          if (this.scarTimes[i] > 0) {
+            this.scarTimes[i] = Math.max(0, this.scarTimes[i] - dt);
+            const cool = this.scarTimes[i] / 0.35;
+            this.scarVecs[i].w = lerp(0.65, 1.8, cool);
+          } else {
+            this.scarVecs[i].w = Math.max(0.65, this.scarVecs[i].w - dt * 1.2);
+          }
+        }
       }
 
       // 자이로 링 / 금고 휠 회전
@@ -3119,6 +3193,28 @@ if (uCrack > 0.001) {
       q.mat.opacity = q.baseOpacity * a * (0.45 + 0.55 * a);
     }
 
+    // 9.5) #8 Part B-2: 직선 광선 칼날 빔 풀 업데이트 (30ms 팽창 → 수축 소멸)
+    if (this.beamPool) {
+      for (let i = 0; i < this.beamPool.length; i++) {
+        const b = this.beamPool[i];
+        if (!b.active) continue;
+        b.life -= dt;
+        if (b.life <= 0) {
+          b.active = false;
+          b.grp.visible = false;
+          continue;
+        }
+        const elapsed = b.maxLife - b.life;
+        const p = 1 - clamp(b.life / Math.max(0.001, b.maxLife), 0, 1);
+        const swell = elapsed < 0.03 ? lerp(0.85, 1.6, elapsed / 0.03) : lerp(1.6, 0.0, (elapsed - 0.03) / Math.max(0.01, b.maxLife - 0.03));
+        const alpha = 1 - p * p;
+        b.grp.scale.set(b.len, Math.max(0.01, b.thick * swell), 1);
+        b.coreMat.opacity = alpha;
+        b.bodyMat.opacity = alpha * 0.88;
+        b.edgeMat.opacity = alpha * 0.65;
+      }
+    }
+
     // 임팩트 라이트 감쇠
     this.impactLight.intensity = Math.max(0, this.impactLight.intensity - dt * 140);
   }
@@ -3264,6 +3360,7 @@ if (uCrack > 0.001) {
       this.drawCoreExposure2D(c, game);
       this.drawScars2D(c, game);
       this.drawCoreAbsorbs2D(c);
+      this.drawTrail2D(c, game);
       this.drawGestureOverlay(c, game);
     }
     this.drawHints(c, game);
@@ -3431,12 +3528,41 @@ if (uCrack > 0.001) {
     c.restore();
   }
 
-  drawScars2D(c, game) {
-    const t = game.target;
-    const hasScars = t && !t.broken && Array.isArray(t.scars) && t.scars.length > 0;
-    const hasBursts = this.scarBursts && this.scarBursts.length > 0;
-    if (!hasScars && !hasBursts) return;
+  drawTrail2D(c, game) {
+    const tr = game.trail;
+    if (!tr || tr.length < 2) return;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    for (let i = 1; i < tr.length; i++) {
+      const a = tr[i - 1], b = tr[i];
+      const frac = i / (tr.length - 1);
+      const alpha = clamp(b.life / (b.maxLife || 0.12), 0, 1) * frac;
+      if (alpha <= 0.01) continue;
+      const w = 0.2 + 1.2 * frac;
+      c.strokeStyle = `rgba(34, 243, 255, ${alpha * 0.72})`;
+      c.lineWidth = w * 2.4;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.stroke();
 
+      c.strokeStyle = `rgba(234, 255, 255, ${alpha})`;
+      c.lineWidth = w;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  drawScars2D(c, game) {
+    const hasBursts = this.scarBursts && this.scarBursts.length > 0;
+    if (!hasBursts) return;
+
+    const t = game.target;
     const bobPx = Math.sin(this.t * 1.1) * 4;
     const rec = t ? (t.recoil || 0) * 8 : 0;
     const ox = this.cx + (this.shakeDirX || 0) * rec;
@@ -3448,50 +3574,18 @@ if (uCrack > 0.001) {
     c.beginPath();
     c.ellipse(ox, oy, Math.max(12, rx), Math.max(12, ry), 0, 0, TAU);
     c.clip();
-
-    if (hasScars) {
-      for (const sc of t.scars) {
-        c.beginPath();
-        c.moveTo(ox + sc.dx1, oy + sc.dy1);
-        c.lineTo(ox + sc.dx2, oy + sc.dy2);
-        if (sc.kind === 'iai') {
-          c.strokeStyle = 'rgba(0, 229, 255, 0.72)';
-          c.lineWidth = 4.2;
-          c.shadowColor = '#00e5ff';
-          c.shadowBlur = 10;
-          c.stroke();
-          c.strokeStyle = '#e8fbff';
-          c.lineWidth = 1.8;
-          c.shadowBlur = 0;
-          c.stroke();
-        } else if (sc.kind === 'slash') {
-          c.strokeStyle = 'rgba(124, 234, 255, 0.65)';
-          c.lineWidth = 2.0;
-          c.shadowBlur = 0;
-          c.stroke();
-        } else {
-          c.strokeStyle = 'rgba(12, 18, 28, 0.82)';
-          c.lineWidth = 1.4;
-          c.shadowBlur = 0;
-          c.stroke();
-        }
-      }
-    }
-
-    if (hasBursts) {
-      c.globalCompositeOperation = 'lighter';
-      for (const sb of this.scarBursts) {
-        if (sb.delay > 0) continue;
-        const a = clamp(sb.life / sb.maxLife, 0, 1);
-        c.beginPath();
-        c.moveTo(ox + sb.dx1, oy + sb.dy1);
-        c.lineTo(ox + sb.dx2, oy + sb.dy2);
-        c.strokeStyle = `rgba(140, 246, 255, ${0.95 * a})`;
-        c.lineWidth = 5.5 * a;
-        c.shadowColor = '#00e5ff';
-        c.shadowBlur = 16;
-        c.stroke();
-      }
+    c.globalCompositeOperation = 'lighter';
+    for (const sb of this.scarBursts) {
+      if (sb.delay > 0) continue;
+      const a = clamp(sb.life / sb.maxLife, 0, 1);
+      c.beginPath();
+      c.moveTo(ox + sb.dx1, oy + sb.dy1);
+      c.lineTo(ox + sb.dx2, oy + sb.dy2);
+      c.strokeStyle = `rgba(140, 246, 255, ${0.95 * a})`;
+      c.lineWidth = 5.5 * a;
+      c.shadowColor = '#00e5ff';
+      c.shadowBlur = 16;
+      c.stroke();
     }
     c.restore();
   }
@@ -3596,22 +3690,10 @@ if (uCrack > 0.001) {
     if (game.mode !== 'run') return;
     const R = this.baseR;
 
-    // 1) 최초 1라운드 점선 스와이프 화살표 → #7 B-3: 1회만 1초 표시 후 알파 0으로 페이드아웃
-    const wantSwipe = game.round === 1 && game.hits === 0 && !this._swipeHintDone;
-    if (wantSwipe) {
-      this._swipeHintT = (this._swipeHintT || 0) + (this._lastDt || 0.016);
-      if (this._swipeHintT > 1.0) {
-        this._swipeHintAlpha = Math.max(0, (this._swipeHintAlpha || 0) - 0.12);
-        if (this._swipeHintAlpha <= 0.01) this._swipeHintDone = true;
-      } else {
-        this._swipeHintAlpha = Math.min(1, (this._swipeHintAlpha || 0) + 0.15);
-      }
-    } else {
-      this._swipeHintAlpha = Math.max(0, (this._swipeHintAlpha || 0) - 0.12);
-    }
-
-    if (this._swipeHintAlpha > 0.02) {
-      const a = this._swipeHintAlpha;
+    // 1) #8 Part D: 진짜 첫 1타 성공 전까지만 표시하고, 첫 타격 즉시 영구 숨김
+    const showGuide = !!(game.save && !game.save.slashGuideDone && game.round === 1 && game.hits === 0 && game.mode === 'run');
+    if (showGuide) {
+      const a = 1;
       const p = (this.t % 2.2) / 2.2;
       const x1 = this.cx - R * 1.28, x2 = this.cx + R * 1.28;
       const y1 = this.cy + R * 0.34, y2 = this.cy - R * 0.30;
@@ -3754,28 +3836,27 @@ if (uCrack > 0.001) {
       return;
     }
 
-    // 참격 내부 쿨타임 원형 게이지 (1.0초 → 강화로 단축)
-    const cd = game.slashCd || 0;
-    const cdMax = Math.max(0.05, game.slashCdLast || BASE.slashCd);
-    const ready = cd <= 0.001;
-    if (!ready) {
-      const frac = 1 - clamp(cd / cdMax, 0, 1);
-      c.strokeStyle = 'rgba(10, 15, 30, 0.65)';
-      c.lineWidth = 3.2;
-      c.beginPath(); c.arc(p.x, p.y, 20, 0, TAU); c.stroke();
-      c.strokeStyle = '#c9a227';
-      c.lineWidth = 3.2;
-      c.beginPath(); c.arc(p.x, p.y, 20, -Math.PI / 2, -Math.PI / 2 + frac * TAU); c.stroke();
+    // #8 Part A-4: 연속 참격 콤보 링 (0.6초 유지 창)
+    const comboT = game.comboTimer || 0;
+    const comboStacks = game.comboStacks || 0;
+    if (comboT > 0 && comboStacks > 0) {
+      const frac = clamp(comboT / BALANCE.slashComboWindow, 0, 1);
+      c.strokeStyle = 'rgba(10, 15, 30, 0.55)';
+      c.lineWidth = 2.6;
+      c.beginPath(); c.arc(p.x, p.y, 19, 0, TAU); c.stroke();
+      c.strokeStyle = comboStacks >= 5 ? '#ffb020' : '#4fd8ff';
+      c.lineWidth = 2.6;
+      c.beginPath(); c.arc(p.x, p.y, 19, -Math.PI / 2, -Math.PI / 2 + frac * TAU); c.stroke();
     }
 
     // 참격 단일화 시안-골드 크로스 조준선
-    c.strokeStyle = ready ? '#4fd8ff' : 'rgba(160, 195, 220, 0.55)';
-    c.lineWidth = ready ? 2.0 : 1.3;
+    c.strokeStyle = comboStacks >= 5 ? '#ffd166' : '#4fd8ff';
+    c.lineWidth = 2.0;
     c.beginPath();
     c.moveTo(p.x - 14, p.y); c.lineTo(p.x + 14, p.y);
     c.moveTo(p.x, p.y - 14); c.lineTo(p.x, p.y + 14);
     c.stroke();
-    c.fillStyle = ready ? '#ffffff' : 'rgba(255,255,255,0.5)';
+    c.fillStyle = '#ffffff';
     c.beginPath(); c.arc(p.x, p.y, 2.6, 0, TAU); c.fill();
     if (game.stroke && game.stroke.len > 20) {
       c.strokeStyle = 'rgba(255, 209, 102, 0.62)';

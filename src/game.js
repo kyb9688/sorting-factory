@@ -89,11 +89,22 @@ export class MonolithBreaker {
     this.runMaxOverkill = 0;
     this.pendingTrialReadyId = null;
     this.hitstop = 0;
+    this.hitstopCooldown = 0;
     this.breakHold = 0;
     this.endHold = 0;
 
-    this.slashCd = 0;
-    this.slashCdLast = BASE.slashCd;
+    this.slashGateT = 0;
+    this.pendingSlash = null;
+    this.lastHitInsidePt = null;
+    this.comboStacks = 0;
+    this.comboTimer = 0;
+    this.weakComboT = 0;
+    this.weakCritLeft = 0;
+    this.slashProcWindowT = 0;
+    this.synergyCdReducedThisSec = 0;
+    this.synergyCdSecT = 0;
+    this.trail = [];
+    this._lastTrailAt = 0;
     this.slashStacks = 0;
     this.synergyStacks = 0;      // #20: 참격→패턴 예열 스택 (최대 10)
     this.slashHitCounter = 0;
@@ -146,7 +157,7 @@ export class MonolithBreaker {
   resetStats() {
     const s = {
       powerMul: 1, dmgMul: 1, prestigeDmgMul: 1,
-      hasteLv: 0, slashCdMul: 1, multiCut: 1,
+      hasteLv: 0, comboBonus: 0, slashDmgMul: 1, multiCut: 1,
       iaiBonus: 0, iaiCenterBonus: 0, edgeMul: 1, rangeMul: 1,
       weakMax: 0, weakChance: BALANCE.weakChanceBase, weakCapBonus: 0, weakMult: BALANCE.weakMult,
       weakChainChance: 0, weakSynergyAdd: 0,
@@ -194,14 +205,20 @@ export class MonolithBreaker {
     return chapterForRound(this.round);
   }
 
-  // 3.3 점근선 쿨타임 공식: T_cd(n) = T_min + (T_base - T_min) / (1 + k * n)
-  effectiveSlashCd() {
-    const ch = this.currentChapter();
-    const bgMul = this.activeTrial && this.activeTrial.gimmick.slashCdMul
-      ? this.activeTrial.gimmick.slashCdMul
-      : (ch.slashCdMul || 1);
-    const asym = asymptoticCooldown(this.stats.hasteLv || 0);
-    return Math.max(BALANCE.slashCdMin, safeNum(asym * this.stats.slashCdMul * bgMul, BALANCE.slashCdBase));
+  // 연속 참격 콤보 배율 (0.6초 이내 연타 시 최대 10스택 + n_haste + 영점 조준경 보너스)
+  comboMul() {
+    const per = BALANCE.slashComboPerStack + (this.stats.comboBonus || 0) / 10;
+    const base = 1 + Math.max(0, this.comboStacks || 0) * per;
+    const weakBoost = this.weakComboT > 0 ? (this.stats.relicFlags.weakComboBoost || 0) : 0;
+    return base + weakBoost;
+  }
+
+  addTrailPoint(x, y) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - (this._lastTrailAt || 0) < 8) return;
+    this._lastTrailAt = now;
+    if (this.trail.length >= 24) this.trail.shift();
+    this.trail.push({ x, y, life: 0.12, maxLife: 0.12 });
   }
 
   effectiveAutoCutterInterval() {
@@ -374,7 +391,18 @@ export class MonolithBreaker {
     this.breakHold = 0;
     this.endHold = 0;
 
-    this.slashCd = 0;
+    this.slashGateT = 0;
+    this.pendingSlash = null;
+    this.lastHitInsidePt = null;
+    this.comboStacks = 0;
+    this.comboTimer = 0;
+    this.weakComboT = 0;
+    this.weakCritLeft = 0;
+    this.slashProcWindowT = 0;
+    this.synergyCdReducedThisSec = 0;
+    this.synergyCdSecT = 0;
+    this.trail = [];
+    this.hitstopCooldown = 0;
     this.slashStacks = BALANCE.startStacks + Math.max(0, this.stats.startStackBonus || 0);
     this.synergyStacks = 0;
     this.slashHitCounter = 0;
@@ -445,7 +473,18 @@ export class MonolithBreaker {
     this.breakHold = 0;
     this.endHold = 0;
 
-    this.slashCd = 0;
+    this.slashGateT = 0;
+    this.pendingSlash = null;
+    this.lastHitInsidePt = null;
+    this.comboStacks = 0;
+    this.comboTimer = 0;
+    this.weakComboT = 0;
+    this.weakCritLeft = 0;
+    this.slashProcWindowT = 0;
+    this.synergyCdReducedThisSec = 0;
+    this.synergyCdSecT = 0;
+    this.trail = [];
+    this.hitstopCooldown = 0;
     this.slashStacks = 3 + Math.max(0, this.stats.startStackBonus || 0);
     this.synergyStacks = 0;
     this.slashHitCounter = 0;
@@ -545,12 +584,6 @@ export class MonolithBreaker {
     if (this.armedSkill) return 0;
     const len = Math.hypot(x2 - x1, y2 - y1);
     if (len < 3) return 0;
-    this.events.push({ type: 'slash', x1, y1, x2, y2 });
-
-    if (this.slashCd > 0) {
-      this.stroke = null;
-      return 0;
-    }
 
     if (!this.stroke) this.stroke = { x1, y1, x2, y2, len };
     else { this.stroke.x2 = x2; this.stroke.y2 = y2; this.stroke.len += len; }
@@ -563,6 +596,15 @@ export class MonolithBreaker {
     if (exited && this.stroke.len >= BASE.minStroke) {
       const st = this.stroke;
       this.stroke = null;
+      // 지터 방지 가드: 정직한 40px 이상 스와이프는 항상 통과, 짧은 지터는 18px 이상 이동 시만 성립
+      if (st.len < 40 && this.lastHitInsidePt) {
+        const moved = Math.hypot(c.mx - this.lastHitInsidePt.x, c.my - this.lastHitInsidePt.y);
+        if (moved < BALANCE.slashMinTravelPx) return 0;
+      }
+      if (this.slashGateT > 0) {
+        this.pendingSlash = { c, stroke: st };
+        return 0;
+      }
       return this.executeSlash(c, st);
     }
     return 0;
@@ -572,28 +614,40 @@ export class MonolithBreaker {
     const st = this.stroke;
     this.stroke = null;
     if (!st || this.mode !== 'run' || this.armedSkill) return 0;
-    if (st.len < BASE.minStroke || this.slashCd > 0) return 0;
+    if (st.len < BASE.minStroke) return 0;
     const c = this.chord(st.x1, st.y1, st.x2, st.y2);
     if (!c.hit) return 0;
+    if (this.slashGateT > 0) {
+      this.pendingSlash = { c, stroke: st };
+      return 0;
+    }
     return this.executeSlash(c, st);
   }
 
   executeSlash(c, stroke) {
     this.bannerHold = 0; // 첫 참격 시 배너 유예 즉시 해제하고 전투 돌입
-    const cd = this.effectiveSlashCd();
-    this.slashCd = cd;
-    this.slashCdLast = cd;
+    this.slashGateT = BALANCE.slashMinInterval;
+    this.lastHitInsidePt = { x: c.mx, y: c.my };
+
+    this.comboStacks = this.comboTimer > 0
+      ? Math.min(BALANCE.slashComboMaxStacks, (this.comboStacks || 0) + 1)
+      : 1;
+    this.comboTimer = BALANCE.slashComboWindow;
 
     const ch = this.currentChapter();
     const chEdge = this.activeTrial && this.activeTrial.gimmick.edgeMul
       ? this.activeTrial.gimmick.edgeMul
       : (ch.edgeMul || 1);
+    const chSlashDmg = this.activeTrial && this.activeTrial.gimmick.slashDmgMul
+      ? this.activeTrial.gimmick.slashDmgMul
+      : (ch.slashDmgMul || 1);
 
     const centerThresh = Math.min(BALANCE.iaiCenterDistMax, BALANCE.iaiCenterDistBase + (this.stats.iaiCenterBonus || 0));
     const isOuterEdge = c.centerDist > centerThresh;
     let kind = 'slash';
     let mult = 1.0;
-    let forceCrit = this.runeCritWindowT > 0;
+    let forceCrit = this.runeCritWindowT > 0 || (this.weakCritLeft > 0);
+    if (this.weakCritLeft > 0) this.weakCritLeft--;
 
     if (isOuterEdge) {
       kind = 'edge';
@@ -608,7 +662,7 @@ export class MonolithBreaker {
       mult = BALANCE.normalMult + Math.min(0.35, c.frac * 0.3);
     }
 
-    let dmg = this.power * mult;
+    let dmg = this.power * mult * BALANCE.slashContactMul * this.comboMul() * (this.stats.slashDmgMul || 1) * chSlashDmg;
     // 환생 4번 고속 해체 임계치: 기본 절단력 대비 임계 비율 이하 하위 모노리스 즉시 파쇄!
     if (this.target && !this.activeTrial && this.stats.instantBreakRatio > 0 && mult > 0) {
       const threshHp = this.power * this.stats.instantBreakRatio;
@@ -617,22 +671,32 @@ export class MonolithBreaker {
     const seal = this.sealNear(c.mx, c.my, 58) || this.sealAlong(stroke.x1, stroke.y1, stroke.x2, stroke.y2, 48);
     if (seal) dmg = this.hitSeal(seal, dmg);
 
-    this.addSlashStack(1);
-    if (this.stats.extraStackChance > 0 && this.rng() < this.stats.extraStackChance) this.addSlashStack(1);
+    // #8 연쇄 영향 rate-limit: 0.12초 창당 1회만 부가 효과(스택/약점/예열/발도) 인정
+    const allowRateProc = this.slashProcWindowT <= 0;
+    if (allowRateProc) {
+      this.slashProcWindowT = BALANCE.slashRateWindow;
+      this.addSlashStack(1);
+      if (this.stats.extraStackChance > 0 && this.rng() < this.stats.extraStackChance) this.addSlashStack(1);
 
-    // #14: 참격 적중 시 약점 노출 확률(해금 시 6%+) 판정으로 약점 생성
-    const wChance = this.effectiveWeakChance();
-    if (!seal && wChance > 0 && this.seals.length < this.effectiveWeakMax() && this.rng() < wChance) {
-      this.spawnSeal();
-    }
+      // #14: 참격 적중 시 약점 노출 확률(해금 시 6%+) 판정으로 약점 생성
+      const wChance = this.effectiveWeakChance();
+      if (!seal && wChance > 0 && this.seals.length < this.effectiveWeakMax() && this.rng() < wChance) {
+        this.spawnSeal();
+      }
 
-    // #20: 참격 → 패턴 예열 시너지 (오버드라이브 코일 시 2배 충전)
-    const synBase = kind === 'iai' ? 2 : 1;
-    const synAdd = this.stats.relicFlags.doubleSynergy ? synBase * 2 : synBase;
-    this.synergyStacks = Math.min(BALANCE.synergyMaxStacks, (this.synergyStacks || 0) + synAdd);
-    const cdRed = (kind === 'iai' ? BALANCE.synergyCdReduceIai : BALANCE.synergyCdReduceSlash) * (this.stats.synergyCdMul || 1);
-    for (const id of Object.keys(this.skillCd)) {
-      if (this.skillCd[id] > 0) this.skillCd[id] = Math.max(0, this.skillCd[id] - cdRed);
+      // #20: 참격 → 패턴 예열 시너지 (오버드라이브 코일 시 2배 충전)
+      const synBase = kind === 'iai' ? 2 : 1;
+      const synAdd = this.stats.relicFlags.doubleSynergy ? synBase * 2 : synBase;
+      this.synergyStacks = Math.min(BALANCE.synergyMaxStacks, (this.synergyStacks || 0) + synAdd);
+      const rawCdRed = (kind === 'iai' ? BALANCE.synergyCdReduceIai : BALANCE.synergyCdReduceSlash) * (this.stats.synergyCdMul || 1);
+      const availRed = Math.max(0, BALANCE.synergyCdReduceCapPerSec - (this.synergyCdReducedThisSec || 0));
+      const cdRed = Math.min(rawCdRed, availRed);
+      if (cdRed > 0) {
+        this.synergyCdReducedThisSec = (this.synergyCdReducedThisSec || 0) + cdRed;
+        for (const id of Object.keys(this.skillCd)) {
+          if (this.skillCd[id] > 0) this.skillCd[id] = Math.max(0, this.skillCd[id] - cdRed);
+        }
+      }
     }
 
     // P2-8: 첫 판 튜토리얼 — 스택이 1번 패턴(원형 동결장) 조건에 처음 도달하면 안내 이벤트 발송
@@ -677,10 +741,16 @@ export class MonolithBreaker {
 
     this.events.push({
       type: 'cut', kind, x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2,
-      mx: c.mx, my: c.my, frac: c.frac, dmg: dealt, seal: !!seal,
+      mx: c.mx, my: c.my, frac: c.frac, dmg: dealt, seal: !!seal, combo: this.comboStacks,
     });
 
-    if (this.stats.relicFlags.burst4Mul && this.target && !this.target.broken) {
+    // 히트스톱 (중첩 금지, 최소 0.16초 간격)
+    if (this.hitstopCooldown <= 0 && this.hitstop <= 0 && this.target && !this.target.broken) {
+      this.hitstop = kind === 'iai' ? HITSTOP : 0.03;
+      this.hitstopCooldown = 0.16;
+    }
+
+    if (allowRateProc && this.stats.relicFlags.burst4Mul && this.target && !this.target.broken) {
       this.slashHitCounter++;
       if (this.slashHitCounter % 4 === 0) {
         this.events.push({ type: 'proc', kind: 'aura', x: c.mx, y: c.my });
@@ -964,8 +1034,11 @@ export class MonolithBreaker {
     this.weakHits++;
     const w = this.sealWorld(seal);
     this.events.push({ type: 'sealHit', x: w.x, y: w.y });
-    // 영점 조준경 유물: 약점 관통 시 참격 쿨타임 즉시 초기화!
-    if (this.stats.relicFlags.weakResetCd) this.slashCd = 0;
+    // 영점 조준경 유물: 약점 관통 시 3초간 콤보 +40% & 다음 3타 확정 치명!
+    if (this.stats.relicFlags.weakComboBoost > 0) {
+      this.weakComboT = 3.0;
+      this.weakCritLeft = Math.max(this.weakCritLeft || 0, this.stats.relicFlags.weakCritCharges || 3);
+    }
     // 약점 연쇄 공명 회로: 약점 관통 시 예열 스택 추가 + 즉시 새 약점 생성 확률
     if (this.stats.weakSynergyAdd > 0) {
       this.synergyStacks = Math.min(BALANCE.synergyMaxStacks, (this.synergyStacks || 0) + this.stats.weakSynergyAdd);
@@ -1050,6 +1123,10 @@ export class MonolithBreaker {
     const real = hpDealt + shieldDealt;
     this.damage += real;
     this.hits += 1;
+    if (this.hits === 1 && !this.save.slashGuideDone) {
+      this.save.slashGuideDone = true;
+      this.saveGame();
+    }
 
     let gold = safeNum((hpDealt / Math.max(1, t.maxHp)) * t.value * this.stats.goldMul, 0);
     // 연쇄 주조기 유물: 오버킬 연쇄 1회당 해당 섹터 가공 자금 보너스 누적!
@@ -1291,12 +1368,45 @@ export class MonolithBreaker {
       if (this.bufferedPattern.ttl <= 0) this.bufferedPattern = null;
     }
 
+    this.slashGateT = Math.max(0, (this.slashGateT || 0) - dt);
+    this.hitstopCooldown = Math.max(0, (this.hitstopCooldown || 0) - dt);
+    this.slashProcWindowT = Math.max(0, (this.slashProcWindowT || 0) - dt);
+    this.weakComboT = Math.max(0, (this.weakComboT || 0) - dt);
+    this.synergyCdSecT = (this.synergyCdSecT || 0) + dt;
+    if (this.synergyCdSecT >= 1.0) {
+      this.synergyCdSecT = 0;
+      this.synergyCdReducedThisSec = 0;
+    }
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (this.comboTimer <= 0) this.comboStacks = 0;
+    }
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      this.trail[i].life -= dt;
+      if (this.trail[i].life <= 0) this.trail.splice(i, 1);
+    }
+
+    if (this.slashGateT <= 0 && this.pendingSlash && this.mode === 'run' && this.target && !this.target.broken) {
+      const ps = this.pendingSlash;
+      this.pendingSlash = null;
+      this.executeSlash(ps.c, ps.stroke);
+    }
+
+    const ch = this.currentChapter();
+    const drainMul = this.activeTrial && this.activeTrial.gimmick.timeDrain
+      ? this.activeTrial.gimmick.timeDrain
+      : (ch.timeDrain || 1);
+
+    // #8 B-4: 짧은 히트스톱 중에도 timeLeft는 계속 흐르게 하여 실시간 지연 방지
     if (this.hitstop > 0) {
       this.hitstop = Math.max(0, this.hitstop - dt);
+      if (!this.overkillTimerFreeze && this.bannerHold <= 0 && this.freezeT <= 0 && this.mode === 'run') {
+        this.timeLeft = Math.max(0, this.timeLeft - dt * drainMul);
+        if (this.timeLeft <= 0) this.endRun();
+      }
       return;
     }
 
-    this.slashCd = Math.max(0, this.slashCd - dt);
     this.runeGcd = 0;
     this.runeCritWindowT = Math.max(0, (this.runeCritWindowT || 0) - dt);
     for (const id of Object.keys(this.skillCd)) {
@@ -1308,11 +1418,6 @@ export class MonolithBreaker {
       if (this.endHold <= 0) this.finalizeRun();
       return;
     }
-
-    const ch = this.currentChapter();
-    const drainMul = this.activeTrial && this.activeTrial.gimmick.timeDrain
-      ? this.activeTrial.gimmick.timeDrain
-      : (ch.timeDrain || 1);
 
     this.runTime += dt;
     // 2회 이상 연속 처치(overkillTimerFreeze) 중에는 현재 잔여 시간 그대로 일시 정지 (절대 원점으로 초기화되지 않음!)

@@ -4,8 +4,8 @@
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261204v14';
-export const VERSION = '8.4.1';
+export const CACHE = '20261204v18';
+export const VERSION = '8.8.0';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
 export const BALANCE = {
@@ -31,9 +31,15 @@ export const BALANCE = {
 
   // 4) 기본 전투 스탯 & 독립 곱연산 버킷 (#13/#14 초반 치명/약점 하향 + 공통 GCD 삭제)
   basePower: 13,             // D_base 초기 절단력 (1판 직후 1~2노드 즉시 구매)
-  slashCdBase: 1.0,          // T_base (초)
-  slashCdMin: 0.22,          // T_min 점근 하한선 (0.20s ~ 0.25s)
-  slashCdK: 0.26,            // 점근 감소 계수 k
+  slashMinInterval: 0.06,    // 무쿨 연속 베기 단일 하한 게이트 (초)
+  slashMinTravelPx: 18,      // 지터 방지: 마지막 타격 이후 보스 안쪽 최소 이동 거리(px)
+  slashContactMul: 0.26,     // 참격 1타 접촉 피해 계수 (연타 7타/초 기준 v8.7 DPS 100~125% 유지)
+  slashComboWindow: 0.60,    // 연속 참격 콤보 유지 시간 (초)
+  slashComboPerStack: 0.03,  // 콤보 스택당 +3% (최대 10스택)
+  slashComboMaxStacks: 10,   // 최대 콤보 스택
+  slashRateWindow: 0.12,     // 부가효과(스택/예열/약점/프록) rate-limit 창 (초)
+  synergyCdReduceCapPerSec: 1.5, // 초당 패턴 쿨 감소 상한 (초)
+  slashHitRateAssume: 7.0,   // computeEffectiveDps 기준 초당 참격 횟수
   runeGcdBase: 0,            // 공통 쿨타임 삭제 (개별 쿨타임 소폭 상향으로 대체)
   runeGcdMin: 0,
   runeCdK: 0.20,             // 패턴 개별 쿨타임 점근 감소 계수
@@ -59,8 +65,8 @@ export const BALANCE = {
   synergyCdReduceSlash: 0.25,// 일반 참격 시 패턴 개별 잔여 쿨 -0.25초
   synergyCdReduceIai: 0.60,  // 중심 일섬 시 패턴 개별 잔여 쿨 -0.60초
   scarMaxVisible: 20,        // 절단 흔적 공명: 모노리스 표면 최대 표시 균열선
-  scarResonanceK: 0.06,      // 절단 흔적 공명: 유효 흔적당 패턴 배율 계수
-  scarResonanceCap: 1.80,    // 절단 흔적 공명 배율 소프트캡
+  scarResonanceK: 0.018,     // 절단 흔적 공명: 연타 대응 유효 흔적당 패턴 배율 계수
+  scarResonanceCap: 1.45,    // 절단 흔적 공명 배율 소프트캡
   uiSliceHpMult: 0.45,       // 단일 타격 최대 내구도 대비 45% 이상 시 UI 체력바 물리 절단 트리거
 
   // 5) 제한 시간 통제 & 파괴 시 시간 연장 (+t_kill, 런당 상한으로 시간 원점 리셋 원천 차단)
@@ -134,7 +140,7 @@ export function lerp(a, b, t) {
 // ───────────────────────────────────────────────────────────── 점근선 · 소프트캡 · O(1) 등비수열 다중구매
 
 /** 점근선 쿨타임 공식: T_cd(n) = T_min + (T_base - T_min) / (1 + k * n) */
-export function asymptoticCooldown(level, tBase = BALANCE.slashCdBase, tMin = BALANCE.slashCdMin, k = BALANCE.slashCdK) {
+export function asymptoticCooldown(level, tBase = 1.0, tMin = 0.22, k = 0.26) {
   const n = Math.max(0, safeNum(level, 0));
   const val = tMin + (tBase - tMin) / (1 + Math.max(0, k) * n);
   return clamp(val, tMin, Math.max(tBase, tMin));
@@ -347,20 +353,18 @@ export function runTimeMax(stats = {}) {
   return clamp(Math.round(total * 10) / 10, 4.0, BALANCE.runTimeHardCap);
 }
 
-/** 유효 DPS 요약 (독립 곱연산 버킷) */
+/** 유효 DPS 요약 (독립 곱연산 버킷 · 무쿨 연타 기준) */
 export function computeEffectiveDps(stats = {}, avgStacks = 3) {
   const dBase = safeNum(BALANCE.basePower * safeNum(stats.powerMul, 1) * safeNum(stats.dmgMul, 1) * safeNum(stats.prestigeDmgMul, 1), BALANCE.basePower);
   const mPrecision = clamp(BALANCE.iaiMult + safeNum(stats.iaiBonus, 0), BALANCE.iaiMult, BALANCE.iaiMultCap);
   const crit = effectiveCritSpec(stats.crit, stats.critMult, stats.critOverflowConv || BALANCE.critOverflowConv);
   const mStack = effectiveStackMul(avgStacks, stats.stackK);
-  const tCd = Math.max(
-    BALANCE.slashCdMin,
-    asymptoticCooldown(stats.hasteLv || 0) * safeNum(stats.slashCdMul, 1),
-  );
+  const comboAvg = 1 + 0.15 + Math.min(0.35, Math.max(0, safeNum(stats.hasteLv, 0)) * 0.025);
+  const hitRate = BALANCE.slashHitRateAssume;
   const nHit = Math.max(1, Math.floor(safeNum(stats.multiCut, 1)));
-  const dps = safeNum(dBase * mPrecision * crit.expectedMul * mStack * (nHit / tCd), 0);
+  const dps = safeNum(dBase * BALANCE.slashContactMul * mPrecision * crit.expectedMul * mStack * comboAvg * nHit * hitRate, 0);
   return {
-    dBase, mPrecision, mCrit: crit.expectedMul, mStack, nHit, tCd, dps,
+    dBase, mPrecision, mCrit: crit.expectedMul, mStack, nHit, hitRate, comboAvg, dps,
   };
 }
 

@@ -151,6 +151,7 @@ canvas.addEventListener('pointermove', (e) => {
   const speed = dist / dtSec;
 
   if (hoverOn && !game.armedSkill && dist >= 4 && speed >= 75) {
+    game.addTrailPoint(p.x, p.y);
     if (!game.stroke) game.stroke = { x1: lastPt.x, y1: lastPt.y, x2: lastPt.x, y2: lastPt.y, len: 0 };
     feedSlashSteps(lastPt.x, lastPt.y, p.x, p.y);
   } else if (hoverOn && !game.armedSkill && dist < 2 && game.stroke && game.stroke.len >= 36) {
