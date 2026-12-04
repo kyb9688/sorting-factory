@@ -9,20 +9,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261204v14" />
+<link rel="stylesheet" href="./styles.css?v=20261204v15" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0e14'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101822' stroke='%23ff6b00' stroke-width='2.2'/%3E%3Cpath d='M10 42 L54 20' stroke='%2300e5ff' stroke-width='2.5'/%3E%3C/svg%3E" />
 </head>
 <body>
 <div id="app">
   <main id="stage" aria-label="모노리스 브레이커 해체 작업 화면">
     <canvas id="scene"></canvas>
+    <div class="stage-vignette" aria-hidden="true"></div>
   </main>
 
-  <!-- ══════════ 인게임 SF 계측기 HUD (hud_boss_bar_frame.png 1584×392 정밀 매칭) ══════════ -->
+  <!-- ══════════ 인게임 SF 계측기 HUD (CSS 슬림 프레임) ══════════ -->
   <div id="hud" class="hidden">
     <div class="hud-top-center">
       <div class="boss-frame-wrap" id="bossFrameWrap">
-        <img class="boss-frame-img" src="./assets/ui/hud_boss_bar_frame.png" alt="" draggable="false" />
+        <span class="bf-corner tl" aria-hidden="true"></span>
+        <span class="bf-corner tr" aria-hidden="true"></span>
+        <span class="bf-corner bl" aria-hidden="true"></span>
+        <span class="bf-corner br" aria-hidden="true"></span>
         <!-- 상단 텔레메트리 헤더 베이 (x 12.2~87.8%, y 14~43%) -->
         <div class="hud-boss-head">
           <div class="bh-left">
@@ -76,7 +80,6 @@
 
     <!-- 하단 중앙: 패턴 해체 알고리즘 1~4 HUD -->
     <div class="hud-bottom">
-      <div class="skill-bar-hint">좌클릭 한 붓 드래그: 원(○) · 삼각(△) · 모래시계(⧖) · 별(★) — 참격 예열 후 폭딜</div>
       <div id="skillBar" class="skill-bar"></div>
     </div>
   </div>
@@ -307,6 +310,6 @@
   <div id="bigToast" class="big-toast hidden" aria-live="polite"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261204v14"></script>
+<script type="module" src="./src/main.js?v=20261204v15"></script>
 </body>
 </html>

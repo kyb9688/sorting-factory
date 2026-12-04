@@ -25,7 +25,7 @@ export const STARS = [
   {
     id: 'power', axis: 'core', kind: 'stat', x: 50, y: 50, kr: '중앙 절단 코어', icon: 'core',
     currency: 'gold', bucket: 'D_base', max: 20, cost: 30, growth: 1.56, req: null,
-    role: '모든 해체 회로의 기점 · 기본 절단력(D_base) 강화',
+    role: '모든 해체 회로의 기점 · 기본 절단력 강화',
     effect: (l) => `기본 절단력 ×${(1 + 0.16 * l).toFixed(2)}`,
     apply: (s, l) => { s.powerMul *= 1 + 0.16 * l; },
   },
@@ -62,7 +62,7 @@ export const STARS = [
   {
     id: 'n_multicut', axis: 'north', kind: 'qual', x: 33, y: 14, kr: '다중 위상 절단', icon: 'multicut',
     currency: 'gold', bucket: 'N_hit', max: 3, cost: 950, growth: 3.4, req: { id: 'n_haste', lv: 3 },
-    role: '[질적 변화] 1회 참격 시 다중 위상 타격(N_hit) 발동',
+    role: '[질적 변화] 1회 참격 시 다중 위상 타격 발동',
     effect: (l) => `회당 타격 ${1 + l}회 (×${1 + l})`,
     apply: (s, l) => { s.multiCut += l; },
   },
@@ -144,7 +144,7 @@ export const STARS = [
   {
     id: 'w_overkill_decay', axis: 'west', kind: 'stat', x: 25, y: 60, kr: '연쇄 감쇠 완화', icon: 'accel',
     currency: 'gold', bucket: 'Overkill', max: 8, cost: 145, growth: 1.68, req: { id: 'w_overkill_ratio', lv: 1 },
-    role: '오버킬 다중 연쇄 시 단계별 감쇠율(d_decay) 완화',
+    role: '오버킬 다중 연쇄 시 단계별 감쇠율 완화',
     effect: (l) => `연쇄 유지율 ${Math.round(Math.min(BALANCE.overkillDecayMax, BALANCE.overkillDecayBase + l * 0.03) * 100)}%`,
     apply: (s, l) => { s.overkillDecay += l * 0.03; },
   },

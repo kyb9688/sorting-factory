@@ -702,7 +702,7 @@ export class UI {
     this.syncHud();
     const tier = tierForRound(this.game.round);
     const ch = this.game.currentChapter();
-    this.showBanner(`SECTOR ${padSec(this.game.round)}`, `${ch.kr} // ${tier.kr}`, 850);
+    this.showBanner(`SECTOR ${padSec(this.game.round)}`, `${ch.kr} // ${tier.kr}`, 800);
   }
 
   hideAll(clearBigToast = false) {
@@ -850,10 +850,21 @@ export class UI {
 
     const fxKey = g.activeTrial ? `tr:${g.activeTrial.id}` : `ch:${ch.id}`;
     if (this._hudCache.fxKey !== fxKey) {
+      const prevFxKey = this._hudCache.fxKey;
       this._hudCache.fxKey = fxKey;
       this.dom.chapterFxBadge.innerHTML = g.activeTrial
         ? `${svgIcon('trial', 13)} ${g.activeTrial.gimmickDesc}`
         : `${svgIcon(ch.icon, 13)} ${ch.fxBadge}`;
+      if (g.activeTrial || (prevFxKey !== undefined && prevFxKey !== fxKey)) {
+        this.chFxT = 2.0;
+        this.dom.chapterFxBadge.classList.remove('hidden');
+      } else {
+        this.chFxT = 0;
+        this.dom.chapterFxBadge.classList.add('hidden');
+      }
+    }
+    if (!g.activeTrial && (!this.chFxT || this.chFxT <= 0)) {
+      this.dom.chapterFxBadge.classList.add('hidden');
     }
     this.dom.chapterFxBadge.classList.toggle('active-fx', ch.index > 0 || !!g.activeTrial);
 
@@ -942,7 +953,7 @@ export class UI {
   // ───────────────────────────────────────────── 해체 연구소 5탭
   buildTabs() {
     this.dom.labTabs.innerHTML = TABS.map((t) => `
-      <button data-tab="${t.id}">${svgIcon(t.icon, 14)}<span>${t.kr}</span><em>${t.sub}</em></button>`).join('');
+      <button data-tab="${t.id}">${svgIcon(t.icon, 14)}<span>${t.kr}</span><em class="hidden"></em></button>`).join('');
   }
 
   openLab(from = 'title') {
@@ -953,6 +964,9 @@ export class UI {
     this.dom.title.classList.add('hidden');
     this.dom.results.classList.add('hidden');
     this.dom.pause.classList.add('hidden');
+    if (this.dom.toast) { this.dom.toast.classList.add('hidden'); this.toastT = 0; }
+    if (this.dom.banner) { this.dom.banner.classList.add('hidden'); this.bannerT = 0; }
+    if (this.dom.bigToast) { this.dom.bigToast.classList.add('hidden'); this.bigToastT = 0; }
     if (this.dom.trialToast) { this.dom.trialToast.classList.add('hidden'); this.trialToastT = 0; }
     this.dom.lab.classList.remove('hidden');
     this.hideTip();
@@ -991,7 +1005,10 @@ export class UI {
       b.classList.toggle('on', b.dataset.tab === this.tab && st.open);
       b.dataset.need = st.need;
       const em = b.querySelector('em');
-      if (em) em.textContent = st.open ? (TABS.find((t) => t.id === b.dataset.tab) || {}).sub : '잠김';
+      if (em) {
+        em.textContent = st.open ? '' : '잠김';
+        em.classList.toggle('hidden', st.open);
+      }
     }
 
     const cur = this.tabInfo(this.tab);
@@ -1068,7 +1085,19 @@ export class UI {
     const mode = g.getBuyMode();
     let buyable = 0;
 
-    const lines = STARS.filter((n) => n.req && STAR_BY_ID[n.req.id]).map((n) => {
+    // #7 B-5: 회로 안개(Fog of War) — 구매 완료 ∪ 인접 1칸 ∪ 현재 선택 ∪ root('power') 및 root 인접 1칸 표시
+    const visibleIds = new Set(['power']);
+    if (this.selectedNodeId && STAR_BY_ID[this.selectedNodeId]) visibleIds.add(this.selectedNodeId);
+    for (const n of STARS) {
+      if (g.starLevel(n.id) > 0) visibleIds.add(n.id);
+    }
+    for (const n of STARS) {
+      if (!n.req || !STAR_BY_ID[n.req.id]) continue;
+      if (n.req.id === 'power' || g.starLevel(n.req.id) > 0) visibleIds.add(n.id);
+      if (g.starLevel(n.id) > 0) visibleIds.add(n.req.id);
+    }
+
+    const lines = STARS.filter((n) => n.req && STAR_BY_ID[n.req.id] && visibleIds.has(n.id) && visibleIds.has(n.req.id)).map((n) => {
       const p = STAR_BY_ID[n.req.id];
       const unlocked = starUnlocked(n, g.stars);
       const bought = g.starLevel(n.id) > 0;
@@ -1081,7 +1110,7 @@ export class UI {
     )).join('');
 
     // #1, #2: 노드 위에는 아이콘 + 레벨(2/5) + 가격만 최소 13~14px 선명 표시!
-    const nodes = STARS.map((n) => {
+    const nodes = STARS.filter((n) => visibleIds.has(n.id)).map((n) => {
       const lv = g.starLevel(n.id);
       const prev = g.starBuyPreview(n.id, mode);
       const isQual = n.kind === 'qual';
@@ -1690,6 +1719,10 @@ export class UI {
   }
 
   tick(dt) {
+    if (this.chFxT > 0) {
+      this.chFxT -= dt;
+      if (this.chFxT <= 0 && !this.game.activeTrial) this.dom.chapterFxBadge.classList.add('hidden');
+    }
     if (this.bannerT > 0) {
       this.bannerT -= dt;
       if (this.bannerT <= 0) this.dom.banner.classList.add('hidden');

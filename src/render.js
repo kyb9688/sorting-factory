@@ -632,6 +632,8 @@ export class Renderer {
     this.vfxPlaneGeo = new THREE.PlaneGeometry(1, 1);
     this.vfxQuadPool = [];
     this.crackDecals = [];
+    this.crackUniform = { value: 0 };
+    this.hitCrackBoost = 0;
     this.preloadVfxTextures();
 
     // 4) 티어별 3D 배경 무대 프롭 (2D 배경 아레나를 가리지 않도록 숨김 유지)
@@ -640,10 +642,10 @@ export class Renderer {
     this.scene.add(this.envRoot);
     this.envGroups = {};
 
-    // 5) 5챕터 2D 배경 풀스크린 평면 (카메라 뒤 z=-24에서 불투명 depthTest:true로 3D 보스 뒤에 확실히 배치!)
+    // 5) 5챕터 2D 배경 풀스크린 평면 (카메라 뒤 z=-24에서 불투명 depthTest:true로 3D 보스 뒤에 확실히 배치, #7 B-1: 30% 디밍)
     const bgGeo = new THREE.PlaneGeometry(1, 1);
-    this.bgMatA = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
-    this.bgMatB = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgMatA = new THREE.MeshBasicMaterial({ color: 0xb2bac6, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgMatB = new THREE.MeshBasicMaterial({ color: 0xb2bac6, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
     this.bgPlaneA = new THREE.Mesh(bgGeo, this.bgMatA);
     this.bgPlaneB = new THREE.Mesh(bgGeo, this.bgMatB);
     this.bgPlaneA.position.set(0, 0, -24);
@@ -666,23 +668,43 @@ export class Renderer {
     this.shieldMesh.visible = false;
     this.scene.add(this.shieldMesh);
 
-    // 7) 밝은 백색 성소 배경에서도 3D 보스 형태가 또렷하게 서도록 소프트 바닥 접지 그림자
+    // 7) #7 B-2: 보스 발밑 접지 그림자 + 뒤쪽 후광
     const shadCan = document.createElement('canvas'); shadCan.width = 256; shadCan.height = 256;
     const sc = shadCan.getContext('2d');
-    const sg = sc.createRadialGradient(128, 128, 8, 128, 128, 124);
-    sg.addColorStop(0, 'rgba(6, 12, 26, 0.62)');
-    sg.addColorStop(0.55, 'rgba(6, 12, 26, 0.28)');
-    sg.addColorStop(1, 'rgba(6, 12, 26, 0)');
+    const sg = sc.createRadialGradient(128, 128, 6, 128, 128, 124);
+    sg.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+    sg.addColorStop(0.55, 'rgba(0, 0, 0, 0.24)');
+    sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
     sc.fillStyle = sg;
     sc.fillRect(0, 0, 256, 256);
     const shadTex = new THREE.CanvasTexture(shadCan);
-    this.bossShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.2, 4.2),
-      new THREE.MeshBasicMaterial({ map: shadTex, transparent: true, opacity: 0.85, depthWrite: false }),
-    );
+    this.bossShadowMat = new THREE.MeshBasicMaterial({ map: shadTex, transparent: true, opacity: 0.52, depthWrite: false });
+    this.bossShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.bossShadowMat);
     this.bossShadow.rotation.x = -Math.PI / 2;
     this.bossShadow.position.set(0, -1.73, 0);
     this.scene.add(this.bossShadow);
+
+    const haloCan = document.createElement('canvas'); haloCan.width = 256; haloCan.height = 256;
+    const hc = haloCan.getContext('2d');
+    const hg = hc.createRadialGradient(128, 128, 6, 128, 128, 124);
+    hg.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    hg.addColorStop(0.42, 'rgba(255, 255, 255, 0.35)');
+    hg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    hc.fillStyle = hg;
+    hc.fillRect(0, 0, 256, 256);
+    const haloTex = new THREE.CanvasTexture(haloCan);
+    this.bossHaloMat = new THREE.SpriteMaterial({
+      map: haloTex,
+      color: new THREE.Color('#4fd8ff'),
+      transparent: true,
+      opacity: 0.18,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.bossHalo = new THREE.Sprite(this.bossHaloMat);
+    this.bossHalo.position.set(0, 0, -0.6);
+    this.scene.add(this.bossHalo);
 
     // 기존 어두운 불투명 바닥은 숨기고 2D 배경 원형 아레나와 어우러지는 은은한 바닥 반사만 유지
     this.floorMesh.visible = false;
@@ -831,19 +853,20 @@ export class Renderer {
   }
 
   buildDynamicPools() {
-    // 1) 3D 물리 파편(InstancedMesh — 중력 · 3D 회전 · 바닥 바운스)
-    this.MAX_SHARDS = 160;
-    const shardGeo = new THREE.DodecahedronGeometry(0.068, 0);
-    const shardMat = new THREE.MeshStandardMaterial({
+    // 1) #7 A-2: 3D 날카로운 에너지 샤드 (InstancedMesh — 둥근 돌멩이 대신 가산 발광 칼날 샤드)
+    this.MAX_SHARDS = 96;
+    const shardGeo = new THREE.TetrahedronGeometry(1, 0);
+    const shardMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#ffffff'),
-      roughness: 0.42,
-      metalness: 0.55,
-      flatShading: true,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
     });
     this.shardMesh = new THREE.InstancedMesh(shardGeo, shardMat, this.MAX_SHARDS);
     this.shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.shardMesh.count = 0;
-    this.shardMesh.castShadow = true;
     this.scene.add(this.shardMesh);
 
     // 2) 3D 발광 스파크(InstancedMesh — 속도 방향 스트레치 + Bloom)
@@ -1120,6 +1143,37 @@ export class Renderer {
             if (!nm.emissive) nm.emissive = new THREE.Color(0x000000);
             nm._baseEmissive = nm.emissive.clone();
             nm._baseEmissiveIntensity = nm.emissiveIntensity || 0;
+            const crackUni = this.crackUniform;
+            nm.customProgramCacheKey = () => 'monolith_crack_v1';
+            nm.onBeforeCompile = (shader) => {
+              shader.uniforms.uCrack = crackUni;
+              shader.vertexShader = shader.vertexShader
+                .replace('#include <common>', '#include <common>\nvarying vec3 vLocalPos;')
+                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalPos = position;');
+              shader.fragmentShader = shader.fragmentShader
+                .replace('#include <common>', `#include <common>
+varying vec3 vLocalPos; uniform float uCrack;
+float crackPattern(vec3 p){
+  vec3 q = p * 5.2;
+  float a = abs(sin(q.x*2.1 + q.y*1.7 + sin(q.z*3.0)));
+  float b = abs(sin(q.y*2.6 - q.z*2.2 + cos(q.x*2.5)));
+  float c = abs(sin(q.z*1.9 + q.x*2.8));
+  return smoothstep(0.08*uCrack, 0.0, min(a, min(b, c)));
+}
+float slashLine(vec3 p, vec3 n, float d, float w){
+  return smoothstep(w, 0.0, abs(dot(p, normalize(n)) - d));
+}`)
+                .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if (uCrack > 0.001) {
+  float cr = crackPattern(vLocalPos);
+  float s1 = slashLine(vLocalPos, vec3(0.45,1.0,0.15),  0.12, 0.045*uCrack);
+  float s2 = slashLine(vLocalPos, vec3(-0.35,1.0,-0.1),-0.18, 0.040*uCrack);
+  float s3 = slashLine(vLocalPos, vec3(0.2,1.0,0.3),   -0.02, 0.055*uCrack);
+  float glowMask = clamp(cr*0.9 + (s1+s2+s3)*1.2, 0.0, 1.0);
+  vec3 crackColor = mix(vec3(0.15,0.85,1.0), vec3(1.0,0.78,0.25), s2);
+  totalEmissiveRadiance += crackColor * glowMask * (2.2 * uCrack);
+}`);
+            };
           }
           bodyMats.push(nm);
           return nm;
@@ -1420,12 +1474,11 @@ export class Renderer {
     });
   }
 
-  // ─────────────────────────────────────────────── 일섬(iai) & 처치 시 실시간 3D 메시 절단 (ADD-2: 처치 시 재합체 금지, 갈라진 채 소멸!)
-  triggerSplit3D(ev, game, lethal = false) {
+  // ─────────────────────────────────────────────── #7 A-3: 처치(막타) 전용 실시간 3D 메시 절단 (재합체 금지, 갈라진 채 소멸)
+  triggerSplit3D(ev, game) {
     if (!this.boss3D) return;
-    const isLethal = !!lethal || !!(game && game.target && game.target.broken);
-    if (this.splitState && this.splitState.lethal && !isLethal) return;
-    this.clearSplit(false);
+    if (this.splitState) return;
+    this.clearSplit();
 
     const x1 = ev && ev.x1 != null ? ev.x1 : this.cx - this.baseR * 1.6;
     const y1 = ev && ev.y1 != null ? ev.y1 : this.cy + this.baseR * 0.35;
@@ -1500,32 +1553,31 @@ export class Renderer {
     this.splitGroup.add(halfA, halfB, capA, capB);
     this.bossContainer.visible = false;
 
-    const dur = isLethal ? 0.78 : 0.42;
+    const dur = 0.78;
     this.splitState = {
       halfA, halfB, capA, capB, capGeo, capMat, clonedMats,
       planeA, planeB, mid, normal,
       basePos: this.bossContainer.position.clone(),
       baseRotZ: this.bossContainer.rotation.z,
-      lethal: isLethal,
       life: dur,
       max: dur,
-      gap: isLethal ? 1.65 : 0.48,
+      gap: 1.65,
     };
   }
 
-  clearSplit(restoreBoss = true) {
+  clearSplit() {
     if (!this.splitState) return;
     const s = this.splitState;
-    const wasLethal = !!s.lethal;
     this.splitGroup.remove(s.halfA, s.halfB, s.capA, s.capB);
     s.capGeo.dispose();
     s.capMat.dispose();
     for (const m of s.clonedMats) m.dispose();
     this.splitState = null;
-    if (restoreBoss && !wasLethal) this.bossContainer.visible = true;
   }
 
   clearCracksAndCraters() {
+    this.hitCrackBoost = 0;
+    if (this.crackUniform) this.crackUniform.value = 0;
     for (const c of this.craters3D) {
       this.craterGroup.remove(c.grp);
       c.geos.forEach((g) => g.dispose());
@@ -1750,8 +1802,9 @@ export class Renderer {
     }
     this.spawnImpactFlash3D(this.cx, this.cy, 1.35);
     this.spawnSparksBurst3D(this.cx, this.cy, 1.3);
+    this.spawnSparksBurst3D(this.cx, this.cy, 1.05, '#ffd166');
     this.spawnRing3D(this.cx, this.cy, 0.35, 3.0, 0.36, '#ff9c54', 0.055);
-    for (let i = 0; i < 14; i++) this.spawnShard3D(c.x, c.y, c.z + 0.3, tier, 1.35);
+    for (let i = 0; i < 6; i++) this.spawnShard3D(c.x, c.y, c.z + 0.3, tier, 1.35);
     this.popups.push({
       x: this.cx, y: this.cy - this.baseR * 0.56,
       vx: 0, vy: -200, g: 380, life: 0.92, max: 0.92,
@@ -1785,11 +1838,12 @@ export class Renderer {
       const a = Math.random() * TAU, sp = 2.6 + Math.random() * 8.5;
       this.spawnSpark3D(c.x, c.y, c.z + 0.4, Math.cos(a) * sp, Math.sin(a) * sp, 1.5 + Math.random() * 4, i % 2 ? sk.color : '#ff6b00', 0.58);
     }
-    for (let i = 0; i < 16; i++) this.spawnShard3D(c.x, c.y, c.z + 0.35, tier, 1.5);
+    for (let i = 0; i < 8; i++) this.spawnShard3D(c.x, c.y, c.z + 0.35, tier, 1.5);
 
     const r = this.baseR * 1.65;
     this.spawnImpactFlash3D(this.cx, this.cy, 1.55);
     this.spawnSparksBurst3D(this.cx, this.cy, 1.5);
+    this.spawnSparksBurst3D(this.cx, this.cy, 1.2, sk.color);
     if (id === 'triangle') {
       this.spawnSlashTex3D(this.cx, this.cy - r * 0.9, this.cx + r * 0.9, this.cy + r * 0.75, 'pierce', { life: 0.22 });
       this.spawnSlashTex3D(this.cx + r * 0.9, this.cy + r * 0.75, this.cx - r * 0.9, this.cy + r * 0.75, 'pierce', { life: 0.22, color: '#ffad66' });
@@ -1798,12 +1852,10 @@ export class Renderer {
     } else if (id === 'hourglass') {
       this.spawnCritSlash3D(this.cx, this.cy, 1.45);
       this.spawnSlashTex3D(this.cx - r, this.cy - r * 0.85, this.cx + r, this.cy + r * 0.85, 'pierce', { life: 0.24 });
-      this.triggerSplit3D({ x1: this.cx - r, y1: this.cy - r * 0.85, x2: this.cx + r, y2: this.cy + r * 0.85 }, game);
     } else if (id === 'star') {
       this.spawnCritSlash3D(this.cx, this.cy, 1.65);
       this.spawnSlashTex3D(this.cx - r * 1.1, this.cy + r * 0.35, this.cx + r * 1.1, this.cy - r * 0.35, 'pierce', { scale: 1.25, life: 0.26, color: '#ffe194' });
       this.spawnRing3D(this.cx, this.cy, 0.35, 3.8, 0.42, '#ffb020', 0.085);
-      this.triggerSplit3D({ x1: this.cx - r, y1: this.cy + r * 0.3, x2: this.cx + r, y2: this.cy - r * 0.3 }, game);
     }
   }
 
@@ -1860,12 +1912,7 @@ export class Renderer {
       this.flash = Math.min(0.45, this.flash + 0.14);
       this.zoom = Math.min(0.095, this.zoom + 0.055);
       this.chroma = Math.min(0.0085, this.chroma + 0.0055);
-      // ADD-2: 이미 처치(lethal) 절단이 진행 중이면 절대 비치명 절단으로 덮어쓰지 않는다!
-      const isBroken = !!(game.target && game.target.broken);
-      if (!(this.splitState && this.splitState.lethal)) {
-        this.triggerSplit3D(ev, game, isBroken);
-      }
-      // 절단선에서 뿜어져 나오는 시안/골드 불꽃 스파크 + 3D 파편
+      // #7 A-1: 일반 타격(비치명)에서는 절대 메시를 두 동강 내지 않고 칼자국·스파크·에너지 샤드만 누적
       const p1 = this.screenToWorld(ev.x1, ev.y1, 0.4);
       const p2 = this.screenToWorld(ev.x2, ev.y2, 0.4);
       const tier = game.target ? game.target.tier : tierForRound(game.round);
@@ -1874,9 +1921,10 @@ export class Renderer {
         const px = lerp(p1.x, p2.x, f), py = lerp(p1.y, p2.y, f);
         this.spawnSpark3D(px, py, 0.45, (Math.random() - 0.5) * 7.5, (Math.random() - 0.5) * 7.5, 1.5 + Math.random() * 3.5, i % 2 ? '#22f3ff' : '#ffd166', 0.48);
       }
-      for (let i = 0; i < 12; i++) {
+      this.spawnSparksBurst3D(ev.mx, ev.my, 1.0, '#ffd166');
+      for (let i = 0; i < 7; i++) {
         const f = 0.15 + Math.random() * 0.7;
-        this.spawnShard3D(lerp(p1.x, p2.x, f), lerp(p1.y, p2.y, f), 0.35, tier, 1.45);
+        this.spawnShard3D(lerp(p1.x, p2.x, f), lerp(p1.y, p2.y, f), 0.35, tier, 1.35);
       }
     }
   }
@@ -1909,7 +1957,8 @@ export class Renderer {
     const y = ev.y || this.cy;
     const wp = this.screenToWorld(x, y, 0.6);
 
-    // 3D 표면에 부착되는 균열 데칼 (vfx_weakpoint_crack · 보스 회전 추종)
+    // 3D 표면에 부착되는 균열 데칼 + 셰이더 균열 누적 (vfx_weakpoint_crack · 보스 회전 추종)
+    this.hitCrackBoost = Math.min(2.0, (this.hitCrackBoost || 0) + 0.05);
     if (ev.weapon !== 'drill' || Math.random() < 0.38) {
       this.addCrack3D(x, y, !!ev.crit || !!ev.heavy, tier, !!ev.seal, game);
     }
@@ -1941,12 +1990,13 @@ export class Renderer {
       );
     }
 
-    // 3D 물리 파편 (중력 + 바닥 바운스 + 3D 회전)
+    // 3D 에너지 샤드 (수량 절반 이하, 스파크 3배 비중)
     if (ev.weapon === 'blade' || ev.weapon === 'hammer' || ev.crit) {
-      const n = heavy ? 7 : 3;
+      const n = heavy ? 3 : 2;
       for (let i = 0; i < n; i++) {
-        this.spawnShard3D(wp.x, wp.y, wp.z, tier, heavy ? 1.35 : 0.95);
+        this.spawnShard3D(wp.x, wp.y, wp.z, tier, heavy ? 1.25 : 0.9);
       }
+      if (heavy) this.spawnSparksBurst3D(x, y, 1.05, tier.accent);
     }
 
     // 충격파 링
@@ -2006,18 +2056,16 @@ export class Renderer {
     const nrm = hits[0].face ? hits[0].face.normal.clone().normalize() : hitPt.clone().normalize();
     const posLocal = hitPt.clone().addScaledVector(nrm, 0.032);
 
-    // 피격 누적에 따라 기존 근접 균열 데칼 불투명도를 +0.35씩 올려 최대 1.0 (최대 3중)
+    // #7 A-1: 피격 누적에 따라 기존 근접 균열 데칼 불투명도를 +0.35씩 올려 최대 1.0, 라운드 동안 유지
     for (const dc of this.crackDecals) {
       if (dc.pos.distanceTo(posLocal) < 0.26) {
         dc.baseOpacity = Math.min(1.0, dc.baseOpacity + 0.35);
-        dc.life = Math.max(dc.life, isWeak ? 1.15 : 0.9);
-        dc.maxLife = dc.life;
-        dc.mesh.scale.setScalar(Math.min(1.05, dc.mesh.scale.x * 1.12));
+        dc.mesh.scale.setScalar(Math.min(1.12, dc.mesh.scale.x * 1.12));
         return;
       }
     }
 
-    if (this.crackDecals.length >= 8) {
+    if (this.crackDecals.length >= 28) {
       const old = this.crackDecals.shift();
       this.crackGroup.remove(old.mesh);
       old.mat.dispose();
@@ -2048,8 +2096,7 @@ export class Renderer {
     mesh.scale.set(s, s, 1);
     mesh.renderOrder = 18;
     this.crackGroup.add(mesh);
-    const life = isWeak ? 1.2 : heavy ? 0.95 : 0.72;
-    this.crackDecals.push({ mesh, mat, pos: posLocal, baseOpacity: mat.opacity, life, maxLife: life });
+    this.crackDecals.push({ mesh, mat, pos: posLocal, baseOpacity: mat.opacity, baseScale: s });
   }
 
   addStage(ev, game) {
@@ -2064,11 +2111,12 @@ export class Renderer {
     this.flash = Math.min(0.7, this.flash + 0.25);
     this.chroma = Math.min(0.022, this.chroma + 0.009);
     const c = this.bossContainer.position;
-    for (let i = 0; i < 24; i++) this.spawnShard3D(c.x, c.y, c.z + 0.3, tier, 1.5);
-    for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 12; i++) this.spawnShard3D(c.x, c.y, c.z + 0.3, tier, 1.4);
+    for (let i = 0; i < 36; i++) {
       const a = Math.random() * TAU, sp = 2.5 + Math.random() * 6.5;
       this.spawnSpark3D(c.x, c.y, c.z + 0.4, Math.cos(a) * sp, Math.sin(a) * sp + 1.2, 1.5 + Math.random() * 3.5, tier.accent, 0.55);
     }
+    this.spawnSparksBurst3D(this.cx, this.cy, 1.35, tier.accent);
   }
 
   // 벽 보스 60%/20% 격노 페이즈!
@@ -2082,11 +2130,12 @@ export class Renderer {
     this.spawnRing3D(this.cx, this.cy, 0.4, 2.9, 0.65, '#ff7a4c', 0.062);
 
     const c = this.bossContainer.position;
-    for (let i = 0; i < 32; i++) this.spawnShard3D(c.x, c.y, c.z + 0.4, tier, 1.7);
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 16; i++) this.spawnShard3D(c.x, c.y, c.z + 0.4, tier, 1.6);
+    for (let i = 0; i < 48; i++) {
       const a = Math.random() * TAU, sp = 3 + Math.random() * 8;
       this.spawnSpark3D(c.x, c.y, c.z + 0.5, Math.cos(a) * sp, Math.sin(a) * sp + 1.5, 2 + Math.random() * 4, '#ff9d66', 0.65);
     }
+    this.spawnSparksBurst3D(this.cx, this.cy, 1.45, '#ff9d66');
     // 금고 벽 보스면 페이즈 전환 시 추가 장갑 탈락
     if (this.boss3D && this.boss3D.armorPlates.length) {
       let n = 0;
@@ -2098,14 +2147,9 @@ export class Renderer {
 
   addBreak(ev, game) {
     const tier = ev.tier || tierForRound(game.round);
-    // ADD-2 핵심: 보스 처치 시 기존 절단을 지워 재합체시키지 않고, 갈라진 상태 그대로 멀어지며 페이드아웃!
-    if (this.splitState) {
-      this.splitState.lethal = true;
-      this.splitState.life = 0.78;
-      this.splitState.max = 0.78;
-      this.splitState.gap = 1.65;
-    } else if (this.boss3D) {
-      this.triggerSplit3D(ev, game, true);
+    // #7 A-3: 처치(막타)에서만 마지막 일격 각도 그대로 두 동강 + 절단면 발광 + 재합체 없이 소멸
+    if (this.boss3D && !this.splitState) {
+      this.triggerSplit3D(ev, game);
     }
     this.bossContainer.visible = false;
     this.flash = 0.65;
@@ -2114,11 +2158,17 @@ export class Renderer {
     this.chroma = Math.min(0.009, this.chroma + 0.008);
     this.spawnImpactFlash3D(ev.x, ev.y, 1.85);
     this.spawnSparksBurst3D(ev.x, ev.y, 1.9);
+    this.spawnSparksBurst3D(ev.x, ev.y, 1.55, '#4fd8ff');
     this.spawnRing3D(ev.x, ev.y, 0.4, 3.6, 0.38, '#ffffff', 0.075);
     this.spawnRing3D(ev.x, ev.y, 0.25, 2.5, 0.30, '#ffb066', 0.045);
 
+    const p1 = this.screenToWorld(ev.x1 != null ? ev.x1 : this.cx - this.baseR * 1.4, ev.y1 != null ? ev.y1 : this.cy + this.baseR * 0.3, 0.3);
+    const p2 = this.screenToWorld(ev.x2 != null ? ev.x2 : this.cx + this.baseR * 1.4, ev.y2 != null ? ev.y2 : this.cy - this.baseR * 0.3, 0.3);
     const c = this.screenToWorld(ev.x, ev.y, 0.3);
-    for (let i = 0; i < 65; i++) this.spawnShard3D(c.x, c.y, c.z, tier, 1.85);
+    for (let i = 0; i < 28; i++) {
+      const f = Math.random();
+      this.spawnShard3D(lerp(p1.x, p2.x, f), lerp(p1.y, p2.y, f), c.z, tier, 1.65);
+    }
     for (let i = 0; i < 95; i++) {
       const a = Math.random() * TAU, sp = 2.5 + Math.random() * 10.5;
       this.spawnSpark3D(c.x, c.y, c.z, Math.cos(a) * sp, Math.sin(a) * sp + 1.8, (Math.random() - 0.3) * 7, Math.random() > 0.4 ? tier.ember : tier.accent, 0.65 + Math.random() * 0.6);
@@ -2255,23 +2305,26 @@ export class Renderer {
 
   spawnShard3D(x, y, z, tier, power = 1) {
     if (this.shards.length >= this.MAX_SHARDS) this.shards.shift();
+    const isCyan = (this._shardAlt = !this._shardAlt);
+    const bladeScale = 0.28 * power;
+    const life = 0.45 + Math.random() * 0.40;
     this.shards.push({
-      x: x + (Math.random() - 0.5) * 0.45,
-      y: y + (Math.random() - 0.5) * 0.45,
-      z: z + (Math.random() - 0.5) * 0.35,
-      vx: (Math.random() - 0.5) * (3.2 + 3.8 * power),
-      vy: 1.4 + Math.random() * 3.8 * power,
-      vz: 0.6 + (Math.random() - 0.25) * 3.2 * power,
+      x: x + (Math.random() - 0.5) * 0.36,
+      y: y + (Math.random() - 0.5) * 0.36,
+      z: z + (Math.random() - 0.5) * 0.28,
+      vx: (Math.random() - 0.5) * (6.0 + 7.0 * power),
+      vy: 1.6 + Math.random() * 4.4 * power,
+      vz: 0.4 + (Math.random() - 0.3) * (4.0 + 4.5 * power),
       rx: Math.random() * TAU, ry: Math.random() * TAU, rz: Math.random() * TAU,
-      vrx: (Math.random() - 0.5) * 14, vry: (Math.random() - 0.5) * 14, vrz: (Math.random() - 0.5) * 14,
-      sx: (0.65 + Math.random() * 0.9) * power,
-      sy: (0.45 + Math.random() * 0.85) * power,
-      sz: (0.55 + Math.random() * 0.7) * power,
-      life: 1.3 + Math.random() * 0.7,
-      maxLife: 2.0,
+      vrx: (Math.random() - 0.5) * 44, vry: (Math.random() - 0.5) * 44, vrz: (Math.random() - 0.5) * 44,
+      sx: (0.55 + Math.random() * 0.30) * bladeScale,
+      sy: (0.05 + Math.random() * 0.05) * bladeScale,
+      sz: (0.22 + Math.random() * 0.12) * bladeScale,
+      life,
+      maxLife: life,
       hot: 1.0,
-      bodyCol: new THREE.Color(tier.body || '#768290'),
-      hotCol: new THREE.Color(tier.shape === 'sphere' ? '#8ef2ff' : '#ff9b42'),
+      bodyCol: new THREE.Color(isCyan ? '#4fd8ff' : '#ff9442'),
+      hotCol: new THREE.Color('#fff4d6'),
     });
   }
 
@@ -2394,6 +2447,7 @@ export class Renderer {
     if (!t || t.broken) {
       this.bossContainer.visible = false;
       if (this.bossShadow) this.bossShadow.visible = false;
+      if (this.bossHalo) this.bossHalo.visible = false;
       if (this.ghostMesh.visible) {
         this.ghostMat.opacity = Math.max(0, this.ghostMat.opacity - dt * 1.15);
         this.ghostMesh.scale.multiplyScalar(1 + dt * 0.65);
@@ -2441,11 +2495,37 @@ export class Renderer {
     const pitch = -0.09 + Math.sin(this.t * 0.34) * 0.045 + (title ? (this._titlePtrY || 0) * 0.16 : 0);
     this.bossContainer.rotation.set(pitch, yaw, Math.sin(this.t * 0.22) * 0.025);
 
-    // 티어별 고유 3D 애니메이션 + 체력 비례 내부 발광
+    // 티어별 고유 3D 애니메이션 + 체력 비례 내부 발광 + #7 A-1 표면 균열 셰이더 + #7 B-2 후광/접지 그림자
+    const bobNorm = clamp((bob + 0.075) / 0.15, 0, 1);
+    const fy = this.floorWorldY();
+    if (this.bossShadow) {
+      this.bossShadow.visible = !this.splitState;
+      const shBase = Math.max(rx, ry) * 0.95 * titleScaleBoost;
+      const shBob = lerp(0.94, 1.06, bobNorm);
+      this.bossShadow.scale.set(shBase * shBob, shBase * shBob, 1);
+      this.bossShadow.position.set(this.bossContainer.position.x, fy + 0.01, 0);
+      if (this.bossShadowMat) this.bossShadowMat.opacity = lerp(0.60, 0.45, bobNorm);
+    }
+    if (this.bossHalo) {
+      this.bossHalo.visible = !this.splitState;
+      const haloSize = Math.max(rx, ry) * 2.2 * titleScaleBoost;
+      this.bossHalo.position.set(this.bossContainer.position.x, this.bossContainer.position.y, this.bossContainer.position.z - 0.6);
+      this.bossHalo.scale.set(haloSize, haloSize, 1);
+      if (this.bossHaloMat) {
+        this.bossHaloMat.color.set(tier.accent || '#4fd8ff');
+        this.bossHaloMat.opacity = 0.18;
+      }
+    }
+
     if (this.boss3D) {
       const frac = clamp(t.hp / Math.max(1, t.maxHp), 0, 1);
       const dmgHeat = 1 - frac;
+      this._lastDmgHeat = dmgHeat;
       const flash = t.flash || 0;
+      if (this.crackUniform) {
+        const maxByHp = 0.35 + 1.65 * dmgHeat;
+        this.crackUniform.value = dmgHeat <= 0.001 ? 0 : Math.min(maxByHp, Math.max(this.hitCrackBoost || 0, dmgHeat * 1.25));
+      }
 
       // 자이로 링 / 금고 휠 회전
       if (this.boss3D.gyroRings.length) {
@@ -2532,10 +2612,6 @@ export class Renderer {
       this.gridMat.uniforms.uTime.value = this.t;
     }
     this.floorGlow.position.set(bx, fy + 0.02, 0);
-    if (this.bossShadow) {
-      this.bossShadow.visible = !!(game.target && !game.target.broken);
-      this.bossShadow.position.set(bx, fy + 0.01, 0);
-    }
     this.spotCone.position.set(bx, fy + 3.6, -0.35);
     this.spotLight.position.set(bx, fy + 7.6, 2.2);
     this.spotLight.target.position.set(bx, fy + 1.4, 0);
@@ -2686,58 +2762,41 @@ export class Renderer {
     const s = this.splitState;
     s.life -= dt;
     if (s.life <= 0) {
-      this.clearSplit(!s.lethal);
+      this.clearSplit();
       return;
     }
     const k = clamp(s.life / s.max, 0, 1);
 
-    if (s.lethal) {
-      // ADD-2 핵심: 처치 시 두 조각이 절대로 다시 붙지 않고, 단조 증가로 멀어지며 회전 + 페이드아웃 소멸!
-      const prog = 1 - k;
-      const open = (0.14 + Math.pow(prog, 0.72) * 1.15) * s.gap;
-      const drop = prog * prog * 0.55;
+    // #7 A-3: 처치 시 두 조각이 절대로 다시 붙지 않고, 단조 증가로 멀어지며 회전 + 마지막 0.15초에 절단면과 함께 소멸
+    const prog = 1 - k;
+    const open = (0.14 + Math.pow(prog, 0.72) * 1.15) * s.gap;
+    const drop = prog * prog * 0.55;
 
-      s.halfA.position.copy(s.basePos).addScaledVector(s.normal, open);
-      s.halfB.position.copy(s.basePos).addScaledVector(s.normal, -open);
-      s.halfA.position.y -= drop;
-      s.halfB.position.y -= drop;
-      s.halfA.rotation.z = s.baseRotZ + open * 0.38;
-      s.halfB.rotation.z = s.baseRotZ - open * 0.38;
-
-      const ptA = s.mid.clone().addScaledVector(s.normal, open);
-      const ptB = s.mid.clone().addScaledVector(s.normal, -open);
-      ptA.y -= drop;
-      ptB.y -= drop;
-      s.planeA.setFromNormalAndCoplanarPoint(s.normal, ptA);
-      s.planeB.setFromNormalAndCoplanarPoint(s.normal.clone().negate(), ptB);
-
-      s.capA.position.copy(ptA);
-      s.capB.position.copy(ptB);
-      s.capMat.uniforms.uHot.value = k;
-
-      const fade = clamp(k * 1.25, 0, 1);
-      for (const m of s.clonedMats) m.opacity = (m._baseOpacity || 1) * fade;
-      return;
-    }
-
-    // 비치명 일섬 절단 연출 (짧은 균열 후 복원)
-    const open = Math.sin(Math.min(1, (1 - k) * 2.8) * Math.PI) * s.gap;
     s.halfA.position.copy(s.basePos).addScaledVector(s.normal, open);
     s.halfB.position.copy(s.basePos).addScaledVector(s.normal, -open);
-    s.halfA.rotation.z = s.baseRotZ + open * 0.25;
-    s.halfB.rotation.z = s.baseRotZ - open * 0.25;
+    s.halfA.position.y -= drop;
+    s.halfB.position.y -= drop;
+    s.halfA.rotation.z = s.baseRotZ + open * 0.38;
+    s.halfB.rotation.z = s.baseRotZ - open * 0.38;
 
     const ptA = s.mid.clone().addScaledVector(s.normal, open);
     const ptB = s.mid.clone().addScaledVector(s.normal, -open);
+    ptA.y -= drop;
+    ptB.y -= drop;
     s.planeA.setFromNormalAndCoplanarPoint(s.normal, ptA);
     s.planeB.setFromNormalAndCoplanarPoint(s.normal.clone().negate(), ptB);
 
     s.capA.position.copy(ptA);
     s.capB.position.copy(ptB);
-    s.capMat.uniforms.uHot.value = k;
+    const endFade = s.life < 0.15 ? clamp(s.life / 0.15, 0, 1) : 1.0;
+    s.capMat.uniforms.uHot.value = endFade;
+
+    const fade = s.life < 0.22 ? clamp(s.life / 0.22, 0, 1) : 1.0;
+    for (const m of s.clonedMats) m.opacity = (m._baseOpacity || 1) * fade;
   }
 
   updateParticles3D(dt) {
+    this._lastDt = dt;
     const floorY = this.floorWorldY() + 0.06;
 
     // GPU 먼지/별 시간 갱신
@@ -2778,37 +2837,30 @@ export class Renderer {
     this.sparkMesh.instanceMatrix.needsUpdate = true;
     if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
 
-    // 2) 3D 물리 파편 (중력 · 바닥 바운스 · 열기 냉각)
+    // 2) #7 A-2: 날카로운 에너지 샤드 (바닥에 구르지 않고 빠르게 스쳐 사라짐)
     let shCount = 0;
     for (let i = this.shards.length - 1; i >= 0; i--) {
       const p = this.shards[i];
       p.life -= dt;
       if (p.life <= 0) { this.shards.splice(i, 1); continue; }
-      p.vy -= 13.8 * dt;
+      p.vy -= 9.0 * dt;
+      p.vx *= 1 - 1.4 * dt;
+      p.vz *= 1 - 1.4 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       p.rx += p.vrx * dt;
       p.ry += p.vry * dt;
       p.rz += p.vrz * dt;
-      p.hot = Math.max(0, p.hot - dt * 2.1);
+      p.hot = Math.max(0, p.hot - dt * 2.6);
 
-      if (p.y < floorY && p.vy < 0) {
-        p.y = floorY;
-        p.vy *= -0.44;
-        p.vx *= 0.7;
-        p.vz *= 0.7;
-        p.vrx *= 0.6; p.vry *= 0.6; p.vrz *= 0.6;
-        if (Math.abs(p.vy) < 0.35) { p.vy = 0; p.vx *= 0.82; p.vz *= 0.82; }
-      }
-
-      const fade = clamp(p.life / 0.35, 0, 1);
+      const fade = clamp(p.life / 0.22, 0, 1);
       this._dummy.position.set(p.x, p.y, p.z);
       this._dummy.rotation.set(p.rx, p.ry, p.rz);
       this._dummy.scale.set(p.sx * fade, p.sy * fade, p.sz * fade);
       this._dummy.updateMatrix();
       this.shardMesh.setMatrixAt(shCount, this._dummy.matrix);
-      this._color.copy(p.bodyCol).lerp(p.hotCol, p.hot * 0.85);
+      this._color.copy(p.bodyCol).lerp(p.hotCol, p.hot * 0.65);
       this.shardMesh.setColorAt(shCount, this._color);
       shCount++;
     }
@@ -2879,22 +2931,15 @@ export class Renderer {
       sm.mat.opacity = clamp(sm.life / sm.max, 0, 1) * 0.24;
     }
 
-    // 8) 3D 표면 균열 냉각 + vfx_weakpoint_crack 표면 데칼 페이드
+    // 8) #7 A-1: 3D 표면 균열 냉각 + vfx_weakpoint_crack 표면 데칼 라운드 내내 누적·HP 비례 발광
     for (const cr of this.cracks3D) {
       cr.heat = Math.max(0.24, cr.heat - dt * 0.55);
       cr.mat.opacity = 0.35 + cr.heat * 0.65;
     }
-    for (let i = this.crackDecals.length - 1; i >= 0; i--) {
+    const hpHeat = this._lastDmgHeat || 0;
+    for (let i = 0; i < this.crackDecals.length; i++) {
       const dc = this.crackDecals[i];
-      dc.life -= dt;
-      if (dc.life <= 0) {
-        this.crackGroup.remove(dc.mesh);
-        dc.mat.dispose();
-        this.crackDecals.splice(i, 1);
-        continue;
-      }
-      const fade = dc.life < 0.6 ? clamp(dc.life / 0.6, 0, 1) : 1;
-      dc.mat.opacity = dc.baseOpacity * fade;
+      dc.mat.opacity = clamp(dc.baseOpacity * (0.72 + hpHeat * 0.45), 0, 1);
     }
 
     // 9) 제로 GC 2D VFX 텍스처 평면 풀 업데이트 (참격/치명/관통/임팩트/충격파/스파크)
@@ -3264,10 +3309,19 @@ export class Renderer {
     if (game.mode !== 'run') return;
     const R = this.baseR;
 
-    // 1) 최초 1라운드 점선 스와이프 화살표 → 첫 참격 성공 시 부드럽게 페이드아웃
-    const wantSwipe = game.round === 1 && game.hits === 0;
-    if (wantSwipe) this._swipeHintAlpha = Math.min(1, (this._swipeHintAlpha || 0) + 0.08);
-    else this._swipeHintAlpha = Math.max(0, (this._swipeHintAlpha || 0) - 0.06);
+    // 1) 최초 1라운드 점선 스와이프 화살표 → #7 B-3: 1회만 1초 표시 후 알파 0으로 페이드아웃
+    const wantSwipe = game.round === 1 && game.hits === 0 && !this._swipeHintDone;
+    if (wantSwipe) {
+      this._swipeHintT = (this._swipeHintT || 0) + (this._lastDt || 0.016);
+      if (this._swipeHintT > 1.0) {
+        this._swipeHintAlpha = Math.max(0, (this._swipeHintAlpha || 0) - 0.12);
+        if (this._swipeHintAlpha <= 0.01) this._swipeHintDone = true;
+      } else {
+        this._swipeHintAlpha = Math.min(1, (this._swipeHintAlpha || 0) + 0.15);
+      }
+    } else {
+      this._swipeHintAlpha = Math.max(0, (this._swipeHintAlpha || 0) - 0.12);
+    }
 
     if (this._swipeHintAlpha > 0.02) {
       const a = this._swipeHintAlpha;
@@ -3317,13 +3371,19 @@ export class Renderer {
       return;
     }
 
-    // 3) 첫 패턴 해금/스택 충전 시 1회만 모노리스 위 반투명 ○ 패턴 가이드 표시
+    // 3) 첫 패턴 해금/스택 충전 시 1회만 모노리스 위 반투명 ○ 패턴 가이드 표시 (#7 B-3: 1초 후 소멸)
     const showCircleGuide = !!(
-      game.save && game.save.tutorial && !game.armedSkill
+      !this._circleGuideDone
+      && game.save && game.save.tutorial && !game.armedSkill
       && game.runeCasts === 0 && game.slashStacks >= game.skillStackCost('circle')
       && (game.skillCd.circle || 0) <= 0
     );
     if (showCircleGuide) {
+      this._circleGuideT = (this._circleGuideT || 0) + (this._lastDt || 0.016);
+      if (this._circleGuideT > 1.0) {
+        this._circleGuideDone = true;
+        return;
+      }
       const rGuide = R * 0.86;
       const p = (this.t % 2.4) / 2.4;
       const headA = -Math.PI / 2 + p * TAU;
