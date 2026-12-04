@@ -642,18 +642,22 @@ export class Renderer {
     this.scene.add(this.envRoot);
     this.envGroups = {};
 
-    // 5) 5챕터 2D 배경 풀스크린 평면 (카메라 뒤 z=-24에서 불투명 depthTest:true로 3D 보스 뒤에 확실히 배치, #7 B-1: 30% 디밍)
+    // 5) 5챕터 2D 배경 풀스크린 평면 + 리팩토링 딤 레이어(rgba(5,9,15,0.52))
     const bgGeo = new THREE.PlaneGeometry(1, 1);
     this.bgMatA = new THREE.MeshBasicMaterial({ color: 0xb2bac6, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
     this.bgMatB = new THREE.MeshBasicMaterial({ color: 0xb2bac6, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgDimMat = new THREE.MeshBasicMaterial({ color: 0x05090f, transparent: true, opacity: 0.52, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
     this.bgPlaneA = new THREE.Mesh(bgGeo, this.bgMatA);
     this.bgPlaneB = new THREE.Mesh(bgGeo, this.bgMatB);
+    this.bgDimPlane = new THREE.Mesh(bgGeo, this.bgDimMat);
     this.bgPlaneA.position.set(0, 0, -24);
     this.bgPlaneB.position.set(0, 0, -23.9);
+    this.bgDimPlane.position.set(0, 0, -22);
     this.bgPlaneA.renderOrder = -100;
     this.bgPlaneB.renderOrder = -99;
+    this.bgDimPlane.renderOrder = -98;
     this.bgPlaneB.visible = false;
-    this.scene.add(this.bgPlaneA, this.bgPlaneB);
+    this.scene.add(this.bgPlaneA, this.bgPlaneB, this.bgDimPlane);
 
     // 6) 3D 보스 보호막 오라 (10R 특수 보스 / 4챕터 용광로 화염막)
     this.shieldMat = new THREE.MeshBasicMaterial({
@@ -705,6 +709,12 @@ export class Renderer {
     this.bossHalo = new THREE.Sprite(this.bossHaloMat);
     this.bossHalo.position.set(0, 0, -0.6);
     this.scene.add(this.bossHalo);
+    this.haloFlash = 0;
+
+    this.bossReflectionGroup = new THREE.Group();
+    this.bossReflectionMats = [];
+    this.bossReflectionPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), -1.75);
+    this.scene.add(this.bossReflectionGroup);
 
     // 기존 어두운 불투명 바닥은 숨기고 2D 배경 원형 아레나와 어우러지는 은은한 바닥 반사만 유지
     this.floorMesh.visible = false;
@@ -1258,11 +1268,13 @@ if (uCrack > 0.001) {
         }
         this.boss3D = this.createBoss3DFromGlb(tmpl, t.tier, spec);
         this.bossContainer.add(this.boss3D.group);
+        this.rebuildBossReflection();
         this.boss3D.group.add(this.craterGroup);
         this.boss3D.group.add(this.crackGroup);
       });
     }
     this.bossContainer.add(this.boss3D.group);
+    this.rebuildBossReflection();
     this.boss3D.group.add(this.craterGroup);
     this.boss3D.group.add(this.crackGroup);
 
@@ -1274,6 +1286,37 @@ if (uCrack > 0.001) {
 
     this.applyTierAtmosphere(t.tier);
     this.syncStageDamage(t, game);
+  }
+
+  rebuildBossReflection() {
+    if (!this.bossReflectionGroup) return;
+    while (this.bossReflectionGroup.children.length) {
+      this.bossReflectionGroup.remove(this.bossReflectionGroup.children[0]);
+    }
+    for (const m of this.bossReflectionMats) {
+      if (m && m.dispose) m.dispose();
+    }
+    this.bossReflectionMats = [];
+    if (!this.boss3D || !this.boss3D.group) return;
+    const refl = this.boss3D.group.clone(true);
+    refl.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const cloned = mats.map((m) => {
+          const rm = m.clone();
+          rm.transparent = true;
+          rm.opacity = 0.18;
+          rm.depthWrite = false;
+          rm.clippingPlanes = [this.bossReflectionPlane];
+          this.bossReflectionMats.push(rm);
+          return rm;
+        });
+        obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+      }
+    });
+    this.bossReflectionGroup.add(refl);
   }
 
   applyTierAtmosphere(tier) {
@@ -1908,6 +1951,7 @@ if (uCrack > 0.001) {
     this.spawnRing3D(ev.mx, ev.my, 0.28, iai ? 2.2 : 1.35, iai ? 0.34 : 0.24, '#ffffff', iai ? 0.036 : 0.022);
 
     if (iai) {
+      this.haloFlash = 1.0;
       this.shake = Math.min(2.2, this.shake + 0.58);
       this.flash = Math.min(0.45, this.flash + 0.14);
       this.zoom = Math.min(0.095, this.zoom + 0.055);
@@ -1958,6 +2002,7 @@ if (uCrack > 0.001) {
     const wp = this.screenToWorld(x, y, 0.6);
 
     // 3D 표면에 부착되는 균열 데칼 + 셰이더 균열 누적 (vfx_weakpoint_crack · 보스 회전 추종)
+    this.haloFlash = Math.min(1.0, (this.haloFlash || 0) + (ev.crit || ev.heavy ? 0.85 : 0.45));
     this.hitCrackBoost = Math.min(2.0, (this.hitCrackBoost || 0) + 0.05);
     if (ev.weapon !== 'drill' || Math.random() < 0.38) {
       this.addCrack3D(x, y, !!ev.crit || !!ev.heavy, tier, !!ev.seal, game);
@@ -2448,6 +2493,7 @@ if (uCrack > 0.001) {
       this.bossContainer.visible = false;
       if (this.bossShadow) this.bossShadow.visible = false;
       if (this.bossHalo) this.bossHalo.visible = false;
+      if (this.bossReflectionGroup) this.bossReflectionGroup.visible = false;
       if (this.ghostMesh.visible) {
         this.ghostMat.opacity = Math.max(0, this.ghostMat.opacity - dt * 1.15);
         this.ghostMesh.scale.multiplyScalar(1 + dt * 0.65);
@@ -2506,6 +2552,7 @@ if (uCrack > 0.001) {
       this.bossShadow.position.set(this.bossContainer.position.x, fy + 0.01, 0);
       if (this.bossShadowMat) this.bossShadowMat.opacity = lerp(0.60, 0.45, bobNorm);
     }
+    this.haloFlash = Math.max(0, (this.haloFlash || 0) - dt * 5.0);
     if (this.bossHalo) {
       this.bossHalo.visible = !this.splitState;
       const haloSize = Math.max(rx, ry) * 2.2 * titleScaleBoost;
@@ -2513,8 +2560,27 @@ if (uCrack > 0.001) {
       this.bossHalo.scale.set(haloSize, haloSize, 1);
       if (this.bossHaloMat) {
         this.bossHaloMat.color.set(tier.accent || '#4fd8ff');
-        this.bossHaloMat.opacity = 0.18;
+        this.bossHaloMat.opacity = 0.18 + this.haloFlash * 0.28;
       }
+    }
+    if (this.bossReflectionGroup) {
+      this.bossReflectionGroup.visible = !this.splitState && this.bossContainer.visible;
+      if (this.bossReflectionPlane) this.bossReflectionPlane.constant = fy + 0.02;
+      this.bossReflectionGroup.position.set(
+        this.bossContainer.position.x,
+        fy - Math.max(0.05, (this.bossContainer.position.y - fy) * 0.35),
+        this.bossContainer.position.z,
+      );
+      this.bossReflectionGroup.scale.set(
+        this.bossContainer.scale.x,
+        -this.bossContainer.scale.y * 0.35,
+        this.bossContainer.scale.z,
+      );
+      this.bossReflectionGroup.rotation.set(
+        -this.bossContainer.rotation.x,
+        this.bossContainer.rotation.y,
+        -this.bossContainer.rotation.z,
+      );
     }
 
     if (this.boss3D) {
@@ -3085,6 +3151,7 @@ if (uCrack > 0.001) {
     else pw = visH * imgAspect;
     this.bgPlaneA.scale.set(pw * 1.04, ph * 1.04, 1);
     this.bgPlaneB.scale.set(pw * 1.04, ph * 1.04, 1);
+    if (this.bgDimPlane) this.bgDimPlane.scale.set(pw * 1.04, ph * 1.04, 1);
   }
 
   // ─────────────────────────────────────────────── 선명한 2D 오버레이 (라이브 타이틀 스캔 · 문양 드래그 · 논블로킹 튜토리얼 · 피해 숫자 · 조준선)

@@ -52,6 +52,11 @@ html, body {
 }
 
 #app { position: fixed; inset: 0; overflow: hidden; }
+#app::after {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 40;
+  opacity: 0.025;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.5) 0 1px, transparent 1px 3px);
+}
 #stage { position: absolute; inset: 0; z-index: 0; }
 #scene { display: block; width: 100%; height: 100%; cursor: none; }
 .stage-vignette {
@@ -82,12 +87,14 @@ html, body {
 
 .boss-frame-wrap {
   position: relative; width: 100%;
-  padding: 10px 16px 9px;
-  display: flex; flex-direction: column; gap: 6px;
-  background: rgba(9, 13, 20, 0.86);
-  border: 1px solid rgba(0, 229, 255, 0.36);
+  padding: 9px 16px 8px;
+  display: flex; flex-direction: column; gap: 5px;
+  background: rgba(8, 13, 21, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 229, 255, 0.22);
   border-top: 2px solid var(--cyan);
-  box-shadow: 0 10px 24px rgba(5, 8, 14, 0.78), inset 0 1px 0 rgba(0, 229, 255, 0.14);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  box-shadow: 0 10px 24px rgba(5, 8, 14, 0.72), inset 0 1px 0 rgba(0, 229, 255, 0.14);
 }
 .bf-corner {
   position: absolute; width: 8px; height: 8px; pointer-events: none;
@@ -185,48 +192,55 @@ html, body {
 .hud-left { position: absolute; left: 20px; top: 14px; display: flex; flex-direction: column; gap: 8px; }
 .hud-curr-list { display: flex; flex-direction: column; gap: 5px; }
 .curr-pill {
-  display: inline-flex; align-items: center; gap: 9px;
-  padding: 5px 12px 5px 6px; min-width: 132px;
-  background: var(--surface); border: 1px solid var(--line);
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 6px 14px 6px 8px; min-width: 146px;
+  background: rgba(8, 13, 21, 0.72); backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 229, 255, 0.22);
   border-left: 2px solid var(--slate-3);
-  box-shadow: 0 4px 14px rgba(5, 8, 14, 0.52);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
+  box-shadow: 0 4px 14px rgba(5, 8, 14, 0.48);
 }
 .curr-pill.gold { border-left-color: var(--orange-hi); }
 .curr-pill.core { border-left-color: var(--cyan); }
 .curr-pill.prestige { border-left-color: var(--orange); }
-.curr-pill img { width: 22px; height: 22px; object-fit: cover; border-radius: 2px; }
-.curr-pill b { font-family: var(--display); font-size: 17px; font-weight: 700; }
+.curr-pill img { width: 24px; height: 24px; object-fit: cover; border-radius: 2px; }
+.curr-pill b { font-family: var(--display); font-size: 19px; font-weight: 700; }
 .curr-pill.gold b { color: var(--orange-hi); }
 .curr-pill.core b { color: var(--cyan-soft); }
 .curr-pill.prestige b { color: var(--orange); }
 
 .stack-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  padding: 9px 13px; background: var(--surface); border: 1px solid var(--line-strong);
-  border-top: 2px solid var(--orange); min-width: 132px;
+  padding: 10px 14px; min-width: 146px;
+  background: rgba(8, 13, 21, 0.72); backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 229, 255, 0.22); border-top: 2px solid var(--orange);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
 }
-.stack-card .sc-k { font-size: 10.5px; font-weight: 700; color: var(--dim); letter-spacing: 0.1em; }
-.stack-card b { font-family: var(--display); font-size: 32px; line-height: 1; color: var(--ink); }
+.stack-card .sc-k { font-size: 11px; font-weight: 700; color: var(--dim); letter-spacing: 0.1em; }
+.stack-card b { font-family: var(--display); font-size: 34px; line-height: 1; color: var(--ink); }
 .stack-card.ready { border-color: var(--cyan-line); border-top-color: var(--cyan); box-shadow: 0 0 18px rgba(0, 229, 255, 0.25); }
 .stack-card.ready b { color: var(--cyan); }
 .stack-card .sc-syn {
-  font-family: var(--display); font-size: 11px; font-weight: 700;
+  font-family: var(--display); font-size: 11.5px; font-weight: 700;
   color: var(--dim); letter-spacing: 0.03em; margin-top: 2px;
 }
 .stack-card .sc-syn.charged { color: var(--orange-hi); text-shadow: 0 0 8px rgba(255, 107, 0, 0.45); }
-.stack-card .sc-cd { font-size: 11px; color: var(--faint); font-weight: 600; }
+.stack-card .sc-cd { font-size: 11.5px; color: var(--faint); font-weight: 600; }
 
-.hud-right { position: absolute; right: 20px; top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.hud-right { position: absolute; right: 20px; top: 14px; display: flex; flex-direction: column; gap: 7px; }
 .hud-mini-btn {
-  pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
-  padding: 7px 13px; background: var(--surface); border: 1px solid var(--line);
-  color: var(--ink); font-family: var(--sans); font-size: 13px; font-weight: 700;
+  pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 9px;
+  padding: 9px 15px;
+  background: rgba(8, 13, 21, 0.72); backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+  color: var(--ink); font-family: var(--sans); font-size: 14px; font-weight: 700;
   transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
 }
-.hud-mini-btn:hover { border-color: var(--cyan); color: var(--cyan-soft); background: var(--slate); }
+.hud-mini-btn:hover { border-color: var(--cyan); color: var(--cyan-soft); background: rgba(16, 28, 42, 0.85); }
 .hud-mini-btn b {
-  font-family: var(--display); font-size: 10.5px; padding: 1px 5px;
-  border: 1px solid var(--line); color: var(--cyan); background: rgba(11, 14, 20, 0.8);
+  font-family: var(--display); font-size: 11.5px; padding: 2px 6px;
+  border: 1px solid rgba(0, 229, 255, 0.28); color: var(--cyan); background: rgba(11, 14, 20, 0.82);
 }
 
 /* 하단 패턴 해체 알고리즘 1~4 HUD */
@@ -241,8 +255,10 @@ html, body {
 }
 .skill-bar { display: flex; gap: 10px; align-items: center; }
 .skill-slot {
-  position: relative; width: 88px; height: 96px;
-  padding: 0; border: 1px solid var(--line); background: var(--void);
+  position: relative; width: 92px; height: 96px;
+  padding: 0; border: 1px solid rgba(0, 229, 255, 0.22);
+  background: rgba(8, 13, 21, 0.72); backdrop-filter: blur(8px);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
   cursor: pointer; pointer-events: auto; overflow: hidden;
   transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
@@ -292,7 +308,7 @@ html, body {
 
 /* ══════════════════════════ 오버레이 & 계측기 버튼 ══════════════════════════ */
 .overlay {
-  position: absolute; inset: 0; z-index: 10;
+  position: absolute; inset: 0; z-index: 20;
   display: flex; align-items: center; justify-content: center;
   background:
     var(--grid-bg),
@@ -433,13 +449,14 @@ html, body {
   padding: 1px 6px; background: var(--cyan); color: #090d14;
 }
 
-/* ══════════════════════════ 해체 연구소 제어반 (5탭) ══════════════════════════ */
+/* ══════════════════════════ 해체 연구소 제어반 (라이브 홀로그램 오버레이) ══════════════════════════ */
 .lab {
   align-items: stretch; padding: 0;
   background:
     var(--grid-bg),
-    radial-gradient(ellipse at 50% 18%, rgba(16, 24, 34, 0.98), rgba(11, 14, 20, 0.995) 76%);
+    radial-gradient(ellipse at 50% 24%, rgba(10, 22, 36, 0.66), rgba(5, 9, 15, 0.84) 78%);
   background-size: 24px 24px, 24px 24px, auto;
+  backdrop-filter: blur(10px);
 }
 .lab-wrap { width: 100%; height: 100%; display: flex; flex-direction: column; padding: 12px 14px 10px; }
 .lab-head { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
@@ -565,8 +582,17 @@ html, body {
 .tree-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 .tline { vector-effect: non-scaling-stroke; }
 .tline.lock { stroke: rgba(143, 166, 188, 0.18); stroke-dasharray: 5 4; stroke-width: 1; }
-.tline.open { stroke: #ff9442; stroke-width: 2.4; filter: drop-shadow(0 0 5px rgba(255, 148, 66, 0.5)); }
-.tline.bought { stroke: var(--cyan); stroke-width: 3; filter: drop-shadow(0 0 6px rgba(0, 229, 255, 0.65)); }
+.tline.open {
+  stroke: #ff9442; stroke-width: 2.4; stroke-dasharray: 7 5;
+  filter: drop-shadow(0 0 5px rgba(255, 148, 66, 0.55));
+  animation: tlineFlow 1.6s linear infinite;
+}
+.tline.bought {
+  stroke: var(--cyan); stroke-width: 3; stroke-dasharray: 10 4;
+  filter: drop-shadow(0 0 6px rgba(0, 229, 255, 0.7));
+  animation: tlineFlow 1.2s linear infinite;
+}
+@keyframes tlineFlow { from { stroke-dashoffset: 28; } to { stroke-dashoffset: 0; } }
 
 .tree-node {
   position: absolute; transform: translate(-50%, -50%); z-index: 3;

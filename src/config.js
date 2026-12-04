@@ -294,13 +294,13 @@ export function runeSkillUnlocked(skillId, save) {
   return !!(save && Array.isArray(save.trialsCleared) && save.trialsCleared.includes(sk.needTrial));
 }
 
-// ───────────────────────────────────────────────────────────── 연구소 5탭 (SVG 아이콘 ID 통일)
+// ───────────────────────────────────────────────────────────── 연구소 5탭 (SVG 아이콘 ID 통일 · 1단어 슬림 표기)
 export const TABS = [
-  { id: 'stars',   kr: '해체 기술 회로',  sub: '자금 전용',     icon: 'blade', check: () => true, need: '' },
-  { id: 'skills',  kr: '패턴 알고리즘',   sub: '코어 강화',     icon: 'star',  check: () => true, need: '' },
-  { id: 'relics',  kr: '오파츠 장비',     sub: '코어·12종',     icon: 'relic', check: (s) => (s.cores || 0) > 0 || (s.relicDraws || 0) > 0 || (s.best && s.best.round >= 2), need: '에너지 코어 획득 시 개방' },
-  { id: 'rebirth', kr: '프로토콜 초기화', sub: 'RP·7특성',     icon: 'reset', check: (s) => (s.rebirths || 0) > 0 || (s.best && s.best.round >= 10), need: '섹터 10 도달 시 개방' },
-  { id: 'trials',  kr: '격벽 시련',       sub: '승급 시험',     icon: 'trial', check: (s) => (s.trialsCleared && s.trialsCleared.length > 0) || (s.best && s.best.round >= 8), need: '섹터 8 도달 시 개방' },
+  { id: 'stars',   kr: '해체 회로', sub: '자금 전용', icon: 'blade', check: () => true, need: '' },
+  { id: 'skills',  kr: '패턴',      sub: '코어 강화', icon: 'star',  check: () => true, need: '' },
+  { id: 'relics',  kr: '유물',      sub: '코어·12종', icon: 'relic', check: (s) => (s.cores || 0) > 0 || (s.relicDraws || 0) > 0 || (s.best && s.best.round >= 2), need: '에너지 코어 획득 시 개방' },
+  { id: 'rebirth', kr: '초기화',    sub: 'RP·7특성', icon: 'reset', check: (s) => (s.rebirths || 0) > 0 || (s.best && s.best.round >= 10), need: '섹터 10 도달 시 개방' },
+  { id: 'trials',  kr: '시련',      sub: '승급 시험', icon: 'trial', check: (s) => (s.trialsCleared && s.trialsCleared.length > 0) || (s.best && s.best.round >= 8), need: '섹터 8 도달 시 개방' },
 ];
 
 export function tabState(id, save) {
