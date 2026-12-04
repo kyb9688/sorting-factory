@@ -243,7 +243,7 @@ export const RUNE_SKILLS = [
   {
     id: 'circle', key: '1', tierIdx: 0, kr: '원형 동결장', iconId: 'circle', shapeKr: '원(○) 한 붓 드래그',
     tierLabel: '1단계 · 최저 난이도',
-    icon: './assets/icons/skills/skill_circle.png',
+    icon: './assets/skills/skill_circle.png',
     cost: 3, cd: 6.5, cdMin: 4.5, dmgMul: 4.2,
     color: '#00e5ff', color2: '#7ceaff',
     needTrial: null,
@@ -253,7 +253,7 @@ export const RUNE_SKILLS = [
   {
     id: 'triangle', key: '2', tierIdx: 1, kr: '삼각 위상 연쇄', iconId: 'triangle', shapeKr: '삼각형(△) 한 붓 드래그',
     tierLabel: '2단계 · 중하 난이도',
-    icon: './assets/icons/skills/skill_lightning.png',
+    icon: './assets/skills/skill_triangle.png',
     cost: 4, cd: 8.0, cdMin: 5.5, dmgMul: 2.5, hits: 3,
     color: '#7ceaff', color2: '#ff6b00',
     needTrial: 'trial10',
@@ -263,7 +263,7 @@ export const RUNE_SKILLS = [
   {
     id: 'hourglass', key: '3', tierIdx: 2, kr: '모래시계 대절단', iconId: 'hourglass', shapeKr: '모래시계(⧖) 한 붓 드래그',
     tierLabel: '3단계 · 중상 난이도',
-    icon: './assets/icons/skills/skill_cross.png',
+    icon: './assets/skills/skill_hourglass.png',
     cost: 6, cd: 9.5, cdMin: 7.0, dmgMul: 11.0,
     color: '#ff6b00', color2: '#00e5ff',
     needTrial: 'trial20',
@@ -273,7 +273,7 @@ export const RUNE_SKILLS = [
   {
     id: 'star', key: '4', tierIdx: 3, kr: '오각성 초신성', iconId: 'star', shapeKr: '오각별(★) 한 붓 드래그',
     tierLabel: '4단계 · 최종 필살기',
-    icon: './assets/icons/skills/skill_star.png',
+    icon: './assets/skills/skill_star.png',
     cost: 8, cd: 12.0, cdMin: 9.0, dmgMul: 16.5, rewardBonus: 0.5,
     color: '#ffb020', color2: '#00e5ff',
     needTrial: 'trial30',

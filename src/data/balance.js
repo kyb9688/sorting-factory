@@ -4,8 +4,8 @@
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261204v18';
-export const VERSION = '8.8.0';
+export const CACHE = '20261204v19';
+export const VERSION = '8.8.1';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
 export const BALANCE = {
@@ -64,7 +64,7 @@ export const BALANCE = {
   synergyDmgPerStack: 0.10,  // 예열 스택당 패턴 피해 +10%
   synergyCdReduceSlash: 0.25,// 일반 참격 시 패턴 개별 잔여 쿨 -0.25초
   synergyCdReduceIai: 0.60,  // 중심 일섬 시 패턴 개별 잔여 쿨 -0.60초
-  scarMaxVisible: 20,        // 절단 흔적 공명: 모노리스 표면 최대 표시 균열선
+  scarMaxVisible: 8,         // 절단 흔적 공명: 모노리스 표면 최대 표시 균열선 (초과분은 scarIntensity로 흡수)
   scarResonanceK: 0.018,     // 절단 흔적 공명: 연타 대응 유효 흔적당 패턴 배율 계수
   scarResonanceCap: 1.45,    // 절단 흔적 공명 배율 소프트캡
   uiSliceHpMult: 0.45,       // 단일 타격 최대 내구도 대비 45% 이상 시 UI 체력바 물리 절단 트리거

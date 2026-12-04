@@ -1244,11 +1244,11 @@ if (uScarCount > 0 && frontMask > 0.01) {
     vec4 sc = uScar[i];
     vec2 nrm = normalize(sc.xy + vec2(1e-5, 0.0));
     float band = abs(dot(vLocalPos.xy, nrm) - sc.z + wob);
-    float aa = max(0.006, fwidth(band) * 1.4);
-    float line = 1.0 - smoothstep(0.010, 0.010 + aa, band);
-    float hot = clamp((sc.w - 0.65) / 1.15, 0.0, 1.0);
+    float aa = max(0.0028, fwidth(band) * 1.2);
+    float line = 1.0 - smoothstep(0.0045, 0.0045 + aa, band);
+    float hot = clamp((sc.w - 0.45) / 0.65, 0.0, 1.0);
     vec3 col = mix(vec3(0.16, 0.86, 1.0), vec3(1.0, 0.98, 0.92), hot);
-    totalEmissiveRadiance += col * line * frontMask * (1.4 + sc.w * 1.4 + uCrack * 0.5);
+    totalEmissiveRadiance += col * line * frontMask * (0.7 + sc.w * 0.7 + uCrack * 0.25);
   }
 }`);
             };
@@ -1802,7 +1802,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const dx = p2.x - p1.x;
     const dy = p2.y - p1.y;
     const rawLen = Math.hypot(dx, dy);
-    const len = clamp(rawLen * 1.35, 1.6, 8.8) * (opts.scale || 1);
+    const len = clamp(rawLen * 1.18, 1.4, 4.6) * (opts.scale || 1);
     const ang = rawLen > 0.001 ? Math.atan2(dy, dx) : (opts.rot || 0);
 
     let slot = null;
@@ -1816,7 +1816,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     slot.life = opts.life || 0.11;
     slot.maxLife = slot.life;
     slot.len = len;
-    slot.thick = opts.thick || 1.0;
+    slot.thick = opts.thick || 0.5;
     slot.coreMat.color.set(opts.coreColor || '#ffffff');
     slot.bodyMat.color.set(opts.bodyColor || '#22f3ff');
     slot.edgeMat.color.set(opts.edgeColor || '#ff8a3d');
@@ -1844,11 +1844,12 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const my = (l1.y + l2.y) * 0.5;
     const offset = mx * nx + my * ny;
 
-    const idx = this.scarWriteIdx % this.MAX_SHADER_SCARS;
-    this.scarWriteIdx = (this.scarWriteIdx + 1) % this.MAX_SHADER_SCARS;
-    this.scarVecs[idx].set(nx, ny, offset, heavy ? 1.8 : 1.5);
-    this.scarTimes[idx] = 0.35;
-    if (this.scarCountUni.value < this.MAX_SHADER_SCARS) {
+    const cap = Math.min(this.MAX_SHADER_SCARS, BALANCE.scarMaxVisible || 8);
+    const idx = this.scarWriteIdx % cap;
+    this.scarWriteIdx = (this.scarWriteIdx + 1) % cap;
+    this.scarVecs[idx].set(nx, ny, offset, heavy ? 1.1 : 0.9);
+    this.scarTimes[idx] = 0.55;
+    if (this.scarCountUni.value < cap) {
       this.scarCountUni.value += 1;
     }
   }
@@ -2036,14 +2037,12 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (ev.combo >= 5) this.comboPop = 1;
     this.pushSurfaceScar(ev.x1, ev.y1, ev.x2, ev.y2, iai || ev.seal);
     if (iai) {
-      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 1.6, life: 0.13 });
-      this.spawnImpactFlash3D(ev.mx, ev.my, 1.15);
-      this.spawnSparksBurst3D(ev.mx, ev.my, 1.12);
+      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 0.8, life: 0.13 });
+      this.spawnImpactFlash3D(ev.mx, ev.my, 1.05);
+      this.spawnSparksBurst3D(ev.mx, ev.my, 1.0);
     } else {
-      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 1.0, life: 0.10 });
-      this.spawnImpactFlash3D(ev.mx, ev.my, 0.85);
+      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 0.5, life: 0.10 });
     }
-    this.spawnRing3D(ev.mx, ev.my, 0.28, iai ? 2.2 : 1.35, iai ? 0.34 : 0.24, '#ffffff', iai ? 0.036 : 0.022);
 
     if (iai) {
       this.haloFlash = 1.0;
@@ -2103,13 +2102,11 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this.addCrack3D(x, y, !!ev.crit || !!ev.heavy, tier, !!ev.seal, game);
     }
 
-    // 2D VFX 텍스처 타격 연출 (vfx_impact_flash · vfx_sparks_additive)
+    // 2D VFX 텍스처 타격 연출 (치명/약점 적중 시에만 성광 · 스파크 버스트)
     const heavy = ev.heavy || ev.crit;
-    this.spawnImpactFlash3D(x, y, ev.seal ? 1.4 : ev.crit ? 1.2 : heavy ? 1.0 : 0.78);
     if (ev.crit || ev.seal) {
-      this.spawnSparksBurst3D(x, y, ev.seal ? 1.3 : 1.05);
-    } else if (!ev.proc) {
-      this.spawnSparksBurst3D(x, y, 0.8);
+      this.spawnImpactFlash3D(x, y, ev.seal ? 1.3 : 1.05);
+      this.spawnSparksBurst3D(x, y, ev.seal ? 1.25 : 1.0);
     }
 
     // 동적 임팩트 라이트 번쩍임
@@ -2117,7 +2114,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.impactLight.color.set(ev.crit ? '#ffe8b8' : tier.accent || '#ffcf8a');
     this.impactLight.intensity = ev.crit || ev.heavy ? 18 : 10;
 
-    const count = ev.proc ? 5 : ev.weapon === 'hammer' ? 24 : ev.weapon === 'drill' ? 6 : ev.weapon === 'orbital' ? 7 : 14;
+    const count = ev.proc ? 5 : ev.weapon === 'hammer' ? 14 : ev.weapon === 'drill' ? 4 : ev.weapon === 'orbital' ? 5 : 6;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * TAU;
       const sp = 1.6 + Math.random() * (heavy ? 7.2 : 4.6);
@@ -2138,8 +2135,10 @@ if (uScarCount > 0 && frontMask > 0.01) {
       if (heavy) this.spawnSparksBurst3D(x, y, 1.05, tier.accent);
     }
 
-    // 충격파 링
-    this.spawnRing3D(x, y, heavy ? 0.18 : 0.1, heavy ? 1.45 : 0.82, heavy ? 0.38 : 0.24, heavy ? '#ffd898' : tier.accent, heavy ? 0.048 : 0.025);
+    // 충격파 링 (치명타·약점 적중 시에만)
+    if (ev.crit || ev.seal) {
+      this.spawnRing3D(x, y, 0.16, 1.35, 0.34, '#ffd898', 0.042);
+    }
 
     // 피해 숫자 (설정 showDmgNums 반영 + 동시 표시 상한 48개)
     const showNums = !(game.save && game.save.settings && game.save.settings.showDmgNums === false);
@@ -2172,7 +2171,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
       }
     }
 
-    this.flash = Math.min(0.42, this.flash + (ev.crit ? 0.12 : 0.04));
     if (ev.crit) {
       this.shake = Math.min(1.6, this.shake + 0.25);
       this.chroma = Math.min(0.008, this.chroma + 0.0032);
@@ -2708,10 +2706,10 @@ if (uScarCount > 0 && frontMask > 0.01) {
         for (let i = 0; i < this.scarCountUni.value; i++) {
           if (this.scarTimes[i] > 0) {
             this.scarTimes[i] = Math.max(0, this.scarTimes[i] - dt);
-            const cool = this.scarTimes[i] / 0.35;
-            this.scarVecs[i].w = lerp(0.65, 1.8, cool);
+            const cool = this.scarTimes[i] / 0.55;
+            this.scarVecs[i].w = lerp(0.45, 1.1, cool);
           } else {
-            this.scarVecs[i].w = Math.max(0.65, this.scarVecs[i].w - dt * 1.2);
+            this.scarVecs[i].w = Math.max(0.45, this.scarVecs[i].w - dt * 0.9);
           }
         }
       }
@@ -3210,8 +3208,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
         const alpha = 1 - p * p;
         b.grp.scale.set(b.len, Math.max(0.01, b.thick * swell), 1);
         b.coreMat.opacity = alpha;
-        b.bodyMat.opacity = alpha * 0.88;
-        b.edgeMat.opacity = alpha * 0.65;
+        b.bodyMat.opacity = alpha * 0.75;
+        b.edgeMat.opacity = alpha * 0.50;
       }
     }
 
@@ -3581,10 +3579,10 @@ if (uScarCount > 0 && frontMask > 0.01) {
       c.beginPath();
       c.moveTo(ox + sb.dx1, oy + sb.dy1);
       c.lineTo(ox + sb.dx2, oy + sb.dy2);
-      c.strokeStyle = `rgba(140, 246, 255, ${0.95 * a})`;
-      c.lineWidth = 5.5 * a;
+      c.strokeStyle = `rgba(140, 246, 255, ${0.55 * a})`;
+      c.lineWidth = 2.0 * a;
       c.shadowColor = '#00e5ff';
-      c.shadowBlur = 16;
+      c.shadowBlur = 6;
       c.stroke();
     }
     c.restore();
