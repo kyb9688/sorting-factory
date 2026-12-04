@@ -58,6 +58,10 @@ export const BALANCE = {
   synergyDmgPerStack: 0.10,  // 예열 스택당 패턴 피해 +10%
   synergyCdReduceSlash: 0.25,// 일반 참격 시 패턴 개별 잔여 쿨 -0.25초
   synergyCdReduceIai: 0.60,  // 중심 일섬 시 패턴 개별 잔여 쿨 -0.60초
+  scarMaxVisible: 20,        // 절단 흔적 공명: 모노리스 표면 최대 표시 균열선
+  scarResonanceK: 0.06,      // 절단 흔적 공명: 유효 흔적당 패턴 배율 계수
+  scarResonanceCap: 1.80,    // 절단 흔적 공명 배율 소프트캡
+  uiSliceHpMult: 0.45,       // 단일 타격 최대 내구도 대비 45% 이상 시 UI 체력바 물리 절단 트리거
 
   // 5) 제한 시간 통제 & 파괴 시 시간 연장 (+t_kill, 런당 상한으로 시간 원점 리셋 원천 차단)
   runTimeBase: 8.0,          // 기본 8.0초
@@ -156,6 +160,12 @@ export function softCap(value, cap, alpha) {
   if (v <= cap) return v;
   const a = clamp(alpha, 0.05, 0.99);
   return safeNum(cap * Math.pow(v / cap, a), cap);
+}
+
+/** 절단 흔적 공명 배율: M_resonance = 1 + effectiveScars * k_scar (소프트캡 적용) */
+export function scarResonanceMul(effectiveScars, k = BALANCE.scarResonanceK) {
+  const raw = 1 + Math.max(0, safeNum(effectiveScars, 0)) * Math.max(0, safeNum(k, 0));
+  return softCap(raw, BALANCE.scarResonanceCap, 0.55);
 }
 
 /** 단발 업그레이드 비용: Cost(n) = C_base * (g_c ^ n) */

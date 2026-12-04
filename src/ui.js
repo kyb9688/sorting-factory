@@ -119,9 +119,11 @@ export class UI {
     this._padFlash = { type: '', t: 0 };
 
     this.dom = {
+      app: $('app'),
       hud: $('hud'), roundLabel: $('roundLabel'), tierTag: $('tierTag'), nextWall: $('nextWall'),
       bossHpFill: $('bossHpFill'), bossShieldFill: $('bossShieldFill'),
       bossHpText: $('bossHpText'), timeText: $('timeText'), timeBar: $('timeBar'),
+      bossSliceFx: $('bossSliceFx'), timeFreezeFx: $('timeFreezeFx'),
       chapterFxBadge: $('chapterFxBadge'), bossGimmickBadge: $('bossGimmickBadge'),
       goldText: $('goldText'), coreText: $('coreText'), prestigeText: $('prestigeText'),
       stackCard: $('stackCard'), stackNum: $('stackNum'), synergyText: $('synergyText'), slashCdText: $('slashCdText'),
@@ -297,6 +299,11 @@ export class UI {
         this.game.hardReset();
         this.goTitle();
         this.toast('DEV: 세이브 리셋 완료', 1400);
+      } else if (act === 'testUiBreach') {
+        this.triggerBossSlice(220);
+        this._testFreezeT = 1.2;
+        this.triggerCctvGlitch(60);
+        this.toast('DEV: 초자연 UI 붕괴 연출 테스트', 1200);
       }
       if (this.labOpen) this.renderLab();
       this.renderTitleMeta();
@@ -847,6 +854,15 @@ export class UI {
     this.dom.timeText.classList.toggle('frozen', frozen);
     this.dom.timeBar.classList.toggle('low', low);
     this.dom.timeBar.classList.toggle('frozen', frozen);
+
+    const lowFx = !!(g.save && g.save.settings && g.save.settings.lowFx);
+    if (this.dom.timeFreezeFx) {
+      this.dom.timeFreezeFx.classList.toggle('hidden', !(frozen || (this._testFreezeT || 0) > 0));
+    }
+    if (this.dom.app) {
+      const unstable = (g.mode === 'run' || g.mode === 'break') && (g.round % 5 === 0 || g.round >= 15) && !lowFx;
+      this.dom.app.classList.toggle('sector-instability', unstable);
+    }
 
     const fxKey = g.activeTrial ? `tr:${g.activeTrial.id}` : `ch:${ch.id}`;
     if (this._hudCache.fxKey !== fxKey) {
@@ -1691,8 +1707,39 @@ export class UI {
     this.bigToastT = ms / 1000;
   }
 
+  triggerBossSlice(ms = 210) {
+    const s = this.game && this.game.save && this.game.save.settings;
+    if (s && (s.lowFx || s.shake === false)) return;
+    const elFx = this.dom.bossSliceFx;
+    if (!elFx) return;
+    elFx.classList.add('hidden');
+    void elFx.offsetWidth;
+    elFx.classList.remove('hidden');
+    this._sliceT = ms / 1000;
+  }
+
+  triggerCctvGlitch(ms = 55) {
+    const s = this.game && this.game.save && this.game.save.settings;
+    if (s && (s.lowFx || s.shake === false)) return;
+    if (!this.dom.app) return;
+    this.dom.app.classList.remove('cctv-glitch');
+    void this.dom.app.offsetWidth;
+    this.dom.app.classList.add('cctv-glitch');
+    this._glitchT = ms / 1000;
+  }
+
   onEvents(events) {
+    const t = this.game && this.game.target;
+    const maxHp = t ? Math.max(1, t.maxHp || 1) : 1;
+    const unstable = this.game && (this.game.round % 5 === 0 || this.game.round >= 15);
     for (const ev of events) {
+      if (ev.type === 'overkill' && (ev.chain || 0) >= 2) {
+        this.triggerBossSlice(210);
+      } else if (ev.type === 'hit' && ev.dmg >= maxHp * BALANCE.uiSliceHpMult) {
+        this.triggerBossSlice(210);
+      } else if ((ev.type === 'break' || ev.type === 'stage') && unstable) {
+        this.triggerCctvGlitch(55);
+      }
       if (ev.type === 'roundStart') {
         const tier = tierForRound(ev.round);
         if (!ev.overkillSlide) {
@@ -1719,6 +1766,18 @@ export class UI {
   }
 
   tick(dt) {
+    if (this._sliceT > 0) {
+      this._sliceT -= dt;
+      if (this._sliceT <= 0 && this.dom.bossSliceFx) this.dom.bossSliceFx.classList.add('hidden');
+    }
+    if (this._glitchT > 0) {
+      this._glitchT -= dt;
+      if (this._glitchT <= 0 && this.dom.app) this.dom.app.classList.remove('cctv-glitch');
+    }
+    if (this._testFreezeT > 0) {
+      this._testFreezeT -= dt;
+      if (this._testFreezeT <= 0) this.syncHud();
+    }
     if (this.chFxT > 0) {
       this.chFxT -= dt;
       if (this.chFxT <= 0 && !this.game.activeTrial) this.dom.chapterFxBadge.classList.add('hidden');

@@ -18,7 +18,7 @@ import {
   clamp, safeNum, freshMilestones, bossSilhouette,
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
-  effectiveKillTimeBonus, computeEffectiveDps,
+  effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
 } from './config.js?v=20261204v14';
 import { recognizeGesture } from './recognizer.js?v=20261204v14';
 
@@ -493,6 +493,7 @@ export class MonolithBreaker {
       value: bossValue(tr.round) * 2,
       seed: (tr.round * 7919 + 4242) >>> 0,
       stage: 0, phase: 0, flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false, hitOnce: false,
+      scars: [], scarIntensity: 0, lastCutCoords: null,
     };
     this.shape = this.shapeFor(tier);
     this.seals = [];
@@ -519,6 +520,7 @@ export class MonolithBreaker {
       value: Math.round(bossValue(round) * (wall ? this.stats.bossGoldMul : 1)),
       seed: (round * 2654435761 + 1013904223) >>> 0,
       stage: 0, phase: 0, flash: 0, recoil: 0, rot: 0, spawnT: 0, broken: false, hitOnce: false,
+      scars: [], scarIntensity: 0, lastCutCoords: null,
     };
     this.shape = this.shapeFor(tier);
     this.seals = [];
@@ -637,6 +639,26 @@ export class MonolithBreaker {
     if (this.save.tutorial && !this._tutShown && this.slashStacks >= this.skillStackCost('circle')) {
       this._tutShown = true;
       this.events.push({ type: 'tutorialRune' });
+    }
+
+    // #7 Module A: 모노리스 중심 기준 로컬 좌표(dx, dy)에 절단 흔적 각인
+    if (this.target) {
+      this.target.lastCutCoords = { x1: stroke.x1, y1: stroke.y1, x2: stroke.x2, y2: stroke.y2 };
+      const scars = this.target.scars || (this.target.scars = []);
+      const scar = {
+        dx1: stroke.x1 - this.cx,
+        dy1: stroke.y1 - this.cy,
+        dx2: stroke.x2 - this.cx,
+        dy2: stroke.y2 - this.cy,
+        kind,
+        glow: kind === 'iai' ? 1.0 : kind === 'slash' ? 0.65 : 0.35,
+      };
+      scars.push(scar);
+      if (scars.length > BALANCE.scarMaxVisible) {
+        const old = scars.shift();
+        this.target.scarIntensity = (this.target.scarIntensity || 0) + (old.kind === 'iai' ? 1.5 : 1.0);
+        scar.glow = Math.min(1.8, scar.glow + 0.25);
+      }
     }
 
     // 3.2 N_hit 다중 위상 절단 버킷: 코어 노드로 1회 참격당 2~4타격 발동!
@@ -799,16 +821,24 @@ export class MonolithBreaker {
       this.timeLeft = Math.min(this.timeMax, this.timeLeft + add);
     }
 
-    // #20: 참격 예열 시너지 소비 + 에너지 코어 패턴 특화 강화(power/special) 반영
+    // #20 + Module A: 참격 예열 시너지 소비 + 절단 흔적 공명 배율 통합
     const synStacks = this.synergyStacks || 0;
     const synMul = this.synergyDamageMul();
     this.synergyStacks = 0;
+    const scarsNow = this.target && Array.isArray(this.target.scars) ? this.target.scars : [];
+    const effectiveScars = scarsNow.length + (this.target ? (this.target.scarIntensity || 0) : 0);
+    const scarMul = scarResonanceMul(effectiveScars);
+    const scarsSnapshot = scarsNow.slice();
+    if (this.target) {
+      this.target.scars = [];
+      this.target.scarIntensity = 0;
+    }
     const pwrLv = Math.max(this.patternLevel(skillId), this.patternSpecLevel(skillId, 'power'));
     const spLv = this.patternSpecLevel(skillId, 'special');
     const patLvMul = 1 + pwrLv * (skillId === 'star' ? 0.30 : 0.25);
 
     this.runeCasts++;
-    this.hitstop = Math.max(this.hitstop, 0.085);
+    this.hitstop = Math.max(this.hitstop, scarsSnapshot.length > 0 ? 0.095 : 0.085);
 
     if (this.save.tutorial) {
       this.save.tutorial = false;
@@ -816,13 +846,16 @@ export class MonolithBreaker {
     }
 
     const forceCrit = !!this.stats.runeForceCrit || skillId === 'hourglass' || skillId === 'star';
-    const baseDmg = this.power * sk.dmgMul * this.stats.runeMul * patLvMul * synMul;
+    const baseDmg = this.power * sk.dmgMul * this.stats.runeMul * patLvMul * synMul * scarMul;
     let totalDealt = 0;
 
     this.events.push({
       type: 'runeSkill', skillId, pts, x: this.cx, y: this.cy,
-      color: sk.color, synergyStacks: synStacks, synergyMul: synMul,
+      color: sk.color, synergyStacks: synStacks, synergyMul: synMul, scarMul,
     });
+    if (scarsSnapshot.length > 0) {
+      this.events.push({ type: 'scarResonance', scars: scarsSnapshot, mul: scarMul, x: this.cx, y: this.cy });
+    }
 
     if (skillId === 'circle') {
       // 패턴 1 (○): 420% 광역 절단 + 동결 (특화 강화 시 +0.35초/lv)
@@ -1094,12 +1127,15 @@ export class MonolithBreaker {
     this.addSlashStack(1);
     if (this.stats.relicFlags.firstStrikeMul) this.nextFirstStrike = true;
 
-    const cutCoords = {
-      x1: opts.x1 || (this.cx - this.shape.rx * 1.7),
-      y1: opts.y1 || (this.cy + this.shape.ry * 0.35),
-      x2: opts.x2 || (this.cx + this.shape.rx * 1.7),
-      y2: opts.y2 || (this.cy - this.shape.ry * 0.35),
+    const fallbackCut = {
+      x1: this.cx - this.shape.rx * 1.7,
+      y1: this.cy + this.shape.ry * 0.35,
+      x2: this.cx + this.shape.rx * 1.7,
+      y2: this.cy - this.shape.ry * 0.35,
     };
+    const cutCoords = (opts.x1 != null && opts.y1 != null && opts.x2 != null && opts.y2 != null)
+      ? { x1: opts.x1, y1: opts.y1, x2: opts.x2, y2: opts.y2 }
+      : (t.lastCutCoords || fallbackCut);
 
     if (this.activeTrial) {
       const tr = this.activeTrial;
@@ -1117,7 +1153,7 @@ export class MonolithBreaker {
       this.mode = 'ending';
       this.endHold = 1.05;
       this.hitstop = Math.max(this.hitstop, 0.11);
-      this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: true, x: this.cx, y: this.cy, trial: tr, ...cutCoords });
+      this.events.push({ type: 'break', round: t.round, tier: t.tier, wall: true, overkill: !!opts.overkill, x: this.cx, y: this.cy, trial: tr, ...cutCoords });
       this.events.push({ type: 'trialClear', trial: tr });
       this.saveGame();
       return;

@@ -13,7 +13,7 @@ export {
   isSubBarrierSector, isWallRound, isAnyBarrier, bossMultiplier,
   targetMaxHp, bossValue, coreGain, prestigeGain, nextRpSectorInfo,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
-  effectiveKillTimeBonus, runTimeMax, computeEffectiveDps,
+  effectiveKillTimeBonus, runTimeMax, computeEffectiveDps, scarResonanceMul,
   fmt, fmtTime, mulberry32,
 } from './data/balance.js?v=20261204v14';
 

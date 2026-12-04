@@ -52,6 +52,21 @@ html, body {
 }
 
 #app { position: fixed; inset: 0; overflow: hidden; }
+#app.sector-instability::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 38;
+  box-shadow: inset 0 0 72px rgba(255, 36, 62, 0.28);
+  animation: instabilityPulse 1.6s ease-in-out infinite;
+}
+#app.cctv-glitch {
+  animation: cctvJitter 0.055s steps(2, end) 1;
+  filter: drop-shadow(2px 0 0 rgba(0, 229, 255, 0.45)) drop-shadow(-2px 0 0 rgba(255, 42, 75, 0.45));
+}
+@keyframes instabilityPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.92; } }
+@keyframes cctvJitter {
+  0% { transform: translate(2px, -1px); }
+  50% { transform: translate(-3px, 1px); }
+  100% { transform: translate(0, 0); }
+}
 #app::after {
   content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 40;
   opacity: 0.025;
@@ -104,6 +119,39 @@ html, body {
 .bf-corner.tr { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; }
 .bf-corner.bl { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; }
 .bf-corner.br { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+
+/* #7 Module C: 오버킬 체력바 물리 절단 & 타이머 유리 동결 */
+.boss-slice-fx { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+.boss-slice-fx .bsf-top, .boss-slice-fx .bsf-bot {
+  position: absolute; inset: 0;
+  background: rgba(0, 229, 255, 0.14);
+}
+.boss-slice-fx .bsf-top {
+  clip-path: polygon(0 0, 100% 0, 100% 34%, 0 68%);
+  animation: sliceTop 0.21s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+}
+.boss-slice-fx .bsf-bot {
+  clip-path: polygon(0 68%, 100% 34%, 100% 100%, 0 100%);
+  animation: sliceBot 0.21s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+}
+.boss-slice-fx .bsf-spark {
+  position: absolute; left: -10%; right: -10%; top: 50%; height: 2px;
+  background: linear-gradient(90deg, transparent, #e8fbff 35%, #00e5ff 65%, transparent);
+  box-shadow: 0 0 12px #00e5ff;
+  transform: rotate(-4.5deg);
+  animation: sliceSpark 0.21s ease-out forwards;
+}
+@keyframes sliceTop { 0% { transform: translate(0, 0); } 35% { transform: translate(-7px, -4px); } 100% { transform: translate(0, 0); opacity: 0; } }
+@keyframes sliceBot { 0% { transform: translate(0, 0); } 35% { transform: translate(7px, 4px); } 100% { transform: translate(0, 0); opacity: 0; } }
+@keyframes sliceSpark { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+.boss-time-row { position: relative; }
+.time-freeze-fx {
+  position: absolute; inset: -3px -6px; pointer-events: none; z-index: 4;
+  background: rgba(120, 240, 255, 0.14);
+  border: 1px solid rgba(140, 246, 255, 0.42);
+}
+.time-freeze-fx svg { width: 100%; height: 100%; display: block; }
 
 /* 상단 텔레메트리 헤더 */
 .hud-boss-head {

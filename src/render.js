@@ -632,6 +632,8 @@ export class Renderer {
     this.vfxPlaneGeo = new THREE.PlaneGeometry(1, 1);
     this.vfxQuadPool = [];
     this.crackDecals = [];
+    this.scarBursts = [];
+    this.coreAbsorbs = [];
     this.crackUniform = { value: 0 };
     this.hitCrackBoost = 0;
     this.preloadVfxTextures();
@@ -1596,7 +1598,8 @@ if (uCrack > 0.001) {
     this.splitGroup.add(halfA, halfB, capA, capB);
     this.bossContainer.visible = false;
 
-    const dur = 0.78;
+    const isOk = !!(ev && ev.overkill);
+    const dur = isOk ? 0.13 : 0.78;
     this.splitState = {
       halfA, halfB, capA, capB, capGeo, capMat, clonedMats,
       planeA, planeB, mid, normal,
@@ -1604,7 +1607,7 @@ if (uCrack > 0.001) {
       baseRotZ: this.bossContainer.rotation.z,
       life: dur,
       max: dur,
-      gap: 1.65,
+      gap: isOk ? 1.25 : 1.65,
     };
   }
 
@@ -1815,6 +1818,7 @@ if (uCrack > 0.001) {
         case 'cut': this.addCut(ev, game); break;
         case 'overkill': this.addOverkill(ev, game); break;
         case 'runeSkill': this.addRuneSkill(ev, game); break;
+        case 'scarResonance': this.addScarResonance(ev, game); break;
         case 'shieldBreak': this.addShieldBreak(ev); break;
         case 'bossSkill': this.addBossSkill(ev); break;
         case 'rebirth': this.addRebirthFx(); break;
@@ -1899,6 +1903,32 @@ if (uCrack > 0.001) {
       this.spawnCritSlash3D(this.cx, this.cy, 1.65);
       this.spawnSlashTex3D(this.cx - r * 1.1, this.cy + r * 0.35, this.cx + r * 1.1, this.cy - r * 0.35, 'pierce', { scale: 1.25, life: 0.26, color: '#ffe194' });
       this.spawnRing3D(this.cx, this.cy, 0.35, 3.8, 0.42, '#ffb020', 0.085);
+    }
+  }
+
+  addScarResonance(ev, game) {
+    const scars = ev.scars || [];
+    if (!scars.length) return;
+    const lowFx = !!(game && game.save && game.save.settings && game.save.settings.lowFx);
+    const tier = game && game.target ? game.target.tier : tierForRound(game ? game.round : 1);
+    scars.forEach((sc, i) => {
+      this.scarBursts.push({
+        dx1: sc.dx1, dy1: sc.dy1, dx2: sc.dx2, dy2: sc.dy2,
+        kind: sc.kind,
+        delay: i * 0.02,
+        life: 0.22,
+        maxLife: 0.22,
+        fired: false,
+        tier,
+        lowFx,
+      });
+    });
+    if (ev.mul > 1.05) {
+      this.popups.push({
+        x: this.cx, y: this.cy - this.baseR * 0.72,
+        vx: 0, vy: -170, g: 340, life: 0.85, max: 0.85,
+        text: `균열 공명 ×${ev.mul.toFixed(2)}`, crit: true, scale: 1.18,
+      });
     }
   }
 
@@ -2213,6 +2243,25 @@ if (uCrack > 0.001) {
     for (let i = 0; i < 28; i++) {
       const f = Math.random();
       this.spawnShard3D(lerp(p1.x, p2.x, f), lerp(p1.y, p2.y, f), c.z, tier, 1.65);
+    }
+    // #7 Module B: 절단 틈새에서 뿜어져 나와 좌상단 재화 HUD로 흡수되는 에너지 코어 입자
+    const lowFx = !!(game && game.save && game.save.settings && game.save.settings.lowFx);
+    const absorbN = lowFx ? 4 : 8;
+    for (let i = 0; i < absorbN; i++) {
+      const a = Math.random() * TAU;
+      const spd = 180 + Math.random() * 220;
+      const life = 0.45 + Math.random() * 0.22;
+      this.coreAbsorbs.push({
+        x: ev.x + (Math.random() - 0.5) * 24,
+        y: ev.y + (Math.random() - 0.5) * 24,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        tx: 84,
+        ty: 48,
+        life,
+        maxLife: life,
+        col: i % 2 ? '#4fd8ff' : '#ffb020',
+      });
     }
     for (let i = 0; i < 95; i++) {
       const a = Math.random() * TAU, sp = 2.5 + Math.random() * 10.5;
@@ -2997,6 +3046,48 @@ if (uCrack > 0.001) {
       sm.mat.opacity = clamp(sm.life / sm.max, 0, 1) * 0.24;
     }
 
+    // 7.5) #7 Module A: 절단 흔적 공명 순차 발광 & 법선 파편 폭발
+    for (let i = this.scarBursts.length - 1; i >= 0; i--) {
+      const sb = this.scarBursts[i];
+      if (sb.delay > 0) { sb.delay -= dt; continue; }
+      if (!sb.fired) {
+        sb.fired = true;
+        const mx = this.cx + (sb.dx1 + sb.dx2) * 0.5;
+        const my = this.cy + (sb.dy1 + sb.dy2) * 0.5;
+        const len = Math.max(1, Math.hypot(sb.dx2 - sb.dx1, sb.dy2 - sb.dy1));
+        const nx = -(sb.dy2 - sb.dy1) / len;
+        const ny = (sb.dx2 - sb.dx1) / len;
+        const wp = this.screenToWorld(mx, my, 0.55);
+        const spCount = sb.lowFx ? 3 : 7;
+        for (let k = 0; k < spCount; k++) {
+          const sign = k % 2 ? 1 : -1;
+          const sp = 2.5 + Math.random() * 5.2;
+          this.spawnSpark3D(wp.x, wp.y, wp.z, nx * sign * sp + (Math.random() - 0.5) * 2.0, -ny * sign * sp + (Math.random() - 0.5) * 2.0, 1.2 + Math.random() * 2.4, k % 2 ? '#4fd8ff' : '#fff4d6', 0.36);
+        }
+        if (!sb.lowFx) this.spawnShard3D(wp.x, wp.y, wp.z, sb.tier, 0.85);
+      }
+      sb.life -= dt;
+      if (sb.life <= 0) this.scarBursts.splice(i, 1);
+    }
+
+    // 7.6) #7 Module B: 에너지 코어 흡수 입자 업데이트
+    for (let i = this.coreAbsorbs.length - 1; i >= 0; i--) {
+      const ca = this.coreAbsorbs[i];
+      ca.life -= dt;
+      if (ca.life <= 0) { this.coreAbsorbs.splice(i, 1); continue; }
+      const p = 1 - clamp(ca.life / ca.maxLife, 0, 1);
+      if (p < 0.28) {
+        ca.x += ca.vx * dt;
+        ca.y += ca.vy * dt;
+        ca.vx *= 1 - 4 * dt;
+        ca.vy *= 1 - 4 * dt;
+      } else {
+        const pull = 1 - Math.pow(0.0005, dt);
+        ca.x = lerp(ca.x, ca.tx, pull);
+        ca.y = lerp(ca.y, ca.ty, pull);
+      }
+    }
+
     // 8) #7 A-1: 3D 표면 균열 냉각 + vfx_weakpoint_crack 표면 데칼 라운드 내내 누적·HP 비례 발광
     for (const cr of this.cracks3D) {
       cr.heat = Math.max(0.24, cr.heat - dt * 0.55);
@@ -3169,7 +3260,12 @@ if (uCrack > 0.001) {
     if (game.freezeT > 0 || game.overkillTimerFreeze) this.drawFreezeOverlay(c, game);
     this.drawRuneExplosions(c);
     // #22: 섹터 전환(break)·오버킬 연쇄 중에도 드로잉 궤적과 커서를 끊김 없이 유지!
-    if (game.mode === 'run' || game.mode === 'break') this.drawGestureOverlay(c, game);
+    if (game.mode === 'run' || game.mode === 'break') {
+      this.drawCoreExposure2D(c, game);
+      this.drawScars2D(c, game);
+      this.drawCoreAbsorbs2D(c);
+      this.drawGestureOverlay(c, game);
+    }
     this.drawHints(c, game);
     this.drawPopups(c);
     if (game.mode === 'run' || game.mode === 'break') this.drawCursor(c, game);
@@ -3274,6 +3370,130 @@ if (uCrack > 0.001) {
       }
       c.restore();
     }
+  }
+
+  drawCoreExposure2D(c, game) {
+    const t = game.target;
+    if (!t || t.broken) return;
+    const hpRatio = clamp(t.hp / Math.max(1, t.maxHp), 0, 1);
+    if (hpRatio > 0.70) return;
+
+    const bobPx = Math.sin(this.t * 1.1) * 4;
+    const rec = (t.recoil || 0) * 8;
+    const ox = this.cx + (this.shakeDirX || 0) * rec;
+    const oy = this.cy + bobPx + (this.shakeDirY || 0) * rec;
+
+    const stage = hpRatio <= 0.15 ? 3 : hpRatio <= 0.40 ? 2 : 1;
+    const pulseHz = stage === 3 ? 14.0 : stage === 2 ? 6.0 : 3.2;
+    const pulse = 0.72 + 0.28 * Math.sin(this.t * pulseHz);
+    const radius = this.baseR * (stage === 3 ? 0.62 : stage === 2 ? 0.44 : 0.28) * pulse;
+    const alpha = (stage === 3 ? 0.56 : stage === 2 ? 0.36 : 0.20) * pulse;
+
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(ox, oy, 0, ox, oy, radius);
+    g.addColorStop(0, `rgba(255, 248, 224, ${alpha})`);
+    g.addColorStop(0.45, `rgba(79, 216, 255, ${alpha * 0.75})`);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(ox, oy, radius, 0, TAU);
+    c.fill();
+
+    const rays = stage === 3 ? 7 : stage === 2 ? 5 : 3;
+    c.strokeStyle = `rgba(180, 248, 255, ${alpha * 0.85})`;
+    c.lineWidth = stage === 3 ? 2.2 : 1.5;
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * TAU + (t.seed % 7) * 0.4;
+      const len = radius * (0.75 + (i % 2) * 0.35);
+      c.beginPath();
+      c.moveTo(ox, oy);
+      c.lineTo(ox + Math.cos(a) * len, oy + Math.sin(a) * len);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  drawCoreAbsorbs2D(c) {
+    if (!this.coreAbsorbs || !this.coreAbsorbs.length) return;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (const ca of this.coreAbsorbs) {
+      const a = clamp(ca.life / ca.maxLife, 0, 1);
+      c.fillStyle = ca.col;
+      c.shadowColor = ca.col;
+      c.shadowBlur = 12;
+      c.globalAlpha = a;
+      c.beginPath();
+      c.arc(ca.x, ca.y, 4.5 * (0.6 + 0.4 * a), 0, TAU);
+      c.fill();
+    }
+    c.restore();
+  }
+
+  drawScars2D(c, game) {
+    const t = game.target;
+    const hasScars = t && !t.broken && Array.isArray(t.scars) && t.scars.length > 0;
+    const hasBursts = this.scarBursts && this.scarBursts.length > 0;
+    if (!hasScars && !hasBursts) return;
+
+    const bobPx = Math.sin(this.t * 1.1) * 4;
+    const rec = t ? (t.recoil || 0) * 8 : 0;
+    const ox = this.cx + (this.shakeDirX || 0) * rec;
+    const oy = this.cy + bobPx + (this.shakeDirY || 0) * rec;
+    const rx = this.shape.rx * 0.94;
+    const ry = this.shape.ry * 0.94;
+
+    c.save();
+    c.beginPath();
+    c.ellipse(ox, oy, Math.max(12, rx), Math.max(12, ry), 0, 0, TAU);
+    c.clip();
+
+    if (hasScars) {
+      for (const sc of t.scars) {
+        c.beginPath();
+        c.moveTo(ox + sc.dx1, oy + sc.dy1);
+        c.lineTo(ox + sc.dx2, oy + sc.dy2);
+        if (sc.kind === 'iai') {
+          c.strokeStyle = 'rgba(0, 229, 255, 0.72)';
+          c.lineWidth = 4.2;
+          c.shadowColor = '#00e5ff';
+          c.shadowBlur = 10;
+          c.stroke();
+          c.strokeStyle = '#e8fbff';
+          c.lineWidth = 1.8;
+          c.shadowBlur = 0;
+          c.stroke();
+        } else if (sc.kind === 'slash') {
+          c.strokeStyle = 'rgba(124, 234, 255, 0.65)';
+          c.lineWidth = 2.0;
+          c.shadowBlur = 0;
+          c.stroke();
+        } else {
+          c.strokeStyle = 'rgba(12, 18, 28, 0.82)';
+          c.lineWidth = 1.4;
+          c.shadowBlur = 0;
+          c.stroke();
+        }
+      }
+    }
+
+    if (hasBursts) {
+      c.globalCompositeOperation = 'lighter';
+      for (const sb of this.scarBursts) {
+        if (sb.delay > 0) continue;
+        const a = clamp(sb.life / sb.maxLife, 0, 1);
+        c.beginPath();
+        c.moveTo(ox + sb.dx1, oy + sb.dy1);
+        c.lineTo(ox + sb.dx2, oy + sb.dy2);
+        c.strokeStyle = `rgba(140, 246, 255, ${0.95 * a})`;
+        c.lineWidth = 5.5 * a;
+        c.shadowColor = '#00e5ff';
+        c.shadowBlur = 16;
+        c.stroke();
+      }
+    }
+    c.restore();
   }
 
   traceTriangle(c, cx, cy, R) {

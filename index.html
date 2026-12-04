@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261204v16" />
+<link rel="stylesheet" href="./styles.css?v=20261204v17" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0e14'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101822' stroke='%23ff6b00' stroke-width='2.2'/%3E%3Cpath d='M10 42 L54 20' stroke='%2300e5ff' stroke-width='2.5'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -27,6 +27,11 @@
         <span class="bf-corner tr" aria-hidden="true"></span>
         <span class="bf-corner bl" aria-hidden="true"></span>
         <span class="bf-corner br" aria-hidden="true"></span>
+        <div class="boss-slice-fx hidden" id="bossSliceFx" aria-hidden="true">
+          <span class="bsf-top"></span>
+          <span class="bsf-bot"></span>
+          <span class="bsf-spark"></span>
+        </div>
         <!-- 상단 텔레메트리 헤더 베이 (x 12.2~87.8%, y 14~43%) -->
         <div class="hud-boss-head">
           <div class="bh-left">
@@ -49,6 +54,11 @@
         <div class="boss-time-row">
           <div class="boss-time-track"><s id="timeBar"></s></div>
           <span class="bs-timer" id="timeText">8.0초</span>
+          <div class="time-freeze-fx hidden" id="timeFreezeFx" aria-hidden="true">
+            <svg viewBox="0 0 400 24" preserveAspectRatio="none">
+              <path d="M18,2 L44,12 L38,22 M92,2 L114,14 L132,6 L146,22 M210,1 L198,11 L226,18 L240,23 M315,2 L302,13 L334,21 M365,3 L382,14" fill="none" stroke="rgba(160,248,255,0.82)" stroke-width="1.5"/>
+            </svg>
+          </div>
         </div>
       </div>
       <div class="hud-sub-badges">
@@ -292,6 +302,7 @@
       <div class="dev-row">
         <button data-dev="forceReset" class="warn">강제 프로토콜 초기화</button>
         <button data-dev="hardReset" class="danger">세이브 리셋</button>
+        <button data-dev="testUiBreach" class="warn">테스트: 강제 오버킬 분할</button>
       </div>
     </div>
   </aside>
@@ -310,6 +321,6 @@
   <div id="bigToast" class="big-toast hidden" aria-live="polite"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261204v16"></script>
+<script type="module" src="./src/main.js?v=20261204v17"></script>
 </body>
 </html>

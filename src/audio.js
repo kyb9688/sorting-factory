@@ -184,6 +184,7 @@ export class AudioEngine {
         case 'hit': this.hit(ev); break;
         case 'overkill': this.overkill(ev); break;
         case 'runeSkill': this.runeSkill(ev); break;
+        case 'scarResonance': this.scarResonance(ev); break;
         case 'shieldBreak': this.shieldBreak(); break;
         case 'proc': this.procBurst(); break;
         case 'roundStart': this.roundStart(ev); break;
@@ -270,6 +271,13 @@ export class AudioEngine {
       [523, 659, 784, 1046, 1568].forEach((f, i) => {
         this.tone(f, 0.28, { type: 'triangle', gain: 0.22, delay: i * 0.04, priority: true });
       });
+    }
+  }
+
+  scarResonance(ev) {
+    const n = Math.min(8, (ev.scars && ev.scars.length) || 0);
+    for (let i = 0; i < n; i++) {
+      this.tone(680 + i * 115, 0.09, { type: 'triangle', gain: 0.16, to: 1120 + i * 135, delay: i * 0.02, priority: true });
     }
   }
 
