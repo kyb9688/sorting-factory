@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
-} from './config.js?v=20261207v10';
-import { recognizeGesture } from './recognizer.js?v=20261207v10';
+} from './config.js?v=20261207v11';
+import { recognizeGesture } from './recognizer.js?v=20261207v11';
 
 export { recognizeGesture };
 
