@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v15';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v15';
-import { recognizeGesture } from './recognizer.js?v=20261207v15';
+} from './config.js?v=20261207v16';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v16';
+import { recognizeGesture } from './recognizer.js?v=20261207v16';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -60,35 +60,39 @@ const STAR_UI = {
 
 const TREE_CANVAS_W = 1120;
 const TREE_CANVAS_H = 620;
+// 시안의 격자 뼈대: 8열 × 5행 (열 간격 120px · 행 간격 116px) — 캔버스 중앙(560) 기준 대칭
+const TREE_COL = (c) => 560 + 120 * (c - 4);
+const TREE_ROW = (r) => 76 + 116 * r;
 const TREE_LAYOUT = {
-  power:            [560, 330],
+  // 중심 (4열 · 2행)
+  power:            [TREE_COL(4), TREE_ROW(2)],
   // 북 · 절단/정밀
-  n_power1:         [560, 206],
-  n_haste:          [448, 146],
-  n_iai:            [672, 146],
-  n_multicut:       [334, 86],
-  n_power2:         [560, 82],
-  n_iai_width:      [796, 86],
+  n_power1:         [TREE_COL(4), TREE_ROW(1)],
+  n_haste:          [TREE_COL(3), TREE_ROW(1)],
+  n_iai:            [TREE_COL(5), TREE_ROW(1)],
+  n_multicut:       [TREE_COL(2), TREE_ROW(0)],
+  n_power2:         [TREE_COL(4), TREE_ROW(0)],
+  n_iai_width:      [TREE_COL(6), TREE_ROW(0)],
   // 동 · 치명/약점 (특수 모듈은 우측 오렌지 존)
-  e_weak_unlock:    [712, 330],
-  e_crit_chance:    [836, 244],
-  e_weak_mult:      [836, 418],
-  e_crit_mult:      [958, 166],
-  e_crit_burst:     [960, 298],
-  e_weak_chain:     [962, 482],
+  e_weak_unlock:    [TREE_COL(5), TREE_ROW(2)],
+  e_crit_chance:    [TREE_COL(6), TREE_ROW(1)],
+  e_crit_mult:      [TREE_COL(7), TREE_ROW(1)],
+  e_crit_burst:     [TREE_COL(7), TREE_ROW(2)],
+  e_weak_mult:      [TREE_COL(6), TREE_ROW(3)],
+  e_weak_chain:     [TREE_COL(7), TREE_ROW(3)],
   // 서 · 패턴/오버킬
-  w_overkill_ratio: [422, 330],
-  w_synergy:        [306, 260],
-  w_overkill_decay: [302, 410],
-  w_rune_amp:       [192, 174],
-  w_stack_amp:      [166, 330],
-  w_auto_cutter:    [182, 484],
+  w_overkill_ratio: [TREE_COL(3), TREE_ROW(2)],
+  w_synergy:        [TREE_COL(2), TREE_ROW(1)],
+  w_overkill_decay: [TREE_COL(2), TREE_ROW(3)],
+  w_rune_amp:       [TREE_COL(1), TREE_ROW(1)],
+  w_stack_amp:      [TREE_COL(1), TREE_ROW(2)],
+  w_auto_cutter:    [TREE_COL(1), TREE_ROW(3)],
   // 남 · 자금/시간
-  s_greed:          [560, 470],
-  s_time:           [472, 524],
-  s_first_strike:   [694, 524],
-  s_kill_time:      [366, 566],
-  s_boss_bounty:    [814, 566],
+  s_greed:          [TREE_COL(4), TREE_ROW(3)],
+  s_time:           [TREE_COL(3), TREE_ROW(3)],
+  s_first_strike:   [TREE_COL(5), TREE_ROW(3)],
+  s_kill_time:      [TREE_COL(2), TREE_ROW(4)],
+  s_boss_bounty:    [TREE_COL(6), TREE_ROW(4)],
 };
 
 const LAB_HEAD = {
@@ -105,6 +109,9 @@ function elbowPath(x1, y1, x2, y2, r = 10) {
   const dy = y2 - y1;
   if (Math.abs(dx) < 2) return `M${x1} ${y1} V${y2}`;
   if (Math.abs(dy) < 2) return `M${x1} ${y1} H${x2}`;
+  // 시안처럼 사선으로 이어지는 이웃은 곧은 대각선으로 (격자 + 사선 배선)
+  const slope = Math.abs(dy) / Math.max(1, Math.abs(dx));
+  if (slope > 0.55 && slope < 1.45) return `M${x1} ${y1} L${x2} ${y2}`;
   const mx = x1 + dx * 0.5;
   const sx = Math.sign(dx) || 1;
   const sy = Math.sign(dy) || 1;
@@ -685,9 +692,11 @@ export class UI {
     const gold = Math.floor(g.gold || 0);
     const cores = Math.floor(g.save.cores || 0);
     const rp = Math.floor(g.save.prestige || 0);
+    // 시안처럼 콤마 표기 (너무 큰 수는 기존 축약 표기를 유지)
+    const commaNum = (n) => (Math.abs(n) < 1e9 ? Math.floor(n).toLocaleString('en-US') : fmt(n));
 
     const pulse = (wrap, key, val, numEl) => {
-      numEl.textContent = fmt(val);
+      numEl.textContent = commaNum(val);
       if (this._walPrev[key] !== null && this._walPrev[key] !== val && wrap) {
         wrap.classList.remove('pop');
         void wrap.offsetWidth;
@@ -836,7 +845,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}?v=20261207v15" alt="${sk.kr}" draggable="false" />
+        <img class="sk-img" src="${sk.icon}?v=20261207v16" alt="${sk.kr}" draggable="false" />
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
@@ -1235,6 +1244,7 @@ export class UI {
           <div class="cc-vals"><b>${curVal}</b><b class="next">${nextVal}</b></div>
           <div class="cc-note">${deltaNote}</div>
         </div>
+        <div class="ci-spacer" aria-hidden="true"></div>
       </div>
       <div class="ci-hazard mid" aria-hidden="true"></div>
       <button class="ci-buy-btn" data-id="${n.id}" ${prev.canBuy ? '' : 'disabled'}>
@@ -1281,7 +1291,7 @@ export class UI {
       const lit = prev.unlocked || lv > 0;
       const glyph = lit ? n.icon : 'lock';
       const art = lit ? nodeArtHtml(n.id) : '';
-      const lvTxt = prev.isMax ? `Lv.${n.max} MAX` : `Lv.${lv}`;
+      const lvTxt = prev.isMax ? `Lv.${n.max} MAX` : prev.unlocked ? `Lv.${lv}` : 'LOCKED';
 
       return `<button class="tree-node ${state} ${sel}${isQual ? ' qual-node' : ''}${isRoot ? ' core-root' : ''}" data-id="${n.id}" style="left:${x}px;top:${y}px" aria-label="${n.kr}">
         <span class="tn-aura" aria-hidden="true"></span>
@@ -1304,10 +1314,19 @@ export class UI {
             <span class="ts-corner tr" aria-hidden="true"></span>
             <span class="ts-corner bl" aria-hidden="true"></span>
             <span class="ts-corner br" aria-hidden="true"></span>
-            <div class="ts-micro tl">DIGITAL TELEMETRY</div>
+            <div class="ts-micro tl">DIGITAL TELEMETRY
+              <i>LAT 37.28 // GRID 084 LOCKED</i>
+              <i>CHANNEL 04 · 12.8 kHz</i>
+              <i>NO SYNC ERROR</i>
+            </div>
             <div class="ts-micro tr">SCREEN 04</div>
-            <div class="ts-micro bl">SYS.CORE // 회로 동기화 · 강화 가능 ${buyable}</div>
-            <div class="ts-micro br">TELEMETRY 00.04</div>
+            <div class="ts-micro bl">SYS.CORE // 회로 동기화 · 강화 가능 ${buyable}
+              <i>FEED 12-BYPASS ENABLED</i>
+              <i>LINKED · 24 MODULES</i>
+            </div>
+            <div class="ts-micro br">TELEMETRY 00.04
+              <i>FEEDBACK LOG · ALL CLEAR</i>
+            </div>
             <div class="tree-canvas">
               <svg class="tree-svg" viewBox="0 0 ${TREE_CANVAS_W} ${TREE_CANVAS_H}" aria-hidden="true">${lines}</svg>
               ${nodes}
@@ -1360,7 +1379,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v15" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v16" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
