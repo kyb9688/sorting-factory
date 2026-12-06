@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v4';
-import { buildBoss3D } from './solid.js?v=20261207v4';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v5';
+import { buildBoss3D } from './solid.js?v=20261207v5';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1742,7 +1742,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261207v4`);
+    const t = this.bgTexLoader.load(`${url}?v=20261207v5`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -3334,7 +3334,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v4`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261207v5`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }

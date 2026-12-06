@@ -50,32 +50,116 @@ export function svgIcon(name, size = 16, cls = '') {
   return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
 }
 
-/** 해체 기술 연구 개방 — 우측 인스펙터 청사진(와이어프레임) 프리뷰 */
+/** 해체 기술 연구 개방 — 우측 인스펙터 청사진(정밀 횡단면 설계도) */
+let bpUid = 0;
 export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
   const body = PATHS[name] || PATHS.crosshair;
-  return `<svg class="bp-svg" viewBox="0 0 240 168" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+  const uid = 'bp' + (++bpUid);
+  const dim = (o) => `stroke="${tone}" stroke-opacity="${o}"`;
+  const glyph = (s, dx, dy, op, w) =>
+    `<g transform="translate(${260 + dx} ${172 + dy}) scale(${s}) translate(-12 -12)" fill="none" stroke="${tone}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="square" stroke-linejoin="miter">${body}</g>`;
+  return `<svg class="bp-svg" viewBox="0 0 520 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <pattern id="bpGrid" width="12" height="12" patternUnits="userSpaceOnUse">
-        <path d="M12 0H0V12" fill="none" stroke="rgba(120,220,255,0.10)" stroke-width="0.6"/>
+      <pattern id="${uid}g1" width="10" height="10" patternUnits="userSpaceOnUse">
+        <path d="M10 0H0V10" fill="none" stroke="rgba(120,220,255,0.075)" stroke-width="0.5"/>
       </pattern>
+      <pattern id="${uid}g2" width="50" height="50" patternUnits="userSpaceOnUse">
+        <path d="M50 0H0V50" fill="none" stroke="rgba(120,220,255,0.13)" stroke-width="0.7"/>
+      </pattern>
+      <pattern id="${uid}h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="6" stroke="${tone}" stroke-opacity="0.2" stroke-width="0.8"/>
+      </pattern>
+      <radialGradient id="${uid}r" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${tone}" stop-opacity="0.2"/>
+        <stop offset="55%" stop-color="${tone}" stop-opacity="0.06"/>
+        <stop offset="100%" stop-color="${tone}" stop-opacity="0"/>
+      </radialGradient>
+      <filter id="${uid}f" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="2.6" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
     </defs>
-    <rect x="0" y="0" width="240" height="168" fill="url(#bpGrid)"/>
-    <line x1="10" y1="84" x2="230" y2="84" stroke="rgba(120,220,255,0.26)" stroke-width="0.8" stroke-dasharray="7 5"/>
-    <line x1="120" y1="8" x2="120" y2="162" stroke="rgba(120,220,255,0.18)" stroke-width="0.8" stroke-dasharray="7 5"/>
-    <path d="M52 20H188" stroke="rgba(120,220,255,0.34)" stroke-width="0.8"/>
-    <path d="M52 16v8M188 16v8" stroke="rgba(120,220,255,0.5)" stroke-width="0.9"/>
-    <path d="M56 24l-5-7 5 7-5 7" fill="none" stroke="rgba(120,220,255,0.34)" stroke-width="0.8"/>
-    <path d="M184 24l5-7-5 7 5 7" fill="none" stroke="rgba(120,220,255,0.34)" stroke-width="0.8"/>
-    <g transform="translate(120 86) scale(5.4) translate(-12 -12)" fill="none" stroke="${tone}" stroke-width="1.05" stroke-linecap="square" stroke-linejoin="miter" opacity="0.96">${body}</g>
-    <g fill="none" stroke="rgba(120,220,255,0.55)" stroke-width="0.9">
-      <path d="M14 14h12M14 14v12M226 14h-12M226 14v12M14 154h12M14 154v-12M226 154h-12M226 154v-12"/>
+
+    <rect x="0" y="0" width="520" height="360" fill="url(#${uid}g1)"/>
+    <rect x="0" y="0" width="520" height="360" fill="url(#${uid}g2)"/>
+    <ellipse cx="260" cy="172" rx="215" ry="150" fill="url(#${uid}r)"/>
+
+    <!-- 기준선 -->
+    <g stroke="${tone}" stroke-opacity="0.18" stroke-width="0.8" stroke-dasharray="16 8 2 8">
+      <line x1="24" y1="172" x2="496" y2="172"/>
+      <line x1="260" y1="28" x2="260" y2="304"/>
     </g>
-    <g fill="rgba(160,240,255,0.62)" font-family="Chakra Petch, monospace" font-size="5.4" letter-spacing="0.5">
-      <text x="16" y="30">SCALE 1:1</text>
-      <text x="16" y="146">UNIT // CUT-${String(name).toUpperCase().slice(0, 8)}</text>
-      <text x="224" y="146" text-anchor="end">TOL ±0.02</text>
+
+    <!-- 상단 눈금자 -->
+    <g stroke="${tone}" stroke-opacity="0.3" stroke-width="0.8">
+      <line x1="62" y1="34" x2="458" y2="34"/>
+      <path d="M62 30v8M112 32v4M162 30v8M212 32v4M262 30v8M312 32v4M362 30v8M412 32v4M458 30v8"/>
     </g>
-    <circle cx="120" cy="86" r="3" fill="none" stroke="rgba(120,220,255,0.5)" stroke-width="0.8"/>
+
+    <!-- 좌·우 결합 레일 횡단면 -->
+    <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M172 160H134v-20H78V118H62v108h16v-22h56v-20h38z" fill="url(#${uid}h)" ${dim('0.5')} stroke-width="1.2"/>
+      <path d="M348 160H386v-20h56V118h16v108h-16v-22h-56v-20h-38z" fill="url(#${uid}h)" ${dim('0.5')} stroke-width="1.2"/>
+      <path d="M172 160H134v-20H78V118H62M172 184H134v20H78v22H62" ${dim('0.28')} stroke-width="0.9"/>
+      <path d="M348 160H386v-20h56V118h16M348 184H386v20h56v22h16" ${dim('0.28')} stroke-width="0.9"/>
+      <g ${dim('0.45')} stroke-width="0.9">
+        <circle cx="134" cy="150" r="2"/><circle cx="134" cy="194" r="2"/>
+        <circle cx="78" cy="128" r="2"/><circle cx="78" cy="216" r="2"/>
+        <circle cx="386" cy="150" r="2"/><circle cx="386" cy="194" r="2"/>
+        <circle cx="442" cy="128" r="2"/><circle cx="442" cy="216" r="2"/>
+      </g>
+      <path d="M62 128v88M458 128v88" ${dim('0.3')} stroke-width="0.9" stroke-dasharray="4 3"/>
+    </g>
+
+    <!-- 코어 하우징: 동심 헥사곤 · 단면 해칭 · 볼트 -->
+    <g fill="none" stroke-linejoin="miter">
+      <polygon points="348,172 304,96 216,96 172,172 216,248 304,248" ${dim('0.5')} stroke-width="1.7"/>
+      <polygon points="336,172 298,107 222,107 184,172 222,237 298,237" ${dim('0.9')} stroke-width="1.3"/>
+      <polygon points="320,172 290,120 230,120 200,172 230,224 290,224" ${dim('0.5')} stroke-width="1"/>
+      <polygon points="300,172 278,134 242,134 220,172 242,210 278,210" ${dim('0.32')} stroke-width="0.8" stroke-dasharray="5 4"/>
+      <polygon points="260,172 336,172 298,237" fill="url(#${uid}h)" stroke="none"/>
+      <polygon points="260,172 184,172 222,107" fill="url(#${uid}h)" stroke="none"/>
+      <g fill="none" ${dim('0.5')} stroke-width="1">
+        <circle cx="348" cy="172" r="3.2"/><circle cx="304" cy="96" r="3.2"/><circle cx="216" cy="96" r="3.2"/>
+        <circle cx="172" cy="172" r="3.2"/><circle cx="216" cy="248" r="3.2"/><circle cx="304" cy="248" r="3.2"/>
+      </g>
+      <g ${dim('0.22')} stroke-width="0.7">
+        <path d="M260 96v-14M260 248v14M172 172h-12M348 172h12"/>
+      </g>
+    </g>
+
+    <!-- 아이콘 다층 와이어프레임 -->
+    ${glyph(3.4, -7, 6, 0.15, 0.9)}
+    ${glyph(2.5, 8, -6, 0.2, 0.9)}
+    <g filter="url(#${uid}f)">${glyph(3.05, 0, 0, 0.98, 0.95)}</g>
+    <g fill="none" ${dim('0.12')} stroke-width="0.8" stroke-dasharray="2 6">
+      <circle cx="260" cy="172" r="116"/>
+      <circle cx="260" cy="172" r="58"/>
+    </g>
+
+    <!-- 치수선 -->
+    <g ${dim('0.4')} stroke-width="0.8" fill="none">
+      <path d="M172 248v54M348 248v54M172 302h176"/>
+      <path d="M172 298l7 4-7 4M348 298l-7 4 7 4" ${dim('0.8')}/>
+    </g>
+    <g fill="${tone}" fill-opacity="0.7" font-family="Chakra Petch, monospace" font-size="7" letter-spacing="0.6">
+      <text x="260" y="292" text-anchor="middle">Ø 176.00</text>
+    </g>
+
+    <!-- 지시선 · 단면 표식 -->
+    <g ${dim('0.5')} stroke-width="0.9" fill="none">
+      <path d="M304 96l24-26h40"/>
+      <circle cx="304" cy="96" r="2.2" fill="${tone}" fill-opacity="0.85" stroke="none"/>
+      <path d="M216 248l-18 24h-42"/>
+      <circle cx="216" cy="248" r="2.2" fill="${tone}" fill-opacity="0.85" stroke="none"/>
+    </g>
+    <g fill="${tone}" fill-opacity="0.7" font-family="Chakra Petch, monospace" font-size="6.4" letter-spacing="0.8">
+      <text x="372" y="73">SEC A-01</text>
+      <text x="152" y="275" text-anchor="end">CORE // MAIN</text>
+    </g>
+    <g ${dim('0.55')} stroke-width="0.9" fill="none">
+      <path d="M246 40h-8M246 40v8M274 304h8M274 304v-8"/>
+    </g>
   </svg>`;
 }
 
@@ -113,7 +197,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v4" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v5" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

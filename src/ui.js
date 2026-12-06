@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v4';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg } from './icons.js?v=20261207v4';
-import { recognizeGesture } from './recognizer.js?v=20261207v4';
+} from './config.js?v=20261207v5';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg } from './icons.js?v=20261207v5';
+import { recognizeGesture } from './recognizer.js?v=20261207v5';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -63,7 +63,7 @@ const TREE_CANVAS_H = 620;
 const TREE_LAYOUT = {
   power:            [560, 330],
   // 북 · 절단/정밀
-  n_power1:         [560, 222],
+  n_power1:         [560, 206],
   n_haste:          [448, 146],
   n_iai:            [672, 146],
   n_multicut:       [334, 86],
@@ -84,11 +84,11 @@ const TREE_LAYOUT = {
   w_stack_amp:      [166, 330],
   w_auto_cutter:    [182, 484],
   // 남 · 자금/시간
-  s_greed:          [560, 430],
-  s_time:           [472, 506],
-  s_first_strike:   [694, 506],
-  s_kill_time:      [366, 556],
-  s_boss_bounty:    [814, 556],
+  s_greed:          [560, 470],
+  s_time:           [472, 524],
+  s_first_strike:   [694, 524],
+  s_kill_time:      [366, 566],
+  s_boss_bounty:    [814, 566],
 };
 
 const LAB_HEAD = {
@@ -836,7 +836,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}?v=20261207v4" alt="${sk.kr}" draggable="false" />
+        <img class="sk-img" src="${sk.icon}?v=20261207v5" alt="${sk.kr}" draggable="false" />
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
@@ -1208,32 +1208,32 @@ export class UI {
       : isMax
         ? `최대 레벨 도달 · ${curTxt}`
         : `${curTxt} → ${nextTxt}`;
-    const costTxt = isMax ? 'MAX' : locked ? '미개방' : `${fmt(prev.cost)} Credits`;
     const btnMain = isMax ? '최대 강화 완료' : locked ? '잠김 — 선행 조건' : prev.canBuy ? '연구 및 강화' : '자금 부족';
-    const btnSub = isMax ? '(MAX LEVEL)' : locked ? `(${reqTxt})` : `(UPGRADE) · ${fmt(prev.cost)} Credits`;
-    const lvPct = Math.round((lv / Math.max(1, n.max)) * 100);
+    const btnSub = isMax ? '(MAX LEVEL)' : locked ? `(${reqTxt})` : `(UPGRADE) - ${fmt(prev.cost)} Credits`;
     const tone = isQual ? '#ffb066' : '#7fe9ff';
 
     return `
       <div class="ci-hazard top" aria-hidden="true"></div>
       <div class="ci-scroll">
-        <div class="ci-kicker"><span>${isQual ? 'SPECIAL MODULE' : 'STAT MODULE'}</span><b>${n.max} LV</b></div>
-        <h3 class="ci-name">${ui.short || n.kr}</h3>
-        <div class="ci-en">(${ui.en || 'Dismantling Tech Module'})</div>
-        <div class="ci-role">${n.role || ''}</div>
+        <div class="ci-head">
+          <h3 class="ci-name">${ui.short || n.kr}</h3>
+          <div class="ci-en">${ui.en || 'Dismantling Tech Module'}</div>
+        </div>
         <div class="ci-blueprint">
           ${blueprintSvg(n.icon, tone)}
-          <span class="bp-stamp">${isQual ? 'SPEC' : 'MOD'} · ${n.id.toUpperCase()}</span>
-        </div>
-        <div class="ci-level">
-          <span>Lv.${lv} <i>/ ${n.max}</i></span>
-          <span class="ci-level-bar"><b style="width:${lvPct}%"></b></span>
+          <span class="bp-frame tl" aria-hidden="true"></span>
+          <span class="bp-frame tr" aria-hidden="true"></span>
+          <span class="bp-frame bl" aria-hidden="true"></span>
+          <span class="bp-frame br" aria-hidden="true"></span>
+          <span class="bp-stamp">${isQual ? 'SPEC' : 'MOD'} · POWER</span>
+          <span class="bp-txt scale">SCALE 1:1</span>
+          <span class="bp-txt unit">UNIT // ${String(n.icon || 'core').toUpperCase()}</span>
+          <span class="bp-txt tol">TOL ±0.02</span>
         </div>
         <div class="ci-compare">
           <div class="cc-head"><span>현재 사양</span><i aria-hidden="true">→</i><span>NEXT</span></div>
           <div class="cc-vals"><b>${curVal}</b><b class="next">${nextVal}</b></div>
           <div class="cc-note">${deltaNote}</div>
-          <div class="cc-cost"><span>강화 비용</span><b>${costTxt}</b></div>
         </div>
       </div>
       <div class="ci-hazard mid" aria-hidden="true"></div>
@@ -1282,8 +1282,10 @@ export class UI {
       const lvTxt = prev.isMax ? `Lv.${n.max} MAX` : `Lv.${lv}`;
 
       return `<button class="tree-node ${state} ${sel}${isQual ? ' qual-node' : ''}${isRoot ? ' core-root' : ''}" data-id="${n.id}" style="left:${x}px;top:${y}px" aria-label="${n.kr}">
+        <span class="tn-aura" aria-hidden="true"></span>
         <span class="tn-ring" aria-hidden="true"></span>
-        <span class="tn-glyph">${svgIcon(glyph, 22)}</span>
+        <span class="tn-ring2" aria-hidden="true"></span>
+        <span class="tn-glyph"><i class="tg-halo">${svgIcon(glyph, 26)}</i>${svgIcon(glyph, 26)}</span>
         ${prev.canBuy ? '<span class="tn-dot" aria-hidden="true"></span>' : ''}
         <span class="tn-label"><b>${meta.short || n.kr}</b><em>${lvTxt}</em></span>
       </button>`;
@@ -1304,25 +1306,22 @@ export class UI {
             <div class="ts-micro tr">SCREEN 04</div>
             <div class="ts-micro bl">SYS.CORE // 회로 동기화 · 강화 가능 ${buyable}</div>
             <div class="ts-micro br">TELEMETRY 00.04</div>
-            <div class="tree-toolbar">
-              <span class="tt-legend"><b>가공 자금 전용</b> · 드래그 이동 · 휠 확대 · <em class="c-core">특수</em></span>
-              <div class="tree-tools-right">
-                <div class="tree-zoom-group">
-                  <button class="tree-zoom-btn" data-zoom="out" title="축소">-</button>
-                  <button class="tree-zoom-btn tree-zoom-val" data-zoom="reset" title="시점 초기화">${Math.round(this.treeView.scale * 100)}%</button>
-                  <button class="tree-zoom-btn" data-zoom="in" title="확대">+</button>
-                </div>
-                <div class="buy-mode-group" role="group" aria-label="다중 구매 수량">
-                  <span class="bm-lbl">구매</span>
-                  <button class="buy-mode-btn ${mode === 'x1' ? 'on' : ''}" data-mode="x1">x1</button>
-                  <button class="buy-mode-btn ${mode === 'x10' ? 'on' : ''}" data-mode="x10">x10</button>
-                  <button class="buy-mode-btn ${mode === 'max' ? 'on' : ''}" data-mode="max">MAX</button>
-                </div>
-              </div>
-            </div>
             <div class="tree-canvas">
               <svg class="tree-svg" viewBox="0 0 ${TREE_CANVAS_W} ${TREE_CANVAS_H}" aria-hidden="true">${lines}</svg>
               ${nodes}
+            </div>
+            <div class="tree-mini" role="group" aria-label="회로 보기 · 구매 수량">
+              <div class="tree-zoom-group">
+                <button class="tree-zoom-btn" data-zoom="out" title="축소">-</button>
+                <button class="tree-zoom-btn tree-zoom-val" data-zoom="reset" title="시점 초기화">${Math.round(this.treeView.scale * 100)}%</button>
+                <button class="tree-zoom-btn" data-zoom="in" title="확대">+</button>
+              </div>
+              <span class="tm-sep" aria-hidden="true"></span>
+              <div class="buy-mode-group" role="group" aria-label="다중 구매 수량">
+                <button class="buy-mode-btn ${mode === 'x1' ? 'on' : ''}" data-mode="x1">x1</button>
+                <button class="buy-mode-btn ${mode === 'x10' ? 'on' : ''}" data-mode="x10">x10</button>
+                <button class="buy-mode-btn ${mode === 'max' ? 'on' : ''}" data-mode="max">MAX</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1359,7 +1358,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v4" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v5" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
