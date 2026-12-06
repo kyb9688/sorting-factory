@@ -63,9 +63,9 @@ const TREE_CANVAS_H = 620;
 const TREE_LAYOUT = {
   power:            [560, 330],
   // 북 · 절단/정밀
-  n_power1:         [560, 236],
-  n_haste:          [454, 156],
-  n_iai:            [666, 156],
+  n_power1:         [560, 222],
+  n_haste:          [448, 146],
+  n_iai:            [672, 146],
   n_multicut:       [334, 86],
   n_power2:         [560, 82],
   n_iai_width:      [796, 86],
@@ -1208,7 +1208,7 @@ export class UI {
         ? `최대 레벨 도달 · ${curTxt}`
         : `${curTxt} → ${nextTxt}`;
     const costTxt = isMax ? 'MAX' : locked ? '미개방' : `${fmt(prev.cost)} Credits`;
-    const btnMain = isMax ? '최대 강화 완료' : locked ? '잠김 — 선행 조건' : prev.canBuy ? '연구 및 강화 (UPGRADE)' : '자금 부족';
+    const btnMain = isMax ? '최대 강화 완료' : locked ? '잠김 — 선행 조건' : prev.canBuy ? '연구 및 강화' : '자금 부족';
     const btnSub = isMax ? '(MAX LEVEL)' : locked ? `(${reqTxt})` : `(UPGRADE) · ${fmt(prev.cost)} Credits`;
     const lvPct = Math.round((lv / Math.max(1, n.max)) * 100);
     const tone = isQual ? '#ffb066' : '#7fe9ff';

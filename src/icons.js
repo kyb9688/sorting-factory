@@ -66,7 +66,7 @@ export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
     <path d="M52 16v8M188 16v8" stroke="rgba(120,220,255,0.5)" stroke-width="0.9"/>
     <path d="M56 24l-5-7 5 7-5 7" fill="none" stroke="rgba(120,220,255,0.34)" stroke-width="0.8"/>
     <path d="M184 24l5-7-5 7 5 7" fill="none" stroke="rgba(120,220,255,0.34)" stroke-width="0.8"/>
-    <g transform="translate(120 86) scale(4.6) translate(-12 -12)" fill="none" stroke="${tone}" stroke-width="1.05" stroke-linecap="square" stroke-linejoin="miter" opacity="0.96">${body}</g>
+    <g transform="translate(120 86) scale(5.4) translate(-12 -12)" fill="none" stroke="${tone}" stroke-width="1.05" stroke-linecap="square" stroke-linejoin="miter" opacity="0.96">${body}</g>
     <g fill="none" stroke="rgba(120,220,255,0.55)" stroke-width="0.9">
       <path d="M14 14h12M14 14v12M226 14h-12M226 14v12M14 154h12M14 154v-12M226 154h-12M226 154v-12"/>
     </g>
