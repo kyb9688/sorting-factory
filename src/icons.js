@@ -197,7 +197,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v5" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v6" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

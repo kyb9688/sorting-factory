@@ -4,7 +4,7 @@
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261207v5';
+export const CACHE = '20261207v6';
 export const VERSION = '9.1.0';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
