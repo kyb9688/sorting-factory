@@ -82,7 +82,7 @@ export const CHAPTERS = [
   {
     id: 'ch1', index: 0, from: 1, to: 10, icon: 'lab',
     kr: '격리 홀 01', bg: './assets/bg/bg_01_bright_lab.png',
-    tone: 'bright',
+    tone: 'lab',
     fxTitle: '표준 격리 환경',
     fxDesc: '특수 페널티 없음 · 기본 참격·패턴 해체 훈련 구역',
     fxBadge: '격리 홀 01 · 표준 환경',
@@ -92,7 +92,7 @@ export const CHAPTERS = [
   {
     id: 'ch2', index: 1, from: 11, to: 20, icon: 'frost',
     kr: '극저온 격리실', bg: './assets/bg/bg_02_frost_peak.png',
-    tone: 'frost',
+    tone: 'cryo',
     fxTitle: '극저온 냉각 간섭',
     fxDesc: '극저온 냉각으로 참격 피해 -12% 감소',
     fxBadge: '극저온 간섭 · 참격 -12%',
@@ -214,6 +214,10 @@ export function specialBossSpec(round) {
 }
 
 export const ASSETS = {
+  bg: {
+    title: './assets/bg/bg_title.png',
+    resultCctv: './assets/bg/bg_result_cctv.png',
+  },
   currency: {
     gold: './assets/icons/currency/icon_gold.png',
     core: './assets/icons/currency/icon_core.png',

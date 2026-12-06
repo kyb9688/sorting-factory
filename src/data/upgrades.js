@@ -402,7 +402,7 @@ export function relicNextThreshold(copies) {
 
 export const RELICS = [
   {
-    id: 'hourglass', kr: '균열의 모래시계', icon: './assets/icons/relics/relic_01_hourglass.png', glyph: 'hourglass',
+    id: 'hourglass', kr: '균열의 모래시계', icon: './assets/icons/relics/relic_fracture_hourglass.png', glyph: 'hourglass',
     tag: '약점 · 시간',
     effect: (lv) => `약점 관통 시 남은 시간 +${(0.35 + lv * 0.15).toFixed(2)}초 (런당 상한 2.5초)`,
     demerit: (lv) => lv >= 2 ? `디메리트: 초기 제한시간 -${((lv - 1) * 0.5).toFixed(1)}초` : 'Lv.2부터 초기 제한시간 소폭 감소',
@@ -412,7 +412,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'abyss_eye', kr: '심연의 눈', icon: './assets/icons/relics/relic_02_abyss_eye.png', glyph: 'crosshair',
+    id: 'abyss_eye', kr: '심연의 눈', icon: './assets/icons/relics/relic_abyssal_eye.png', glyph: 'crosshair',
     tag: '일섬 · 극딜',
     effect: (lv) => `외곽 스침 피해 0 대신 중심 일섬 피해 +${60 + lv * 32}%`,
     demerit: () => '특수 제약: 외곽 스침 피해 0 (중심 관통 필수)',
@@ -465,7 +465,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'zero_point_lens', kr: '영점 조준경', icon: null, glyph: 'crosshair',
+    id: 'zero_point_lens', kr: '영점 조준경', icon: './assets/icons/relics/relic_zero_point_lens.png', glyph: 'crosshair',
     tag: '약점 · 콤보폭주',
     effect: (lv) => `약점 관통 시 3초간 콤보 +40% & 다음 3타 확정 치명 + 약점 배율 +${(0.30 * lv).toFixed(2)}x`,
     demerit: (lv) => lv >= 2 ? `디메리트: 외곽 스침 -${(lv - 1) * 18}%` : 'Lv.2부터 외곽 스침 피해 감소',
@@ -477,7 +477,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'chrono_resonator', kr: '크로노 공명기', icon: null, glyph: 'clock',
+    id: 'chrono_resonator', kr: '크로노 공명기', icon: './assets/icons/relics/relic_chrono_resonator.png', glyph: 'clock',
     tag: '패턴 · 시간',
     effect: (lv) => `패턴 발동 시 잔여 시간 +${(0.4 + lv * 0.15).toFixed(2)}초 (런당 상한 2.5초)`,
     demerit: (lv) => lv >= 2 ? `디메리트: 패턴 스택 소모 +1` : 'Lv.2부터 패턴 스택 소모 +1',
@@ -487,7 +487,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'chain_mint', kr: '연쇄 주조기', icon: null, glyph: 'chain',
+    id: 'chain_mint', kr: '연쇄 주조기', icon: './assets/icons/relics/relic_chain_mint.png', glyph: 'chain',
     tag: '오버킬 · 자금',
     effect: (lv) => `초과 피해 전이 연쇄 1회당 해당 섹터 자금 +${28 + lv * 14}% (처치 후 남는 초과 피해의 전이 연쇄마다 적용)`,
     demerit: (lv) => lv >= 2 ? `디메리트: 비연쇄 자금 -${(lv - 1) * 8}%` : 'Lv.2부터 일반 처치 자금 소폭 감소',
@@ -497,7 +497,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'overdrive_coil', kr: '오버드라이브 코일', icon: null, glyph: 'magnet',
+    id: 'overdrive_coil', kr: '오버드라이브 코일', icon: './assets/icons/relics/relic_overdrive_coil.png', glyph: 'magnet',
     tag: '스택 · 스킬 충전',
     effect: (lv) => `참격 스택 상한 +${lv * 15} · 스킬 충전 2배 · 충전 효율 +${lv * 4}%`,
     demerit: (lv) => lv >= 2 ? `디메리트: 보스 내구도 +${(lv - 1) * 7}%` : 'Lv.2부터 보스 내구도 소폭 증가',
@@ -509,7 +509,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'aegis_breaker', kr: '방벽 분쇄기', icon: null, glyph: 'shield',
+    id: 'aegis_breaker', kr: '방벽 분쇄기', icon: './assets/icons/relics/relic_aegis_breaker.png', glyph: 'shield',
     tag: '보호막 · 파쇄',
     effect: (lv) => `보호막 피해 ×${(2.0 + lv * 0.4).toFixed(1)} · 보호막 붕괴 시 ${180 + lv * 60}% 치명 폭발`,
     demerit: (lv) => lv >= 2 ? `디메리트: 비보호막 피해 -${(lv - 1) * 6}%` : 'Lv.2부터 일반 대상 피해 소폭 감소',

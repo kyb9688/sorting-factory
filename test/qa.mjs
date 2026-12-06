@@ -48,17 +48,21 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261204v21', 'version: 캐시버스터 20261204v21');
-  eq(VERSION, '9.0.0', 'version: 버전 9.0.0');
+  eq(CACHE, '20261206v22', 'version: 캐시버스터 20261206v22');
+  eq(VERSION, '9.0.1', 'version: 버전 9.0.1');
   const vfxKeys = Object.keys(ASSETS.vfx || {});
   const vfxAlphaKeys = Object.keys(ASSETS.vfxAlpha || {});
   eq(vfxKeys.length, 6, 'assets: 2D VFX Additive 텍스처 6종 등록');
   eq(vfxAlphaKeys.length, 3, 'assets: 약점 alpha/ RGBA 컷아웃 3종 등록');
   ok(vfxKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfx[k]))), 'assets: VFX 6종 파일 존재 확인');
   ok(vfxAlphaKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfxAlpha[k]))), 'assets: VFX alpha 3종 파일 존재 확인');
+  ok(fs.existsSync(path.resolve(ASSETS.bg.title)) && fs.existsSync(path.resolve(ASSETS.bg.resultCctv)), 'assets: 타이틀·결산 CCTV 배경 존재 확인');
+  ok(RUNE_SKILLS.every((sk) => fs.existsSync(path.resolve(sk.icon))), 'assets: 패턴 스킬 아이콘 4종 파일 존재 확인');
+  ok(RELICS.filter((r) => r.icon).every((r) => fs.existsSync(path.resolve(r.icon))), 'assets: 오파츠 장비 PNG 파일 존재 확인');
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 호환');
   ok(svgIcon('blade', 16).includes('<svg') && patternEmblemSvg('tristrike').includes('<svg'), 'icons: SVG 아이콘 & 패턴 엠블럼');
-  ok(relicArtHtml(RELIC_BY_ID.zero_point_lens).includes('<svg'), 'icons: 신규 유물 SVG 아트워크 렌더');
+  ok(relicArtHtml(RELIC_BY_ID.zero_point_lens).includes('<img'), 'icons: 신규 유물 PNG 아트워크 렌더');
+  ok(relicArtHtml(RELIC_BY_ID.prism_capacitor).includes('<svg'), 'icons: SVG 폴백 유물 아트워크 렌더');
 
   // 3중 재화 1:1 완전 분리 (#4)
   eq(STARS.length, 24, '#3/#5: 마인드맵 방사형 회로 24개 노드 확장');

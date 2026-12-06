@@ -422,10 +422,10 @@ export class Renderer {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.info.autoReset = false;
 
-    // 씬 · 카메라 (화이트 클린룸 스튜디오 #eef1f5)
+    // 씬 · 카메라 (다크 인더스트리얼 격리실 2D 배경 매칭)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#eef1f5');
-    this.scene.fog = new THREE.FogExp2('#eef1f5', 0.018);
+    this.scene.background = new THREE.Color('#070c16');
+    this.scene.fog = new THREE.FogExp2('#070c16', 0.036);
 
     this.fov = 38;
     this.baseCamZ = 10.0;
@@ -650,11 +650,11 @@ export class Renderer {
     this.scene.add(this.envRoot);
     this.envGroups = {};
 
-    // 5) 화이트 클린룸 스튜디오 배경 평면 (#eef1f5) — 다크 배경 비활성화
+    // 5) 다크 인더스트리얼 격리실 2D 배경 평면 (bg_01~05 / bg_title / bg_result_cctv)
     const bgGeo = new THREE.PlaneGeometry(1, 1);
-    this.bgMatA = new THREE.MeshBasicMaterial({ color: 0xeef1f5, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
-    this.bgMatB = new THREE.MeshBasicMaterial({ color: 0xeef1f5, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
-    this.bgDimMat = new THREE.MeshBasicMaterial({ color: 0xeef1f5, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgMatA = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: false, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgMatB = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+    this.bgDimMat = new THREE.MeshBasicMaterial({ color: 0x05080f, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
     this.bgPlaneA = new THREE.Mesh(bgGeo, this.bgMatA);
     this.bgPlaneB = new THREE.Mesh(bgGeo, this.bgMatB);
     this.bgDimPlane = new THREE.Mesh(bgGeo, this.bgDimMat);
@@ -898,6 +898,8 @@ export class Renderer {
       opacity: 0.95,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      fog: false,
+      toneMapped: false,
     });
     this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, this.MAX_SPARKS);
     this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -932,6 +934,7 @@ export class Renderer {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
+        fog: false,
         toneMapped: false,
       });
       const edgeMat = mkMat('#ff8a3d');
@@ -965,6 +968,7 @@ export class Renderer {
         depthWrite: false,
         depthTest: true,
         side: THREE.DoubleSide,
+        fog: false,
         toneMapped: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -979,6 +983,7 @@ export class Renderer {
         depthWrite: false,
         depthTest: true,
         side: THREE.DoubleSide,
+        fog: false,
         toneMapped: false,
         polygonOffset: true,
         polygonOffsetFactor: -3,
@@ -1011,6 +1016,7 @@ export class Renderer {
         depthWrite: false,
         depthTest: true,
         side: THREE.DoubleSide,
+        fog: false,
         toneMapped: false,
       });
       const mesh = new THREE.Mesh(this.vfxPlaneGeo, mat);
@@ -1408,17 +1414,17 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this.gridMat.uniforms.uColor.value.set('#c4ccd9');
     }
 
-    // 화이트 클린룸 스튜디오 통일 팔레트 (#eef1f5)
+    // 다크 인더스트리얼 격리실 팔레트 (bg_01~05 매칭)
     const bgHex = {
-      rock: '#eef1f5',
-      vault: '#eceff4',
-      sphere: '#edf1f6',
-      crystal: '#eff0f4',
-      monolith: '#eef1f5',
-    }[kind] || '#eef1f5';
+      rock: '#070c16',
+      vault: '#08111c',
+      sphere: '#0a0f1a',
+      crystal: '#120a10',
+      monolith: '#090714',
+    }[kind] || '#070c16';
     this.scene.background.set(bgHex);
     this.scene.fog.color.set(bgHex);
-    this.coneMat.uniforms.uColor.value.copy(new THREE.Color('#ffffff'));
+    this.coneMat.uniforms.uColor.value.copy(accent);
   }
 
   // 체력 단계에 따른 3D 깊이감 분화구 생성 + 2티어 증기 금고 장갑판 물리 탈락
@@ -1736,7 +1742,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261204v14`);
+    const t = this.bgTexLoader.load(`${url}?v=20261206v22`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -1748,7 +1754,13 @@ if (uScarCount > 0 && frontMask > 0.01) {
   }
 
   preloadVfxTextures() {
-    if (!ASSETS || !ASSETS.vfx) return;
+    if (!ASSETS) return;
+    if (ASSETS.bg) {
+      if (ASSETS.bg.title) this.getBgTexture(ASSETS.bg.title);
+      if (ASSETS.bg.resultCctv) this.getBgTexture(ASSETS.bg.resultCctv);
+    }
+    if (CHAPTERS && CHAPTERS[0] && CHAPTERS[0].bg) this.getBgTexture(CHAPTERS[0].bg);
+    if (!ASSETS.vfx) return;
     for (const key of Object.keys(ASSETS.vfx)) this.getVfxTex(key, false);
     if (ASSETS.vfxAlpha) {
       for (const key of Object.keys(ASSETS.vfxAlpha)) this.getVfxTex(key, true);
@@ -2602,10 +2614,21 @@ if (uScarCount > 0 && frontMask > 0.01) {
     let bossY = -(this.cy - this.h * 0.5) * k;
     let scaleMul = 1.0;
 
-    if (title) {
-      // 타이틀 키 아트: 로고를 가리지 않게 살짝 아래·0.82배 배치 + 노출 상향 (v4 8b86e7e 계승)
-      bossY -= this.baseR * 0.22 * k;
-      scaleMul = 0.82;
+    if (title || game.mode === 'results') {
+      if (title) {
+        const p = game.pointer || { x: this.w * 0.5, y: this.h * 0.5 };
+        const tx = clamp((p.x / Math.max(1, this.w) - 0.5) * 2, -1, 1);
+        const ty = clamp((p.y / Math.max(1, this.h) - 0.5) * 2, -1, 1);
+        this._titlePtrX = lerp(this._titlePtrX || 0, tx, Math.min(1, dt * 4.5));
+        this._titlePtrY = lerp(this._titlePtrY || 0, ty, Math.min(1, dt * 4.5));
+      }
+      // bg_title.png / bg_result_cctv.png 키 아트가 대형 모노리스를 중앙에 담고 있으므로 3D 모노리스 숨김
+      this.bossContainer.visible = false;
+      if (this.bossShadow) this.bossShadow.visible = false;
+      if (this.bossHalo) this.bossHalo.visible = false;
+      if (this.bossReflectionGroup) this.bossReflectionGroup.visible = false;
+      this.ghostMesh.visible = false;
+      return;
     }
 
     if (!t || t.broken) {
@@ -3264,9 +3287,14 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.chroma = Math.max(0, this.chroma - dt * 0.055);
     this.flash = Math.max(0, this.flash - dt * 2.8);
 
-    // 5챕터 2D 배경 크로스페이드 갱신 (assets/bg/bg_01~05)
+    // 5챕터 2D 배경 + 타이틀(bg_title.png) + 결산 CCTV(bg_result_cctv.png) 크로스페이드 갱신
     const ch = game.currentChapter ? game.currentChapter() : CHAPTERS[0];
-    this.syncChapterBg(ch, dt);
+    const bgSpec = title && ASSETS.bg && ASSETS.bg.title
+      ? { bg: ASSETS.bg.title }
+      : (game.mode === 'results' || game.mode === 'ending') && ASSETS.bg && ASSETS.bg.resultCctv
+        ? { bg: ASSETS.bg.resultCctv }
+        : ch;
+    this.syncChapterBg(bgSpec, dt, title);
 
     // 3D 보스 보호막 오라 갱신
     if (this.shieldMesh) {
@@ -3306,19 +3334,63 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(url);
+      const tex = this.bgTexLoader.load(`${url}?v=20261206v22`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }
     return this.bgTextures[url];
   }
 
-  syncChapterBg(ch, dt) {
-    // 화이트 클린룸 스튜디오(#eef1f5) 유지를 위해 다크 2D 배경 평면 비활성화
-    if (this.bgPlaneA) this.bgPlaneA.visible = false;
-    if (this.bgPlaneB) this.bgPlaneB.visible = false;
+  syncChapterBg(ch, dt, title = false) {
+    if (!this.bgPlaneA || !ch || !ch.bg) return;
     if (this.bgDimPlane) this.bgDimPlane.visible = false;
-    return;
+    this.bgPlaneA.visible = true;
+    if (this.bgCurUrl !== ch.bg) {
+      const modeBgs = ASSETS.bg ? [ASSETS.bg.title, ASSETS.bg.resultCctv] : [];
+      const isModeCut = !this.bgCurUrl || modeBgs.includes(this.bgCurUrl) || modeBgs.includes(ch.bg);
+      if (!isModeCut) {
+        this.bgPrevUrl = this.bgCurUrl;
+        this.bgMatA.map = this.getBgTexture(this.bgPrevUrl);
+        this.bgMatA.needsUpdate = true;
+        this.bgMatB.map = this.getBgTexture(ch.bg);
+        this.bgMatB.needsUpdate = true;
+        this.bgPlaneB.visible = true;
+        this.bgFade = 0;
+      } else {
+        this.bgMatA.map = this.getBgTexture(ch.bg);
+        this.bgMatA.needsUpdate = true;
+        this.bgMatB.opacity = 0;
+        this.bgPlaneB.visible = false;
+        this.bgFade = 1;
+      }
+      this.bgCurUrl = ch.bg;
+    }
+    if (this.bgFade < 1) {
+      this.bgFade = Math.min(1, this.bgFade + dt * 3.8);
+      this.bgMatB.opacity = this.bgFade;
+      if (this.bgFade >= 1) {
+        if (this.bgMatB.map) {
+          this.bgMatA.map = this.bgMatB.map;
+          this.bgMatA.needsUpdate = true;
+        }
+        this.bgMatB.opacity = 0;
+        this.bgPlaneB.visible = false;
+      }
+    }
+    const dist = this.baseCamZ - (-24);
+    const visH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.fov * 0.5));
+    const visW = visH * (this.w / Math.max(1, this.h));
+    const imgAspect = 1376 / 768;
+    let pw = visW, ph = visH;
+    if (visW / visH > imgAspect) ph = visW / imgAspect;
+    else pw = visH * imgAspect;
+    const pad = title ? 1.08 : 1.04;
+    this.bgPlaneA.scale.set(pw * pad, ph * pad, 1);
+    this.bgPlaneB.scale.set(pw * pad, ph * pad, 1);
+    const ox = title ? -(this._titlePtrX || 0) * 0.55 : 0;
+    const oy = title ? (this._titlePtrY || 0) * 0.35 : 0;
+    this.bgPlaneA.position.set(ox, oy, -24);
+    this.bgPlaneB.position.set(ox, oy, -23.9);
   }
 
   // ─────────────────────────────────────────────── 선명한 2D 오버레이 (라이브 타이틀 스캔 · 문양 드래그 · 논블로킹 튜토리얼 · 피해 숫자 · 조준선)
