@@ -50,6 +50,35 @@ export function svgIcon(name, size = 16, cls = '') {
   return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
 }
 
+/** 해체 기술 연구 개방 — 우측 인스펙터 청사진(와이어프레임) 프리뷰 */
+export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
+  const body = PATHS[name] || PATHS.crosshair;
+  return `<svg class="bp-svg" viewBox="0 0 240 168" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <defs>
+      <pattern id="bpGrid" width="12" height="12" patternUnits="userSpaceOnUse">
+        <path d="M12 0H0V12" fill="none" stroke="rgba(120,220,255,0.10)" stroke-width="0.6"/>
+      </pattern>
+    </defs>
+    <rect x="0" y="0" width="240" height="168" fill="url(#bpGrid)"/>
+    <line x1="10" y1="84" x2="230" y2="84" stroke="rgba(120,220,255,0.26)" stroke-width="0.8" stroke-dasharray="7 5"/>
+    <line x1="120" y1="8" x2="120" y2="162" stroke="rgba(120,220,255,0.18)" stroke-width="0.8" stroke-dasharray="7 5"/>
+    <path d="M52 20H188" stroke="rgba(120,220,255,0.34)" stroke-width="0.8"/>
+    <path d="M52 16v8M188 16v8" stroke="rgba(120,220,255,0.5)" stroke-width="0.9"/>
+    <path d="M56 24l-5-7 5 7-5 7" fill="none" stroke="rgba(120,220,255,0.34)" stroke-width="0.8"/>
+    <path d="M184 24l5-7-5 7 5 7" fill="none" stroke="rgba(120,220,255,0.34)" stroke-width="0.8"/>
+    <g transform="translate(120 86) scale(4.6) translate(-12 -12)" fill="none" stroke="${tone}" stroke-width="1.05" stroke-linecap="square" stroke-linejoin="miter" opacity="0.96">${body}</g>
+    <g fill="none" stroke="rgba(120,220,255,0.55)" stroke-width="0.9">
+      <path d="M14 14h12M14 14v12M226 14h-12M226 14v12M14 154h12M14 154v-12M226 154h-12M226 154v-12"/>
+    </g>
+    <g fill="rgba(160,240,255,0.62)" font-family="Chakra Petch, monospace" font-size="5.4" letter-spacing="0.5">
+      <text x="16" y="30">SCALE 1:1</text>
+      <text x="16" y="146">UNIT // CUT-${String(name).toUpperCase().slice(0, 8)}</text>
+      <text x="224" y="146" text-anchor="end">TOL ±0.02</text>
+    </g>
+    <circle cx="120" cy="86" r="3" fill="none" stroke="rgba(120,220,255,0.5)" stroke-width="0.8"/>
+  </svg>`;
+}
+
 /** 1획 직선 각진 검기 4종 전용 클린룸 엠블럼 */
 export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
   let shape = '';
@@ -84,7 +113,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261206v23" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v1" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

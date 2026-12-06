@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261204v20';
-import { svgIcon, patternEmblemSvg, relicArtHtml } from './icons.js?v=20261204v20';
-import { recognizeGesture } from './recognizer.js?v=20261204v20';
+} from './config.js?v=20261207v1';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg } from './icons.js?v=20261207v1';
+import { recognizeGesture } from './recognizer.js?v=20261207v1';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -25,6 +25,100 @@ const el = (tag, cls, html) => {
 
 const padSec = (n) => String(Math.max(0, n | 0)).padStart(2, '0');
 const TAU = Math.PI * 2;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 해체 기술 연구 개방 — 시안 1:1 디스플레이 레이어 (게임 데이터/로직 미변경)
+//   · STAR_UI : 트리 라벨 단축명 + 영문 부제 (표시 전용)
+//   · TREE_LAYOUT : 좌표(px) 기반 수작업 배치 — 1240×640 캔버스 안에서 겹침 없이 정리
+// ═══════════════════════════════════════════════════════════════════════════
+const STAR_UI = {
+  power:              { short: '중앙 절단 코어', en: 'Central Cutting Core' },
+  n_power1:           { short: '고출력 칼날',    en: 'High-Output Blade' },
+  n_haste:            { short: '연속 참격',      en: 'Consecutive Slash Combo' },
+  n_iai:              { short: '중심 일섬',      en: 'Center Iai Calibration' },
+  n_iai_width:        { short: '판정 확장',      en: 'Iai Coverage Expansion' },
+  n_multicut:         { short: '다중 절단',      en: 'Multi-Phase Cut' },
+  n_power2:           { short: '초월 출력',      en: 'Transcendent Output' },
+  e_weak_unlock:      { short: '약점 탐지',      en: 'Weakpoint Detection' },
+  e_crit_chance:      { short: '급소 조준',      en: 'Precision Aiming' },
+  e_weak_mult:        { short: '약점 증폭',      en: 'Weakpoint Amplifier' },
+  e_crit_mult:        { short: '치명 증폭',      en: 'Critical Amplifier Core' },
+  e_crit_burst:       { short: '치명 파동',      en: 'Critical Chain Wave' },
+  e_weak_chain:       { short: '약점 공명',      en: 'Weakpoint Resonance' },
+  w_overkill_ratio:   { short: '초과 피해 전이', en: 'Overkill Transfer' },
+  w_synergy:          { short: '스킬 시너지',    en: 'Skill Charge Synergy' },
+  w_overkill_decay:   { short: '연쇄 감쇠',      en: 'Chain Decay Damping' },
+  w_rune_amp:         { short: '패턴 공명',      en: 'Pattern Output Resonance' },
+  w_stack_amp:        { short: '리듬 가속',      en: 'Rhythm Resonance Drive' },
+  w_auto_cutter:      { short: '궤도 드론',      en: 'Orbital Cutting Drone' },
+  s_greed:            { short: '자금 회수',      en: 'Credit Recovery' },
+  s_time:             { short: '시간 연장',      en: 'Containment Time Extension' },
+  s_first_strike:     { short: '선제 일격',      en: 'First-Strike Calibration' },
+  s_kill_time:        { short: '시간 환원',      en: 'Destruction Time Refund' },
+  s_boss_bounty:      { short: '현상금 회수',    en: 'Barrier Bounty Recovery' },
+};
+
+const TREE_CANVAS_W = 1120;
+const TREE_CANVAS_H = 620;
+const TREE_LAYOUT = {
+  power:            [560, 330],
+  // 북 · 절단/정밀
+  n_power1:         [560, 236],
+  n_haste:          [454, 156],
+  n_iai:            [666, 156],
+  n_multicut:       [334, 86],
+  n_power2:         [560, 82],
+  n_iai_width:      [796, 86],
+  // 동 · 치명/약점 (특수 모듈은 우측 오렌지 존)
+  e_weak_unlock:    [712, 330],
+  e_crit_chance:    [836, 244],
+  e_weak_mult:      [836, 418],
+  e_crit_mult:      [958, 166],
+  e_crit_burst:     [960, 298],
+  e_weak_chain:     [962, 482],
+  // 서 · 패턴/오버킬
+  w_overkill_ratio: [422, 330],
+  w_synergy:        [306, 260],
+  w_overkill_decay: [302, 410],
+  w_rune_amp:       [192, 174],
+  w_stack_amp:      [166, 330],
+  w_auto_cutter:    [182, 484],
+  // 남 · 자금/시간
+  s_greed:          [560, 430],
+  s_time:           [472, 506],
+  s_first_strike:   [694, 506],
+  s_kill_time:      [366, 556],
+  s_boss_bounty:    [814, 556],
+};
+
+const LAB_HEAD = {
+  stars:   { title: '해체 기술 연구 개방', sub: '(Dismantling Tech Circuit Tree)' },
+  skills:  { title: '패턴 해체 알고리즘', sub: '(Pattern Dismantling Algorithm)' },
+  relics:  { title: '오파츠 장비 격납고', sub: '(Artifact Equipment Vault)' },
+  rebirth: { title: '프로토콜 초기화', sub: '(Protocol Initialization)' },
+  trials:  { title: '격벽 승급 시련', sub: '(Barrier Ascension Trial)' },
+};
+
+/** 직각(엘보) 커넥터 경로 — 시안의 회로 배선 배치를 그대로 따른다 */
+function elbowPath(x1, y1, x2, y2, r = 10) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  if (Math.abs(dx) < 2) return `M${x1} ${y1} V${y2}`;
+  if (Math.abs(dy) < 2) return `M${x1} ${y1} H${x2}`;
+  const mx = x1 + dx * 0.5;
+  const sx = Math.sign(dx) || 1;
+  const sy = Math.sign(dy) || 1;
+  const rr = Math.min(r, Math.abs(dx) * 0.45, Math.abs(dy) * 0.45);
+  return `M${x1} ${y1} H${mx - sx * rr} Q${mx} ${y1} ${mx} ${y1 + sy * rr} V${y2 - sy * rr} Q${mx} ${y2} ${mx + sx * rr} ${y2} H${x2}`;
+}
+
+/** 효과 문자열에서 대표 수치 토큰 추출 (현재 사양 → NEXT 큰 숫자) */
+function statToken(text) {
+  const s = String(text == null ? '' : text).replace(/^Lv\.\d+\s*·\s*/, '');
+  const m = s.match(/[×+\-]?\s?\d+(?:[.,]\d+)?\s*(?:%|초|배|개|회|기)?/);
+  if (!m) return '—';
+  return m[0].replace(/\s+/g, '');
+}
 
 export function isDevAllowed() {
   try {
@@ -108,6 +202,7 @@ export class UI {
     this._resetArmedUntil = 0;
     this._resetTimer = null;
     this.treeView = { x: 0, y: 0, scale: 1 };
+    this.treeFit = 1;
     this._treeDrag = null;
 
     // 패턴 연습 패드 상태 (#7)
@@ -567,12 +662,18 @@ export class UI {
       this.treeView.scale = Math.max(0.65, Math.min(1.65, +(this.treeView.scale + delta).toFixed(2)));
       this.applyTreeTransform();
     }, { passive: false });
+
+    // 화면 크기 변경 시 회로 캔버스 재맞춤
+    window.addEventListener('resize', () => {
+      if (this.labOpen && this.tab === 'stars') this.fitTreeCanvas();
+    });
   }
 
   applyTreeTransform() {
     const cv = this.dom.labBody.querySelector('.tree-canvas');
     if (cv) {
-      cv.style.transform = `translate(${this.treeView.x}px, ${this.treeView.y}px) scale(${this.treeView.scale})`;
+      const s = (this.treeFit || 1) * this.treeView.scale;
+      cv.style.transform = `translate(${this.treeView.x}px, ${this.treeView.y}px) scale(${s.toFixed(3)})`;
     }
     const zLbl = this.dom.labBody.querySelector('.tree-zoom-val');
     if (zLbl) zLbl.textContent = `${Math.round(this.treeView.scale * 100)}%`;
@@ -735,7 +836,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}?v=20261206v23" alt="${sk.kr}" draggable="false" />
+        <img class="sk-img" src="${sk.icon}?v=20261207v1" alt="${sk.kr}" draggable="false" />
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
@@ -1031,6 +1132,14 @@ export class UI {
     this.hideTip();
     this.syncLabWallet();
 
+    // 헤더 타이틀은 현재 탭에 맞춰 갱신 (시안: 해체 기술 연구 개방)
+    const head = LAB_HEAD[this.tab] || LAB_HEAD.stars;
+    const titleEl = $('labTitle');
+    const subEl = $('labSub');
+    if (titleEl) titleEl.textContent = head.title;
+    if (subEl) subEl.textContent = head.sub;
+    this.dom.labBody.classList.toggle('is-circuit', this.tab === 'stars');
+
     if (!this._seenOpenTabs) {
       this._seenOpenTabs = new Set(TABS.filter((t) => this.tabInfo(t.id).open).map((t) => t.id));
     }
@@ -1075,62 +1184,62 @@ export class UI {
     else this.renderTrials();
   }
 
-  // ── 1) 마인드맵 방사형 해체 기술 회로 + 우측 고정 인스펙터 (#1, #2, #6)
+  // ── 1) 해체 기술 연구 개방 — 시안 1:1 우측 상세 패널 (해저드 빗금 · 청사진 · 현재→NEXT · UPGRADE)
   inspectorHtml(nodeId) {
     const g = this.game;
     const n = STAR_BY_ID[nodeId] || STARS[0];
     if (!n) return '<div class="ci-empty">노드에 마우스를 올리거나 클릭하세요.</div>';
+    const ui = STAR_UI[n.id] || {};
     const mode = g.getBuyMode();
     const lv = g.starLevel(n.id);
     const prev = g.starBuyPreview(n.id, mode);
     const isQual = n.kind === 'qual';
     const reqTxt = starReqText(n);
-    const diffLine = !prev.unlocked
-      ? `Lv.1 · ${n.effect(1)}`
-      : prev.isMax
-        ? `${prev.curEffect} (MAX)`
-        : `${lv > 0 ? prev.curEffect : 'Lv.0'} → ${prev.nextEffect}`;
+    const locked = !prev.unlocked;
+    const isMax = prev.isMax;
 
-    const btnLabel = !prev.unlocked
-      ? `잠김 (${reqTxt})`
-      : prev.isMax
-        ? '최대 레벨 (MAX)'
-        : prev.canBuy
-          ? `강화 +${prev.count}Lv · ${fmt(prev.cost)} 자금`
-          : `자금 부족 · ${fmt(prev.cost)} 자금`;
-
-    const pct = Math.min(100, Math.round((lv / Math.max(1, n.max)) * 100));
-    const fullText = `${n.kr} ${n.role || ''} ${diffLine}`;
-    const GLOSSARY = [
-      ['일섬', '일섬: 보스 중심을 가로질러 관통하면 치명/쿨감 강화'],
-      ['스킬 충전', '스킬 충전: 참격으로 게이지를 쌓아 패턴 스킬 위력 증폭'],
-      ['약점', '약점: 보스 표면 표식을 베면 추가 치명 피해 & 콤보'],
-      ['초과 피해', '초과 피해: 처치 후 남은 피해가 다음 섹터로 전이'],
-      ['동결', '동결: 격리 타이머를 일시 정지'],
-    ];
-    const tips = GLOSSARY.filter(([k]) => fullText.includes(k)).slice(0, 2).map(([, v]) => v);
-    const glossaryHtml = tips.length
-      ? `<div class="ci-glossary">${tips.map((t) => `<span>${t}</span>`).join('')}</div>`
-      : '';
+    const curTxt = n.effect(lv);
+    const nextTxt = n.effect(Math.min(n.max, prev.nextLevel || lv + 1));
+    const curVal = locked ? 'LOCK' : lv <= 0 ? 'LV.0' : statToken(curTxt);
+    const nextVal = isMax ? 'MAX' : locked ? '—' : statToken(nextTxt);
+    const deltaNote = locked
+      ? reqTxt
+      : isMax
+        ? `최대 레벨 도달 · ${curTxt}`
+        : `${curTxt} → ${nextTxt}`;
+    const costTxt = isMax ? 'MAX' : locked ? '미개방' : `${fmt(prev.cost)} Credits`;
+    const btnMain = isMax ? '최대 강화 완료' : locked ? '잠김 — 선행 조건' : prev.canBuy ? '연구 및 강화 (UPGRADE)' : '자금 부족';
+    const btnSub = isMax ? '(MAX LEVEL)' : locked ? `(${reqTxt})` : `(UPGRADE) · ${fmt(prev.cost)} Credits`;
+    const lvPct = Math.round((lv / Math.max(1, n.max)) * 100);
+    const tone = isQual ? '#ffb066' : '#7fe9ff';
 
     return `
-      <div class="ci-k">${isQual ? 'CORE MODULE' : 'STAT MODULE'}</div>
-      <div class="ci-head">
-        <span class="ci-ico">${svgIcon(prev.unlocked ? n.icon : 'lock', 20)}</span>
-        <div>
-          <h3>${n.kr}</h3>
-          <span>Lv.${lv} / ${n.max}</span>
+      <div class="ci-hazard top" aria-hidden="true"></div>
+      <div class="ci-scroll">
+        <div class="ci-kicker"><span>${isQual ? 'SPECIAL MODULE' : 'STAT MODULE'}</span><b>${n.max} LV</b></div>
+        <h3 class="ci-name">${ui.short || n.kr}</h3>
+        <div class="ci-en">(${ui.en || 'Dismantling Tech Module'})</div>
+        <div class="ci-blueprint">
+          ${blueprintSvg(n.icon, tone)}
+          <span class="bp-stamp">${isQual ? 'SPEC' : 'MOD'} · ${n.id.toUpperCase()}</span>
+        </div>
+        <div class="ci-level">
+          <span>Lv.${lv} <i>/ ${n.max}</i></span>
+          <span class="ci-level-bar"><b style="width:${lvPct}%"></b></span>
+        </div>
+        <div class="ci-compare">
+          <div class="cc-head"><span>현재 사양</span><i aria-hidden="true">→</i><span>NEXT</span></div>
+          <div class="cc-vals"><b>${curVal}</b><b class="next">${nextVal}</b></div>
+          <div class="cc-note">${deltaNote}</div>
+          <div class="cc-cost"><span>강화 비용</span><b>${costTxt}</b></div>
         </div>
       </div>
-      <div class="ci-progress"><i class="ci-progress-fill" style="width:${pct}%"></i></div>
-      ${isQual && n.role ? `<div class="ci-role">${n.role}</div>` : ''}
-      <div class="ci-diff">${diffLine}</div>
-      ${glossaryHtml}
-      <div class="ci-cost-row">
-        <span>${prev.isMax ? '강화 완료' : !prev.unlocked ? '선행 조건' : `비용 (+${prev.previewCount || prev.count || 1}Lv)`}</span>
-        <b>${prev.isMax ? 'MAX' : !prev.unlocked ? reqTxt : `${fmt(prev.cost)} 자금`}</b>
-      </div>
-      <button class="ci-buy-btn" data-id="${n.id}" ${prev.canBuy ? '' : 'disabled'}>${btnLabel}</button>`;
+      <div class="ci-hazard mid" aria-hidden="true"></div>
+      <button class="ci-buy-btn" data-id="${n.id}" ${prev.canBuy ? '' : 'disabled'}>
+        <span class="cb-main">${btnMain}</span>
+        <i class="cb-sub">${btnSub}</i>
+      </button>
+      <div class="ci-hazard bot" aria-hidden="true"></div>`;
   }
 
   updateCircuitInspector(nodeId) {
@@ -1146,42 +1255,35 @@ export class UI {
     const mode = g.getBuyMode();
     let buyable = 0;
 
-    // #7 B-5: 회로 안개(Fog of War) — 구매 완료 ∪ 인접 1칸 ∪ 현재 선택 ∪ root('power') 및 root 인접 1칸 표시
-    const visibleIds = new Set(['power']);
-    if (this.selectedNodeId && STAR_BY_ID[this.selectedNodeId]) visibleIds.add(this.selectedNodeId);
-    for (const n of STARS) {
-      if (g.starLevel(n.id) > 0) visibleIds.add(n.id);
-    }
-    for (const n of STARS) {
-      if (!n.req || !STAR_BY_ID[n.req.id]) continue;
-      if (n.req.id === 'power' || g.starLevel(n.req.id) > 0) visibleIds.add(n.id);
-      if (g.starLevel(n.id) > 0) visibleIds.add(n.req.id);
-    }
-
-    const lines = STARS.filter((n) => n.req && STAR_BY_ID[n.req.id] && visibleIds.has(n.id) && visibleIds.has(n.req.id)).map((n) => {
-      const p = STAR_BY_ID[n.req.id];
+    // 시안 1:1: 전 노드 상시 표시 — 미해금 노드는 자물쇠·어두운 테두리(안개는 시각 상태로 표현)
+    const lines = STARS.filter((n) => n.req && STAR_BY_ID[n.req.id] && TREE_LAYOUT[n.id] && TREE_LAYOUT[n.req.id]).map((n) => {
+      const p = TREE_LAYOUT[n.req.id];
+      const c = TREE_LAYOUT[n.id];
       const unlocked = starUnlocked(n, g.stars);
       const bought = g.starLevel(n.id) > 0;
       const cls = bought ? 'tline bought' : unlocked ? 'tline open' : 'tline lock';
-      return `<line class="${cls}" x1="${p.x}" y1="${p.y}" x2="${n.x}" y2="${n.y}" />`;
+      const special = n.kind === 'qual' ? ' special' : '';
+      return `<path class="${cls}${special}" d="${elbowPath(p[0], p[1], c[0], c[1])}" />`;
     }).join('');
 
-    const nodes = STARS.filter((n) => visibleIds.has(n.id)).map((n) => {
+    const nodes = STARS.map((n) => {
+      const [x, y] = TREE_LAYOUT[n.id] || [TREE_CANVAS_W / 2, TREE_CANVAS_H / 2];
       const lv = g.starLevel(n.id);
       const prev = g.starBuyPreview(n.id, mode);
       const isQual = n.kind === 'qual';
-      const isRoot = n.axis === 'core';
+      const isRoot = n.id === 'power';
+      const meta = STAR_UI[n.id] || {};
       if (prev.canBuy) buyable++;
-      const cls = prev.isMax ? 'max' : !prev.unlocked ? 'locked' : prev.canBuy ? 'can-buy' : 'poor';
+      const state = prev.isMax ? 'max' : !prev.unlocked ? 'locked' : prev.canBuy ? 'can-buy' : lv > 0 ? 'bought' : 'poor';
       const sel = this.selectedNodeId === n.id ? 'selected' : '';
-      const showQty = prev.count > 1 ? ` ×${prev.count}` : '';
+      const glyph = prev.unlocked || lv > 0 ? n.icon : 'lock';
+      const lvTxt = prev.isMax ? `Lv.${n.max} MAX` : `Lv.${lv}`;
 
-      return `<button class="tree-node radial ${cls} ${sel} axis-${n.axis || 'core'} ${isQual ? 'qual-node' : ''} ${isRoot ? 'core-root' : ''}" data-id="${n.id}" style="left:${n.x}%;top:${n.y}%" aria-label="${n.kr}">
-        ${prev.canBuy ? '<span class="tn-dot"></span>' : ''}
-        ${isQual ? '<span class="tn-curr">특수</span>' : ''}
-        <span class="tn-glyph">${svgIcon(prev.unlocked ? n.icon : 'lock', 18)}</span>
-        <span class="tn-lv">${lv}/${n.max}</span>
-        <span class="tn-cost">${prev.isMax ? 'MAX' : !prev.unlocked ? '잠김' : `${fmt(prev.cost)}${showQty}`}</span>
+      return `<button class="tree-node ${state} ${sel}${isQual ? ' qual-node' : ''}${isRoot ? ' core-root' : ''}" data-id="${n.id}" style="left:${x}px;top:${y}px" aria-label="${n.kr}">
+        <span class="tn-ring" aria-hidden="true"></span>
+        <span class="tn-glyph">${svgIcon(glyph, 22)}</span>
+        ${prev.canBuy ? '<span class="tn-dot" aria-hidden="true"></span>' : ''}
+        <span class="tn-label"><b>${meta.short || n.kr}</b><em>${lvTxt}</em></span>
       </button>`;
     }).join('');
 
@@ -1191,38 +1293,51 @@ export class UI {
     this.dom.labBody.innerHTML = `
       <div class="circuit-layout">
         <div class="circuit-main">
-          <div class="tree-toolbar">
-            <span class="tt-legend"><b>가공 자금 전용</b> · 드래그 이동 · 휠 확대 · <em class="c-core">특수</em> 모듈</span>
-            <div class="tree-tools-right">
-              <div class="tree-zoom-group">
-                <button class="tree-zoom-btn" data-zoom="out" title="축소">-</button>
-                <button class="tree-zoom-btn tree-zoom-val" data-zoom="reset" title="시점 초기화">${Math.round(this.treeView.scale * 100)}%</button>
-                <button class="tree-zoom-btn" data-zoom="in" title="확대">+</button>
-              </div>
-              <div class="buy-mode-group" role="group" aria-label="다중 구매 수량">
-                <span class="bm-lbl">구매</span>
-                <button class="buy-mode-btn ${mode === 'x1' ? 'on' : ''}" data-mode="x1">x1</button>
-                <button class="buy-mode-btn ${mode === 'x10' ? 'on' : ''}" data-mode="x10">x10</button>
-                <button class="buy-mode-btn ${mode === 'max' ? 'on' : ''}" data-mode="max">MAX</button>
+          <div class="tree-stage radial-stage">
+            <span class="ts-corner tl" aria-hidden="true"></span>
+            <span class="ts-corner tr" aria-hidden="true"></span>
+            <span class="ts-corner bl" aria-hidden="true"></span>
+            <span class="ts-corner br" aria-hidden="true"></span>
+            <div class="ts-micro tl">DIGITAL TELEMETRY</div>
+            <div class="ts-micro tr">SCREEN 04</div>
+            <div class="ts-micro bl">SYS.CORE // 회로 동기화 · 강화 가능 ${buyable}</div>
+            <div class="ts-micro br">TELEMETRY 00.04</div>
+            <div class="tree-toolbar">
+              <span class="tt-legend"><b>가공 자금 전용</b> · 드래그 이동 · 휠 확대 · <em class="c-core">특수</em></span>
+              <div class="tree-tools-right">
+                <div class="tree-zoom-group">
+                  <button class="tree-zoom-btn" data-zoom="out" title="축소">-</button>
+                  <button class="tree-zoom-btn tree-zoom-val" data-zoom="reset" title="시점 초기화">${Math.round(this.treeView.scale * 100)}%</button>
+                  <button class="tree-zoom-btn" data-zoom="in" title="확대">+</button>
+                </div>
+                <div class="buy-mode-group" role="group" aria-label="다중 구매 수량">
+                  <span class="bm-lbl">구매</span>
+                  <button class="buy-mode-btn ${mode === 'x1' ? 'on' : ''}" data-mode="x1">x1</button>
+                  <button class="buy-mode-btn ${mode === 'x10' ? 'on' : ''}" data-mode="x10">x10</button>
+                  <button class="buy-mode-btn ${mode === 'max' ? 'on' : ''}" data-mode="max">MAX</button>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="tree-stage radial-stage">
-            <div class="tree-canvas" style="transform:translate(${this.treeView.x}px, ${this.treeView.y}px) scale(${this.treeView.scale})">
-              <svg class="tree-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-                <circle class="radial-ring" cx="50" cy="50" r="15" />
-                <circle class="radial-ring" cx="50" cy="50" r="29" />
-                <circle class="radial-ring" cx="50" cy="50" r="43" />
-                <line class="radial-axis" x1="50" y1="6" x2="50" y2="94" />
-                <line class="radial-axis" x1="6" y1="50" x2="94" y2="50" />
-                ${lines}
-              </svg>
+            <div class="tree-canvas">
+              <svg class="tree-svg" viewBox="0 0 ${TREE_CANVAS_W} ${TREE_CANVAS_H}" aria-hidden="true">${lines}</svg>
               ${nodes}
             </div>
           </div>
         </div>
         <aside class="circuit-inspector" id="circuitInspector">${this.inspectorHtml(this.selectedNodeId)}</aside>
       </div>`;
+    requestAnimationFrame(() => this.fitTreeCanvas());
+  }
+
+  /** 캔버스(1240×640)를 스테이지에 맞춤 — 비율 유지, 노드/라벨 잘림 없음 */
+  fitTreeCanvas() {
+    const stage = this.dom.labBody.querySelector('.tree-stage');
+    this.treeFit = 1;
+    if (!stage) { this.applyTreeTransform(); return; }
+    const sw = Math.max(320, stage.clientWidth - 26);
+    const sh = Math.max(260, stage.clientHeight - 26);
+    this.treeFit = Math.min(sw / TREE_CANVAS_W, sh / TREE_CANVAS_H, 1.3);
+    this.applyTreeTransform();
   }
 
   // ── 2) 패턴 알고리즘 탭: 좌측 4종 선택 + 우측 실시간 시연/연습 패드(Try It) + 특화 강화 3종 (#7)
@@ -1242,7 +1357,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261206v23" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v1" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
