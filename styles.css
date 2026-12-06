@@ -1581,8 +1581,8 @@ html, body {
 }
 @keyframes tnDotPulse { 0%, 100% { opacity: 0.55; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.12); } }
 #lab .tree-node:hover { transform: translate(-50%, -50%) scale(1.07); z-index: 6; }
-#lab .tree-node.bought, #lab .tree-node.can-buy { border-color: rgba(70, 236, 255, 0.95); color: #b9f8ff; box-shadow: 0 0 26px rgba(34, 210, 240, 0.5), inset 0 0 20px rgba(34, 210, 240, 0.28); }
-#lab .tree-node.bought .tn-aura, #lab .tree-node.can-buy .tn-aura { opacity: 0.4; }
+#lab .tree-node.bought, #lab .tree-node.can-buy { border-color: rgba(86, 240, 255, 1); color: #c8faff; box-shadow: 0 0 30px rgba(34, 210, 240, 0.58), 0 0 8px rgba(120, 245, 255, 0.5), inset 0 0 22px rgba(34, 210, 240, 0.3); }
+#lab .tree-node.bought .tn-aura, #lab .tree-node.can-buy .tn-aura { opacity: 0.46; }
 #lab .tree-node.bought .tn-ring, #lab .tree-node.can-buy .tn-ring { border-color: rgba(34, 230, 255, 0.55); }
 #lab .tree-node.bought .tn-ring2, #lab .tree-node.can-buy .tn-ring2 { border-color: rgba(34, 230, 255, 0.3); }
 #lab .tree-node.can-buy .tn-ring { border-color: rgba(34, 230, 255, 0.5); box-shadow: 0 0 12px rgba(34, 230, 255, 0.28); }
@@ -1667,7 +1667,7 @@ html, body {
 }
 #lab .ci-en { font-family: var(--display); font-size: 10px; letter-spacing: 0.12em; color: rgba(136, 196, 216, 0.72); text-transform: none; }
 #lab .ci-blueprint {
-  position: relative; width: 100%; flex: 1 1 auto; min-height: 170px;
+  position: relative; width: 100%; flex: 0 1 auto; aspect-ratio: 520 / 340; min-height: 168px;
   border: 1px solid rgba(34, 230, 255, 0.26); background: #050f18;
   box-shadow: inset 0 0 30px rgba(0, 140, 175, 0.16);
   overflow: hidden;
