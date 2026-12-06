@@ -9,7 +9,7 @@ import {
   BALANCE, levelCost, bulkCost, maxAffordableCount,
   asymptoticCooldown, effectiveKillTimeBonus, effectiveCritSpec, softCap,
   targetMaxHp, safeNum, fmt,
-} from './balance.js?v=20261207v9';
+} from './balance.js?v=20261207v24';
 
 // ───────────────────────────────────────────────────────────── 1) 마인드맵 방사형 해체 기술 회로 (24노드 · 100% 가공 자금)
 // 중앙 코어(50, 50)에서 4방향으로 뻗어나가는 Nodebuster 스타일 방사형 배치 (스탯:질적 ≈ 3:1)
@@ -422,7 +422,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'obsidian_heart', kr: '흑요석 심장', icon: './assets/icons/relics/relic_03_obsidian_heart.png', glyph: 'star',
+    id: 'obsidian_heart', kr: '흑요석 심장', icon: './assets/icons/relics/relic_obsidian_heart.png', glyph: 'star',
     tag: '패턴 · 스택',
     effect: (lv) => `패턴 피해 +${45 + lv * 28}% · 스택 획득 +${lv * 15}%`,
     demerit: (lv) => lv >= 2 ? `디메리트: 참격 피해 -${(lv - 1) * 5}%` : 'Lv.2부터 참격 피해 소폭 감소',

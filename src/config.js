@@ -15,7 +15,7 @@ export {
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps, scarResonanceMul,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261207v17';
+} from './data/balance.js?v=20261207v24';
 
 export {
   CIRCUIT_AXES, STARS, STAR_BY_ID, LEGACY_STAR_MAP, starUnlocked, starReqText, starCost, starBulkPlan,
@@ -24,14 +24,14 @@ export {
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261207v17';
+} from './data/upgrades.js?v=20261207v24';
 
 import {
   SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
-} from './data/balance.js?v=20261207v17';
+} from './data/balance.js?v=20261207v24';
 import {
   STARS, LEGACY_STAR_MAP, PATTERN_SPECS, PRESTIGE_TRAITS, LEGACY_PRESTIGE_MAP, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261207v17';
+} from './data/upgrades.js?v=20261207v24';
 
 export const rebirthCores = prestigeGain;
 
@@ -261,9 +261,9 @@ export const RUNE_SKILLS = [
   {
     id: 'vcut', key: '1', tierIdx: 0, kr: 'V 꺾기 절단', iconId: 'vcut', shapeKr: 'V자(∨) 한 붓 드래그',
     tierLabel: '1단계 · 최저 난이도',
-    icon: './assets/icons/skills/skill_vcut.png',
+    icon: './assets/icons/skills/skill_v.png',
     cost: 3, cd: 6.5, cdMin: 4.5, dmgMul: 4.2,
-    color: '#ff5500', color2: '#ff8a3d',
+    color: '#ff6a00', color2: '#ff9a3c',
     needTrial: null,
     effectShort: '420% 광역 절단 + 1.5초 격리 시간 동결',
     desc: '좌클릭 한 붓으로 V자(∨)를 그리면 즉시 발동. 420% 위상 절단과 함께 1.5초간 타이머와 모노리스 패턴을 동결한다.',
@@ -271,7 +271,7 @@ export const RUNE_SKILLS = [
   {
     id: 'zslash', key: '2', tierIdx: 1, kr: 'Z 위상 연쇄', iconId: 'zslash', shapeKr: 'Z자(Z) 한 붓 드래그',
     tierLabel: '2단계 · 중하 난이도',
-    icon: './assets/icons/skills/skill_zslash.png',
+    icon: './assets/icons/skills/skill_z.png',
     cost: 4, cd: 8.0, cdMin: 5.5, dmgMul: 2.5, hits: 3,
     color: '#0099b8', color2: '#ff5500',
     needTrial: 'trial10',

@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v17';
-import { buildBoss3D } from './solid.js?v=20261207v17';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v24';
+import { buildBoss3D } from './solid.js?v=20261207v24';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1742,7 +1742,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261207v17`);
+    const t = this.bgTexLoader.load(`${url}?v=20261207v24`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -2622,8 +2622,10 @@ if (uScarCount > 0 && frontMask > 0.01) {
         this._titlePtrX = lerp(this._titlePtrX || 0, tx, Math.min(1, dt * 4.5));
         this._titlePtrY = lerp(this._titlePtrY || 0, ty, Math.min(1, dt * 4.5));
       }
-      // bg_title.png / bg_result_cctv.png 키 아트가 대형 모노리스를 중앙에 담고 있으므로 3D 모노리스 숨김
+      // bg_title.png / bg_result_cctv.png 키 아트가 대형 모노리스를 중앙에 담고 있으므로 3D 모노리스·전투 VFX 숨김
       this.bossContainer.visible = false;
+      if (this.vfxGroup) this.vfxGroup.visible = false;
+      if (this.sealPool) this.sealPool.forEach((s) => { s.grp.visible = false; });
       if (this.bossShadow) this.bossShadow.visible = false;
       if (this.bossHalo) this.bossHalo.visible = false;
       if (this.bossReflectionGroup) this.bossReflectionGroup.visible = false;
@@ -2644,6 +2646,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       return;
     }
 
+    if (this.vfxGroup) this.vfxGroup.visible = true;
     if (!this.splitState) this.bossContainer.visible = true;
     if (this.bossShadow) this.bossShadow.visible = true;
     this.ghostMesh.visible = false;
@@ -3334,7 +3337,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v17`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261207v24`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }
