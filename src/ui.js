@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v16';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v16';
-import { recognizeGesture } from './recognizer.js?v=20261207v16';
+} from './config.js?v=20261207v17';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v17';
+import { recognizeGesture } from './recognizer.js?v=20261207v17';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -59,10 +59,10 @@ const STAR_UI = {
 };
 
 const TREE_CANVAS_W = 1120;
-const TREE_CANVAS_H = 620;
-// 시안의 격자 뼈대: 8열 × 5행 (열 간격 120px · 행 간격 116px) — 캔버스 중앙(560) 기준 대칭
-const TREE_COL = (c) => 560 + 120 * (c - 4);
-const TREE_ROW = (r) => 76 + 116 * r;
+const TREE_CANVAS_H = 640;
+// 시안의 격자 뼈대: 8열 × 5행 (열 간격 138px · 행 간격 118px) — 캔버스 중앙(560) 기준 대칭
+const TREE_COL = (c) => 560 + 138 * (c - 4);
+const TREE_ROW = (r) => 70 + 118 * r;
 const TREE_LAYOUT = {
   // 중심 (4열 · 2행)
   power:            [TREE_COL(4), TREE_ROW(2)],
@@ -845,7 +845,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}?v=20261207v16" alt="${sk.kr}" draggable="false" />
+        <img class="sk-img" src="${sk.icon}?v=20261207v17" alt="${sk.kr}" draggable="false" />
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
@@ -1379,7 +1379,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v16" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v17" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
