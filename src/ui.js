@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v2';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg } from './icons.js?v=20261207v2';
-import { recognizeGesture } from './recognizer.js?v=20261207v2';
+} from './config.js?v=20261207v3';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg } from './icons.js?v=20261207v3';
+import { recognizeGesture } from './recognizer.js?v=20261207v3';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -836,7 +836,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}?v=20261207v2" alt="${sk.kr}" draggable="false" />
+        <img class="sk-img" src="${sk.icon}?v=20261207v3" alt="${sk.kr}" draggable="false" />
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
@@ -1092,6 +1092,7 @@ export class UI {
   openLab(from = 'title') {
     this.labFrom = from;
     this.labOpen = true;
+    this.treeView = { x: 0, y: 0, scale: 1 };
     this._walPrev = { gold: null, cores: null, rp: null };
     if (from === 'run' && (this.game.mode === 'run' || this.game.mode === 'break')) this.game.paused = true;
     this.dom.title.classList.add('hidden');
@@ -1358,7 +1359,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v2" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v3" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>

@@ -1660,7 +1660,8 @@ html, body {
   border: 1px solid rgba(34, 230, 255, 0.2);
   background: linear-gradient(180deg, rgba(10, 30, 42, 0.85), rgba(5, 15, 22, 0.85));
 }
-#lab .cc-head { display: flex; align-items: center; justify-content: space-between; font-size: 9.5px; letter-spacing: 0.14em; color: rgba(140, 195, 215, 0.8); font-weight: 700; }
+#lab .cc-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; font-size: 9.5px; letter-spacing: 0.14em; color: rgba(140, 195, 215, 0.8); font-weight: 700; }
+#lab .cc-head span:last-child { text-align: right; }
 #lab .cc-head i { font-style: normal; color: #ff8a2b; font-size: 12px; }
 #lab .cc-vals { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 #lab .cc-vals b { font-family: var(--display); font-size: clamp(20px, 1.75vw, 27px); font-weight: 700; color: #ffb066; letter-spacing: 0.02em; line-height: 1.05; }
