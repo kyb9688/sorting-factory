@@ -1200,7 +1200,7 @@ export class UI {
 
     const curTxt = n.effect(lv);
     const nextTxt = n.effect(Math.min(n.max, prev.nextLevel || lv + 1));
-    const curVal = locked ? 'LOCK' : lv <= 0 ? 'LV.0' : statToken(curTxt);
+    const curVal = locked ? 'LOCK' : statToken(curTxt);
     const nextVal = isMax ? 'MAX' : locked ? '—' : statToken(nextTxt);
     const deltaNote = locked
       ? reqTxt
@@ -1219,6 +1219,7 @@ export class UI {
         <div class="ci-kicker"><span>${isQual ? 'SPECIAL MODULE' : 'STAT MODULE'}</span><b>${n.max} LV</b></div>
         <h3 class="ci-name">${ui.short || n.kr}</h3>
         <div class="ci-en">(${ui.en || 'Dismantling Tech Module'})</div>
+        <div class="ci-role">${n.role || ''}</div>
         <div class="ci-blueprint">
           ${blueprintSvg(n.icon, tone)}
           <span class="bp-stamp">${isQual ? 'SPEC' : 'MOD'} · ${n.id.toUpperCase()}</span>

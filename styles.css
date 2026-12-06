@@ -1525,7 +1525,7 @@ html, body {
 /* ── 네온 노드 ── */
 #lab .tree-node {
   position: absolute; z-index: 3; transform: translate(-50%, -50%);
-  width: 54px; height: 54px; padding: 0; gap: 0;
+  width: 58px; height: 58px; padding: 0; gap: 0;
   display: grid; place-items: center;
   border-radius: 50%;
   background: radial-gradient(circle at 50% 38%, rgba(14, 48, 64, 0.98), rgba(3, 10, 16, 0.99) 78%);
@@ -1544,8 +1544,8 @@ html, body {
   display: flex; flex-direction: column; align-items: center; gap: 0;
   white-space: nowrap; pointer-events: none; z-index: 3;
 }
-#lab .tree-node .tn-label b { font-size: 11px; font-weight: 700; color: #cfeeff; letter-spacing: 0.01em; text-shadow: 0 1px 3px rgba(2, 8, 12, 0.95); }
-#lab .tree-node .tn-label em { font-style: normal; font-family: var(--display); font-size: 9px; color: rgba(122, 176, 196, 0.85); letter-spacing: 0.08em; }
+#lab .tree-node .tn-label b { font-size: 12px; font-weight: 700; color: #cfeeff; letter-spacing: 0.01em; text-shadow: 0 1px 3px rgba(2, 8, 12, 0.95); }
+#lab .tree-node .tn-label em { font-style: normal; font-family: var(--display); font-size: 9.5px; color: rgba(122, 176, 196, 0.85); letter-spacing: 0.08em; }
 #lab .tree-node .tn-dot {
   position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%;
   background: #35e6ff; border: 1.5px solid #031018;
@@ -1567,7 +1567,7 @@ html, body {
 #lab .tree-node.max { border-color: rgba(46, 226, 255, 0.95); color: #d7fbff; box-shadow: 0 0 24px rgba(34, 230, 255, 0.45), inset 0 0 18px rgba(34, 230, 255, 0.28); }
 #lab .tree-node.max .tn-label em { color: #8ff3ff; }
 #lab .tree-node.core-root {
-  width: 62px; height: 62px; border-radius: 10px;
+  width: 66px; height: 66px; border-radius: 10px;
   border: 1.5px solid rgba(34, 230, 255, 0.9);
   box-shadow: 0 0 26px rgba(34, 230, 255, 0.4), inset 0 0 20px rgba(34, 230, 255, 0.2);
 }
@@ -1627,15 +1627,21 @@ html, body {
   text-shadow: 0 0 18px rgba(34, 230, 255, 0.35);
 }
 #lab .ci-en { margin-top: -5px; font-family: var(--display); font-size: 9.5px; letter-spacing: 0.1em; color: rgba(136, 196, 216, 0.72); }
+#lab .ci-role {
+  font-size: 10.5px; line-height: 1.5; color: rgba(158, 202, 218, 0.86);
+  padding: 6px 9px; border-left: 2px solid rgba(255, 138, 43, 0.7);
+  background: rgba(255, 138, 43, 0.06);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 #lab .ci-blueprint {
-  position: relative; width: 100%; height: clamp(112px, 15.5vh, 176px);
+  position: relative; width: 100%; flex: 1 1 auto; min-height: 122px; max-height: 300px;
   border: 1px solid rgba(34, 230, 255, 0.24); background: #050f18;
   box-shadow: inset 0 0 26px rgba(0, 140, 175, 0.14);
   overflow: hidden;
 }
 #lab .ci-blueprint .bp-svg { width: 100%; height: 100%; display: block; }
 #lab .bp-stamp {
-  position: absolute; right: 6px; bottom: 4px; font-family: var(--display); font-size: 8px;
+  position: absolute; right: 6px; top: 4px; font-family: var(--display); font-size: 8px;
   letter-spacing: 0.14em; color: rgba(34, 230, 255, 0.55);
 }
 #lab .ci-level { display: flex; align-items: center; gap: 10px; }
