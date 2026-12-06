@@ -67,7 +67,7 @@ export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
         <path d="M50 0H0V50" fill="none" stroke="rgba(120,220,255,0.13)" stroke-width="0.7"/>
       </pattern>
       <pattern id="${uid}h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <line x1="0" y1="0" x2="0" y2="6" stroke="${tone}" stroke-opacity="0.2" stroke-width="0.8"/>
+        <line x1="0" y1="0" x2="0" y2="6" stroke="${tone}" stroke-opacity="0.3" stroke-width="0.9"/>
       </pattern>
       <radialGradient id="${uid}r" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stop-color="${tone}" stop-opacity="0.2"/>
@@ -129,9 +129,9 @@ export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
     </g>
 
     <!-- 아이콘 다층 와이어프레임 -->
-    ${glyph(3.4, -7, 6, 0.15, 0.9)}
-    ${glyph(2.5, 8, -6, 0.2, 0.9)}
-    <g filter="url(#${uid}f)">${glyph(3.05, 0, 0, 0.98, 0.95)}</g>
+    ${glyph(3.9, -7, 6, 0.15, 0.9)}
+    ${glyph(2.9, 8, -6, 0.2, 0.9)}
+    <g filter="url(#${uid}f)">${glyph(3.5, 0, 0, 0.98, 0.95)}</g>
     <g fill="none" ${dim('0.12')} stroke-width="0.8" stroke-dasharray="2 6">
       <circle cx="260" cy="172" r="116"/>
       <circle cx="260" cy="172" r="58"/>
@@ -197,7 +197,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v6" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v7" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;
