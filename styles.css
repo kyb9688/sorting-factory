@@ -1596,6 +1596,7 @@ html, body {
 }
 #lab .tree-node.qual-node.selected .tn-ring { border-color: rgba(255, 138, 43, 0.75); box-shadow: 0 0 18px rgba(255, 138, 43, 0.4); }
 #lab .tree-node.qual-node.selected::after { border-color: rgba(255, 138, 43, 0.24); }
+#lab .tree-node.selected .tn-label { top: calc(100% + 12px); }
 #lab .tree-node.selected .tn-label b { color: #f2fdff; }
 #lab .tree-node.selected .tn-label em { color: #8ff3ff; }
 
