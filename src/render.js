@@ -1742,7 +1742,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261206v22`);
+    const t = this.bgTexLoader.load(`${url}?v=20261206v23`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -3334,7 +3334,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261206v22`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261206v23`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }

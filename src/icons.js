@@ -39,6 +39,10 @@ const PATHS = {
   check:     '<path d="M4 12.5l5 5L20 6.5"/>',
   volumeOn:  '<polygon points="4,9 9,9 14,5 14,19 9,15 4,15"/><path d="M17.5 8.5a5 5 0 0 1 0 7M20 6a8.5 8.5 0 0 1 0 12"/>',
   volumeOff: '<polygon points="4,9 9,9 14,5 14,19 9,15 4,15"/><path d="M17 9l5 6M22 9l-5 6"/>',
+  vcut:      '<polyline points="4.5,6 12,19 19.5,6"/>',
+  zslash:    '<polyline points="5,5.5 19,5.5 5,18.5 19,18.5"/>',
+  tristrike: '<polygon points="12,4 20.5,19 3.5,19"/>',
+  timecross: '<polygon points="4.5,5.5 19.5,18.5 19.5,5.5 4.5,18.5"/>',
 };
 
 export function svgIcon(name, size = 16, cls = '') {
@@ -77,10 +81,10 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
   </svg>`;
 }
 
-/** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 11종 + 홀로그램 SF SVG 폴백) */
+/** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261206v22" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261206v23" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

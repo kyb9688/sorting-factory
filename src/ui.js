@@ -735,7 +735,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}?v=20261206v22" alt="${sk.kr}" draggable="false" />
+        <img class="sk-img" src="${sk.icon}?v=20261206v23" alt="${sk.kr}" draggable="false" />
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
@@ -1242,7 +1242,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261206v22" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261206v23" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>

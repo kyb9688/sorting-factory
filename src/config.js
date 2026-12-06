@@ -137,7 +137,7 @@ export function chapterForRound(round) {
   return CHAPTERS[CHAPTERS.length - 1];
 }
 
-// 3D 보스 조형 티어 (assets/boss_concepts 5종 명칭 통일)
+// 3D 보스 조형 티어 (assets/models 5챕터 명칭 통일)
 export const TIERS = [
   { id: 'rubble',   kr: '잔해 덩어리',      from: 1,  to: 10,   shape: 'rock',     body: '#5c7088', shade: '#1e2b3c', hi: '#d6e6f5', accent: '#00e5ff', accent2: '#7ceaff', ember: '#ff6b00', desc: '격리 홀 01 중앙에 봉인된 고밀도 광석 잔해 모노리스.' },
   { id: 'vault',    kr: '빙결 프리즘',      from: 11, to: 20,   shape: 'vault',    body: '#6e88a2', shade: '#243548', hi: '#e2f4ff', accent: '#00e5ff', accent2: '#ff6b00', ember: '#7ceaff', desc: '극저온 격리실의 냉각 장갑과 강철 클램프로 감싼 프리즘.' },
@@ -224,7 +224,6 @@ export const ASSETS = {
     prestige: './assets/icons/currency/icon_prestige.png',
   },
   ui: {
-    bossBar: './assets/ui/hud_boss_bar_frame.png',
     panel: './assets/ui/panel_frame.png',
   },
   vfx: {
@@ -254,7 +253,7 @@ export const RUNE_SKILLS = [
   {
     id: 'vcut', key: '1', tierIdx: 0, kr: 'V 꺾기 절단', iconId: 'vcut', shapeKr: 'V자(∨) 한 붓 드래그',
     tierLabel: '1단계 · 최저 난이도',
-    icon: './assets/skills/skill_circle.png',
+    icon: './assets/icons/skills/skill_vcut.png',
     cost: 3, cd: 6.5, cdMin: 4.5, dmgMul: 4.2,
     color: '#ff5500', color2: '#ff8a3d',
     needTrial: null,
@@ -264,7 +263,7 @@ export const RUNE_SKILLS = [
   {
     id: 'zslash', key: '2', tierIdx: 1, kr: 'Z 위상 연쇄', iconId: 'zslash', shapeKr: 'Z자(Z) 한 붓 드래그',
     tierLabel: '2단계 · 중하 난이도',
-    icon: './assets/skills/skill_triangle.png',
+    icon: './assets/icons/skills/skill_zslash.png',
     cost: 4, cd: 8.0, cdMin: 5.5, dmgMul: 2.5, hits: 3,
     color: '#0099b8', color2: '#ff5500',
     needTrial: 'trial10',
@@ -274,7 +273,7 @@ export const RUNE_SKILLS = [
   {
     id: 'tristrike', key: '3', tierIdx: 2, kr: '삼각 대절단', iconId: 'tristrike', shapeKr: '삼각/마름모(△) 한 붓 드래그',
     tierLabel: '3단계 · 중상 난이도',
-    icon: './assets/skills/skill_hourglass.png',
+    icon: './assets/icons/skills/skill_triangle.png',
     cost: 6, cd: 9.5, cdMin: 7.0, dmgMul: 11.0,
     color: '#4f46e5', color2: '#ff5500',
     needTrial: 'trial20',
@@ -282,14 +281,14 @@ export const RUNE_SKILLS = [
     desc: '좌클릭 한 붓으로 삼각/마름모(△)를 그리면 즉시 발동. 보호막을 즉시 붕괴시키고 약점 2개를 노출한다.',
   },
   {
-    id: 'timecross', key: '4', tierIdx: 3, kr: '크로스 초신성', iconId: 'timecross', shapeKr: '모래시계 교차(⋈) 한 붓 드래그',
+    id: 'timecross', key: '4', tierIdx: 3, kr: '크로스 초신성', iconId: 'timecross', shapeKr: '모래시계 교차(▷◁) 한 붓 드래그',
     tierLabel: '4단계 · 최종 필살기',
-    icon: './assets/skills/skill_star.png',
+    icon: './assets/icons/skills/skill_hourglass.png',
     cost: 8, cd: 12.0, cdMin: 9.0, dmgMul: 16.5, rewardBonus: 0.5,
     color: '#d97706', color2: '#ff5500',
     needTrial: 'trial30',
     effectShort: '1,650% 최종 필살 붕괴 + 2.0초 동결 + 약점 3개 + 처치 보상 +50%',
-    desc: '좌클릭 한 붓으로 모래시계 교차(⋈)를 그리면 최종 필살기 발동. 압도적 1,650% 확정 치명 피해와 2.0초 동결, 약점 3개 탐지 및 처치 시 보상 +50%를 부여한다.',
+    desc: '좌클릭 한 붓으로 모래시계 교차(▷◁)를 그리면 최종 필살기 발동. 압도적 1,650% 확정 치명 피해와 2.0초 동결, 약점 3개 탐지 및 처치 시 보상 +50%를 부여한다.',
   },
 ];
 export const RUNE_SKILL_BY_ID = Object.fromEntries([

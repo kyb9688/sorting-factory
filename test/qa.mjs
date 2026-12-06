@@ -48,8 +48,8 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261206v22', 'version: 캐시버스터 20261206v22');
-  eq(VERSION, '9.0.1', 'version: 버전 9.0.1');
+  eq(CACHE, '20261206v23', 'version: 캐시버스터 20261206v23');
+  eq(VERSION, '9.0.2', 'version: 버전 9.0.2');
   const vfxKeys = Object.keys(ASSETS.vfx || {});
   const vfxAlphaKeys = Object.keys(ASSETS.vfxAlpha || {});
   eq(vfxKeys.length, 6, 'assets: 2D VFX Additive 텍스처 6종 등록');
@@ -57,12 +57,38 @@ function centerSlash(g) {
   ok(vfxKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfx[k]))), 'assets: VFX 6종 파일 존재 확인');
   ok(vfxAlphaKeys.every((k) => fs.existsSync(path.resolve(ASSETS.vfxAlpha[k]))), 'assets: VFX alpha 3종 파일 존재 확인');
   ok(fs.existsSync(path.resolve(ASSETS.bg.title)) && fs.existsSync(path.resolve(ASSETS.bg.resultCctv)), 'assets: 타이틀·결산 CCTV 배경 존재 확인');
-  ok(RUNE_SKILLS.every((sk) => fs.existsSync(path.resolve(sk.icon))), 'assets: 패턴 스킬 아이콘 4종 파일 존재 확인');
-  ok(RELICS.filter((r) => r.icon).every((r) => fs.existsSync(path.resolve(r.icon))), 'assets: 오파츠 장비 PNG 파일 존재 확인');
+  ok(RUNE_SKILLS.every((sk) => sk.icon.startsWith('./assets/icons/skills/') && fs.existsSync(path.resolve(sk.icon))), 'assets: 패턴 스킬 아이콘 4종(V/Z/△/▷◁) 정식 경로 존재 확인');
+  ok(RELICS.every((r) => !!r.icon && fs.existsSync(path.resolve(r.icon))), 'assets: 오파츠 장비 12종 전체 PNG 파일 존재 확인');
+
+  // 미사용/고아 PNG 0개 무결성 검증
+  const usedPngs = new Set([
+    ...CHAPTERS.map((c) => path.resolve(c.bg)),
+    ...Object.values(ASSETS.bg || {}).map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.currency || {}).map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.ui || {}).map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.vfx || {}).map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.vfxAlpha || {}).map((p) => path.resolve(p)),
+    ...RUNE_SKILLS.map((sk) => path.resolve(sk.icon)),
+    ...RELICS.map((r) => path.resolve(r.icon)),
+  ]);
+  const walkPngs = (dir) => {
+    const out = [];
+    if (!fs.existsSync(dir)) return out;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) out.push(...walkPngs(full));
+      else if (ent.name.endsWith('.png')) out.push(path.resolve(full));
+    }
+    return out;
+  };
+  const orphans = walkPngs(path.resolve('./assets')).filter((p) => !usedPngs.has(p));
+  eq(orphans.length, 0, 'assets: 미참조/중복 고아 PNG 0개');
+
   eq(SAVE_KEY, 'ssmonolith.steam.v2', 'save: 저장 키 호환');
   ok(svgIcon('blade', 16).includes('<svg') && patternEmblemSvg('tristrike').includes('<svg'), 'icons: SVG 아이콘 & 패턴 엠블럼');
-  ok(relicArtHtml(RELIC_BY_ID.zero_point_lens).includes('<img'), 'icons: 신규 유물 PNG 아트워크 렌더');
-  ok(relicArtHtml(RELIC_BY_ID.prism_capacitor).includes('<svg'), 'icons: SVG 폴백 유물 아트워크 렌더');
+  ok(svgIcon('vcut', 14).includes('polyline') && svgIcon('timecross', 14).includes('polygon'), 'icons: 4종 스킬 SVG 배지(V/Z/△/▷◁)');
+  ok(relicArtHtml(RELIC_BY_ID.zero_point_lens).includes('<img') && relicArtHtml(RELIC_BY_ID.prism_capacitor).includes('<img'), 'icons: 유물 12종 PNG 아트워크 렌더');
+  ok(relicArtHtml({ id: 'fallback', kr: '폴백', icon: null, glyph: 'crit' }).includes('<svg'), 'icons: SVG 폴백 유물 아트워크 렌더');
 
   // 3중 재화 1:1 완전 분리 (#4)
   eq(STARS.length, 24, '#3/#5: 마인드맵 방사형 회로 24개 노드 확장');

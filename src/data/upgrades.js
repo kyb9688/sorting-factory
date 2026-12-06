@@ -520,7 +520,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'prism_capacitor', kr: '프리즘 축전기', icon: null, glyph: 'crit',
+    id: 'prism_capacitor', kr: '프리즘 축전기', icon: './assets/icons/relics/relic_prism_capacitor.png', glyph: 'crit',
     tag: '패턴 · 확정치명',
     effect: (lv) => `패턴 발동 후 ${(2.0 + lv * 0.5).toFixed(1)}초간 모든 참격 확정 치명타`,
     demerit: (lv) => lv >= 2 ? `디메리트: 패턴 쿨타임 +${(lv - 1) * 7}%` : 'Lv.2부터 패턴 쿨 소폭 증가',
