@@ -18,10 +18,10 @@ import {
   softCap, bulkCost, maxAffordableCount,
   effectiveCritSpec, overkillCarryDamage, safeNum,
   createSave, normalizeSave, loadSaveFrom, fmt, mulberry32,
-} from '../src/config.js?v=20261207v7';
-import { buildMesh } from '../src/solid.js?v=20261207v7';
-import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261207v7';
-import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261207v7';
+} from '../src/config.js?v=20261207v8';
+import { buildMesh } from '../src/solid.js?v=20261207v8';
+import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261207v8';
+import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261207v8';
 
 let pass = 0;
 const fails = [];
@@ -48,7 +48,7 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261207v7', 'version: 캐시버스터 20261207v7');
+  eq(CACHE, '20261207v8', 'version: 캐시버스터 20261207v8');
   eq(VERSION, '9.1.0', 'version: 버전 9.1.0');
   const vfxKeys = Object.keys(ASSETS.vfx || {});
   const vfxAlphaKeys = Object.keys(ASSETS.vfxAlpha || {});
@@ -63,11 +63,11 @@ function centerSlash(g) {
   // 미사용/고아 PNG 0개 무결성 검증
   const usedPngs = new Set([
     ...CHAPTERS.map((c) => path.resolve(c.bg)),
-    ...Object.values(ASSETS.bg || {}).map((p) => path.resolve(p)),
-    ...Object.values(ASSETS.currency || {}).map((p) => path.resolve(p)),
-    ...Object.values(ASSETS.ui || {}).map((p) => path.resolve(p)),
-    ...Object.values(ASSETS.vfx || {}).map((p) => path.resolve(p)),
-    ...Object.values(ASSETS.vfxAlpha || {}).map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.bg || {}).flat().map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.currency || {}).flat().map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.ui || {}).flat().map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.vfx || {}).flat().map((p) => path.resolve(p)),
+    ...Object.values(ASSETS.vfxAlpha || {}).flat().map((p) => path.resolve(p)),
     ...RUNE_SKILLS.map((sk) => path.resolve(sk.icon)),
     ...RELICS.map((r) => path.resolve(r.icon)),
   ]);

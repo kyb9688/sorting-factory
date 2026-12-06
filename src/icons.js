@@ -163,6 +163,56 @@ export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
   </svg>`;
 }
 
+/* ── 해체 기술 연구 개방: 실제 PNG 아트 에셋 매핑 (시트 → PIL 분할) ─────────────────
+   노드 24종 → 아이콘 16종 중 의미가 맞는 것. qual(특성) 노드는 오렌지 글로우 아이콘,
+   stat(수치) 노드는 시안 글로우 아이콘을 쓴다. */
+const NODE_ART = {
+  power: 3,             // 육각 코어
+  n_power1: 1,          // 전술 단검
+  n_power2: 6,          // 초월 번개 코어
+  n_haste: 8,           // 시계/가속 기어
+  n_iai: 4,             // 정밀 조준경
+  n_iai_width: 13,      // 에너지 파형 (오렌지)
+  n_multicut: 16,       // 폭발 탄두 (오렌지)
+  e_weak_unlock: 15,    // 표적 크리티컬 (오렌지)
+  e_crit_chance: 12,    // 정밀 그리드
+  e_weak_mult: 9,       // 방패
+  e_crit_mult: 10,      // 회로 칩
+  e_crit_burst: 16,     // 폭발 탄두 (오렌지)
+  e_weak_chain: 13,     // 에너지 파형 (오렌지)
+  w_overkill_ratio: 2,  // 쌍검
+  w_synergy: 13,        // 에너지 파형 (오렌지)
+  w_overkill_decay: 11, // 자물쇠 문서
+  w_rune_amp: 5,        // 충격파 파동
+  w_stack_amp: 8,       // 시계/가속 기어
+  w_auto_cutter: 14,    // 궤도 드론 (오렌지)
+  s_greed: 7,           // 자금 코인/금고
+  s_time: 8,            // 시계/가속 기어
+  s_first_strike: 15,   // 표적 크리티컬 (오렌지)
+  s_kill_time: 14,      // 궤도 드론 (오렌지)
+  s_boss_bounty: 7,     // 자금 코인/금고
+};
+
+/** 아이콘 인덱스 → 청사진 인덱스 (칼날/코어/광학/코일/드론/기구) */
+const BP_FOR_ART = { 1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 6: 1, 7: 6, 8: 6, 9: 2, 10: 2, 11: 6, 12: 3, 13: 4, 14: 5, 15: 3, 16: 1 };
+
+const ART_V = '20261207v8';
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** 노드 내부 네온 아이콘 이미지 (순수 검은 배경은 CSS screen 블렌드로 소거) */
+export function nodeArtHtml(nodeId) {
+  const art = NODE_ART[nodeId];
+  if (!art) return '';
+  return `<img class="tg-img" src="./assets/ui/nodes/icon_${pad2(art)}.png?v=${ART_V}" alt="" draggable="false" aria-hidden="true" />`;
+}
+
+/** 인스펙터 청사진 이미지 */
+export function blueprintArtHtml(nodeId) {
+  const art = NODE_ART[nodeId];
+  const bp = BP_FOR_ART[art] || 2;
+  return `<img class="bp-img" src="./assets/ui/blueprints/bp_${pad2(bp)}.png?v=${ART_V}" alt="" draggable="false" aria-hidden="true" />`;
+}
+
 /** 1획 직선 각진 검기 4종 전용 클린룸 엠블럼 */
 export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
   let shape = '';
@@ -197,7 +247,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v7" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v8" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

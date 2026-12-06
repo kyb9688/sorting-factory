@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v7';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg } from './icons.js?v=20261207v7';
-import { recognizeGesture } from './recognizer.js?v=20261207v7';
+} from './config.js?v=20261207v8';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v8';
+import { recognizeGesture } from './recognizer.js?v=20261207v8';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -836,7 +836,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}?v=20261207v7" alt="${sk.kr}" draggable="false" />
+        <img class="sk-img" src="${sk.icon}?v=20261207v8" alt="${sk.kr}" draggable="false" />
         <div class="sk-cd-mask"></div>
         <div class="sk-meta">
           <b>${sk.kr}</b>
@@ -1220,7 +1220,7 @@ export class UI {
           <div class="ci-en">${ui.en || 'Dismantling Tech Module'}</div>
         </div>
         <div class="ci-blueprint">
-          ${blueprintSvg(n.icon, tone)}
+          ${blueprintArtHtml(n.id) || blueprintSvg(n.icon, tone)}
           <span class="bp-frame tl" aria-hidden="true"></span>
           <span class="bp-frame tr" aria-hidden="true"></span>
           <span class="bp-frame bl" aria-hidden="true"></span>
@@ -1278,14 +1278,16 @@ export class UI {
       if (prev.canBuy) buyable++;
       const state = prev.isMax ? 'max' : !prev.unlocked ? 'locked' : prev.canBuy ? 'can-buy' : lv > 0 ? 'bought' : 'poor';
       const sel = this.selectedNodeId === n.id ? 'selected' : '';
-      const glyph = prev.unlocked || lv > 0 ? n.icon : 'lock';
+      const lit = prev.unlocked || lv > 0;
+      const glyph = lit ? n.icon : 'lock';
+      const art = lit ? nodeArtHtml(n.id) : '';
       const lvTxt = prev.isMax ? `Lv.${n.max} MAX` : `Lv.${lv}`;
 
       return `<button class="tree-node ${state} ${sel}${isQual ? ' qual-node' : ''}${isRoot ? ' core-root' : ''}" data-id="${n.id}" style="left:${x}px;top:${y}px" aria-label="${n.kr}">
         <span class="tn-aura" aria-hidden="true"></span>
         <span class="tn-ring" aria-hidden="true"></span>
         <span class="tn-ring2" aria-hidden="true"></span>
-        <span class="tn-glyph"><i class="tg-halo">${svgIcon(glyph, 26)}</i>${svgIcon(glyph, 26)}</span>
+        <span class="tn-glyph${art ? ' has-art' : ''}">${art ? `<i class="tg-halo">${art}</i>${art}` : `<i class="tg-halo">${svgIcon(glyph, 26)}</i>${svgIcon(glyph, 26)}`}</span>
         ${prev.canBuy ? '<span class="tn-dot" aria-hidden="true"></span>' : ''}
         <span class="tn-label"><b>${meta.short || n.kr}</b><em>${lvTxt}</em></span>
       </button>`;
@@ -1358,7 +1360,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v7" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v8" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
