@@ -1,6 +1,6 @@
 /* MONOLITH BREAKER — v9.3 택티컬 다크 개편 (Part 1/3)
    · 팔레트: 딥 틸-차콜 #05080E / #0B121C / #101D29 · 계측 시안 #00E5FF · 용광로/해저드 오렌지 #FF6A00 · 경고 레드 #FF3B4B
-   · 타이포: 숫자·영문·HUD = Oxanium(+Chakra Petch) / 한글 제목·버튼·라벨 = Paperlogy / 본문 = Pretendard
+   · 타이포: 숫자·영문·HUD = Oxanium(한글은 Paperlogy) / 한글 제목·버튼·라벨 = Paperlogy / 본문 = Pretendard
    · 전 화면 포스트FX(#screen-postfx): 필름 그레인 + 비네팅 + 스캔라인 + 코너 텔레메트리 (pointer-events: none)
    · 재료 토큰: .panel-tactical(반투명 차콜 글래스 + 택티컬 그리드 + 이중 베벨) / .btn-cyan · .btn-molten · .btn-danger
    · 전 숫자 UI tabular-nums 강제 · 플랫 솔리드 박스·기본 하늘색 버튼 전면 금지 */
@@ -48,7 +48,7 @@
   --fs-body: 13px;
   --fs-meta: 11px;
   /* 타이포 토큰 — 숫자/영문 계기는 Oxanium, 한글 제목·버튼은 Paperlogy, 본문은 Pretendard */
-  --font-num: "Oxanium", "Chakra Petch", ui-monospace, monospace;
+  --font-num: "Oxanium", "Paperlogy", "Pretendard", sans-serif;
   --font-kr: "Paperlogy", "Pretendard", "Noto Sans KR", sans-serif;
   --font-body: "Pretendard", "Paperlogy", "Noto Sans KR", sans-serif;
   --display: var(--font-num);
@@ -404,6 +404,20 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .curr-pill.core b { color: var(--cyan); }
 .curr-pill.prestige b { color: #d9cdff; text-shadow: 0 0 12px rgba(183, 156, 255, 0.55); }
 
+.hud-right { position: absolute; right: 24px; top: 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.hud-mini-btn {
+  pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 10px;
+  background: rgba(8, 13, 21, 0.78); border: 1px solid var(--line);
+  color: var(--ink); font-family: var(--sans); font-size: var(--fs-body); font-weight: 700;
+  transition: border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.hud-mini-btn:hover { border-color: var(--cyan); color: var(--cyan-soft); box-shadow: 0 0 12px rgba(0, 229, 255, 0.28); }
+.hud-mini-btn b {
+  font-family: var(--display); font-size: var(--fs-meta); padding: 2px 6px;
+  border: 1px solid rgba(255, 138, 61, 0.55); color: #ff9a3c; background: rgba(11, 16, 24, 0.90);
+}
+
 /* ══════════ 하단 중앙: 4스킬 2+2 슬롯 + 100px 참격 스택 다이얼 + 데이제틱 4분할 쿨타임 호 ══════════ */
 .hud-bottom-center {
   position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
@@ -637,7 +651,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .overlay.results {
   background:
     radial-gradient(ellipse at 50% 48%, rgba(7, 11, 16, 0.10) 20%, rgba(7, 11, 16, 0.72) 88%),
-    url('./assets/bg/bg_result_cctv.png?v=20261207v41') center center / cover no-repeat;
+    url('./assets/bg/bg_result_cctv.png?v=20261207v42') center center / cover no-repeat;
   backdrop-filter: none;
   padding: 24px 32px;
 }
@@ -1595,7 +1609,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
   --panel-solid: rgba(6, 15, 22, 0.98);
   /* 타이포: Paperlogy(한글 제목·버튼) + Pretendard(본문) + Oxanium(계기 숫자·영문) */
   --sans: "Paperlogy", "Pretendard", "Noto Sans KR", sans-serif;
-  --display: "Oxanium", "Chakra Petch", "Noto Sans KR", ui-monospace, monospace;
+  --display: "Oxanium", "Paperlogy", "Pretendard", sans-serif;
   --font-kr: "Paperlogy", "Pretendard", "Noto Sans KR", sans-serif;
   --font-body: "Pretendard", "Paperlogy", "Noto Sans KR", sans-serif;
   --slate: #0b1a26;
@@ -2113,7 +2127,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 #lab .cc-cost { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; padding-top: 6px; border-top: 1px dashed rgba(34, 230, 255, 0.18); font-size: 10px; color: rgba(140, 185, 205, 0.8); letter-spacing: 0.04em; }
 #lab .cc-cost b { font-family: var(--display); font-size: 12.5px; color: #ffd28a; }
 #lab .ci-buy-btn {
-  flex: 0 0 auto; margin: 9px 14px 10px; padding: 10px 10px;
+  flex: 0 0 auto; width: auto; margin: 9px 14px 10px; padding: 10px 10px;
   display: flex; flex-direction: column; align-items: center; gap: 1px;
   background: linear-gradient(180deg, rgba(14, 60, 78, 0.95), rgba(5, 24, 33, 0.98));
   border: 2px solid rgba(110, 240, 255, 0.95); color: #f2feff;

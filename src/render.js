@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v41';
-import { buildBoss3D } from './solid.js?v=20261207v41';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v42';
+import { buildBoss3D } from './solid.js?v=20261207v42';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -634,6 +634,7 @@ export class Renderer {
     // 2D 5챕터 배경 크로스페이드 상태 (assets/bg/bg_01~05) + 2D VFX 텍스처 캐시 (assets/vfx/)
     this.bgTexLoader = new THREE.TextureLoader();
     this.bgTextures = {};
+    this.chapterEnv = {};
     this.bgCurUrl = '';
     this.bgPrevUrl = '';
     this.bgFade = 1;
@@ -686,15 +687,29 @@ export class Renderer {
     this.scene.add(this.bgPlaneA, this.bgPlaneB, this.bgDimPlane);
 
     // 6) 3D 보스 보호막 오라 (10R 특수 보스)
-    this.shieldMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#ff5500'),
-      wireframe: true,
+    // 가장자리만 빛나는 에너지 막 (정면은 투명해 보스가 가려지지 않음)
+    this.shieldMat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color('#7fd0e6') }, uOpacity: { value: 0.35 }, uTime: { value: 0 } },
+      vertexShader: `
+        varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor; uniform float uOpacity; uniform float uTime;
+        varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() {
+          float rim = pow(1.0 - clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0), 4.5);
+          float band = 0.5 + 0.5 * sin(vP.y * 16.0 - uTime * 2.2);
+          gl_FragColor = vec4(uColor, (rim * (0.8 + 0.4 * band) + 0.05 * band) * uOpacity);
+        }`,
       transparent: true,
-      opacity: 0.35,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.shieldMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1.24, 1), this.shieldMat);
+    this.shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1.24, 48, 32), this.shieldMat);
     this.shieldMesh.visible = false;
     this.scene.add(this.shieldMesh);
 
@@ -1442,12 +1457,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
     for (const [k, grp] of Object.entries(this.envGroups)) {
       grp.visible = k === kind;
     }
-    const accent = new THREE.Color('#ff5500');
-    const accent2 = new THREE.Color('#ff7a00');
-    this.rimLight.color.copy(accent);
-    this.underLight.color.copy(accent2);
-    this.floorGlowMat.color.copy(accent);
-    this.dustMat.uniforms.uColor.value.copy(accent);
     this.starsMat.uniforms.uColor.value.copy(new THREE.Color('#b8c3d4'));
     this.starsMat.uniforms.uOpacity.value = 0.14;
     if (this.gridMat) {
@@ -1464,7 +1473,39 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }[kind] || '#070c16';
     this.scene.background.set(bgHex);
     this.scene.fog.color.set(bgHex);
-    this.coneMat.uniforms.uColor.value.copy(accent);
+  }
+
+  // 챕터 배경의 광원색·반사를 보스에 입힌다 (균열·참격 자국의 주황은 파괴 표시라 그대로 둔다)
+  applyChapterLight(ch) {
+    const l = ch.light;
+    if (this.lightChapterId !== ch.id) {
+      this.lightChapterId = ch.id;
+      for (const c of [
+        this.rimLight.color, this.underLight.color, this.floorGlowMat.color,
+        this.dustMat.uniforms.uColor.value, this.coneMat.uniforms.uColor.value,
+      ]) c.set(l.accent);
+      for (const c of [this.rimWarm.color, this.spotLight.color, this.hemiLight.color]) c.set(l.soft);
+      this.shieldMat.uniforms.uColor.value.set(l.shield);
+    }
+    if (!this.chapterEnv[ch.id]) this.chapterEnv[ch.id] = this.bakeChapterEnv(l);
+    this.scene.environment = this.chapterEnv[ch.id];
+  }
+
+  // 반사용 방의 조명만 챕터 색으로 물들여 환경맵으로 굽는다 (배경 그림은 너무 어두워 반사 광원으로 못 씀)
+  bakeChapterEnv(l) {
+    const tint = new THREE.Color(l.soft).lerp(new THREE.Color(l.accent), 0.4);
+    const room = new RoomEnvironment();
+    const seen = new Set();
+    room.traverse((o) => {
+      if (o.isLight) o.color.multiply(tint);
+      const m = o.material;
+      if (m && m.emissive && !seen.has(m)) { seen.add(m); m.emissive.multiply(tint); }
+    });
+    const pmrem = new THREE.PMREMGenerator(this.gl);
+    const tex = pmrem.fromScene(room, 0.04).texture;
+    room.dispose();
+    pmrem.dispose();
+    return tex;
   }
 
   // 체력 단계에 따른 3D 깊이감 분화구 생성 + 2티어 증기 금고 장갑판 물리 탈락
@@ -1782,7 +1823,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261207v41`);
+    const t = this.bgTexLoader.load(`${url}?v=20261207v42`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -3528,6 +3569,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
         : ch;
     this.syncChapterBg(bgSpec, dt, title);
 
+    this.applyChapterLight(ch);
+
     // 3D 보스 보호막 오라 갱신
     if (this.shieldMesh) {
       const hasShield = !!(game.target && !game.target.broken && game.target.shield > 0 && !title);
@@ -3538,8 +3581,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
         this.shieldMesh.scale.setScalar(s);
         this.shieldMesh.rotation.y = this.t * 0.55;
         this.shieldMesh.rotation.x = this.t * 0.3;
-        this.shieldMat.color.set(ch.tone === 'forge' ? '#ff7c3a' : '#4fd8ff');
-        this.shieldMat.opacity = 0.24 + 0.14 * Math.sin(this.t * 5);
+        this.shieldMat.uniforms.uTime.value = this.t;
+        this.shieldMat.uniforms.uOpacity.value = 0.36 + 0.08 * Math.sin(this.t * 5);
       }
     }
 
@@ -3572,7 +3615,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v41`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261207v42`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }

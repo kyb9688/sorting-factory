@@ -15,7 +15,7 @@ export {
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps, scarResonanceMul,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261207v41';
+} from './data/balance.js?v=20261207v42';
 
 export {
   CIRCUIT_AXES, STARS, STAR_BY_ID, LEGACY_STAR_MAP, starUnlocked, starReqText, starCost, starBulkPlan,
@@ -24,14 +24,14 @@ export {
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261207v41';
+} from './data/upgrades.js?v=20261207v42';
 
 import {
   SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
-} from './data/balance.js?v=20261207v41';
+} from './data/balance.js?v=20261207v42';
 import {
   STARS, LEGACY_STAR_MAP, PATTERN_SPECS, PRESTIGE_TRAITS, LEGACY_PRESTIGE_MAP, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261207v41';
+} from './data/upgrades.js?v=20261207v42';
 
 export const rebirthCores = prestigeGain;
 
@@ -78,11 +78,13 @@ export const HP = {
 };
 
 // ───────────────────────────────────────────────────────────── 5개 격리실(챕터) · 산업용 오파츠 연구소 에셋 v3 매칭
+// light: 보스 조명·바닥빛·먼지(accent), 상부·반대편 림(soft), 보호막(shield) — 배경 그림의 광원색에 맞춘다
 export const CHAPTERS = [
   {
     id: 'ch1', index: 0, from: 1, to: 10, icon: 'lab',
     kr: '격리 홀 01', bg: './assets/bg/bg_01_bright_lab.png',
     tone: 'lab',
+    light: { accent: '#9cc4d6', soft: '#c8dde6', shield: '#7fd0e6' },
     fxTitle: '표준 격리 환경',
     fxDesc: '특수 페널티 없음 · 기본 참격·패턴 해체 훈련 구역',
     fxBadge: '격리 홀 01 · 표준 환경',
@@ -93,6 +95,7 @@ export const CHAPTERS = [
     id: 'ch2', index: 1, from: 11, to: 20, icon: 'frost',
     kr: '극저온 격리실', bg: './assets/bg/bg_02_frost_peak.png',
     tone: 'cryo',
+    light: { accent: '#58bccb', soft: '#a9dde4', shield: '#6fe6f2' },
     fxTitle: '극저온 냉각 간섭',
     fxDesc: '극저온 냉각으로 참격 피해 -12% 감소',
     fxBadge: '극저온 간섭 · 참격 -12%',
@@ -103,6 +106,7 @@ export const CHAPTERS = [
     id: 'ch3', index: 2, from: 21, to: 30, icon: 'flame',
     kr: '고열 레이저 해체실', bg: './assets/bg/bg_03_twilight_ruins.png',
     tone: 'twilight',
+    light: { accent: '#ff6a1a', soft: '#d6c2b4', shield: '#ff8a3c' },
     fxTitle: '고열 복사 장막',
     fxDesc: '외곽 스침 -35% · 동시 약점 최대 2개 제한 · 보호막 8%',
     fxBadge: '고열 장막 · 외곽 -35% · 약점 2제한',
@@ -113,6 +117,7 @@ export const CHAPTERS = [
     id: 'ch4', index: 3, from: 31, to: 40, icon: 'magnet',
     kr: '심층 자기장 격납고', bg: './assets/bg/bg_04_abyss_forge.png',
     tone: 'forge',
+    light: { accent: '#5f97d8', soft: '#b0c6e0', shield: '#58a6ff' },
     fxTitle: '전자기 방어막',
     fxDesc: '모든 모노리스 18% 자기장 보호막 전개 · 5초마다 보호막 재생',
     fxBadge: '전자기 방어막 · 보호막 18%·재생',
@@ -123,6 +128,7 @@ export const CHAPTERS = [
     id: 'ch5', index: 4, from: 41, to: 9999, icon: 'void',
     kr: '최심부 공허 격리구', bg: './assets/bg/bg_05_void_sanctum.png',
     tone: 'void',
+    light: { accent: '#9488cc', soft: '#c3bbe6', shield: '#a996f5' },
     fxTitle: '공허 시공간 왜곡',
     fxDesc: '타이머 소모 +15% · 약점 이동 · 패턴 알고리즘 스택 소모 +1',
     fxBadge: '공허 왜곡 · 시간 +15% · 약점이동 · 스택+1',
