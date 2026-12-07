@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v34';
-import { buildBoss3D } from './solid.js?v=20261207v34';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v35';
+import { buildBoss3D } from './solid.js?v=20261207v35';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1782,7 +1782,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261207v34`);
+    const t = this.bgTexLoader.load(`${url}?v=20261207v35`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -3572,7 +3572,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v34`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261207v35`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }
@@ -3803,22 +3803,22 @@ if (uScarCount > 0 && frontMask > 0.01) {
         c.setLineDash([Math.max(1, len * grow), 1e5]);
         c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(s[2], s[3]);
         c.strokeStyle = fx.color2;
-        c.globalAlpha = 0.30 * fade;
-        c.lineWidth = 8 + g * 6.5;
+        c.globalAlpha = 0.34 * fade;
+        c.lineWidth = 9 + g * 7;
         c.shadowColor = fx.color2;
-        c.shadowBlur = 26 + g * 7;
+        c.shadowBlur = 28 + g * 7;
         c.stroke();
         c.strokeStyle = '#22f3ff';
-        c.globalAlpha = 0.55 * fade;
-        c.lineWidth = 4.5 + g * 4;
-        c.shadowColor = '#22f3ff';
-        c.shadowBlur = 18 + g * 4;
+        c.globalAlpha = 0.82 * fade;
+        c.lineWidth = 2.8 + g * 3.4;
+        c.shadowColor = '#00e5ff';
+        c.shadowBlur = 20 + g * 4;
         c.stroke();
         c.strokeStyle = '#ffffff';
-        c.globalAlpha = 0.96 * fade;
-        c.lineWidth = Math.max(1.6, 1.6 + g * 1.15);
+        c.globalAlpha = 0.97 * fade;
+        c.lineWidth = Math.max(1.2, 1.2 + g * 0.7);
         c.shadowColor = '#ffffff';
-        c.shadowBlur = 12;
+        c.shadowBlur = 10;
         c.stroke();
       }
       c.restore();
