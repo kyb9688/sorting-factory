@@ -637,7 +637,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .overlay.results {
   background:
     radial-gradient(ellipse at 50% 48%, rgba(7, 11, 16, 0.10) 20%, rgba(7, 11, 16, 0.72) 88%),
-    url('./assets/bg/bg_result_cctv.png?v=20261207v37') center center / cover no-repeat;
+    url('./assets/bg/bg_result_cctv.png?v=20261207v38') center center / cover no-repeat;
   backdrop-filter: none;
   padding: 24px 32px;
 }
@@ -3180,4 +3180,15 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 #lab .pt-guide i { font-style: normal; font-family: var(--display); font-size: 8.5px; color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.3); padding: 0 3px; }
 @media (min-width: 1500px) and (min-height: 820px) {
   #lab .pt-guide { display: flex; }
+}
+/* 대형 화면 격납 랙: 카드가 커진 만큼 와이어프레임·텍스트도 함께 확대 */
+@media (min-width: 1500px) {
+  #lab .rv-card { gap: 4px; padding: 12px 10px 10px; }
+  #lab .rv-card .rc-wire svg { width: clamp(48px, 4vw, 82px); height: clamp(48px, 4vw, 82px); }
+  #lab .rv-card .rc-name { font-size: clamp(11.5px, 0.85vw, 14px); }
+  #lab .rv-card .rc-lv { font-size: 11px; left: 8px; top: 6px; }
+  #lab .rv-card .rc-on { font-size: 9.5px; right: 7px; top: 6px; padding: 1px 6px; }
+  #lab .rv-card .rc-stars { gap: 3px; }
+  #lab .rv-card .rc-stars i { width: 5px; height: 5px; }
+  #lab .rv-card .rc-prog { height: 4px; }
 }
