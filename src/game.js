@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
-} from './config.js?v=20261207v25';
-import { recognizeGesture } from './recognizer.js?v=20261207v25';
+} from './config.js?v=20261207v26';
+import { recognizeGesture } from './recognizer.js?v=20261207v26';
 
 export { recognizeGesture };
 
@@ -447,8 +447,9 @@ export class MonolithBreaker {
     this.w = Math.max(320, w);
     this.h = Math.max(260, h);
     this.cx = this.w * 0.5;
-    this.cy = this.h * 0.51;
-    this.baseR = clamp(Math.min(this.w * 0.165, this.h * 0.235), 115, 220);
+    // v9.2.0: 보스가 화면을 꽉 채우도록 전투 프레임 기준(세로 33% · 가로 42%)으로 반경 산정
+    this.cy = this.h * 0.525;
+    this.baseR = clamp(Math.min(this.h * 0.318, this.w * 0.50), 150, 340);
     this.shape = this.shapeFor(this.target ? this.target.tier : tierForRound(this.round));
   }
 
@@ -935,8 +936,8 @@ export class MonolithBreaker {
 
     // 히트스톱 (중첩 금지, 최소 0.16초 간격)
     if (this.hitstopCooldown <= 0 && this.hitstop <= 0 && this.target && !this.target.broken) {
-      this.hitstop = kind === 'iai' ? HITSTOP : 0.03;
-      this.hitstopCooldown = 0.16;
+      this.hitstop = kind === 'iai' ? HITSTOP : 0.036;
+      this.hitstopCooldown = 0.14;
     }
 
     if (allowRateProc && this.stats.relicFlags.burst4Mul && this.target && !this.target.broken) {
@@ -1333,7 +1334,7 @@ export class MonolithBreaker {
     this.goldBank = safeNum(this.goldBank + gold, this.goldBank);
 
     t.flash = Math.min(1, t.flash + (opts.heavy ? 1 : 0.55));
-    t.recoil = Math.min(1.4, t.recoil + (opts.heavy ? 0.95 : 0.35));
+    t.recoil = Math.min(1.5, t.recoil + (opts.heavy ? 1.1 : 0.45));
 
     if (opts.source === 'rune') {
       this.hitstop = Math.max(this.hitstop, HITSTOP * 1.6);
