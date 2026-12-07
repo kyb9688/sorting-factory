@@ -513,6 +513,11 @@ export class Renderer {
     this.rimLight.position.set(2.4, 1.2, -3.2);
     this.scene.add(this.rimLight);
 
+    // v9.2.0: 정면 저광 필 — 모델의 움푹 팬 홈·암부가 새까만 구멍으로 보이지 않게 밀어올림
+    this.fillLight = new THREE.DirectionalLight('#8fb6d8', 0.35);
+    this.fillLight.position.set(2.2, 0.6, 6.0);
+    this.scene.add(this.fillLight);
+
     // v9.2.0: 반대편 웜 오렌지 림 — 흑요석 실루엣을 양쪽에서 잘라내는 이중 림
     this.rimWarm = new THREE.PointLight('#ff6a1a', 18, 18, 1.4);
     this.rimWarm.position.set(-2.6, 0.4, -2.8);
@@ -898,13 +903,8 @@ export class Renderer {
     this.MAX_ROCKS = 44;
     this.rocks = [];
     const rockGeo = new THREE.IcosahedronGeometry(1, 0);
-    this.rockMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#333c49'),
-      roughness: 0.95,
-      metalness: 0.2,
-      flatShading: true,
-      emissive: new THREE.Color('#ff3d00'),
-      emissiveIntensity: 0.05,
+    this.rockMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#2b333d'),
     });
     this.rockMesh = new THREE.InstancedMesh(rockGeo, this.rockMat, this.MAX_ROCKS);
     this.rockMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -2280,13 +2280,14 @@ if (uScarCount > 0 && frontMask > 0.01) {
 
     const ch = game && game.currentChapter ? game.currentChapter() : null;
     const isBright = !!(ch && (ch.tone === 'bright' || ch.tone === 'frost'));
-    const tex = this.getVfxTex('wpCrack', isBright);
+    // v9.2.0: 어두운 흑요석 몸통 위에서 검은 구멍처럼 보이지 않도록 균열 데칼은 항상 가산 발광
+    const tex = this.getVfxTex('wpCrack', false);
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
-      color: new THREE.Color('#ffffff'),
+      color: new THREE.Color(isBright ? '#ffb27a' : '#ffc896'),
       transparent: true,
-      opacity: isWeak ? 0.95 : heavy ? 0.72 : 0.45,
-      blending: isBright ? THREE.NormalBlending : THREE.AdditiveBlending,
+      opacity: isWeak ? 0.95 : heavy ? 0.62 : 0.38,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
       depthTest: true,
       side: THREE.DoubleSide,
@@ -2299,7 +2300,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     mesh.position.copy(posLocal);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nrm);
     mesh.rotateZ(Math.random() * TAU);
-    const s = isWeak ? 0.88 : heavy ? 0.70 : 0.52;
+    const s = isWeak ? 0.7 : heavy ? 0.55 : 0.42;
     mesh.scale.set(s, s, 1);
     mesh.renderOrder = 18;
     this.crackGroup.add(mesh);
@@ -2536,7 +2537,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   spawnShard3D(x, y, z, tier, power = 1) {
     if (this.shards.length >= this.MAX_SHARDS) this.shards.shift();
     const isCyan = (this._shardAlt = !this._shardAlt);
-    const bladeScale = 0.30 * power;
+    const bladeScale = 0.26 * power;
     // v9.2.0: 얇은 칼날 조각 + 작은 암석 덩이를 섞어 파편이 더 묵직하게 보이게
     const chunk = Math.random() < 0.22;
     const life = 0.5 + Math.random() * 0.45;
@@ -2549,9 +2550,9 @@ if (uScarCount > 0 && frontMask > 0.01) {
       vz: 0.4 + (Math.random() - 0.3) * (4.0 + 4.5 * power),
       rx: Math.random() * TAU, ry: Math.random() * TAU, rz: Math.random() * TAU,
       vrx: (Math.random() - 0.5) * 44, vry: (Math.random() - 0.5) * 44, vrz: (Math.random() - 0.5) * 44,
-      sx: (chunk ? 0.52 + Math.random() * 0.20 : 0.55 + Math.random() * 0.30) * bladeScale,
-      sy: (chunk ? 0.30 + Math.random() * 0.16 : 0.07 + Math.random() * 0.05) * bladeScale,
-      sz: (chunk ? 0.36 + Math.random() * 0.16 : 0.24 + Math.random() * 0.12) * bladeScale,
+      sx: (chunk ? 0.46 + Math.random() * 0.18 : 0.55 + Math.random() * 0.30) * bladeScale,
+      sy: (chunk ? 0.24 + Math.random() * 0.14 : 0.06 + Math.random() * 0.04) * bladeScale,
+      sz: (chunk ? 0.30 + Math.random() * 0.14 : 0.16 + Math.random() * 0.08) * bladeScale,
       life,
       maxLife: life,
       hot: 1.0,
@@ -2576,7 +2577,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       vz: 0.8 + Math.random() * 2.8,
       rx: Math.random() * TAU, ry: Math.random() * TAU, rz: Math.random() * TAU,
       vrx: (Math.random() - 0.5) * 16, vry: (Math.random() - 0.5) * 16, vrz: (Math.random() - 0.5) * 16,
-      s: (0.05 + Math.random() * 0.06) * power,
+      s: (0.06 + Math.random() * 0.07) * power,
       life, maxLife: life,
     });
   }
@@ -2901,7 +2902,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
           if (m && m.isMeshStandardMaterial) {
             if (flash > 0.02) {
               m.emissive.set(tier.accent || '#00e5ff');
-              m.emissiveIntensity = flash * 0.33;
+              m.emissiveIntensity = flash * 0.20;
             } else {
               if (m._baseEmissive) m.emissive.copy(m._baseEmissive);
               m.emissiveIntensity = (m._baseEmissiveIntensity || 0) + dmgHeat * 0.14;
@@ -2985,12 +2986,13 @@ if (uScarCount > 0 && frontMask > 0.01) {
       // 코어 0.9~1.4s 사인 맥동 (약 1.15s 주기)
       const corePulse = 1 + Math.sin(this.t * 5.5 + s.id * 1.7) * 0.16;
 
-      if (poolItem.brightMode !== isBright) {
-        poolItem.brightMode = isBright;
-        poolItem.reticleMat.map = this.getVfxTex('wpReticle', isBright);
-        poolItem.coreMat.map = this.getVfxTex('wpCore', isBright);
-        poolItem.reticleMat.blending = isBright ? THREE.NormalBlending : THREE.AdditiveBlending;
-        poolItem.coreMat.blending = isBright ? THREE.NormalBlending : THREE.AdditiveBlending;
+      // v9.2.0: 보스 몸통이 어두운 흑요석이라 약점 마커는 챕터와 무관하게 항상 가산 발광 (검은 구멍처럼 보이던 문제)
+      if (poolItem.brightMode !== false) {
+        poolItem.brightMode = false;
+        poolItem.reticleMat.map = this.getVfxTex('wpReticle', false);
+        poolItem.coreMat.map = this.getVfxTex('wpCore', false);
+        poolItem.reticleMat.blending = THREE.AdditiveBlending;
+        poolItem.coreMat.blending = THREE.AdditiveBlending;
         poolItem.reticleMat.needsUpdate = true;
         poolItem.coreMat.needsUpdate = true;
       }
@@ -3220,8 +3222,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
       }
       this.rockMesh.count = rCount;
       this.rockMesh.instanceMatrix.needsUpdate = true;
-      const heat = clamp(0.03 + (this._lastDmgHeat || 0) * 0.35, 0, 1);
-      if (this.rockMat) this.rockMat.emissiveIntensity = heat;
     }
 
     // 3) 2티어 탈락 장갑판 물리 낙하
