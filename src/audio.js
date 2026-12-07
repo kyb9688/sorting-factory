@@ -26,7 +26,8 @@ export class AudioEngine {
   preloadSamples() {
     if (this._samplesLoaded || !this.ctx || typeof fetch !== 'function') return;
     this._samplesLoaded = true;
-    const names = ['slash_metal', 'shatter_stone', 'skill_impact', 'currency_chime', 'ui_click'];
+    // 효과음은 전부 합성음으로 나온다. 녹음 샘플을 겹치려면 assets/sfx/에 .ogg를 넣고 이름을 추가 (현재 쓰는 곳: slash_metal)
+    const names = [];
     for (const name of names) {
       fetch(`./assets/sfx/${name}.ogg`)
         .then((r) => (r.ok ? r.arrayBuffer() : null))

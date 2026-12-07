@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS, CACHE,
-} from './config.js?v=20261207v43';
-import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v43';
-import { recognizeGesture } from './recognizer.js?v=20261207v43';
+} from './config.js?v=20261207v44';
+import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v44';
+import { recognizeGesture } from './recognizer.js?v=20261207v44';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -995,7 +995,7 @@ export class UI {
       btn.title = `${sk.key}번 · ${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v43" alt="${sk.kr}" draggable="false" />
+          <img class="sk-img" src="${sk.icon}?v=20261207v44" alt="${sk.kr}" draggable="false" />
           <span class="sk-key">${sk.key}</span>
           <div class="sk-cd-sweep"></div>
           <span class="sk-cd-num"></span>
