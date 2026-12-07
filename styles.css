@@ -1554,9 +1554,11 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
   --surface: rgba(8, 20, 30, 0.82);
   --panel: rgba(7, 18, 27, 0.92);
   --panel-solid: rgba(6, 15, 22, 0.98);
-  /* 시안 타이포: Noto Sans KR(본문) + Rajdhani(계기 숫자·영문) */
-  --sans: "Noto Sans KR", "IBM Plex Sans KR", -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
-  --display: "Rajdhani", "Chakra Petch", "Space Grotesk", "Noto Sans KR", sans-serif;
+  /* 타이포: Paperlogy(한글 제목·버튼) + Pretendard(본문) + Oxanium(계기 숫자·영문) */
+  --sans: "Paperlogy", "Pretendard", "Noto Sans KR", sans-serif;
+  --display: "Oxanium", "Chakra Petch", "Noto Sans KR", ui-monospace, monospace;
+  --font-kr: "Paperlogy", "Pretendard", "Noto Sans KR", sans-serif;
+  --font-body: "Pretendard", "Paperlogy", "Noto Sans KR", sans-serif;
   --slate: #0b1a26;
   --slate-2: #0e2130;
   --slate-3: #16303f;
@@ -2152,21 +2154,15 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
   background: repeating-linear-gradient(0deg, rgba(190, 240, 255, 0.55) 0 1px, transparent 1px 3px);
 }
 .pfx-bracket {
-  position: absolute; width: 30px; height: 30px;
-  opacity: 0.62;
+  position: absolute; width: 18px; height: 18px;
+  opacity: 0.5;
 }
-.pfx-bracket.tl { left: 14px; top: 14px; border-top: 1.5px solid currentColor; border-left: 1.5px solid currentColor; }
-.pfx-bracket.tr { right: 14px; top: 14px; border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor; }
-.pfx-bracket.bl { left: 14px; bottom: 14px; border-bottom: 1.5px solid currentColor; border-left: 1.5px solid currentColor; }
-.pfx-bracket.br { right: 14px; bottom: 14px; border-bottom: 1.5px solid currentColor; border-right: 1.5px solid currentColor; }
-.pfx-bracket.cyan { color: rgba(0, 229, 255, 0.55); filter: drop-shadow(0 0 5px rgba(0, 229, 255, 0.45)); }
-.pfx-bracket.orange { color: rgba(255, 106, 0, 0.5); filter: drop-shadow(0 0 5px rgba(255, 106, 0, 0.4)); }
-.pfx-tick {
-  position: absolute; font-size: 9px; font-weight: 700;
-  letter-spacing: 0.24em; color: rgba(120, 180, 200, 0.42);
-}
-.pfx-tick.tl { left: 52px; top: 21px; }
-.pfx-tick.br { right: 52px; bottom: 21px; }
+.pfx-bracket.tl { left: 7px; top: 7px; border-top: 1.5px solid currentColor; border-left: 1.5px solid currentColor; }
+.pfx-bracket.tr { right: 7px; top: 7px; border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor; }
+.pfx-bracket.bl { left: 7px; bottom: 7px; border-bottom: 1.5px solid currentColor; border-left: 1.5px solid currentColor; }
+.pfx-bracket.br { right: 7px; bottom: 7px; border-bottom: 1.5px solid currentColor; border-right: 1.5px solid currentColor; }
+.pfx-bracket.cyan { color: rgba(0, 229, 255, 0.5); filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.4)); }
+.pfx-bracket.orange { color: rgba(255, 106, 0, 0.46); filter: drop-shadow(0 0 4px rgba(255, 106, 0, 0.36)); }
 
 /* ── ② .panel-tactical: 반투명 딥 차콜 글래스 + 택티컬 그리드 + 이중 베벨 + 코너 브래킷 ── */
 .panel-tactical {
@@ -2219,27 +2215,28 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
   box-shadow: inset 0 0 26px rgba(0, 229, 255, 0.28), 0 0 24px rgba(0, 229, 255, 0.34), 0 8px 22px rgba(0, 0, 0, 0.55);
 }
 .btn-cyan:active, .ghost-btn:active { transform: translateY(0); }
-.btn-molten, .big-btn, .rb-btn {
+.btn-molten, .big-btn, .rb-btn, .overlay.pause .big-btn {
+  position: relative;
   color: #fff4ed;
   border: 1.5px solid #ff6a00;
   background: linear-gradient(160deg, rgba(58, 26, 8, 0.92), rgba(10, 8, 7, 0.96));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 0 26px rgba(255, 106, 0, 0.16), 0 6px 20px rgba(0, 0, 0, 0.55);
 }
-.btn-molten::before, .big-btn::before, .rb-btn::before,
-.btn-molten::after, .big-btn::after, .rb-btn::after {
+.btn-molten::before, .big-btn::before, .rb-btn::before, .overlay.pause .big-btn::before,
+.btn-molten::after, .big-btn::after, .rb-btn::after, .overlay.pause .big-btn::after {
   content: ''; position: absolute; left: 0; right: 0; height: 5px; z-index: 0;
   background: repeating-linear-gradient(-45deg, #ff6a00 0 8px, #0c1118 8px 16px);
   opacity: 0.92;
 }
-.btn-molten::before, .big-btn::before, .rb-btn::before { top: 0; }
-.btn-molten::after, .big-btn::after, .rb-btn::after { bottom: 0; }
-.btn-molten > *, .big-btn > *, .rb-btn > * { position: relative; z-index: 1; }
-.btn-molten:hover, .big-btn:hover, .rb-btn:hover {
+.btn-molten::before, .big-btn::before, .rb-btn::before, .overlay.pause .big-btn::before { top: 0; }
+.btn-molten::after, .big-btn::after, .rb-btn::after, .overlay.pause .big-btn::after { bottom: 0; }
+.btn-molten > *, .big-btn > *, .rb-btn > *, .overlay.pause .big-btn > * { position: relative; z-index: 1; }
+.btn-molten:hover, .big-btn:hover, .rb-btn:hover, .overlay.pause .big-btn:hover {
   border-color: #ffb066;
   transform: translateY(-1px);
   box-shadow: inset 0 0 34px rgba(255, 106, 0, 0.26), 0 0 28px rgba(255, 106, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.6);
 }
-.btn-molten:active, .big-btn:active, .rb-btn:active { transform: translateY(0); }
+.btn-molten:active, .big-btn:active, .rb-btn:active, .overlay.pause .big-btn:active { transform: translateY(0); }
 .btn-danger, .danger-btn {
   color: #ffd9de;
   border: 1.5px solid rgba(255, 59, 75, 0.9);
