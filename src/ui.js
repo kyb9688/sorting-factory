@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS, CACHE,
-} from './config.js?v=20261207v39';
-import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v39';
-import { recognizeGesture } from './recognizer.js?v=20261207v39';
+} from './config.js?v=20261207v40';
+import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v40';
+import { recognizeGesture } from './recognizer.js?v=20261207v40';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -297,9 +297,10 @@ export class UI {
   preloadRelicArt() {
     if (typeof Image === 'undefined') return;
     for (const r of RELICS) {
-      if (!r.icon) continue;
+      const src = r.cut || r.icon;
+      if (!src) continue;
       const im = new Image();
-      im.src = `${r.icon}?v=${CACHE}`;
+      im.src = `${src}?v=${CACHE}`;
       im.decoding = 'async';
     }
   }
@@ -990,7 +991,7 @@ export class UI {
       btn.title = `${sk.key}번 · ${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v39" alt="${sk.kr}" draggable="false" />
+          <img class="sk-img" src="${sk.icon}?v=20261207v40" alt="${sk.kr}" draggable="false" />
           <span class="sk-key">${sk.key}</span>
           <div class="sk-cd-sweep"></div>
           <span class="sk-cd-num"></span>
@@ -2020,7 +2021,7 @@ export class UI {
         const meta = relicGroupMeta(r);
         return `<button class="rv-bay filled ${sel}" data-slot="${idx}" style="--grp:${meta.color}" aria-label="${r.kr} 장착 포트">
           <span class="bay-oct"><span class="bay-inner">
-            <img class="bay-art" src="${r.icon}?v=${ART_V}" alt="${r.kr}" draggable="false" />
+            <img class="bay-art" src="${r.cut || r.icon}?v=${ART_V}" alt="${r.kr}" draggable="false" />
           </span></span>
           <span class="bay-name">${r.kr}</span>
           <span class="bay-lv">Lv.${Math.max(1, relicLevelFromCopies(g.relicCopies(r.id)))}</span>
@@ -2081,7 +2082,7 @@ export class UI {
     const inspector = sel
       ? `<div class="rv-insp-body" style="--grp:${meta.color}">
           <div class="rv-preview">
-            <img src="${sel.icon}?v=${ART_V}" alt="${sel.kr}" draggable="false" />
+            <img src="${sel.cut || sel.icon}?v=${ART_V}" alt="${sel.kr}" draggable="false" />
             <span class="rv-glow" aria-hidden="true"></span>
           </div>
           <div class="rv-name-wrap">
@@ -2176,7 +2177,7 @@ export class UI {
       const showLv = Math.max(1, nextLv);
       return `<article class="rx-card" data-id="${r.id}" tabindex="0" style="--grp:${meta.color};--i:${i}">
         <span class="rx-chamfer" aria-hidden="true"></span>
-        <div class="rx-art"><img src="${r.icon}?v=${ART_V}" alt="${r.kr}" draggable="false" /></div>
+        <div class="rx-art"><img src="${r.cut || r.icon}?v=${ART_V}" alt="${r.kr}" draggable="false" /></div>
         <div class="rx-head">
           <span class="rx-tag ${isLevelUp || curC === 0 ? 'up' : ''}">${tag}</span>
           <h3>${r.kr}</h3>

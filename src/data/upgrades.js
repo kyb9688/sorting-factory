@@ -9,7 +9,7 @@ import {
   BALANCE, levelCost, bulkCost, maxAffordableCount,
   asymptoticCooldown, effectiveKillTimeBonus, effectiveCritSpec, softCap,
   targetMaxHp, safeNum, fmt,
-} from './balance.js?v=20261207v39';
+} from './balance.js?v=20261207v40';
 
 // ───────────────────────────────────────────────────────────── 1) 마인드맵 방사형 해체 기술 회로 (24노드 · 100% 가공 자금)
 // 중앙 코어(50, 50)에서 4방향으로 뻗어나가는 Nodebuster 스타일 방사형 배치 (스탯:질적 ≈ 3:1)
@@ -402,7 +402,7 @@ export function relicNextThreshold(copies) {
 
 export const RELICS = [
   {
-    id: 'hourglass', kr: '균열의 모래시계', icon: './assets/icons/relics/relic_fracture_hourglass.png', glyph: 'hourglass',
+    id: 'hourglass', kr: '균열의 모래시계', icon: './assets/icons/relics/relic_fracture_hourglass.png', cut: './assets/icons/relics/cut/relic_fracture_hourglass.png', glyph: 'hourglass',
     tag: '약점 · 시간',
     effect: (lv) => `약점 관통 시 남은 시간 +${(0.35 + lv * 0.15).toFixed(2)}초 (런당 상한 2.5초)`,
     demerit: (lv) => lv >= 2 ? `디메리트: 초기 제한시간 -${((lv - 1) * 0.5).toFixed(1)}초` : 'Lv.2부터 초기 제한시간 소폭 감소',
@@ -412,7 +412,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'abyss_eye', kr: '심연의 눈', icon: './assets/icons/relics/relic_abyssal_eye.png', glyph: 'crosshair',
+    id: 'abyss_eye', kr: '심연의 눈', icon: './assets/icons/relics/relic_abyssal_eye.png', cut: './assets/icons/relics/cut/relic_abyssal_eye.png', glyph: 'crosshair',
     tag: '일섬 · 극딜',
     effect: (lv) => `외곽 스침 피해 0 대신 중심 일섬 피해 +${60 + lv * 32}%`,
     demerit: () => '특수 제약: 외곽 스침 피해 0 (중심 관통 필수)',
@@ -422,7 +422,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'obsidian_heart', kr: '흑요석 심장', icon: './assets/icons/relics/relic_obsidian_heart.png', glyph: 'star',
+    id: 'obsidian_heart', kr: '흑요석 심장', icon: './assets/icons/relics/relic_obsidian_heart.png', cut: './assets/icons/relics/cut/relic_obsidian_heart.png', glyph: 'star',
     tag: '패턴 · 스택',
     effect: (lv) => `패턴 피해 +${45 + lv * 28}% · 스택 획득 +${lv * 15}%`,
     demerit: (lv) => lv >= 2 ? `디메리트: 참격 피해 -${(lv - 1) * 5}%` : 'Lv.2부터 참격 피해 소폭 감소',
@@ -433,7 +433,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'golden_gear', kr: '황금 톱니바퀴', icon: './assets/icons/relics/relic_04_golden_gear.png', glyph: 'cog',
+    id: 'golden_gear', kr: '황금 톱니바퀴', icon: './assets/icons/relics/relic_04_golden_gear.png', cut: './assets/icons/relics/cut/relic_04_golden_gear.png', glyph: 'cog',
     tag: '자금 · 코어',
     effect: (lv) => `가공 자금 +${40 + lv * 24}% · 에너지 코어 +${20 + lv * 14}%`,
     demerit: (lv) => lv >= 2 ? `디메리트: 보스 내구도 +${(lv - 1) * 9}%` : 'Lv.2부터 보스 내구도 소폭 증가',
@@ -444,7 +444,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'cracked_scabbard', kr: '균열의 검집', icon: './assets/icons/relics/relic_05_cracked_scabbard.png', glyph: 'blade',
+    id: 'cracked_scabbard', kr: '균열의 검집', icon: './assets/icons/relics/relic_05_cracked_scabbard.png', cut: './assets/icons/relics/cut/relic_05_cracked_scabbard.png', glyph: 'blade',
     tag: '발도 · 연타',
     effect: (lv) => `4번째 참격마다 ${150 + lv * 55}% 발도 파동 폭발`,
     demerit: (lv) => lv >= 2 ? `디메리트: 패턴 쿨타임 +${(lv - 1) * 8}%` : 'Lv.2부터 패턴 쿨 소폭 증가',
@@ -454,7 +454,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'void_crown', kr: '공허의 왕관', icon: './assets/icons/relics/relic_06_void_crown.png', glyph: 'void',
+    id: 'void_crown', kr: '공허의 왕관', icon: './assets/icons/relics/relic_06_void_crown.png', cut: './assets/icons/relics/cut/relic_06_void_crown.png', glyph: 'void',
     tag: '최후 2초 · 극딜',
     effect: (lv) => `남은 시간 2.0초 이하일 때 절단력 ×${(1.55 + lv * 0.35).toFixed(2)} · 치명 +${25 + lv * 12}%`,
     demerit: (lv) => lv >= 2 ? `디메리트: 보스 보호막 +${(lv - 1) * 16}%` : 'Lv.2부터 보스 보호막 소폭 증가',
@@ -465,7 +465,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'zero_point_lens', kr: '영점 조준경', icon: './assets/icons/relics/relic_zero_point_lens.png', glyph: 'crosshair',
+    id: 'zero_point_lens', kr: '영점 조준경', icon: './assets/icons/relics/relic_zero_point_lens.png', cut: './assets/icons/relics/cut/relic_zero_point_lens.png', glyph: 'crosshair',
     tag: '약점 · 콤보폭주',
     effect: (lv) => `약점 관통 시 3초간 콤보 +40% & 다음 3타 확정 치명 + 약점 배율 +${(0.30 * lv).toFixed(2)}x`,
     demerit: (lv) => lv >= 2 ? `디메리트: 외곽 스침 -${(lv - 1) * 18}%` : 'Lv.2부터 외곽 스침 피해 감소',
@@ -477,7 +477,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'chrono_resonator', kr: '크로노 공명기', icon: './assets/icons/relics/relic_chrono_resonator.png', glyph: 'clock',
+    id: 'chrono_resonator', kr: '크로노 공명기', icon: './assets/icons/relics/relic_chrono_resonator.png', cut: './assets/icons/relics/cut/relic_chrono_resonator.png', glyph: 'clock',
     tag: '패턴 · 시간',
     effect: (lv) => `패턴 발동 시 잔여 시간 +${(0.4 + lv * 0.15).toFixed(2)}초 (런당 상한 2.5초)`,
     demerit: (lv) => lv >= 2 ? `디메리트: 패턴 스택 소모 +1` : 'Lv.2부터 패턴 스택 소모 +1',
@@ -487,7 +487,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'chain_mint', kr: '연쇄 주조기', icon: './assets/icons/relics/relic_chain_mint.png', glyph: 'chain',
+    id: 'chain_mint', kr: '연쇄 주조기', icon: './assets/icons/relics/relic_chain_mint.png', cut: './assets/icons/relics/cut/relic_chain_mint.png', glyph: 'chain',
     tag: '오버킬 · 자금',
     effect: (lv) => `초과 피해 전이 연쇄 1회당 해당 섹터 자금 +${28 + lv * 14}% (처치 후 남는 초과 피해의 전이 연쇄마다 적용)`,
     demerit: (lv) => lv >= 2 ? `디메리트: 비연쇄 자금 -${(lv - 1) * 8}%` : 'Lv.2부터 일반 처치 자금 소폭 감소',
@@ -497,7 +497,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'overdrive_coil', kr: '오버드라이브 코일', icon: './assets/icons/relics/relic_overdrive_coil.png', glyph: 'magnet',
+    id: 'overdrive_coil', kr: '오버드라이브 코일', icon: './assets/icons/relics/relic_overdrive_coil.png', cut: './assets/icons/relics/cut/relic_overdrive_coil.png', glyph: 'magnet',
     tag: '스택 · 스킬 충전',
     effect: (lv) => `참격 스택 상한 +${lv * 15} · 스킬 충전 2배 · 충전 효율 +${lv * 4}%`,
     demerit: (lv) => lv >= 2 ? `디메리트: 보스 내구도 +${(lv - 1) * 7}%` : 'Lv.2부터 보스 내구도 소폭 증가',
@@ -509,7 +509,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'aegis_breaker', kr: '방벽 분쇄기', icon: './assets/icons/relics/relic_aegis_breaker.png', glyph: 'shield',
+    id: 'aegis_breaker', kr: '방벽 분쇄기', icon: './assets/icons/relics/relic_aegis_breaker.png', cut: './assets/icons/relics/cut/relic_aegis_breaker.png', glyph: 'shield',
     tag: '보호막 · 파쇄',
     effect: (lv) => `보호막 피해 ×${(2.0 + lv * 0.4).toFixed(1)} · 보호막 붕괴 시 ${180 + lv * 60}% 치명 폭발`,
     demerit: (lv) => lv >= 2 ? `디메리트: 비보호막 피해 -${(lv - 1) * 6}%` : 'Lv.2부터 일반 대상 피해 소폭 감소',
@@ -520,7 +520,7 @@ export const RELICS = [
     },
   },
   {
-    id: 'prism_capacitor', kr: '프리즘 축전기', icon: './assets/icons/relics/relic_prism_capacitor.png', glyph: 'crit',
+    id: 'prism_capacitor', kr: '프리즘 축전기', icon: './assets/icons/relics/relic_prism_capacitor.png', cut: './assets/icons/relics/cut/relic_prism_capacitor.png', glyph: 'crit',
     tag: '패턴 · 확정치명',
     effect: (lv) => `패턴 발동 후 ${(2.0 + lv * 0.5).toFixed(1)}초간 모든 참격 확정 치명타`,
     demerit: (lv) => lv >= 2 ? `디메리트: 패턴 쿨타임 +${(lv - 1) * 7}%` : 'Lv.2부터 패턴 쿨 소폭 증가',

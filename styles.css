@@ -637,7 +637,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .overlay.results {
   background:
     radial-gradient(ellipse at 50% 48%, rgba(7, 11, 16, 0.10) 20%, rgba(7, 11, 16, 0.72) 88%),
-    url('./assets/bg/bg_result_cctv.png?v=20261207v39') center center / cover no-repeat;
+    url('./assets/bg/bg_result_cctv.png?v=20261207v40') center center / cover no-repeat;
   backdrop-filter: none;
   padding: 24px 32px;
 }
@@ -3196,3 +3196,12 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 #lab .rx-card .rx-art img { filter: none; }
 #lab .rv-preview img { filter: none; }
 #lab .rv-preview .rv-glow { background: radial-gradient(circle at 50% 52%, rgba(0, 229, 255, 0.10), rgba(0, 229, 255, 0.03) 46%, transparent 70%); }
+/* 테스트: 마스크 제거하고 screen 블렌드만 (마스크가 블렌드 그룹을 격리하는지 확인) */
+#lab .rx-card .rx-art img {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+/* 누끼 컷아웃 PNG — 블렌드/마스크 없이 자연 합성 (필터 격리 문제 원천 제거) */
+#lab .rv-preview img { mix-blend-mode: normal; -webkit-mask-image: none; mask-image: none; clip-path: none; filter: drop-shadow(0 0 22px rgba(0, 229, 255, 0.18)); }
+#lab .rv-bay .bay-art { clip-path: none; width: 94%; height: 94%; filter: drop-shadow(0 0 8px rgba(0, 0, 0, 0.7)); }
+#lab .rx-card .rx-art img { mix-blend-mode: normal; -webkit-mask-image: none; mask-image: none; filter: drop-shadow(0 0 16px rgba(0, 0, 0, 0.65)); }

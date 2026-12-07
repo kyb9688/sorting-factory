@@ -18,10 +18,10 @@ import {
   softCap, bulkCost, maxAffordableCount,
   effectiveCritSpec, overkillCarryDamage, safeNum,
   createSave, normalizeSave, loadSaveFrom, fmt, mulberry32,
-} from '../src/config.js?v=20261207v39';
-import { buildMesh } from '../src/solid.js?v=20261207v39';
-import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261207v39';
-import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261207v39';
+} from '../src/config.js?v=20261207v40';
+import { buildMesh } from '../src/solid.js?v=20261207v40';
+import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261207v40';
+import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261207v40';
 
 let pass = 0;
 const fails = [];
@@ -48,7 +48,7 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261207v39', 'version: 캐시버스터 20261207v39');
+  eq(CACHE, '20261207v40', 'version: 캐시버스터 20261207v40');
   eq(VERSION, '9.2.1', 'version: 버전 9.2.1');
   const vfxKeys = Object.keys(ASSETS.vfx || {});
   const vfxAlphaKeys = Object.keys(ASSETS.vfxAlpha || {});
@@ -59,6 +59,7 @@ function centerSlash(g) {
   ok(fs.existsSync(path.resolve(ASSETS.bg.title)) && fs.existsSync(path.resolve(ASSETS.bg.resultCctv)), 'assets: 타이틀·결산 CCTV 배경 존재 확인');
   ok(RUNE_SKILLS.every((sk) => sk.icon.startsWith('./assets/icons/skills/') && fs.existsSync(path.resolve(sk.icon))), 'assets: 패턴 스킬 아이콘 4종(V/Z/△/▷◁) 정식 경로 존재 확인');
   ok(RELICS.every((r) => !!r.icon && fs.existsSync(path.resolve(r.icon))), 'assets: 오파츠 장비 12종 전체 PNG 파일 존재 확인');
+  ok(RELICS.every((r) => !!r.cut && fs.existsSync(path.resolve(r.cut))), 'assets: 오파츠 누끼 컷아웃 PNG 12종 존재 확인');
 
   // 미사용/고아 PNG 0개 무결성 검증
   const usedPngs = new Set([
@@ -70,6 +71,7 @@ function centerSlash(g) {
     ...Object.values(ASSETS.vfxAlpha || {}).flat().map((p) => path.resolve(p)),
     ...RUNE_SKILLS.map((sk) => path.resolve(sk.icon)),
     ...RELICS.map((r) => path.resolve(r.icon)),
+    ...RELICS.map((r) => path.resolve(r.cut)),
   ]);
   const walkPngs = (dir) => {
     const out = [];
