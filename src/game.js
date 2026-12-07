@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
-} from './config.js?v=20261207v31';
-import { recognizeGesture } from './recognizer.js?v=20261207v31';
+} from './config.js?v=20261207v32';
+import { recognizeGesture } from './recognizer.js?v=20261207v32';
 
 export { recognizeGesture };
 
@@ -1099,7 +1099,8 @@ export class MonolithBreaker {
     const patLvMul = 1 + pwrLv * (skillId === 'timecross' ? 0.30 : 0.25);
 
     this.runeCasts++;
-    this.hitstop = Math.max(this.hitstop, scarsSnapshot.length > 0 ? 0.095 : 0.085);
+    // Part 2/3: 스킬 1단계 히트스톱은 50~75ms로 제한
+    this.hitstop = Math.max(this.hitstop, scarsSnapshot.length > 0 ? 0.075 : 0.065);
 
     if (this.save.tutorial) {
       this.save.tutorial = false;

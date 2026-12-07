@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v31';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v31';
-import { recognizeGesture } from './recognizer.js?v=20261207v31';
+} from './config.js?v=20261207v32';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v32';
+import { recognizeGesture } from './recognizer.js?v=20261207v32';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -221,15 +221,16 @@ export class UI {
     this.dom = {
       app: $('app'),
       hud: $('hud'), roundLabel: $('roundLabel'), tierTag: $('tierTag'), nextWall: $('nextWall'),
-      bossHpFill: $('bossHpFill'), bossShieldFill: $('bossShieldFill'),
-      bossHpText: $('bossHpText'), timeText: $('timeText'), timeBar: $('timeBar'),
+      bossHpFill: $('bossHpFill'), bossShieldFill: $('bossShieldFill'), bossHpTrail: $('bossHpTrail'),
+      bossHpText: $('bossHpText'), timeText: $('timeText'), timeBar: $('timeBar'), timeBarHead: $('timeBarHead'),
       bossSliceFx: $('bossSliceFx'), timeFreezeFx: $('timeFreezeFx'),
       chapterFxBadge: $('chapterFxBadge'), bossGimmickBadge: $('bossGimmickBadge'),
       goldText: $('goldText'), coreText: $('coreText'), prestigeText: $('prestigeText'),
       hudGainGold: $('hudGainGold'), hudGainCore: $('hudGainCore'),
       hudGainGoldRow: $('hudGainGoldRow'), hudGainCoreRow: $('hudGainCoreRow'),
       stackCard: $('stackCard'), stackNum: $('stackNum'), synergyText: $('synergyText'), slashCdText: $('slashCdText'),
-      skillBar: $('skillBar'),
+      skillArcs: $('skillDialArcs'),
+      skillBarL: $('skillBarL'), skillBarR: $('skillBarR'),
       title: $('title'), titleWallet: $('titleWallet'), titleRecord: $('titleRecord'),
       titleGold: $('titleGold'), titleCores: $('titleCores'), titleRp: $('titleRp'),
       results: $('results'), resHeaderK: $('resHeaderK'), resTrialBadge: $('resTrialBadge'),
@@ -868,7 +869,7 @@ export class UI {
     this.syncHud();
     const tier = tierForRound(this.game.round);
     const ch = this.game.currentChapter();
-    this.showBanner(`SECTOR ${padSec(this.game.round)}`, `${ch.kr} // ${tier.kr}`, 800);
+    this.showBanner(`SECTOR ${padSec(this.game.round)}`, `${ch.kr} // ${tier.kr}`, 1000);
   }
 
   hideAll(clearBigToast = false) {
@@ -887,21 +888,23 @@ export class UI {
     this.hideTip();
   }
 
-  // ───────────────────────────────────────────── 하단 패턴 해체 알고리즘 1~4 HUD
+  // ───────────────────────────────────────────── 하단 패턴 해체 알고리즘 1~4 HUD (다이얼 양옆 2+2)
   buildSkillBar() {
-    this.dom.skillBar.innerHTML = '';
-    RUNE_SKILLS.forEach((sk) => {
+    this.dom.skillBarL.innerHTML = '';
+    this.dom.skillBarR.innerHTML = '';
+    RUNE_SKILLS.forEach((sk, idx) => {
       const btn = el('button', 'skill-slot');
       btn.dataset.skill = sk.id;
-      btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
+      btn.title = `${sk.key}번 · ${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v31" alt="${sk.kr}" draggable="false" />
-          <div class="sk-cd-mask"></div>
-          <div class="sk-meta"><span class="sk-cost">스택 ${sk.cost}</span></div>
+          <img class="sk-img" src="${sk.icon}?v=20261207v32" alt="${sk.kr}" draggable="false" />
+          <span class="sk-key">${sk.key}</span>
+          <div class="sk-cd-sweep"></div>
+          <span class="sk-cd-num"></span>
           <div class="sk-lock-tag">${svgIcon('lock', 15)}<span></span></div>
         </div>
-        <span class="sk-shape"><b>${sk.key}</b> ${svgIcon(sk.iconId, 11)}</span>`;
+        <span class="sk-cost">스택 ${sk.cost}</span>`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (!this.game.isCombatActive()) return;
@@ -922,13 +925,16 @@ export class UI {
         }
         this.syncHud();
       });
-      this.dom.skillBar.appendChild(btn);
+      (idx < 2 ? this.dom.skillBarL : this.dom.skillBarR).appendChild(btn);
       this.skillCards[sk.id] = {
         btn,
         costEl: btn.querySelector('.sk-cost'),
-        maskEl: btn.querySelector('.sk-cd-mask'),
+        sweepEl: btn.querySelector('.sk-cd-sweep'),
+        cdNumEl: btn.querySelector('.sk-cd-num'),
         lockSpan: btn.querySelector('.sk-lock-tag span'),
         prevKey: '',
+        wasReady: false,
+        pulse: 0,
       };
     });
   }
@@ -952,18 +958,94 @@ export class UI {
       if (ref.prevKey === key) continue;
       ref.prevKey = key;
 
-      ref.btn.classList.toggle('hidden', !unlocked);
+      // 잠긴 패턴도 슬롯을 유지한다 — 4분할 데이제틱 호/2+2 배치가 무너지지 않고 해금 목표가 보인다
       ref.btn.classList.toggle('locked', !unlocked);
       ref.btn.classList.toggle('ready', ready);
       ref.btn.classList.toggle('armed', armed);
       ref.btn.classList.toggle('buffered', buffered);
-      ref.btn.classList.remove('gcd');
+      ref.btn.classList.toggle('cooling', effCd > 0);
       ref.btn.classList.toggle('tut-pulse', tutPulse);
       ref.costEl.textContent = buffered ? '예약됨' : armed ? `패턴 ${sk.key} 입력` : ready ? '발동 가능' : `스택 ${cost}`;
-      ref.maskEl.style.height = `${cdPct}%`;
-      ref.maskEl.textContent = cdTxt;
+      ref.sweepEl.style.setProperty('--cd', `${cdPct}`);
+      ref.cdNumEl.textContent = cdTxt;
       ref.lockSpan.textContent = unlocked ? '' : `S-${sk.needTrial.replace('trial', '')} 시련`;
+      if (ready && !ref.wasReady) {
+        ref.btn.classList.remove('ready-pop');
+        void ref.btn.offsetWidth;
+        ref.btn.classList.add('ready-pop');
+        ref.pulse = 1;
+      }
+      ref.wasReady = ready;
     }
+  }
+
+  // 시선 집중형(Diegetic) 4분할 쿨타임 호 — 다이얼 외곽에서 4스킬 상태를 한눈에 (보스에서 눈을 떼지 않는다)
+  drawSkillArcs(dt = 0.016) {
+    const cv = this.dom.skillArcs;
+    if (!cv) return;
+    const c = cv.getContext('2d');
+    if (!c) return;
+    const W = cv.width, H = cv.height;
+    c.clearRect(0, 0, W, H);
+    const cx = W * 0.5, cy = H * 0.5;
+    const R = W * 0.395;
+    const LW = W * 0.052;
+    const gap = 0.34;
+    const span = Math.PI * 0.5 - gap;
+    // 슬롯 배치(좌 1·2 / 우 3·4)와 같은 공간 대응: 좌상, 좌하, 우하, 우상
+    const centers = [-Math.PI * 0.75, Math.PI * 0.75, Math.PI * 0.25, -Math.PI * 0.25];
+    const g = this.game;
+    c.lineCap = 'butt';
+    RUNE_SKILLS.forEach((sk, i) => {
+      const ref = this.skillCards[sk.id];
+      const center = centers[i];
+      const a0 = center - span * 0.5;
+      const a1 = center + span * 0.5;
+      const unlocked = runeSkillUnlocked(sk.id, g.save);
+      // 바닥 트랙
+      c.beginPath();
+      c.arc(cx, cy, R, a0, a1);
+      c.strokeStyle = unlocked ? 'rgba(120, 160, 190, 0.20)' : 'rgba(120, 140, 160, 0.10)';
+      c.lineWidth = LW;
+      c.stroke();
+      if (!unlocked) return;
+      const effCd = g.skillCd[sk.id] || 0;
+      const maxCd = Math.max(1, g.effectiveRuneCd(sk.id));
+      const ready = effCd <= 0 && g.slashStacks >= g.skillStackCost(sk.id);
+      const prog = ready ? 1 : Math.max(0, Math.min(1, 1 - effCd / maxCd));
+      if (ref) ref.pulse = Math.max(0, (ref.pulse || 0) - dt * 2.4);
+      const pulse = ref ? ref.pulse || 0 : 0;
+      const t = this._dialT || 0;
+      let col
+      if (ready) {
+        // 사용 가능: 밝은 네온 점등 + 짧은 완료 펄스
+        const breathe = 0.78 + 0.22 * Math.sin(t * 5.2 + i * 1.5);
+        c.save();
+        c.shadowColor = sk.color2 || '#ff6a00';
+        c.shadowBlur = LW * (1.6 + pulse * 2.2);
+        c.strokeStyle = i % 2 === 0 ? `rgba(255, 190, 90, ${breathe})` : `rgba(150, 250, 255, ${breathe})`;
+        c.lineWidth = LW * (1 + pulse * 0.55);
+        c.beginPath();
+        c.arc(cx, cy, R, a0, a1);
+        c.stroke();
+        c.restore();
+      } else {
+        // 쿨다운/스택 부족: 어두운 시안·주황으로 차오름
+        if (prog > 0.001) {
+          c.beginPath();
+          c.arc(cx, cy, R, a0, a0 + span * prog);
+          c.strokeStyle = i % 2 === 0 ? 'rgba(0, 190, 215, 0.55)' : 'rgba(255, 120, 20, 0.5)';
+          c.lineWidth = LW;
+          c.stroke();
+        }
+      }
+      // 아크 끝 작은 눈금 점 (남은 양 표시)
+      const ae = a0 + span * prog;
+      c.beginPath();
+      c.arc(cx + Math.cos(ae) * R, cy + Math.sin(ae) * R, LW * 0.42, 0, Math.PI * 2);
+      c.fillStyle = ready ? 'rgba(255, 255, 255, 0.92)' : 'rgba(180, 210, 230, 0.55)';
+      c.fill();
+    });
   }
 
   setTxt(key, domEl, val) {
@@ -996,7 +1078,12 @@ export class UI {
       this.setTxt('hp', this.dom.bossHpText, `${fmt(t.hp)} / ${fmt(t.maxHp)}${shTxt}`);
     }
     const hpW = `${(g.hpFrac * 100).toFixed(1)}%`;
-    if (this._hudCache.hpW !== hpW) { this._hudCache.hpW = hpW; this.dom.bossHpFill.style.width = hpW; }
+    if (this._hudCache.hpW !== hpW) {
+      this._hudCache.hpW = hpW;
+      this.dom.bossHpFill.style.width = hpW;
+      // 0.35초 늦게 따라 줄어드는 지연 잔상 바 (CSS transition delay)
+      if (this.dom.bossHpTrail) this.dom.bossHpTrail.style.width = hpW;
+    }
     const shW = `${(g.shieldFrac * 100).toFixed(1)}%`;
     if (this._hudCache.shW !== shW) { this._hudCache.shW = shW; this.dom.bossShieldFill.style.width = shW; }
     this.dom.bossHpFill.classList.toggle('rage', !!(t && t.wall && t.phase > 0));
@@ -1008,10 +1095,16 @@ export class UI {
     this.setTxt('time', this.dom.timeText, tTxt);
     const tW = `${(g.timeFrac * 100).toFixed(1)}%`;
     if (this._hudCache.tW !== tW) { this._hudCache.tW = tW; this.dom.timeBar.style.width = tW; }
-    const low = !frozen && g.timeLeft <= 2.6;
+    if (this.dom.timeBarHead) {
+      const headL = this._hudCache.tHead;
+      if (headL !== tW) { this._hudCache.tHead = tW; this.dom.timeBarHead.style.left = tW; }
+    }
+    const low = !frozen && g.timeLeft <= 3.0;
+    const mid = !frozen && !low && g.timeFrac <= 0.5;
     this.dom.timeText.classList.toggle('low', low);
     this.dom.timeText.classList.toggle('frozen', frozen);
     this.dom.timeBar.classList.toggle('low', low);
+    this.dom.timeBar.classList.toggle('mid', mid);
     this.dom.timeBar.classList.toggle('frozen', frozen);
 
     const lowFx = !!(g.save && g.save.settings && g.save.settings.lowFx);
@@ -1485,7 +1578,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v31" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v32" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
@@ -2013,7 +2106,8 @@ export class UI {
     this.dom.bannerMain.textContent = main;
     this.dom.bannerSub.textContent = sub;
     this.dom.banner.classList.remove('hidden');
-    this.bannerT = Math.min(ms, 450) / 1000;
+    if (this.dom.hud) this.dom.hud.classList.add('banner-on');
+    this.bannerT = Math.min(ms, 1000) / 1000;
   }
   showTrialToast(msg, ms = 1500) {
     if (!this.dom.trialToast) return;
@@ -2075,9 +2169,9 @@ export class UI {
       if (ev.type === 'roundStart') {
         const tier = tierForRound(ev.round);
         if (!ev.overkillSlide) {
-          if (ev.wall) this.showBanner(`SECTOR ${padSec(ev.round)} 대격벽`, tier.kr, 1200);
-          else if (ev.round % 5 === 0) this.showBanner(`SECTOR ${padSec(ev.round)} 소격벽`, tier.kr, 950);
-          else if (ev.round % 10 === 1 && ev.round > 1) this.showBanner(ev.chapter.kr, ev.chapter.fxDesc, 1500);
+          if (ev.wall) this.showBanner(`SECTOR ${padSec(ev.round)} 대격벽`, tier.kr, 1000);
+          else if (ev.round % 5 === 0) this.showBanner(`SECTOR ${padSec(ev.round)} 소격벽`, tier.kr, 1000);
+          else if (ev.round % 10 === 1 && ev.round > 1) this.showBanner(ev.chapter.kr, ev.chapter.fxDesc, 1000);
         }
       } else if (ev.type === 'tutorialRune') {
         if (!events.some((e) => e.type === 'tutorialUnfreeze')) {
@@ -2118,7 +2212,10 @@ export class UI {
     }
     if (this.bannerT > 0) {
       this.bannerT -= dt;
-      if (this.bannerT <= 0) this.dom.banner.classList.add('hidden');
+      if (this.bannerT <= 0) {
+        this.dom.banner.classList.add('hidden');
+        if (this.dom.hud) this.dom.hud.classList.remove('banner-on');
+      }
     }
     if (this.trialToastT > 0) {
       this.trialToastT -= dt;
@@ -2148,6 +2245,8 @@ export class UI {
 
     if (this.game.mode === 'run' || this.game.mode === 'break') {
       this.syncHud();
+      this._dialT = (this._dialT || 0) + dt;
+      this.drawSkillArcs(dt);
     }
     this.updateDevPanel();
     if (this.lastMode !== this.game.mode) {
