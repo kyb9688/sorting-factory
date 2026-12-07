@@ -5,11 +5,11 @@
 //   (단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백)
 // · P1-9: 탭 전환/창 비활성 시 자동 일시정지로 타이머 왜곡 차단
 
-import { Renderer } from './render.js?v=20261207v27';
-import { AudioEngine } from './audio.js?v=20261207v27';
-import { MonolithBreaker } from './game.js?v=20261207v27';
-import { UI, isDevAllowed } from './ui.js?v=20261207v27';
-import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261207v27';
+import { Renderer } from './render.js?v=20261207v28';
+import { AudioEngine } from './audio.js?v=20261207v28';
+import { MonolithBreaker } from './game.js?v=20261207v28';
+import { UI, isDevAllowed } from './ui.js?v=20261207v28';
+import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261207v28';
 
 const ERRORS = [];
 window.__errs = ERRORS;

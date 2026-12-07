@@ -9,7 +9,7 @@ import {
   BALANCE, levelCost, bulkCost, maxAffordableCount,
   asymptoticCooldown, effectiveKillTimeBonus, effectiveCritSpec, softCap,
   targetMaxHp, safeNum, fmt,
-} from './balance.js?v=20261207v27';
+} from './balance.js?v=20261207v28';
 
 // ───────────────────────────────────────────────────────────── 1) 마인드맵 방사형 해체 기술 회로 (24노드 · 100% 가공 자금)
 // 중앙 코어(50, 50)에서 4방향으로 뻗어나가는 Nodebuster 스타일 방사형 배치 (스탯:질적 ≈ 3:1)
