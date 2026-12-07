@@ -157,7 +157,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 
 .hud-top-center {
   position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
-  width: min(616px, 58vw);
+  width: min(616px, calc(54vw + 48px));
   display: flex; flex-direction: column; align-items: center;
 }
 
@@ -406,7 +406,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 
 /* ══════════ 하단 중앙: 4스킬 2+2 슬롯 + 100px 참격 스택 다이얼 + 데이제틱 4분할 쿨타임 호 ══════════ */
 .hud-bottom-center {
-  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; pointer-events: none;
 }
 .dock-label {
@@ -637,7 +637,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .overlay.results {
   background:
     radial-gradient(ellipse at 50% 48%, rgba(7, 11, 16, 0.10) 20%, rgba(7, 11, 16, 0.72) 88%),
-    url('./assets/bg/bg_result_cctv.png?v=20261207v33') center center / cover no-repeat;
+    url('./assets/bg/bg_result_cctv.png?v=20261207v34') center center / cover no-repeat;
   backdrop-filter: none;
   padding: 24px 32px;
 }

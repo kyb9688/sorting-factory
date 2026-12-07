@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v33';
-import { buildBoss3D } from './solid.js?v=20261207v33';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v34';
+import { buildBoss3D } from './solid.js?v=20261207v34';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1782,7 +1782,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261207v33`);
+    const t = this.bgTexLoader.load(`${url}?v=20261207v34`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -2240,7 +2240,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     // 2D VFX 텍스처 타격 연출 (v9.2.0: 모든 타격에 성광 · 스파크 버스트 — 맞는 감이 즉각 오게)
     const heavy = ev.heavy || ev.crit;
     // 국소 임팩트만: 교차점 크기에 맞춰 축소해 보스 실루엣을 덮지 않는다
-    this.spawnImpactFlash3D(x, y, ev.seal ? 0.98 : heavy ? 0.82 : 0.55);
+    this.spawnImpactFlash3D(x, y, ev.seal ? 0.82 : heavy ? 0.66 : 0.44);
     if (ev.crit || ev.seal || heavy) {
       this.spawnSparksBurst3D(x, y, ev.seal ? 0.9 : 0.72);
     }
@@ -2298,7 +2298,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const off = 18 + Math.random() * 40;
       const spd = 70 + Math.random() * 120;
       let popX = x + Math.cos(rad) * off;
-      let popY = y + Math.sin(rad) * off * 0.75 - 8;
+      let popY = y + Math.sin(rad) * off * 0.75 - 26;
       // 방사형 오프셋 + 기존 숫자와 겹치면 한 번 더 밀어내 서로 뭉개지지 않게
       for (let tries = 0; tries < 6; tries++) {
         const near = this.popups.some((q) => Math.hypot(q.x - popX, q.y - popY) < 76);
@@ -3572,7 +3572,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v33`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261207v34`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }
