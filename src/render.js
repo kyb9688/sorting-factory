@@ -2871,6 +2871,10 @@ if (uScarCount > 0 && frontMask > 0.01) {
   }
 
   updateSeals3D(game, dt) {
+    if (game.mode !== 'run') {
+      for (let i = 0; i < this.sealPool.length; i++) this.sealPool[i].grp.visible = false;
+      return;
+    }
     const seals = game.seals || [];
     let used = 0;
     const canRay = !!(this.boss3D && this.boss3D.hitMesh && this.bossContainer.visible);

@@ -1391,9 +1391,9 @@ export class UI {
   // ── 2) 패턴 알고리즘 탭: 좌측 4종 선택 + 우측 실시간 시연/연습 패드(Try It) + 특화 강화 3종 (#7)
   renderRuneSkillsTab() {
     const g = this.game;
-    const selId = RUNE_SKILL_BY_ID[this.selectedPatternId] ? this.selectedPatternId : 'circle';
+    const selSk = RUNE_SKILL_BY_ID[this.selectedPatternId] || RUNE_SKILLS[0];
+    const selId = selSk.id;
     this.selectedPatternId = selId;
-    const selSk = RUNE_SKILL_BY_ID[selId];
     const selUnlocked = runeSkillUnlocked(selId, g.save);
     const selCost = g.skillStackCost(selId);
     const selCd = g.effectiveRuneCd(selId);
