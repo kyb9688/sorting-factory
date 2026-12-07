@@ -2266,7 +2266,9 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 }
 .btn-cyan:disabled::before, .btn-molten:disabled::before, .btn-danger:disabled::before,
 .btn-cyan:disabled::after, .btn-molten:disabled::after, .btn-danger:disabled::after,
-.big-btn:disabled::before, .big-btn:disabled::after, .rb-btn:disabled::before, .rb-btn:disabled::after { display: none; }
+.big-btn:disabled::before, .big-btn:disabled::after, .rb-btn:disabled::before, .rb-btn:disabled::after,
+.overlay.pause .big-btn:disabled::before, .overlay.pause .big-btn:disabled::after { display: none; }
+/* 잠금 세그먼트 탭: 단축키 배지 대신 잠김 배지를 또렷하게 */
 
 /* ── ④ 해체 연구소: 상단 재화 3종 (아이콘 34px · 숫자 24~26px Oxanium · 코너 브래킷) ── */
 #lab .lab-head {
@@ -2382,6 +2384,12 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 #lab .lab-tabs button.on kbd { color: #041019; background: #00e5ff; border-color: #9df8ff; }
 #lab .lab-tabs button.locked { color: #7d93a8; }
 #lab .lab-tabs button.locked svg { opacity: 0.45; color: #7d93a8; }
+#lab .lab-tabs button.locked kbd { display: none; }
+#lab .lab-tabs button.locked em {
+  margin-left: 6px; padding: 1px 6px; font-family: var(--font-kr); font-size: 9.5px; font-weight: 700;
+  color: #ff9aa5; border: 1px solid rgba(255, 90, 105, 0.34); background: rgba(255, 59, 75, 0.10);
+}
+#lab .lab-tabs button.locked.on em { color: #ffd0d5; border-color: rgba(255, 90, 105, 0.6); }
 #lab .lab-tabs button.locked:hover { color: #b9cddc; background: rgba(0, 229, 255, 0.05); }
 
 /* 초기화 탭 잠금 배너 — 조건 미달이어도 진행도·요구 조건을 탭 안에서 100% 보여준다 */
