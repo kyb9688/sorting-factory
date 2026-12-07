@@ -637,7 +637,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .overlay.results {
   background:
     radial-gradient(ellipse at 50% 48%, rgba(7, 11, 16, 0.10) 20%, rgba(7, 11, 16, 0.72) 88%),
-    url('./assets/bg/bg_result_cctv.png?v=20261207v38') center center / cover no-repeat;
+    url('./assets/bg/bg_result_cctv.png?v=20261207v39') center center / cover no-repeat;
   backdrop-filter: none;
   padding: 24px 32px;
 }
@@ -3192,3 +3192,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
   #lab .rv-card .rc-stars i { width: 5px; height: 5px; }
   #lab .rv-card .rc-prog { height: 4px; }
 }
+/* 필터는 블렌드 그룹을 격리해 screen 누끼를 무효화한다 — 아트에는 필터 대신 마스크만 사용 */
+#lab .rx-card .rx-art img { filter: none; }
+#lab .rv-preview img { filter: none; }
+#lab .rv-preview .rv-glow { background: radial-gradient(circle at 50% 52%, rgba(0, 229, 255, 0.10), rgba(0, 229, 255, 0.03) 46%, transparent 70%); }
