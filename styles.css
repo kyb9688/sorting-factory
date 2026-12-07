@@ -360,7 +360,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .curr-pill b { font-family: var(--display); font-size: var(--fs-title); font-weight: 700; color: var(--ink); }
 .curr-pill.gold b { color: #ffd166; }
 .curr-pill.core b { color: var(--cyan); }
-.curr-pill.prestige b { color: var(--orange-hi); }
+.curr-pill.prestige b { color: #d9cdff; text-shadow: 0 0 12px rgba(183, 156, 255, 0.55); }
 
 /* 하단 중앙 원형 참격 스택 다이얼 (02_combat.jpg 매칭) */
 .hud-bottom-center {
@@ -543,7 +543,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .tcb-item span { font-size: 10px; font-weight: 700; color: #9cb0c6; letter-spacing: 0.04em; }
 .tcb-item.gold b { color: #ffd166; }
 .tcb-item.core b { color: #00e5ff; }
-.tcb-item.prestige b { color: #ff9a3c; }
+.tcb-item.prestige b { color: #ddd2ff; text-shadow: 0 0 14px rgba(183, 156, 255, 0.55); }
 
 .title-wrap { text-align: left; display: flex; flex-direction: column; align-items: flex-start; max-width: 440px; }
 .title-brand {
@@ -608,7 +608,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .overlay.results {
   background:
     radial-gradient(ellipse at 50% 48%, rgba(7, 11, 16, 0.10) 20%, rgba(7, 11, 16, 0.72) 88%),
-    url('./assets/bg/bg_result_cctv.png?v=20261207v29') center center / cover no-repeat;
+    url('./assets/bg/bg_result_cctv.png?v=20261207v30') center center / cover no-repeat;
   backdrop-filter: none;
   padding: 24px 32px;
 }
@@ -2453,6 +2453,21 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .cf-actions .cf-btn { min-width: 148px; min-height: 44px; font-size: 14.5px; }
 .cf-actions .cf-btn i { font-style: normal; font-family: var(--font-num); font-size: 10px; opacity: 0.65; }
 .confirm-panel.step-2 { border-color: rgba(255, 59, 75, 0.7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 30px 90px rgba(0, 0, 0, 0.9), 0 0 54px rgba(255, 59, 75, 0.28); }
+
+/* 타이틀 브랜드 패널 — 플랫 반투명 박스 대신 택티컬 머티리얼 */
+.title-brand {
+  background:
+    linear-gradient(rgba(96, 196, 220, 0.05) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgba(96, 196, 220, 0.05) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(160deg, rgba(11, 18, 28, 0.86), rgba(6, 10, 16, 0.93));
+  border: 1px solid rgba(0, 229, 255, 0.30);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 30px rgba(0, 90, 120, 0.14),
+    0 12px 32px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(10px) saturate(1.08);
+  -webkit-backdrop-filter: blur(10px) saturate(1.08);
+}
 
 /* ── ⑥ 남은 화이트/플랫 UI 다크 보정 ── */
 .tree-node.radial { background: linear-gradient(160deg, rgba(12, 24, 35, 0.95), rgba(5, 11, 17, 0.97)); }
