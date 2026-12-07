@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v26';
-import { buildBoss3D } from './solid.js?v=20261207v26';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v27';
+import { buildBoss3D } from './solid.js?v=20261207v27';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1769,7 +1769,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261207v26`);
+    const t = this.bgTexLoader.load(`${url}?v=20261207v27`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -3464,7 +3464,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v26`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261207v27`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }
@@ -3835,7 +3835,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
         c.stroke();
       }
       c.setLineDash([]);
-      c.font = '700 18px "IBM Plex Sans KR", sans-serif';
+      c.font = '700 18px "Paperlogy", "Pretendard", sans-serif';
       c.fillStyle = '#ff5500';
       c.textAlign = 'center';
       c.fillText(`${sk ? sk.kr : ''} 대기 중 — 한 붓으로 ${sk ? sk.shapeKr : '패턴을 그리세요'} (우클릭 취소)`, this.cx, this.cy - R - 24);
@@ -3846,7 +3846,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (game.bufferedPattern) {
       const bsk = RUNE_SKILL_BY_ID[game.bufferedPattern.skillId];
       c.save();
-      c.font = '700 15px "IBM Plex Sans KR", sans-serif';
+      c.font = '700 15px "Paperlogy", "Pretendard", sans-serif';
       c.fillStyle = '#ff9848';
       c.textAlign = 'center';
       c.shadowColor = 'rgba(0,0,0,0.95)';
@@ -3915,7 +3915,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       c.beginPath(); c.arc(hx, hy, 26, 0, TAU); c.fill();
 
       const capTxt = '모노리스를 가로질러 1회 그어 절단하세요 · 첫 절단 전까지 시간 정지';
-      c.font = '800 15px "IBM Plex Sans KR", sans-serif';
+      c.font = '800 15px "Paperlogy", "Pretendard", sans-serif';
       const tw = c.measureText(capTxt).width + 28;
       const capY = this.cy + R * 1.15;
       c.fillStyle = 'rgba(17, 22, 29, 0.90)';
@@ -3971,7 +3971,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       c.lineTo(this.cx + gx, this.cy + gy);
       c.stroke();
       c.setLineDash([]);
-      c.font = '800 13px "IBM Plex Sans KR", sans-serif';
+      c.font = '800 13px "Paperlogy", "Pretendard", sans-serif';
       c.fillStyle = '#ff5500';
       c.textAlign = 'center';
       c.fillText(`일섬 가이드 3.0× (${gl.life.toFixed(1)}s)`, this.cx, this.cy - R * 1.12);
@@ -3996,7 +3996,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const capY2 = Math.min(this.h - 118, this.cy + R * 0.94 + 28);
       const capTxt2 = '1단계 V 꺾기 충전됨 · 좌클릭 한 붓으로 V자(∨) 드래그';
       c.save();
-      c.font = '700 13.5px "IBM Plex Sans KR", sans-serif';
+      c.font = '700 13.5px "Paperlogy", "Pretendard", sans-serif';
       const tw2 = c.measureText(capTxt2).width + 52;
       const bx = this.cx - tw2 / 2;
       const by = capY2 - 18;
@@ -4033,7 +4033,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const punch = a > 0.82 ? 1 + (a - 0.82) * (p.crit ? 3.2 : 1.8) : 1;
       const size = (p.core ? 32 : p.crit ? 38 : p.big ? 30 : p.gold ? 18 : 23) * (p.scale || 1) * punch;
       c.globalAlpha = Math.min(1, a * 1.85);
-      c.font = `700 ${size.toFixed(1)}px "Chakra Petch", "IBM Plex Sans KR", sans-serif`;
+      c.font = `800 ${size.toFixed(1)}px "Oxanium", "Chakra Petch", sans-serif`;
       const col = p.core ? '#7ff7ff' : p.gold ? '#ffd166' : p.edge ? '#8aa2bc' : p.crit ? '#ffe17a' : p.seal ? '#4fd8ff' : '#f4f9ff';
       c.lineJoin = 'miter';
       c.miterLimit = 2;

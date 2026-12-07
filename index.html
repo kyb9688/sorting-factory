@@ -8,8 +8,11 @@
 <meta name="theme-color" content="#0b0e14" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+KR:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;800&family=Rajdhani:wght@600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=20261207v26" />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<!-- 계기 숫자·영문 HUD: Oxanium / Chakra Petch · 한글 제목·버튼: Paperlogy · 본문: Pretendard -->
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@600;700;800&family=Chakra+Petch:wght@600;700;800&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<link rel="stylesheet" href="./styles.css?v=20261207v27" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0e14'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101822' stroke='%23ff6b00' stroke-width='2.2'/%3E%3Cpath d='M10 42 L54 20' stroke='%2300e5ff' stroke-width='2.5'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -18,6 +21,19 @@
     <canvas id="scene"></canvas>
     <div class="stage-vignette" aria-hidden="true"></div>
   </main>
+
+  <!-- ══════════ 전 화면 통합 포스트프로세싱 (필름 그레인 · 비네팅 · 스캔라인 · 코너 텔레메트리) — pointer-events: none ══════════ -->
+  <div id="screen-postfx" aria-hidden="true">
+    <div class="pfx-grain"></div>
+    <div class="pfx-vignette"></div>
+    <div class="pfx-scanlines"></div>
+    <span class="pfx-bracket tl cyan"></span>
+    <span class="pfx-bracket tr orange"></span>
+    <span class="pfx-bracket bl orange"></span>
+    <span class="pfx-bracket br cyan"></span>
+    <span class="pfx-tick tl">SYS//MB-01</span>
+    <span class="pfx-tick br">FEED · LIVE</span>
+  </div>
 
   <!-- ══════════ 인게임 SF 계측기 HUD (CSS 슬림 프레임) ══════════ -->
   <div id="hud" class="hidden">
@@ -82,9 +98,9 @@
     <!-- 좌측 상단: 3중 보유 재화 계측 -->
     <aside class="hud-left">
       <div class="hud-curr-list">
-        <div class="curr-pill gold" title="가공 자금 (Credit)"><img src="./assets/icons/currency/icon_gold.png?v=20261207v26" alt="가공 자금" /><b id="goldText">0</b></div>
-        <div class="curr-pill core" title="에너지 코어 (Energy Core)"><img src="./assets/icons/currency/icon_core.png?v=20261207v26" alt="에너지 코어" /><b id="coreText">0</b></div>
-        <div class="curr-pill prestige" title="환생 포인트 (RP)"><img src="./assets/icons/currency/icon_prestige.png?v=20261207v26" alt="환생 포인트" /><b id="prestigeText">0</b></div>
+        <div class="curr-pill gold" title="가공 자금 (Credit)"><img src="./assets/icons/currency/icon_gold.png?v=20261207v27" alt="가공 자금" /><b id="goldText">0</b></div>
+        <div class="curr-pill core" title="에너지 코어 (Energy Core)"><img src="./assets/icons/currency/icon_core.png?v=20261207v27" alt="에너지 코어" /><b id="coreText">0</b></div>
+        <div class="curr-pill prestige" title="환생 포인트 (RP)"><img src="./assets/icons/currency/icon_prestige.png?v=20261207v27" alt="환생 포인트" /><b id="prestigeText">0</b></div>
       </div>
     </aside>
 
@@ -98,11 +114,11 @@
     <aside class="hud-gain-feed" aria-label="세션 자원 획득">
       <div class="hgf-row gold" id="hudGainGoldRow">
         <div class="hgf-txt"><b id="hudGainGold">+0</b><span>가공 자금</span></div>
-        <img src="./assets/icons/currency/icon_gold.png?v=20261207v26" alt="가공 자금" />
+        <img src="./assets/icons/currency/icon_gold.png?v=20261207v27" alt="가공 자금" />
       </div>
       <div class="hgf-row core" id="hudGainCoreRow">
         <div class="hgf-txt"><b id="hudGainCore">+0</b><span>에너지 코어</span></div>
-        <img src="./assets/icons/currency/icon_core.png?v=20261207v26" alt="에너지 코어" />
+        <img src="./assets/icons/currency/icon_core.png?v=20261207v27" alt="에너지 코어" />
       </div>
     </aside>
 
@@ -128,9 +144,9 @@
   <!-- ══════════ 라이브 타이틀 (01_title.jpg 1:1 다크 인더스트리얼 구도) ══════════ -->
   <section id="title" class="overlay title">
     <div class="title-curr-bar" aria-label="보유 재화">
-      <div class="tcb-item gold"><img src="./assets/icons/currency/icon_gold.png?v=20261207v26" alt="가공 자금" /><div><b id="titleGold">0</b><span>가공 자금</span></div></div>
-      <div class="tcb-item core"><img src="./assets/icons/currency/icon_core.png?v=20261207v26" alt="에너지 코어" /><div><b id="titleCores">0</b><span>에너지 코어</span></div></div>
-      <div class="tcb-item prestige"><img src="./assets/icons/currency/icon_prestige.png?v=20261207v26" alt="환생 포인트" /><div><b id="titleRp">0</b><span>환생 포인트</span></div></div>
+      <div class="tcb-item gold"><img src="./assets/icons/currency/icon_gold.png?v=20261207v27" alt="가공 자금" /><div><b id="titleGold">0</b><span>가공 자금</span></div></div>
+      <div class="tcb-item core"><img src="./assets/icons/currency/icon_core.png?v=20261207v27" alt="에너지 코어" /><div><b id="titleCores">0</b><span>에너지 코어</span></div></div>
+      <div class="tcb-item prestige"><img src="./assets/icons/currency/icon_prestige.png?v=20261207v27" alt="환생 포인트" /><div><b id="titleRp">0</b><span>환생 포인트</span></div></div>
     </div>
     <div class="title-wrap">
       <div class="title-brand">
@@ -139,10 +155,10 @@
         <p class="tagline">초자연 격리소: 오파츠 해체 프로토콜</p>
       </div>
       <div class="title-actions">
-        <button id="btnStart" class="big-btn hazard-orange"><span>해체 개시</span><i>ENGAGE · ENTER</i></button>
-        <button id="btnLabTitle" class="ghost-btn hazard-cyan"><span>해체 회로</span><i id="titleWallet">UPGRADES · 자금 0</i></button>
-        <button id="btnCodex" class="ghost-btn hazard-cyan"><span>관측 기록</span><i>DATABASE · LOG</i></button>
-        <button id="btnSettingsTitle" class="ghost-btn title-cfg-btn"><span>시스템 설정</span><i>CFG</i></button>
+        <button id="btnStart" class="big-btn btn-molten hazard-orange"><span>해체 개시</span><i>ENGAGE · ENTER</i></button>
+        <button id="btnLabTitle" class="ghost-btn btn-cyan hazard-cyan"><span>해체 회로</span><i id="titleWallet">UPGRADES · 자금 0</i></button>
+        <button id="btnCodex" class="ghost-btn btn-cyan hazard-cyan"><span>관측 기록</span><i>DATABASE · LOG</i></button>
+        <button id="btnSettingsTitle" class="ghost-btn btn-cyan title-cfg-btn"><span>시스템 설정</span><i>CFG</i></button>
       </div>
     </div>
     <div class="record hidden" id="titleRecord"></div>
@@ -157,7 +173,7 @@
       </header>
 
       <div class="res-stage-grid">
-        <div class="res-left-card">
+        <div class="res-left-card panel-tactical">
           <div class="res-hero">
             <div class="res-hero-main">
               <span id="resRoundLabel">도달 섹터</span>
@@ -182,20 +198,20 @@
           <span class="rcv-tag">CCTV // CONTAINMENT BAY</span>
         </div>
 
-        <div class="res-right-card">
+        <div class="res-right-card panel-tactical">
           <div class="res-hazard-stripe" aria-hidden="true"></div>
           <div class="res-right-inner">
             <div class="res-right-title">수급 자원 <span>RESOURCES ACQUIRED</span></div>
             <div class="res-rewards-row">
               <div class="res-reward-card gold">
-                <img src="./assets/icons/currency/icon_gold.png?v=20261207v26" alt="가공 자금" />
+                <img src="./assets/icons/currency/icon_gold.png?v=20261207v27" alt="가공 자금" />
                 <div>
                   <span>가공 자금 (CREDIT)</span>
                   <b id="resGold">+0</b>
                 </div>
               </div>
               <div class="res-reward-card core">
-                <img src="./assets/icons/currency/icon_core.png?v=20261207v26" alt="에너지 코어" />
+                <img src="./assets/icons/currency/icon_core.png?v=20261207v27" alt="에너지 코어" />
                 <div>
                   <span>에너지 코어 (CORE)</span>
                   <b id="resCores">+0</b>
@@ -214,13 +230,13 @@
       </div>
 
       <div class="res-actions">
-        <button id="btnResTitle" class="ghost-btn"><span>타이틀</span><i>Esc</i></button>
-        <button id="btnLab" class="ghost-btn res-lab-btn hazard-cyan">
+        <button id="btnResTitle" class="ghost-btn btn-cyan"><span>타이틀</span><i>Esc</i></button>
+        <button id="btnLab" class="ghost-btn btn-cyan res-lab-btn hazard-cyan">
           <span>해체 회로</span>
           <em class="cta-badge hidden" id="resLabBadge">+0</em>
           <i>Tab</i>
         </button>
-        <button id="btnRetry" class="big-btn hazard-orange"><span id="btnRetryText">공정 재가동</span><i>ENTER</i></button>
+        <button id="btnRetry" class="big-btn btn-molten hazard-orange"><span id="btnRetryText">공정 재가동</span><i>ENTER</i></button>
       </div>
     </div>
   </section>
@@ -253,25 +269,29 @@
         <div class="lh-title">
           <h2 id="labTitle">해체 기술 연구 개방</h2>
           <span id="labSub">(Dismantling Tech Circuit Tree)</span>
-          <div class="lh-wallet-row">
-            <span class="wallet gold" id="walGold">
-              <img src="./assets/icons/currency/icon_gold.png?v=20261207v26" alt="가공 자금" />
-              <span class="w-col"><em>가공 자금 (CREDIT)</em><b id="labGold">0</b></span>
+        </div>
+        <div class="lh-right">
+          <div class="lab-currency-bar" aria-label="보유 재화">
+            <span class="wallet triang gold" id="walGold" title="가공 자금 (CREDIT)">
+              <img src="./assets/icons/currency/icon_gold.png?v=20261207v27" alt="가공 자금" />
+              <span class="w-col"><em>가공 자금</em><b id="labGold">0</b></span>
             </span>
-            <span class="wallet core" id="walCore">
-              <img src="./assets/icons/currency/icon_core.png?v=20261207v26" alt="에너지 코어" />
-              <span class="w-col"><em>에너지 코어 (ENERGY CORE)</em><b id="labCores">0</b></span>
+            <span class="wallet core" id="walCore" title="에너지 코어 (ENERGY CORE)">
+              <img src="./assets/icons/currency/icon_core.png?v=20261207v27" alt="에너지 코어" />
+              <span class="w-col"><em>에너지 코어</em><b id="labCores">0</b></span>
+            </span>
+            <span class="wallet prestige" id="walRp" title="환생 포인트 (RP)">
+              <img src="./assets/icons/currency/icon_prestige.png?v=20261207v27" alt="환생 포인트" />
+              <span class="w-col"><em>환생 포인트</em><b id="labPrestige">0</b></span>
             </span>
           </div>
         </div>
-        <div class="lh-right">
-          <nav class="lab-tabs" id="labTabs" aria-label="연구 모듈 전환"></nav>
-          <span class="wallet prestige rp-chip" id="walRp">
-            <img src="./assets/icons/currency/icon_prestige.png?v=20261207v26" alt="환생 포인트" />
-            <span class="w-col"><em>환생 (RP)</em><b id="labPrestige">0</b></span>
-          </span>
-        </div>
       </header>
+      <div class="lab-nav-row">
+        <span class="lnr-k"><i>05</i> RESEARCH MODULES</span>
+        <nav class="lab-tabs" id="labTabs" aria-label="연구 모듈 전환"></nav>
+        <span class="lnr-keys" aria-hidden="true">단축키 1–5 · Q / E</span>
+      </div>
       <div class="lab-body" id="labBody"></div>
       <footer class="lab-foot">
         <span class="lab-hint" id="labHint"></span>
@@ -297,7 +317,7 @@
 
   <!-- ══════════ 슬림 시스템 설정 · Base64 세이브 관리 (#17) ══════════ -->
   <section id="pause" class="overlay pause hidden">
-    <div class="pause-wrap settings-modal">
+    <div class="pause-wrap settings-modal panel-tactical">
       <div class="ph-k">SYSTEM SETTINGS</div>
       <h2 id="pauseTitle">시스템 설정</h2>
 
@@ -335,13 +355,13 @@
         <div class="save-io-row">
           <button id="btnSaveExport" class="ghost-btn sm"><span>내보내기 (복사)</span></button>
           <button id="btnSaveImport" class="ghost-btn sm"><span>불러오기</span></button>
-          <button id="btnHardReset" class="danger-btn sm"><span>데이터 영구 초기화</span></button>
+          <button id="btnHardReset" class="danger-btn btn-danger sm"><span>데이터 영구 초기화</span></button>
         </div>
       </div>
 
       <div class="pause-actions-row">
-        <button id="btnResume" class="big-btn"><span id="btnResumeText">계속</span><i>Esc</i></button>
-        <button id="btnQuit" class="ghost-btn"><span>작업 중단 및 보고</span><i>Q</i></button>
+        <button id="btnResume" class="big-btn btn-molten"><span id="btnResumeText">계속</span><i>Esc</i></button>
+        <button id="btnQuit" class="ghost-btn btn-cyan"><span>작업 중단 및 보고</span><i>Q</i></button>
         <button id="btnToggleDev" class="ghost-btn sm hidden"><span>DEV 패널</span><i>F9</i></button>
       </div>
     </div>
@@ -391,6 +411,34 @@
     </div>
   </aside>
 
+  <!-- ══════════ 데이터 영구 초기화 — 2단계 커스텀 확인 모달 (포스트FX·설정 모달 위 z=90) ══════════ -->
+  <div id="resetConfirm" class="confirm-layer hidden" role="dialog" aria-modal="true" aria-labelledby="rcTitle" aria-describedby="rcDesc">
+    <div class="confirm-panel panel-tactical" tabindex="-1">
+      <div class="cf-hazard" aria-hidden="true"></div>
+      <span class="cf-bracket tl" aria-hidden="true"></span>
+      <span class="cf-bracket tr" aria-hidden="true"></span>
+      <span class="cf-bracket bl" aria-hidden="true"></span>
+      <span class="cf-bracket br" aria-hidden="true"></span>
+      <div class="cf-head">
+        <span class="cf-k">DESTRUCTIVE PROTOCOL // IRREVERSIBLE</span>
+        <h2 id="rcTitle">데이터 영구 초기화</h2>
+      </div>
+      <div class="cf-body">
+        <p id="rcDesc">모든 진행도·해체 회로·오파츠 유물·환생 기록이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.</p>
+        <ul class="cf-list" id="rcList">
+          <li>가공 자금 · 에너지 코어 · 환생 포인트</li>
+          <li>해체 회로 24노드 · 패턴 강화 · 유물 장비</li>
+          <li>최고 섹터 기록 · 시련 · 이정표</li>
+        </ul>
+        <div class="cf-step-line"><b id="rcStepNo">STEP 1 / 2</b><span id="rcStepTxt">실행 전 확인</span></div>
+      </div>
+      <div class="cf-actions">
+        <button id="btnResetCancel" class="btn-cyan cf-btn"><span>취소</span><i>ESC</i></button>
+        <button id="btnResetConfirm" class="btn-danger cf-btn"><span id="btnResetConfirmText">초기화 실행</span><i>ENTER</i></button>
+      </div>
+    </div>
+  </div>
+
   <!-- 프로토콜 초기화 풀스크린 차원 붕괴 이펙트 -->
   <div id="rebirthFx" class="rebirth-fx hidden">
     <div class="rfx-slash"></div>
@@ -405,6 +453,6 @@
   <div id="bigToast" class="big-toast hidden" aria-live="polite"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261207v26"></script>
+<script type="module" src="./src/main.js?v=20261207v27"></script>
 </body>
 </html>

@@ -196,7 +196,7 @@ const NODE_ART = {
 /** 아이콘 인덱스 → 청사진 인덱스 (칼날/코어/광학/코일/드론/기구) */
 const BP_FOR_ART = { 1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 6: 1, 7: 6, 8: 6, 9: 2, 10: 2, 11: 6, 12: 3, 13: 4, 14: 5, 15: 3, 16: 1 };
 
-const ART_V = '20261207v26';
+const ART_V = '20261207v27';
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /** 노드 내부 네온 아이콘 이미지 (순수 검은 배경은 CSS screen 블렌드로 소거) */
@@ -247,7 +247,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v26" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v27" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

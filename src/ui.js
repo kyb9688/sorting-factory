@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v26';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v26';
-import { recognizeGesture } from './recognizer.js?v=20261207v26';
+} from './config.js?v=20261207v27';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v27';
+import { recognizeGesture } from './recognizer.js?v=20261207v27';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -255,6 +255,8 @@ export class UI {
       rngSfx: $('rngSfx'), valSfx: $('valSfx'), rngBgm: $('rngBgm'), valBgm: $('valBgm'),
       saveB64Box: $('saveB64Box'), btnSaveExport: $('btnSaveExport'), btnSaveImport: $('btnSaveImport'),
       btnHardReset: $('btnHardReset'), btnToggleDev: $('btnToggleDev'),
+      resetConfirm: $('resetConfirm'), rcStepNo: $('rcStepNo'), rcStepTxt: $('rcStepTxt'), rcDesc: $('rcDesc'), rcList: $('rcList'),
+      btnResetCancel: $('btnResetCancel'), btnResetConfirm: $('btnResetConfirm'), btnResetConfirmText: $('btnResetConfirmText'),
       devPanel: $('devPanel'), devStatLine: $('devStatLine'), btnDevClose: $('btnDevClose'),
     };
 
@@ -321,7 +323,7 @@ export class UI {
       this.dom.valBgm.textContent = `${v}%`;
     });
 
-    // 세이브 Base64 Export / Import / 2중 확인 Hard Reset
+    // 세이브 Base64 Export / Import / 커스텀 2단계 확인 Hard Reset
     this.dom.btnSaveExport.addEventListener('click', () => {
       const code = this.game.exportSaveString();
       this.dom.saveB64Box.value = code;
@@ -348,26 +350,12 @@ export class UI {
       }
     });
     this.dom.btnHardReset.addEventListener('click', () => {
-      const now = Date.now();
-      if (now > this._resetArmedUntil) {
-        this._resetArmedUntil = now + 5000;
-        this.dom.btnHardReset.classList.add('armed');
-        this.dom.btnHardReset.querySelector('span').textContent = '정말 영구 삭제? (5초 내 재클릭)';
-        this.audio.error();
-        clearTimeout(this._resetTimer);
-        this._resetTimer = setTimeout(() => this.disarmHardReset(), 5050);
-        return;
-      }
-      this.disarmHardReset();
-      this.game.hardReset();
-      const st = this.game.getSettings();
-      this.audio.setVolumes(st.sfxVol, st.bgmVol);
-      this.audio.setMuted(false);
-      this.dom.saveB64Box.value = '';
-      this.closePause();
-      this.goTitle();
-      this.syncToggles();
-      this.toast('모든 세이브 데이터가 영구 초기화되었습니다', 2000);
+      this.openResetConfirm();
+    });
+    this.dom.btnResetCancel.addEventListener('click', () => this.closeResetConfirm());
+    this.dom.btnResetConfirm.addEventListener('click', () => this.confirmResetStep());
+    this.dom.resetConfirm.addEventListener('click', (e) => {
+      if (e.target === this.dom.resetConfirm) this.closeResetConfirm();
     });
     this.dom.btnToggleDev.addEventListener('click', () => {
       if (!isDevAllowed()) return;
@@ -417,15 +405,7 @@ export class UI {
     this.dom.labTabs.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-tab]');
       if (!b) return;
-      if (b.classList.contains('locked')) {
-        this.audio.error();
-        this.toast(b.dataset.need || '아직 개방되지 않았습니다', 1500);
-        return;
-      }
-      this.tab = b.dataset.tab;
-      this.hideTip();
-      this.renderLab();
-      this.audio.ui();
+      this.selectTab(b.dataset.tab);
     });
 
     this.dom.labBody.addEventListener('click', (e) => {
@@ -722,6 +702,74 @@ export class UI {
     }
   }
 
+  // ─────────────── 데이터 영구 초기화 — 2단계 커스텀 확인 모달 (window.confirm 대체)
+  openResetConfirm() {
+    if (!this.dom.resetConfirm) return;
+    this.resetStep = 1;
+    this.dom.resetConfirm.classList.remove('hidden');
+    this.dom.resetConfirm.classList.remove('step-2');
+    const panel = this.dom.resetConfirm.querySelector('.confirm-panel');
+    if (panel) panel.classList.remove('step-2');
+    if (this.dom.rcStepNo) this.dom.rcStepNo.textContent = 'STEP 1 / 2';
+    if (this.dom.rcStepTxt) this.dom.rcStepTxt.textContent = '실행 전 확인';
+    if (this.dom.rcDesc) this.dom.rcDesc.textContent = '모든 진행도·해체 회로·오파츠 유물·환생 기록이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.';
+    if (this.dom.rcList) this.dom.rcList.classList.remove('hidden');
+    if (this.dom.btnResetConfirmText) this.dom.btnResetConfirmText.textContent = '초기화 실행';
+    if (this.dom.btnResetConfirm) this.dom.btnResetConfirm.classList.remove('armed');
+    this.audio.error();
+    setTimeout(() => { try { this.dom.btnResetCancel.focus(); } catch (e) { /* noop */ } }, 30);
+  }
+
+  isResetConfirmOpen() {
+    return !!(this.dom.resetConfirm && !this.dom.resetConfirm.classList.contains('hidden'));
+  }
+
+  closeResetConfirm() {
+    if (!this.dom.resetConfirm) return;
+    this.dom.resetConfirm.classList.add('hidden');
+    this.dom.resetConfirm.classList.remove('step-2');
+    const panel = this.dom.resetConfirm.querySelector('.confirm-panel');
+    if (panel) panel.classList.remove('step-2');
+    this.resetStep = 1;
+    this.audio.ui();
+  }
+
+  confirmResetStep() {
+    if (!this.isResetConfirmOpen()) return;
+    if (this.resetStep === 1) {
+      this.resetStep = 2;
+      this.dom.resetConfirm.classList.add('step-2');
+      const panel = this.dom.resetConfirm.querySelector('.confirm-panel');
+      if (panel) panel.classList.add('step-2');
+      if (this.dom.rcStepNo) this.dom.rcStepNo.textContent = 'STEP 2 / 2';
+      if (this.dom.rcStepTxt) this.dom.rcStepTxt.textContent = '마지막 확인 — 복구 불가';
+      if (this.dom.rcDesc) this.dom.rcDesc.textContent = '정말로 삭제하시겠습니까? Base64로 백업해 두지 않았다면 되돌릴 방법이 없습니다.';
+      if (this.dom.rcList) this.dom.rcList.classList.add('hidden');
+      if (this.dom.btnResetConfirmText) this.dom.btnResetConfirmText.textContent = '영구 삭제';
+      if (this.dom.btnResetConfirm) this.dom.btnResetConfirm.classList.add('armed');
+      this.audio.error();
+      return;
+    }
+    this.performHardErase();
+  }
+
+  /** localStorage 100% 삭제 + 메모리 상태 리셋 + 타이틀 복귀 & 클린 리로드 */
+  performHardErase() {
+    try { this.game.hardEraseAll(); } catch (e) { /* noop */ }
+    this.disarmHardReset();
+    if (this.dom.saveB64Box) this.dom.saveB64Box.value = '';
+    if (this.dom.resetConfirm) this.dom.resetConfirm.classList.add('hidden');
+    if (this.dom.pause) this.dom.pause.classList.add('hidden');
+    if (this.dom.codex) this.dom.codex.classList.add('hidden');
+    if (this.dom.lab) this.dom.lab.classList.add('hidden');
+    this.labOpen = false;
+    this.resetStep = 1;
+    try { this.goTitle(); } catch (e) { /* noop */ }
+    try { this.syncToggles(); } catch (e) { /* noop */ }
+    this.toast('모든 데이터가 영구 초기화되었습니다 — 재시작합니다', 1500);
+    setTimeout(() => { try { location.reload(); } catch (e) { /* noop */ } }, 560);
+  }
+
   jumpDevSector(sec) {
     this.hideAll(true);
     this.game.devJumpSector(sec);
@@ -848,7 +896,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v26" alt="${sk.kr}" draggable="false" />
+          <img class="sk-img" src="${sk.icon}?v=20261207v27" alt="${sk.kr}" draggable="false" />
           <div class="sk-cd-mask"></div>
           <div class="sk-meta"><span class="sk-cost">스택 ${sk.cost}</span></div>
           <div class="sk-lock-tag">${svgIcon('lock', 15)}<span></span></div>
@@ -1120,8 +1168,35 @@ export class UI {
 
   // ───────────────────────────────────────────── 해체 연구소 5탭
   buildTabs() {
-    this.dom.labTabs.innerHTML = TABS.map((t) => `
-      <button data-tab="${t.id}">${svgIcon(t.icon, 14)}<span>${t.kr}</span><em class="hidden"></em></button>`).join('');
+    this.dom.labTabs.innerHTML = TABS.map((t, i) => `
+      <button type="button" data-tab="${t.id}" aria-label="${t.kr} 모듈 (단축키 ${i + 1})">${svgIcon(t.icon, 15)}<span>${t.kr}</span><kbd aria-hidden="true">${i + 1}</kbd><em class="hidden"></em></button>`).join('');
+  }
+
+  /** 탭 전환 — 잠금 상태여도 항상 해당 탭 뷰를 연다 (초기화 탭 먹통 버그 수정) */
+  selectTab(id) {
+    const t = TABS.find((x) => x.id === id);
+    if (!t) return false;
+    this.tab = id;
+    this.hideTip();
+    this.renderLab();
+    this.audio.ui();
+    const st = this.tabInfo(id);
+    if (!st.open) this.toast(`${t.kr} · ${st.need || '개방 조건 미달'} — 탭에서 진행 상황 확인`, 2100);
+    return true;
+  }
+
+  /** Q/E · 1~5 세그먼트 탭 이동 */
+  cycleTab(dir = 1) {
+    if (!this.labOpen) return false;
+    const idx = TABS.findIndex((t) => t.id === this.tab);
+    const next = TABS[(idx + dir + TABS.length) % TABS.length];
+    return this.selectTab(next.id);
+  }
+
+  selectTabByIndex(i) {
+    if (!this.labOpen) return false;
+    const t = TABS[i];
+    return t ? this.selectTab(t.id) : false;
   }
 
   openLab(from = 'title') {
@@ -1182,9 +1257,10 @@ export class UI {
     const newlyOpened = [];
     for (const b of this.dom.labTabs.querySelectorAll('button')) {
       const st = this.tabInfo(b.dataset.tab);
-      b.classList.toggle('hidden', !st.open);
+      b.classList.remove('hidden');
       b.classList.toggle('locked', !st.open);
-      b.classList.toggle('on', b.dataset.tab === this.tab && st.open);
+      b.classList.toggle('on', b.dataset.tab === this.tab);
+      b.setAttribute('aria-selected', b.dataset.tab === this.tab ? 'true' : 'false');
       b.dataset.need = st.need;
       if (st.open && !this._seenOpenTabs.has(b.dataset.tab)) {
         this._seenOpenTabs.add(b.dataset.tab);
@@ -1202,6 +1278,11 @@ export class UI {
     }
 
     const cur = this.tabInfo(this.tab);
+    // 초기화 탭은 조건 미달이어도 항상 열린다 — 진행도·요구 조건은 renderRebirth 안에서 보여준다
+    if (this.tab === 'rebirth') {
+      this.renderRebirth();
+      return;
+    }
     if (!cur.open) {
       this.dom.labHint.textContent = '해금 조건을 달성하면 개방됩니다';
       this.dom.labBody.innerHTML = `
@@ -1216,7 +1297,6 @@ export class UI {
     if (this.tab === 'stars') this.renderSkillTree();
     else if (this.tab === 'skills') this.renderRuneSkillsTab();
     else if (this.tab === 'relics') this.renderRelics();
-    else if (this.tab === 'rebirth') this.renderRebirth();
     else this.renderTrials();
   }
 
@@ -1405,7 +1485,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v26" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v27" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
@@ -1699,6 +1779,24 @@ export class UI {
     const rpInfo = nextRpSectorInfo(cyclePeak);
     const brColor = Object.fromEntries(PRESTIGE_BRANCHES.map((b) => [b.id, b.color]));
 
+    // 초기화 탭은 잠금이어도 항상 열린다 — 미달 시 개방 조건·진행도를 배너로 보여준다
+    const open = this.tabInfo('rebirth').open;
+    const reachSec = Math.max(g.round || 0, (g.save.best && g.save.best.round) || 0);
+    const needSec = BASE.rebirthUnlock;
+    const needPct = Math.max(0, Math.min(100, Math.round((reachSec / Math.max(1, needSec)) * 100)));
+    const lockBanner = open ? '' : `
+        <div class="rb-lock-banner" role="status">
+          <span class="rb-lock-ico">${svgIcon('lock', 26)}</span>
+          <div>
+            <b>프로토콜 초기화 — 잠금</b>
+            <span class="rb-need">개방 조건: <em>S-${padSec(needSec)}</em> 대격벽 도달 · 현재 최고 <em>S-${padSec(reachSec)}</em> — 조건 미달이어도 특성·RP 진행도를 여기서 확인할 수 있습니다.</span>
+          </div>
+          <div class="rb-lock-prog">
+            <i style="--p:${needPct}%"></i>
+            <b>${needPct}% · ${Math.max(0, needSec - reachSec)}섹터 남음</b>
+          </div>
+        </div>`;
+
     const cardsHtml = PRESTIGE_TRAITS.map((tr) => {
       const lv = g.prestigeTraitLevel(tr.id);
       const maxed = lv >= tr.max;
@@ -1732,7 +1830,7 @@ export class UI {
 
     this.dom.labHint.textContent = `프로토콜 초기화 ${g.save.rebirths || 0}회 · 보유 ${fmt(g.save.prestige)} RP · 이번 사이클 최고 S-${padSec(cyclePeak)}`;
     this.dom.labBody.innerHTML = `
-      <div class="rebirth-wrap">
+      <div class="rebirth-wrap">${lockBanner}
         <div class="rp-console-head">
           <div class="rp-readout">
             <span>현재 획득 예정 RP (사이클 최고 S-${padSec(cyclePeak)})</span>

@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
-} from './config.js?v=20261207v26';
-import { recognizeGesture } from './recognizer.js?v=20261207v26';
+} from './config.js?v=20261207v27';
+import { recognizeGesture } from './recognizer.js?v=20261207v27';
 
 export { recognizeGesture };
 
@@ -2129,6 +2129,36 @@ export class MonolithBreaker {
     this.seenTabs = new Set(['stars', 'skills']);
     this.refreshTabs(true);
     this.saveGame();
+    return true;
+  }
+
+  /** 데이터 영구 초기화 — localStorage 전체 삭제 + 메모리 상태 리셋 (재저장하지 않음) */
+  hardEraseAll() {
+    try {
+      if (this.storage) {
+        if (typeof this.storage.clear === 'function') this.storage.clear();
+        else if (this.storage.removeItem) this.storage.removeItem(SAVE_KEY);
+      }
+    } catch (e) { /* noop */ }
+    this.save = createSave();
+    this.gold = 0;
+    this.stars = {};
+    this.activeTrial = null;
+    this.overkill = null;
+    this.mode = 'title';
+    this.paused = false;
+    this.round = 1;
+    this.damage = 0;
+    this.kills = 0;
+    this.goldBank = 0;
+    this.coresBank = 0;
+    this.slashStacks = 0;
+    this.lastResult = null;
+    this.devSpeed = 1;
+    this.resetStats();
+    this.spawnTarget(1);
+    this.seenTabs = new Set(['stars', 'skills']);
+    this.refreshTabs(true);
     return true;
   }
 

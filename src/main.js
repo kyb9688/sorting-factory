@@ -5,11 +5,11 @@
 //   (단순 직선 좌클릭 드래그는 일반 참격으로 자연스럽게 폴백)
 // · P1-9: 탭 전환/창 비활성 시 자동 일시정지로 타이머 왜곡 차단
 
-import { Renderer } from './render.js?v=20261207v26';
-import { AudioEngine } from './audio.js?v=20261207v26';
-import { MonolithBreaker } from './game.js?v=20261207v26';
-import { UI, isDevAllowed } from './ui.js?v=20261207v26';
-import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261207v26';
+import { Renderer } from './render.js?v=20261207v27';
+import { AudioEngine } from './audio.js?v=20261207v27';
+import { MonolithBreaker } from './game.js?v=20261207v27';
+import { UI, isDevAllowed } from './ui.js?v=20261207v27';
+import { clamp, RUNE_SKILLS, RUNE_SKILL_BY_ID } from './config.js?v=20261207v27';
 
 const ERRORS = [];
 window.__errs = ERRORS;
@@ -239,6 +239,21 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   audio.resume();
   const k = e.key;
+
+  // 커스텀 확인 모달(데이터 영구 초기화) 우선 처리 — Enter=확인 / Esc=취소
+  if (ui.isResetConfirmOpen && ui.isResetConfirmOpen()) {
+    if (k === 'Escape') { e.preventDefault(); ui.closeResetConfirm(); return; }
+    if (k === 'Enter' || k === ' ') { e.preventDefault(); ui.confirmResetStep(); return; }
+    e.preventDefault();
+    return;
+  }
+
+  // 해체 연구소 세그먼트 탭 단축키 (1~5 · Q/E) — 입력창 포커스 시 위에서 차단
+  if (ui.labOpen) {
+    if (k >= '1' && k <= '5') { if (ui.selectTabByIndex(Number(k) - 1)) { e.preventDefault(); return; } }
+    if (k === 'q' || k === 'Q') { e.preventDefault(); ui.cycleTab(-1); return; }
+    if (k === 'e' || k === 'E') { e.preventDefault(); ui.cycleTab(1); return; }
+  }
   if (k === 'F9' || (e.ctrlKey && e.shiftKey && (k === 'D' || k === 'd'))) {
     if (!isDevAllowed()) return;
     e.preventDefault();
