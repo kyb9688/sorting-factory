@@ -2300,12 +2300,12 @@ if (uScarCount > 0 && frontMask > 0.01) {
       let popX = x + Math.cos(rad) * off;
       let popY = y + Math.sin(rad) * off * 0.75 - 8;
       // 방사형 오프셋 + 기존 숫자와 겹치면 한 번 더 밀어내 서로 뭉개지지 않게
-      for (let tries = 0; tries < 4; tries++) {
-        const near = this.popups.some((q) => Math.hypot(q.x - popX, q.y - popY) < 66);
+      for (let tries = 0; tries < 6; tries++) {
+        const near = this.popups.some((q) => Math.hypot(q.x - popX, q.y - popY) < 76);
         if (!near) break;
         const a2 = Math.random() * TAU;
-        popX += Math.cos(a2) * 56;
-        popY += Math.sin(a2) * 34 - 10;
+        popX += Math.cos(a2) * 58;
+        popY += Math.sin(a2) * 36 - 10;
       }
       this.popups.push({
         x: popX, y: popY,
@@ -2324,8 +2324,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this.goldT -= 0.001;
       if (this.goldT <= 0) {
         this.popups.push({
-          x: x + (Math.random() - 0.5) * 90, y: y + 46,
-          vx: (Math.random() - 0.5) * 60, vy: -140,
+          x: x + (Math.random() - 0.5) * 150, y: y + 96,
+          vx: (Math.random() - 0.5) * 60, vy: -120,
           g: 520, life: 0.6, max: 0.6,
           text: '+' + fmt(this.goldSum), gold: true, scale: 0.72,
         });

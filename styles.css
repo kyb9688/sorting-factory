@@ -1385,7 +1385,7 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 .hud-boss-head { transition: opacity 0.2s linear; }
 
 .toast {
-  position: absolute; left: 50%; bottom: 206px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 228px; transform: translateX(-50%);
   padding: 9px 20px; border: 1px solid rgba(0, 229, 255, 0.52); background: rgba(8, 13, 21, 0.96);
   color: #edf4fc; font-size: 13.5px; font-weight: 700; pointer-events: none; z-index: 15;
 }
