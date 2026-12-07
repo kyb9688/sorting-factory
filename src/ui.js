@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS, CACHE,
-} from './config.js?v=20261207v40';
-import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v40';
-import { recognizeGesture } from './recognizer.js?v=20261207v40';
+} from './config.js?v=20261207v41';
+import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v41';
+import { recognizeGesture } from './recognizer.js?v=20261207v41';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -455,9 +455,11 @@ export class UI {
           this.selectedRelicId = id;
           this.selectedBayIdx = null;
           this.renderLab();
-          this.toast(r.leveledUp
-            ? `장비 승급 · ${r.relic.kr} Lv.${r.afterLv}`
-            : `신규 장비 · ${r.relic.kr} Lv.${r.afterLv}`, 1700);
+          this.toast(r.copies <= 1
+            ? `신규 장비 · ${r.relic.kr} Lv.${r.afterLv}`
+            : r.leveledUp
+              ? `장비 승급 · ${r.relic.kr} Lv.${r.afterLv}`
+              : `중복 획득 · ${r.relic.kr} ${r.copies}장`, 1700);
         } else this.audio.error();
         return;
       }
@@ -558,9 +560,11 @@ export class UI {
           this.selectedRelicId = pick.dataset.id;
           this.selectedBayIdx = null;
           this.renderLab();
-          this.toast(r.leveledUp
-            ? `장비 승급 · ${r.relic.kr} Lv.${r.afterLv}`
-            : `신규 장비 · ${r.relic.kr} Lv.${r.afterLv}`, 1700);
+          this.toast(r.copies <= 1
+            ? `신규 장비 · ${r.relic.kr} Lv.${r.afterLv}`
+            : r.leveledUp
+              ? `장비 승급 · ${r.relic.kr} Lv.${r.afterLv}`
+              : `중복 획득 · ${r.relic.kr} ${r.copies}장`, 1700);
         } else this.audio.error();
         return;
       }
@@ -991,7 +995,7 @@ export class UI {
       btn.title = `${sk.key}번 · ${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v40" alt="${sk.kr}" draggable="false" />
+          <img class="sk-img" src="${sk.icon}?v=20261207v41" alt="${sk.kr}" draggable="false" />
           <span class="sk-key">${sk.key}</span>
           <div class="sk-cd-sweep"></div>
           <span class="sk-cd-num"></span>

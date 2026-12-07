@@ -8,13 +8,13 @@
 //
 //   node test/balance-sim.mjs
 
-import { MonolithBreaker } from '../src/game.js?v=20261207v40';
+import { MonolithBreaker } from '../src/game.js?v=20261207v41';
 import {
   BALANCE, STARS,
   TRIALS, trialCanChallenge, PRESTIGE_TRAITS, prestigeTraitUnlocked,
   RUNE_SKILLS, relicSlotExpandCost,
   mulberry32, runTimeMax, fmt,
-} from '../src/config.js?v=20261207v40';
+} from '../src/config.js?v=20261207v41';
 
 const rng = mulberry32(20261203);
 const g = new MonolithBreaker({ rng, storage: null });
