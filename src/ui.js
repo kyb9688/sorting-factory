@@ -1785,6 +1785,12 @@ export class UI {
                   <div><span>시도 / 성공</span><b id="patTry">${st.tries} / ${st.wins}</b></div>
                   <div><span>최고 정확도</span><b id="patBest">${st.best ? `${Math.round(st.best * 100)}%` : '--'}</b></div>
                 </div>
+                <div class="pt-guide">
+                  <em>INPUT GUIDE</em>
+                  <div><i>01</i><span>끊지 않고 한 붓으로 그리기</span></div>
+                  <div><i>02</i><span>패드 높이의 60% 이상 크기</span></div>
+                  <div><i>03</i><span>시작·끝 방향은 자유</span></div>
+                </div>
                 <div class="pt-spec">
                   <em>SKILL SPEC</em>
                   <div><span>총 배율</span><b>${fmt(dmgPct)}%</b></div>

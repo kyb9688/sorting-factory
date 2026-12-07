@@ -3157,3 +3157,27 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 #lab .rv-bay-row { grid-template-columns: repeat(var(--bays, 3), minmax(0, 1fr)); }
 #lab .rv-bay .bay-oct { width: clamp(112px, 9vw, 168px); }
 #lab .rv-bay .bay-name { font-size: clamp(11.5px, 1vw, 13.5px); }
+/* 와이드 스크린(1920)에서 카드·아트를 키워 빈 공간을 정보로 채운다 */
+#lab .pw-skill { grid-template-columns: auto minmax(96px, 170px) minmax(0, 1fr); }
+#lab .pw-sk-ico { max-height: clamp(72px, 15vh, 156px); }
+#lab .pw-sk-body em { font-size: 10px; }
+#lab .pw-sk-body b { font-size: 17px; }
+#lab .pw-sk-body span { font-size: 12px; }
+#lab .pw-sk-body i { font-size: 11px; }
+#lab .pw-skill { padding: 12px 16px 12px 18px; gap: 16px; }
+#lab .pw-spec { gap: 10px; padding: 14px 16px; }
+#lab .pw-spec-head b { font-size: 15px; }
+#lab .pw-spec-diff { flex: 1 1 auto; justify-content: center; gap: 6px; }
+#lab .pw-spec-diff > div { padding: 6px 10px; }
+#lab .pw-spec-diff b { font-size: 13px; }
+#lab .pw-spec-diff em { font-size: 9px; }
+#lab .pw-cost { font-size: 12.5px; }
+#lab .pw-spec .pat-up-btn { min-height: 36px; font-size: 13.5px; }
+
+#lab .pt-guide { display: none; flex-direction: column; gap: 3px; padding: 7px 10px; border: 1px solid rgba(34, 230, 255, 0.14); background: rgba(6, 16, 24, 0.6); }
+#lab .pt-guide em { font-style: normal; font-family: var(--display); font-size: 8.5px; letter-spacing: 0.2em; color: rgba(120, 180, 200, 0.65); margin-bottom: 2px; }
+#lab .pt-guide > div { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: #a9c6d6; }
+#lab .pt-guide i { font-style: normal; font-family: var(--display); font-size: 8.5px; color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.3); padding: 0 3px; }
+@media (min-width: 1500px) and (min-height: 820px) {
+  #lab .pt-guide { display: flex; }
+}
