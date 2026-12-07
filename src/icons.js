@@ -193,7 +193,7 @@ const NODE_VISUAL = {
   s_boss_bounty:   { art: 7,  tag: 'VAULT', kind: 'MOD' },  // 자금 코인/금고
 };
 
-export const ART_V = '20261207v42';
+export const ART_V = '20261207v43';
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /** 노드 내부 네온 아이콘 이미지 (순수 검은 배경은 CSS screen 블렌드로 소거) */
@@ -284,7 +284,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v42" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v43" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

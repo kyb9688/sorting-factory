@@ -66,15 +66,15 @@
 | `relic_05_cracked_scabbard.png` | 균열의 검집 | 균열 난 자기장 시스에서 뽑힌 분절 플라즈마 블레이드 |
 | `relic_06_void_crown.png` | 공허의 왕관 | 강철 링 위에 부유하는 흑요석 파편, 오렌지 코어 |
 
-## 4. 재화 아이콘 `assets/icons/currency/` — 512×512
+## 4. 재화 아이콘 `assets/icons/currency/` — SVG 선 아이콘
 
-HUD에서 **22×22 + border-radius 3px**. 판 없이 오브젝트만 크게 두어 작은 크기에서 색으로 구분됩니다.
+연구 노드와 같은 선 아이콘. 22px에서도 실루엣과 색으로 구분되고, 아이콘 색은 HUD 숫자 색과 같습니다.
 
 | 파일 | 재화 | 색 |
 | --- | --- | --- |
-| `icon_gold.png` | 자금(골드) | 강철 코인 + 놋쇠 링 + 시안 슬롯 |
-| `icon_core.png` | 오파츠 코어 | 시안 에너지 캐니스터 |
-| `icon_prestige.png` | 환생 포인트 | 오렌지+시안 양자 코어, 강철 자이로 링 |
+| `icon_gold.svg` | 자금(골드) | 황동 육각 크레딧 |
+| `icon_core.svg` | 오파츠 코어 | 시안 결정 |
+| `icon_prestige.svg` | 환생 포인트 | 보라 순환 화살표 |
 
 ## 5. UI 프레임 `assets/ui/`
 

@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v42';
-import { buildBoss3D } from './solid.js?v=20261207v42';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v43';
+import { buildBoss3D } from './solid.js?v=20261207v43';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1823,7 +1823,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261207v42`);
+    const t = this.bgTexLoader.load(`${url}?v=20261207v43`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -2824,9 +2824,11 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const k = this.pxToWorld(0);
     const bossX = (this.cx - this.w * 0.5) * k;
     let bossY = -(this.cy - this.h * 0.5) * k;
-    let scaleMul = 1.0;
+    // 결산: 살아남은 보스를 좌우 패널 사이에 작게 세워 둔다
+    const results = game.mode === 'results';
+    const scaleMul = results ? 0.74 : 1;
 
-    if (title || game.mode === 'results') {
+    if (title || (results && (!t || t.broken))) {
       if (title) {
         const p = game.pointer || { x: this.w * 0.5, y: this.h * 0.5 };
         const tx = clamp((p.x / Math.max(1, this.w) - 0.5) * 2, -1, 1);
@@ -2858,14 +2860,14 @@ if (uScarCount > 0 && frontMask > 0.01) {
       return;
     }
 
-    if (this.vfxGroup) this.vfxGroup.visible = true;
+    if (this.vfxGroup) this.vfxGroup.visible = !results;
     if (!this.splitState) this.bossContainer.visible = true;
     if (this.bossShadow) this.bossShadow.visible = true;
     this.ghostMesh.visible = false;
 
-    const spawnS = easeOutBack(clamp(t.spawnT, 0, 1));
+    const spawnS = easeOutBack(results ? 1 : clamp(t.spawnT, 0, 1));
     const bob = Math.sin(this.t * (tier.shape === 'monolith' ? 1.35 : 0.85)) * (tier.shape === 'monolith' ? 0.075 : 0.032);
-    const rec = t.recoil || 0;
+    const rec = results ? 0 : t.recoil || 0;
     const rx = this.shape.rx * k * 0.88 * spawnS * scaleMul;
     const ry = this.shape.ry * k * 0.88 * spawnS * scaleMul;
     const rz = Math.min(rx, ry);
@@ -2881,7 +2883,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }
     const kickX = kick ? kick.x : 0, kickY = kick ? kick.y : 0;
 
-    const slideOff = (t.overkillSlideIn || 0) * 5.2;
+    const slideOff = results ? 0 : (t.overkillSlideIn || 0) * 5.2;
     let parX = 0, parY = 0;
     if (title) {
       const p = game.pointer || { x: this.w * 0.5, y: this.h * 0.5 };
@@ -3561,10 +3563,13 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.flash = Math.max(0, this.flash - dt * 2.8);
 
     // 5챕터 2D 배경 + 타이틀(bg_title.png) + 결산 CCTV(bg_result_cctv.png) 크로스페이드 갱신
-    const ch = game.currentChapter ? game.currentChapter() : CHAPTERS[0];
+    // 결산에서는 시련 정보가 이미 지워지므로 마지막 전투의 챕터를 기억해 쓴다
+    const results = game.mode === 'results';
+    if (!results || !this.lastChapter) this.lastChapter = game.currentChapter ? game.currentChapter() : CHAPTERS[0];
+    const ch = this.lastChapter;
     const bgSpec = title && ASSETS.bg && ASSETS.bg.title
       ? { bg: ASSETS.bg.title }
-      : (game.mode === 'results' || game.mode === 'ending') && ASSETS.bg && ASSETS.bg.resultCctv
+      : results && (!game.target || game.target.broken) && ASSETS.bg && ASSETS.bg.resultCctv
         ? { bg: ASSETS.bg.resultCctv }
         : ch;
     this.syncChapterBg(bgSpec, dt, title);
@@ -3573,7 +3578,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
 
     // 3D 보스 보호막 오라 갱신
     if (this.shieldMesh) {
-      const hasShield = !!(game.target && !game.target.broken && game.target.shield > 0 && !title);
+      const hasShield = !!(game.target && !game.target.broken && game.target.shield > 0 && !title && !results);
       this.shieldMesh.visible = hasShield;
       if (hasShield) {
         this.shieldMesh.position.copy(this.bossContainer.position);
@@ -3615,7 +3620,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v42`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261207v43`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }
