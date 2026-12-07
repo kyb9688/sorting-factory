@@ -10,9 +10,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <!-- 계기 숫자·영문 HUD: Oxanium / Chakra Petch · 한글 제목·버튼: Paperlogy · 본문: Pretendard -->
-<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@1,900&family=Oxanium:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
-<link rel="stylesheet" href="./styles.css?v=20261207v45" />
+<link rel="stylesheet" href="./styles.css?v=20261207v46" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0e14'/%3E%3Cpath d='M32 6 L48 18 L44 54 L20 54 L16 18 Z' fill='%23101822' stroke='%23ff6b00' stroke-width='2.2'/%3E%3Cpath d='M10 42 L54 20' stroke='%2300e5ff' stroke-width='2.5'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -46,47 +46,29 @@
           <span class="bsf-bot"></span>
           <span class="bsf-spark"></span>
         </div>
-        <!-- 상단 텔레메트리 헤더 (02_combat.jpg 1:1 중앙 타겟 헤더) -->
         <div class="hud-boss-head">
-          <div class="bh-left">
-            <span class="bh-round" id="roundLabel">SECTOR 01</span>
-            <span class="bh-sep">//</span>
-            <em id="tierTag">잔해 덩어리</em>
-            <span class="next-wall" id="nextWall"></span>
-          </div>
+          <span class="bh-round" id="roundLabel">SECTOR 01</span>
+          <em id="tierTag">잔해 덩어리</em>
+          <span class="next-wall" id="nextWall"></span>
         </div>
-        <!-- 중앙 세로 분할형 오렌지 내구도 바 + 우측 경고 엠블럼 -->
-        <div class="boss-bar-line">
-          <div class="boss-slot">
-            <div class="boss-hp-row">
-              <div class="boss-hp-trail" id="bossHpTrail" aria-hidden="true"></div>
-              <div class="boss-hp-fill" id="bossHpFill"></div>
-              <div class="boss-shield-fill" id="bossShieldFill"></div>
-              <div class="boss-hp-gloss" aria-hidden="true"></div>
-              <div class="boss-hp-ticks" aria-hidden="true"></div>
-            </div>
-          </div>
-          <div class="boss-warn-ring" aria-hidden="true">!</div>
-        </div>
-        <!-- 바 하단 좌측: 대형 내구도 숫자 / 우측: 대형 제한 시간 숫자 (02_combat.jpg 구도) -->
-        <div class="boss-readout-row">
-          <div class="br-col hp">
-            <span class="br-lbl">내구도 (DURABILITY)</span>
+        <div class="boss-slot">
+          <div class="boss-hp-row">
+            <div class="boss-hp-trail" id="bossHpTrail" aria-hidden="true"></div>
+            <div class="boss-hp-fill" id="bossHpFill"></div>
+            <div class="boss-shield-fill" id="bossShieldFill"></div>
+            <div class="boss-hp-ticks" aria-hidden="true"></div>
             <span class="bh-hp-num" id="bossHpText">310 / 310</span>
-          </div>
-          <div class="br-col time">
-            <span class="br-lbl">제한 시간 (LIMIT)</span>
-            <span class="bs-timer" id="timeText">8.0s</span>
+            <span class="bh-hp-pct" id="bossHpPct">100%</span>
           </div>
         </div>
-        <!-- HP바 직하단 독립 고대비 발광 타임 게이지 (여유 시안 → 절반 오렌지 → 3초 이하 적색 고속 펄스) -->
-        <div class="boss-time-row">
-          <div class="boss-time-track"><s id="timeBar"></s><i id="timeBarHead" class="boss-time-head" aria-hidden="true"></i></div>
-          <div class="time-freeze-fx hidden" id="timeFreezeFx" aria-hidden="true">
-            <svg viewBox="0 0 400 24" preserveAspectRatio="none">
-              <path d="M18,2 L44,12 L38,22 M92,2 L114,14 L132,6 L146,22 M210,1 L198,11 L226,18 L240,23 M315,2 L302,13 L334,21 M365,3 L382,14" fill="none" stroke="rgba(160,248,255,0.82)" stroke-width="1.5"/>
-            </svg>
+        <!-- 남은 시간: 체력바 한가운데 매달린 큰 숫자 + 양쪽에서 가운데로 줄어드는 띠 -->
+        <div class="time-plate" id="timePlate">
+          <div class="boss-time-track"><s id="timeBar"></s></div>
+          <div class="time-drop">
+            <b class="bs-timer" id="timeText">8.0</b>
+            <span id="timeKey">남은 시간</span>
           </div>
+          <div class="time-freeze-fx hidden" id="timeFreezeFx" aria-hidden="true"></div>
         </div>
       </div>
       <div class="hud-sub-badges">
@@ -98,9 +80,9 @@
     <!-- 좌측 상단: 3중 보유 재화 계측 -->
     <aside class="hud-left">
       <div class="hud-curr-list">
-        <div class="curr-pill gold" title="가공 자금 (Credit)"><img src="./assets/icons/currency/icon_gold.svg?v=20261207v45" alt="가공 자금" /><b id="goldText">0</b></div>
-        <div class="curr-pill core" title="에너지 코어 (Energy Core)"><img src="./assets/icons/currency/icon_core.svg?v=20261207v45" alt="에너지 코어" /><b id="coreText">0</b></div>
-        <div class="curr-pill prestige" title="환생 포인트 (RP)"><img src="./assets/icons/currency/icon_prestige.svg?v=20261207v45" alt="환생 포인트" /><b id="prestigeText">0</b></div>
+        <div class="curr-pill gold" title="가공 자금 (Credit)"><img src="./assets/icons/currency/icon_gold.svg?v=20261207v46" alt="가공 자금" /><b id="goldText">0</b></div>
+        <div class="curr-pill core" title="에너지 코어 (Energy Core)"><img src="./assets/icons/currency/icon_core.svg?v=20261207v46" alt="에너지 코어" /><b id="coreText">0</b></div>
+        <div class="curr-pill prestige" title="환생 포인트 (RP)"><img src="./assets/icons/currency/icon_prestige.svg?v=20261207v46" alt="환생 포인트" /><b id="prestigeText">0</b></div>
       </div>
     </aside>
 
@@ -114,11 +96,11 @@
     <aside class="hud-gain-feed" aria-label="세션 자원 획득">
       <div class="hgf-row gold" id="hudGainGoldRow">
         <div class="hgf-txt"><b id="hudGainGold">+0</b><span>가공 자금</span></div>
-        <img src="./assets/icons/currency/icon_gold.svg?v=20261207v45" alt="가공 자금" />
+        <img src="./assets/icons/currency/icon_gold.svg?v=20261207v46" alt="가공 자금" />
       </div>
       <div class="hgf-row core" id="hudGainCoreRow">
         <div class="hgf-txt"><b id="hudGainCore">+0</b><span>에너지 코어</span></div>
-        <img src="./assets/icons/currency/icon_core.svg?v=20261207v45" alt="에너지 코어" />
+        <img src="./assets/icons/currency/icon_core.svg?v=20261207v46" alt="에너지 코어" />
       </div>
     </aside>
 
@@ -145,9 +127,9 @@
   <!-- ══════════ 라이브 타이틀 (01_title.jpg 1:1 다크 인더스트리얼 구도) ══════════ -->
   <section id="title" class="overlay title">
     <div class="title-curr-bar" aria-label="보유 재화">
-      <div class="tcb-item gold"><img src="./assets/icons/currency/icon_gold.svg?v=20261207v45" alt="가공 자금" /><div><b id="titleGold">0</b><span>가공 자금</span></div></div>
-      <div class="tcb-item core"><img src="./assets/icons/currency/icon_core.svg?v=20261207v45" alt="에너지 코어" /><div><b id="titleCores">0</b><span>에너지 코어</span></div></div>
-      <div class="tcb-item prestige"><img src="./assets/icons/currency/icon_prestige.svg?v=20261207v45" alt="환생 포인트" /><div><b id="titleRp">0</b><span>환생 포인트</span></div></div>
+      <div class="tcb-item gold"><img src="./assets/icons/currency/icon_gold.svg?v=20261207v46" alt="가공 자금" /><div><b id="titleGold">0</b><span>가공 자금</span></div></div>
+      <div class="tcb-item core"><img src="./assets/icons/currency/icon_core.svg?v=20261207v46" alt="에너지 코어" /><div><b id="titleCores">0</b><span>에너지 코어</span></div></div>
+      <div class="tcb-item prestige"><img src="./assets/icons/currency/icon_prestige.svg?v=20261207v46" alt="환생 포인트" /><div><b id="titleRp">0</b><span>환생 포인트</span></div></div>
     </div>
     <div class="title-wrap">
       <div class="title-brand">
@@ -169,65 +151,54 @@
   <section id="results" class="overlay results hidden">
     <div class="res-shell">
       <header class="res-top-head">
-        <div class="res-k" id="resHeaderK">[ 해체 공정 결산 보고 · OPERATION EVALUATION ]</div>
+        <div class="res-k" id="resHeaderK">시간 초과</div>
         <div class="res-trial-badge hidden" id="resTrialBadge"></div>
       </header>
 
       <div class="res-stage-grid">
-        <div class="res-left-card panel-tactical">
+        <div class="res-card res-left">
           <div class="res-hero">
             <div class="res-hero-main">
               <span id="resRoundLabel">도달 섹터</span>
-              <b id="resRound">S-01</b>
+              <b id="resRound">01</b>
+              <em id="resBestRound">최고 01</em>
             </div>
-            <div class="res-hero-meta">
-              <span class="res-best-tag" id="resBestRound">BEST S-01</span>
-              <span class="res-new-tag hidden" id="resNewBest">NEW RECORD</span>
-            </div>
+            <div class="res-rank"><b id="resRank" data-rank="C">C</b><span id="resRankNote"></span></div>
           </div>
-          <div class="res-mini-strip">
-            <div><span>해체 횟수</span><b id="resKills">0회</b></div>
-            <div><span>누적 피해</span><b id="resDamage">0</b></div>
-            <div><span>최대 오버킬</span><b id="resOverkill">0연쇄</b></div>
-            <div><span>패턴 발동</span><b id="resRunes">0회</b></div>
-            <div><span>치명타</span><b id="resCrits">0회</b></div>
-            <div><span>약점 관통</span><b id="resWeaks">0회</b></div>
+          <div class="res-track" id="resTrack" aria-hidden="true"></div>
+          <dl class="res-stats">
+            <div class="lead"><dt>누적 피해</dt><dd id="resDamage">0</dd></div>
+            <div><dt>보스 해체</dt><dd id="resKills">0</dd></div>
+            <div><dt>최대 연쇄</dt><dd id="resOverkill">0</dd></div>
+            <div><dt>스킬 사용</dt><dd id="resRunes">0</dd></div>
+            <div><dt>치명타</dt><dd id="resCrits">0</dd></div>
+            <div><dt>약점 적중</dt><dd id="resWeaks">0</dd></div>
+          </dl>
+        </div>
+
+        <div class="res-center">
+          <div class="res-boss" id="resBoss">
+            <div><b id="resBossName"></b><span id="resBossLeft"></span></div>
+            <i><s id="resBossBar"></s></i>
+            <p id="resReason"></p>
           </div>
         </div>
 
-        <div class="res-center-viewport" aria-hidden="true">
-          <span class="rcv-tag">CCTV // CONTAINMENT BAY</span>
-        </div>
-
-        <div class="res-right-card panel-tactical">
-          <div class="res-hazard-stripe" aria-hidden="true"></div>
-          <div class="res-right-inner">
-            <div class="res-right-title">수급 자원 <span>RESOURCES ACQUIRED</span></div>
-            <div class="res-rewards-row">
-              <div class="res-reward-card gold">
-                <img src="./assets/icons/currency/icon_gold.svg?v=20261207v45" alt="가공 자금" />
-                <div>
-                  <span>가공 자금 (CREDIT)</span>
-                  <b id="resGold">+0</b>
-                </div>
-              </div>
-              <div class="res-reward-card core">
-                <img src="./assets/icons/currency/icon_core.svg?v=20261207v45" alt="에너지 코어" />
-                <div>
-                  <span>에너지 코어 (CORE)</span>
-                  <b id="resCores">+0</b>
-                </div>
-              </div>
-            </div>
-            <div class="res-stamp" id="resStamp"></div>
-            <div class="res-reason" id="resReason"></div>
-            <div class="res-trial-cta hidden" id="resTrialCta">
-              <span id="resTrialCtaText">섹터 10 격벽 시련 개방</span>
-              <button id="btnResTrialGo" class="trial-cta-btn">격벽 시련 투입</button>
-            </div>
-            <div class="res-next-goal hidden" id="resNextGoal"></div>
+        <div class="res-card res-right">
+          <h3>획득 자원</h3>
+          <div class="res-reward gold">
+            <img src="./assets/icons/currency/icon_gold.svg?v=20261207v46" alt="" />
+            <div><span>가공 자금</span><b id="resGold">+0</b><em id="resGoldHave"></em></div>
           </div>
-          <div class="res-hazard-stripe" aria-hidden="true"></div>
+          <div class="res-reward core">
+            <img src="./assets/icons/currency/icon_core.svg?v=20261207v46" alt="" />
+            <div><span>에너지 코어</span><b id="resCores">+0</b><em id="resCoreHave"></em></div>
+          </div>
+          <div class="res-trial-cta hidden" id="resTrialCta">
+            <span id="resTrialCtaText">섹터 10 격벽 시련 개방</span>
+            <button id="btnResTrialGo" class="trial-cta-btn">격벽 시련 투입</button>
+          </div>
+          <div class="res-next-goal hidden" id="resNextGoal"></div>
         </div>
       </div>
 
@@ -246,12 +217,7 @@
   <!-- ══════════ 해체 기술 연구 개방 (Dismantling Tech Circuit Tree · 다크 사이버네틱 제어반) ══════════ -->
   <section id="lab" class="overlay lab hidden">
     <div class="lab-bgfx" aria-hidden="true"></div>
-    <div class="lab-scan" aria-hidden="true"></div>
     <div class="lab-wrap">
-      <span class="lab-corner tl" aria-hidden="true"></span>
-      <span class="lab-corner tr" aria-hidden="true"></span>
-      <span class="lab-corner bl" aria-hidden="true"></span>
-      <span class="lab-corner br" aria-hidden="true"></span>
       <header class="lab-head">
         <div class="lh-left">
           <span class="lh-emblem" aria-hidden="true">
@@ -272,27 +238,23 @@
           <h2 id="labTitle">해체 기술 연구 개방</h2>
           <span id="labSub">(Dismantling Tech Circuit Tree)</span>
         </div>
-        <div class="lh-right">
-          <div class="lab-currency-bar" aria-label="보유 재화">
-            <span class="wallet triang gold" id="walGold" title="가공 자금 (CREDIT)">
-              <img src="./assets/icons/currency/icon_gold.svg?v=20261207v45" alt="가공 자금" />
-              <span class="w-col"><em>가공 자금</em><b id="labGold">0</b></span>
-            </span>
-            <span class="wallet core" id="walCore" title="에너지 코어 (ENERGY CORE)">
-              <img src="./assets/icons/currency/icon_core.svg?v=20261207v45" alt="에너지 코어" />
-              <span class="w-col"><em>에너지 코어</em><b id="labCores">0</b></span>
-            </span>
-            <span class="wallet prestige" id="walRp" title="환생 포인트 (RP)">
-              <img src="./assets/icons/currency/icon_prestige.svg?v=20261207v45" alt="환생 포인트" />
-              <span class="w-col"><em>환생 포인트</em><b id="labPrestige">0</b></span>
-            </span>
-          </div>
-        </div>
       </header>
       <div class="lab-nav-row">
-        <span class="lnr-k"><i>05</i> RESEARCH MODULES</span>
         <nav class="lab-tabs" id="labTabs" aria-label="연구 모듈 전환"></nav>
-        <span class="lnr-keys" aria-hidden="true">단축키 1–5 · Q / E</span>
+        <div class="lab-currency-bar" aria-label="보유 재화">
+          <span class="wallet triang gold" id="walGold" title="가공 자금 (CREDIT)">
+            <img src="./assets/icons/currency/icon_gold.svg?v=20261207v46" alt="가공 자금" />
+            <span class="w-col"><em>가공 자금</em><b id="labGold">0</b></span>
+          </span>
+          <span class="wallet core" id="walCore" title="에너지 코어 (ENERGY CORE)">
+            <img src="./assets/icons/currency/icon_core.svg?v=20261207v46" alt="에너지 코어" />
+            <span class="w-col"><em>에너지 코어</em><b id="labCores">0</b></span>
+          </span>
+          <span class="wallet prestige" id="walRp" title="환생 포인트 (RP)">
+            <img src="./assets/icons/currency/icon_prestige.svg?v=20261207v46" alt="환생 포인트" />
+            <span class="w-col"><em>환생 포인트</em><b id="labPrestige">0</b></span>
+          </span>
+        </div>
       </div>
       <div class="lab-body" id="labBody"></div>
       <footer class="lab-foot">
@@ -455,6 +417,6 @@
   <div id="bigToast" class="big-toast hidden" aria-live="polite"><b id="bigToastMain"></b><span id="bigToastSub"></span></div>
   <div id="fatal" class="fatal hidden"></div>
 </div>
-<script type="module" src="./src/main.js?v=20261207v45"></script>
+<script type="module" src="./src/main.js?v=20261207v46"></script>
 </body>
 </html>

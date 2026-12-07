@@ -15,7 +15,7 @@ export {
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps, scarResonanceMul,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261207v45';
+} from './data/balance.js?v=20261207v46';
 
 export {
   CIRCUIT_AXES, STARS, STAR_BY_ID, LEGACY_STAR_MAP, starUnlocked, starReqText, starCost, starBulkPlan,
@@ -24,14 +24,14 @@ export {
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261207v45';
+} from './data/upgrades.js?v=20261207v46';
 
 import {
   SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
-} from './data/balance.js?v=20261207v45';
+} from './data/balance.js?v=20261207v46';
 import {
   STARS, LEGACY_STAR_MAP, PATTERN_SPECS, PRESTIGE_TRAITS, LEGACY_PRESTIGE_MAP, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261207v45';
+} from './data/upgrades.js?v=20261207v46';
 
 export const rebirthCores = prestigeGain;
 
@@ -231,11 +231,6 @@ export const ASSETS = {
     gold: './assets/icons/currency/icon_gold.svg',
     core: './assets/icons/currency/icon_core.svg',
     prestige: './assets/icons/currency/icon_prestige.svg',
-  },
-  ui: {
-    // 시안 대응 고휘도(흰-시안 코어) 노드 아이콘 24종 — PIL 선 두께/발광 보정본 (실제 트리에서 사용)
-    nodeIconsHi: Array.from({ length: 24 }, (_, i) => i + 1)
-      .map((i) => `./assets/ui/nodes/hi/icon_${String(i).padStart(2, '0')}.png`),
   },
   vfx: {
     impactFlash: './assets/vfx/vfx_impact_flash.png',

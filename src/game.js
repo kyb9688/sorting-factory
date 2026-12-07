@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
-} from './config.js?v=20261207v45';
-import { recognizeGesture } from './recognizer.js?v=20261207v45';
+} from './config.js?v=20261207v46';
+import { recognizeGesture } from './recognizer.js?v=20261207v46';
 
 export { recognizeGesture };
 
@@ -222,8 +222,8 @@ export class MonolithBreaker {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (now - (this._lastTrailAt || 0) < 8) return;
     this._lastTrailAt = now;
-    if (this.trail.length >= 24) this.trail.shift();
-    this.trail.push({ x, y, life: 0.12, maxLife: 0.12 });
+    if (this.trail.length >= 36) this.trail.shift();
+    this.trail.push({ x, y, life: 0.2, maxLife: 0.2 });
   }
 
   effectiveAutoCutterInterval() {
@@ -447,15 +447,16 @@ export class MonolithBreaker {
     this.w = Math.max(320, w);
     this.h = Math.max(260, h);
     this.cx = this.w * 0.5;
-    // v9.2.0: 보스가 화면을 꽉 채우도록 전투 프레임 기준(세로 33% · 가로 42%)으로 반경 산정
-    this.cy = this.h * 0.525;
-    this.baseR = clamp(Math.min(this.h * 0.318, this.w * 0.50), 150, 340);
+    this.cy = this.h * 0.53;
+    this.baseR = clamp(Math.min(this.h * 0.40, this.w * 0.44), 150, 620);
     this.shape = this.shapeFor(this.target ? this.target.tier : tierForRound(this.round));
   }
 
   shapeFor(tier) {
     const s = bossSilhouette(tier);
-    return { rx: this.baseR * s.x, ry: this.baseR * s.y };
+    // 어떤 모양이든 긴 쪽이 화면을 꽉 채우도록 맞춘다
+    const k = (this.baseR * 1.14) / Math.max(s.x, s.y);
+    return { rx: k * s.x, ry: k * s.y };
   }
 
   // ─────────────────────────────────────────────────────────── 런 & 순차 3-C 승급 시련 시작

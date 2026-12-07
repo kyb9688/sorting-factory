@@ -9,7 +9,7 @@ import {
   BALANCE, levelCost, bulkCost, maxAffordableCount,
   asymptoticCooldown, effectiveKillTimeBonus, effectiveCritSpec, softCap,
   targetMaxHp, safeNum, fmt,
-} from './balance.js?v=20261207v45';
+} from './balance.js?v=20261207v46';
 
 // ───────────────────────────────────────────────────────────── 1) 마인드맵 방사형 해체 기술 회로 (24노드 · 100% 가공 자금)
 // 중앙 코어(50, 50)에서 4방향으로 뻗어나가는 Nodebuster 스타일 방사형 배치 (스탯:질적 ≈ 3:1)
@@ -26,7 +26,7 @@ export const STARS = [
     id: 'power', axis: 'core', kind: 'stat', x: 50, y: 50, kr: '중앙 절단 코어', icon: 'core',
     currency: 'gold', bucket: 'D_base', max: 20, cost: 22, growth: 1.56, req: null,
     role: '모든 해체 회로의 기점 · 기본 절단력 강화',
-    effect: (l) => `기본 절단력 ×${(1 + 0.16 * l).toFixed(2)}`,
+    effect: (l) => `공격력 ×${(1 + 0.16 * l).toFixed(2)}`,
     apply: (s, l) => { s.powerMul *= 1 + 0.16 * l; },
   },
 
@@ -35,7 +35,7 @@ export const STARS = [
     id: 'n_power1', axis: 'north', kind: 'stat', x: 50, y: 33, kr: '고출력 칼날', icon: 'blade',
     currency: 'gold', bucket: 'D_base', max: 18, cost: 55, growth: 1.58, req: { id: 'power', lv: 1 },
     role: '기본 절단력 증폭 (5레벨마다 구간 ×1.20)',
-    effect: (l) => `칼날 출력 ×${((1 + 0.15 * l) * Math.pow(1.20, Math.floor(l / 5))).toFixed(2)}`,
+    effect: (l) => `공격력 ×${((1 + 0.15 * l) * Math.pow(1.20, Math.floor(l / 5))).toFixed(2)}`,
     apply: (s, l) => { s.powerMul *= (1 + 0.15 * l) * Math.pow(1.20, Math.floor(l / 5)); },
   },
   {
@@ -70,7 +70,7 @@ export const STARS = [
     id: 'n_power2', axis: 'north', kind: 'stat', x: 50, y: 14, kr: '초월 절단 출력', icon: 'blade',
     currency: 'gold', bucket: 'D_base', max: 20, cost: 720, growth: 1.66, req: { id: 'n_power1', lv: 4 },
     role: '고섹터 격벽 돌파용 독립 출력 곱연산 증폭',
-    effect: (l) => `초월 출력 ×${Math.pow(1.22, l).toFixed(2)}`,
+    effect: (l) => `전체 공격력 ×${Math.pow(1.22, l).toFixed(2)}`,
     apply: (s, l) => { s.dmgMul *= Math.pow(1.22, l); },
   },
 
@@ -456,7 +456,7 @@ export const RELICS = [
   {
     id: 'void_crown', kr: '공허의 왕관', icon: './assets/icons/relics/relic_06_void_crown.png', cut: './assets/icons/relics/cut/relic_06_void_crown.png', glyph: 'void',
     tag: '최후 2초 · 극딜',
-    effect: (lv) => `남은 시간 2.0초 이하일 때 절단력 ×${(1.55 + lv * 0.35).toFixed(2)} · 치명 +${25 + lv * 12}%`,
+    effect: (lv) => `남은 시간 2.0초 이하일 때 공격력 ×${(1.55 + lv * 0.35).toFixed(2)} · 치명 +${25 + lv * 12}%`,
     demerit: (lv) => lv >= 2 ? `디메리트: 보스 보호막 +${(lv - 1) * 16}%` : 'Lv.2부터 보스 보호막 소폭 증가',
     apply: (s, lv) => {
       s.relicFlags.last2sMul = (s.relicFlags.last2sMul || 1) * (1.55 + lv * 0.35);

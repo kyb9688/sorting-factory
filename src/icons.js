@@ -50,204 +50,80 @@ export function svgIcon(name, size = 16, cls = '') {
   return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
 }
 
-/** 해체 기술 연구 개방 — 우측 인스펙터 청사진(정밀 횡단면 설계도) */
-let bpUid = 0;
-export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
-  const body = PATHS[name] || PATHS.crosshair;
-  const uid = 'bp' + (++bpUid);
-  const dim = (o) => `stroke="${tone}" stroke-opacity="${o}"`;
-  const glyph = (s, dx, dy, op, w) =>
-    `<g transform="translate(${260 + dx} ${172 + dy}) scale(${s}) translate(-12 -12)" fill="none" stroke="${tone}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="square" stroke-linejoin="miter">${body}</g>`;
-  return `<svg class="bp-svg" viewBox="0 0 520 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>
-      <pattern id="${uid}g1" width="10" height="10" patternUnits="userSpaceOnUse">
-        <path d="M10 0H0V10" fill="none" stroke="rgba(120,220,255,0.075)" stroke-width="0.5"/>
-      </pattern>
-      <pattern id="${uid}g2" width="50" height="50" patternUnits="userSpaceOnUse">
-        <path d="M50 0H0V50" fill="none" stroke="rgba(120,220,255,0.13)" stroke-width="0.7"/>
-      </pattern>
-      <pattern id="${uid}h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <line x1="0" y1="0" x2="0" y2="6" stroke="${tone}" stroke-opacity="0.3" stroke-width="0.9"/>
-      </pattern>
-      <radialGradient id="${uid}r" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="${tone}" stop-opacity="0.2"/>
-        <stop offset="55%" stop-color="${tone}" stop-opacity="0.06"/>
-        <stop offset="100%" stop-color="${tone}" stop-opacity="0"/>
-      </radialGradient>
-      <filter id="${uid}f" x="-40%" y="-40%" width="180%" height="180%">
-        <feGaussianBlur stdDeviation="2.6" result="b"/>
-        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-      </filter>
-    </defs>
+export const ART_V = '20261207v46';
 
-    <rect x="0" y="0" width="520" height="360" fill="url(#${uid}g1)"/>
-    <rect x="0" y="0" width="520" height="360" fill="url(#${uid}g2)"/>
-    <ellipse cx="260" cy="172" rx="215" ry="150" fill="url(#${uid}r)"/>
-
-    <!-- 기준선 -->
-    <g stroke="${tone}" stroke-opacity="0.18" stroke-width="0.8" stroke-dasharray="16 8 2 8">
-      <line x1="24" y1="172" x2="496" y2="172"/>
-      <line x1="260" y1="28" x2="260" y2="304"/>
-    </g>
-
-    <!-- 상단 눈금자 -->
-    <g stroke="${tone}" stroke-opacity="0.3" stroke-width="0.8">
-      <line x1="62" y1="34" x2="458" y2="34"/>
-      <path d="M62 30v8M112 32v4M162 30v8M212 32v4M262 30v8M312 32v4M362 30v8M412 32v4M458 30v8"/>
-    </g>
-
-    <!-- 좌·우 결합 레일 횡단면 -->
-    <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
-      <path d="M172 160H134v-20H78V118H62v108h16v-22h56v-20h38z" fill="url(#${uid}h)" ${dim('0.5')} stroke-width="1.2"/>
-      <path d="M348 160H386v-20h56V118h16v108h-16v-22h-56v-20h-38z" fill="url(#${uid}h)" ${dim('0.5')} stroke-width="1.2"/>
-      <path d="M172 160H134v-20H78V118H62M172 184H134v20H78v22H62" ${dim('0.28')} stroke-width="0.9"/>
-      <path d="M348 160H386v-20h56V118h16M348 184H386v20h56v22h16" ${dim('0.28')} stroke-width="0.9"/>
-      <g ${dim('0.45')} stroke-width="0.9">
-        <circle cx="134" cy="150" r="2"/><circle cx="134" cy="194" r="2"/>
-        <circle cx="78" cy="128" r="2"/><circle cx="78" cy="216" r="2"/>
-        <circle cx="386" cy="150" r="2"/><circle cx="386" cy="194" r="2"/>
-        <circle cx="442" cy="128" r="2"/><circle cx="442" cy="216" r="2"/>
-      </g>
-      <path d="M62 128v88M458 128v88" ${dim('0.3')} stroke-width="0.9" stroke-dasharray="4 3"/>
-    </g>
-
-    <!-- 코어 하우징: 동심 헥사곤 · 단면 해칭 · 볼트 -->
-    <g fill="none" stroke-linejoin="miter">
-      <polygon points="348,172 304,96 216,96 172,172 216,248 304,248" ${dim('0.5')} stroke-width="1.7"/>
-      <polygon points="336,172 298,107 222,107 184,172 222,237 298,237" ${dim('0.9')} stroke-width="1.3"/>
-      <polygon points="320,172 290,120 230,120 200,172 230,224 290,224" ${dim('0.5')} stroke-width="1"/>
-      <polygon points="300,172 278,134 242,134 220,172 242,210 278,210" ${dim('0.32')} stroke-width="0.8" stroke-dasharray="5 4"/>
-      <polygon points="260,172 336,172 298,237" fill="url(#${uid}h)" stroke="none"/>
-      <polygon points="260,172 184,172 222,107" fill="url(#${uid}h)" stroke="none"/>
-      <g fill="none" ${dim('0.5')} stroke-width="1">
-        <circle cx="348" cy="172" r="3.2"/><circle cx="304" cy="96" r="3.2"/><circle cx="216" cy="96" r="3.2"/>
-        <circle cx="172" cy="172" r="3.2"/><circle cx="216" cy="248" r="3.2"/><circle cx="304" cy="248" r="3.2"/>
-      </g>
-      <g ${dim('0.22')} stroke-width="0.7">
-        <path d="M260 96v-14M260 248v14M172 172h-12M348 172h12"/>
-      </g>
-    </g>
-
-    <!-- 아이콘 다층 와이어프레임 -->
-    ${glyph(3.9, -7, 6, 0.15, 0.9)}
-    ${glyph(2.9, 8, -6, 0.2, 0.9)}
-    <g filter="url(#${uid}f)">${glyph(3.5, 0, 0, 0.98, 0.95)}</g>
-    <g fill="none" ${dim('0.12')} stroke-width="0.8" stroke-dasharray="2 6">
-      <circle cx="260" cy="172" r="116"/>
-      <circle cx="260" cy="172" r="58"/>
-    </g>
-
-    <!-- 치수선 -->
-    <g ${dim('0.4')} stroke-width="0.8" fill="none">
-      <path d="M172 248v54M348 248v54M172 302h176"/>
-      <path d="M172 298l7 4-7 4M348 298l-7 4 7 4" ${dim('0.8')}/>
-    </g>
-    <g fill="${tone}" fill-opacity="0.7" font-family="Chakra Petch, monospace" font-size="7" letter-spacing="0.6">
-      <text x="260" y="292" text-anchor="middle">Ø 176.00</text>
-    </g>
-
-    <!-- 지시선 · 단면 표식 -->
-    <g ${dim('0.5')} stroke-width="0.9" fill="none">
-      <path d="M304 96l24-26h40"/>
-      <circle cx="304" cy="96" r="2.2" fill="${tone}" fill-opacity="0.85" stroke="none"/>
-      <path d="M216 248l-18 24h-42"/>
-      <circle cx="216" cy="248" r="2.2" fill="${tone}" fill-opacity="0.85" stroke="none"/>
-    </g>
-    <g fill="${tone}" fill-opacity="0.7" font-family="Chakra Petch, monospace" font-size="6.4" letter-spacing="0.8">
-      <text x="372" y="73">SEC A-01</text>
-      <text x="152" y="275" text-anchor="end">CORE // MAIN</text>
-    </g>
-    <g ${dim('0.55')} stroke-width="0.9" fill="none">
-      <path d="M246 40h-8M246 40v8M274 304h8M274 304v-8"/>
-    </g>
-  </svg>`;
-}
-
-/* ── 해체 기술 연구 개방: 노드 24종 → 아이콘 24종 1:1 매핑 테이블 ─────────────
-   이 표 하나가 좌측 트리 노드 아이콘과 우측 설계도(Blueprint) 아트의 유일한 출처다.
-   두 곳이 같은 art 인덱스(=같은 PNG)를 쓰므로 아이콘 ↔ 설계도가 언제나 100% 일치한다. */
-const NODE_VISUAL = {
-  power:           { art: 3,  tag: 'CORE',  kind: 'MOD' },  // 육각 코어
-  n_power1:        { art: 1,  tag: 'BLADE', kind: 'MOD' },  // 전술 단검
-  n_power2:        { art: 6,  tag: 'CORE',  kind: 'MOD' },  // 초월 번개 코어
-  n_haste:         { art: 17,  tag: 'DRIVE', kind: 'MOD' },  // 연속 베기
-  n_iai:           { art: 4,  tag: 'OPTIC', kind: 'MOD' },  // 정밀 조준경
-  n_iai_width:     { art: 19, tag: 'WAVE',  kind: 'SPEC' },  // 벌어지는 판정선
-  n_multicut:      { art: 21, tag: 'WARHEAD', kind: 'SPEC' },  // 겹친 칼날 세 줄
-  e_weak_unlock:   { art: 15, tag: 'TARGET', kind: 'SPEC' }, // 표적 크리티컬 (오렌지)
-  e_crit_chance:   { art: 12, tag: 'GRID',  kind: 'MOD' },  // 정밀 그리드
-  e_weak_mult:     { art: 9,  tag: 'AEGIS', kind: 'MOD' },  // 방패
-  e_crit_mult:     { art: 10, tag: 'CHIP',  kind: 'MOD' },  // 회로 칩
-  e_crit_burst:    { art: 16, tag: 'WARHEAD', kind: 'SPEC' }, // 폭발 탄두 (오렌지)
-  e_weak_chain:    { art: 20, tag: 'WAVE',  kind: 'SPEC' },  // 이어진 표적
-  w_overkill_ratio:{ art: 2,  tag: 'BLADE', kind: 'MOD' },  // 쌍검
-  w_synergy:       { art: 13, tag: 'WAVE',  kind: 'MOD' },  // 에너지 파형
-  w_overkill_decay:{ art: 11, tag: 'DOC',   kind: 'MOD' },  // 자물쇠 문서
-  w_rune_amp:      { art: 5,  tag: 'SHOCK', kind: 'MOD' },  // 충격파 파동
-  w_stack_amp:     { art: 18,  tag: 'DRIVE', kind: 'MOD' },  // 리듬 파형
-  w_auto_cutter:   { art: 14, tag: 'DRONE', kind: 'SPEC' }, // 궤도 드론 (오렌지)
-  s_greed:         { art: 7,  tag: 'VAULT', kind: 'MOD' },  // 자금 코인/금고
-  s_time:          { art: 8,  tag: 'DRIVE', kind: 'MOD' },  // 시계/가속 기어
-  s_first_strike:  { art: 22, tag: 'TARGET', kind: 'SPEC' },  // 첫 일격
-  s_kill_time:     { art: 23, tag: 'DRONE', kind: 'SPEC' },  // 되감는 화살표
-  s_boss_bounty:   { art: 24,  tag: 'VAULT', kind: 'MOD' },  // 격벽 현상금
+/* ── 해체 회로 아이콘 24종 ─────────────────────────────────────────────
+   64×64, 중심(32,32) 대칭. 트리 노드와 오른쪽 설계도가 같은 그림을 쓴다.
+   class f = 옅은 면, class s = 꽉 찬 면, class t = 가는 선 */
+const NODE_ART = {
+  // 중앙 절단 코어: 육각 하우징 + 조리개 날
+  power: '<path class="f" d="M32 6 54.5 19v26L32 58 9.5 45V19z"/><path d="M32 6 54.5 19v26L32 58 9.5 45V19z"/><path class="t" d="M32 6v13M54.5 19 43.2 25.5M54.5 45 43.2 38.5M32 58V45M9.5 45l11.3-6.5M9.5 19l11.3 6.5"/><path d="M32 19 43.2 25.5v13L32 45l-11.2-6.5v-13z"/><circle class="s" cx="32" cy="32" r="5"/>',
+  // 고출력 칼날: 전투 단검
+  n_power1: '<g transform="rotate(45 32 32)"><path class="f" d="M32 2c5 5 7 11 7 18v18H25V20c0-7 2-13 7-18z"/><path d="M32 2c5 5 7 11 7 18v18H25V20c0-7 2-13 7-18z"/><path class="t" d="M32 10v28M35.5 22v12"/><path d="M19 38h26v5H19z"/><path d="M28 43h8v13h-8z"/><path class="t" d="M28 47.500h8M28 51.500h8"/><path d="M26.5 56h11v5h-11z"/></g>',
+  // 초월 출력: 번개가 감긴 대검
+  n_power2: '<path class="f" d="M32 3l6 8v31H26V11z"/><path d="M32 3l6 8v31H26V11z"/><path class="t" d="M32 12v30"/><path d="M18 42h28M32 42v17M27 59h10"/><path class="s" d="M14 8 6 24h6l-4 12 12-17h-7l6-11zM50 8l8 16h-6l4 12-12-17h7l-6-11z"/>',
+  // 연속 참격: 세 줄기 초승달
+  n_haste: '<path class="s" d="M5 34C14 18 32 8 54 7 37 14 24 23 5 34z"/><path class="s" d="M8 47C19 30 37 20 59 18 42 26 28 35 8 47z"/><path class="s" d="M15 57c10-14 25-22 43-26-14 8-25 16-43 26z"/>',
+  // 중심 일섬: 과녁 한가운데를 지나는 한 획
+  n_iai: '<circle class="f" cx="32" cy="32" r="22"/><circle cx="32" cy="32" r="22"/><circle cx="32" cy="32" r="11"/><path class="t" d="M32 4v9M32 51v9M4 32h9M51 32h9"/><path class="s" d="M4 60 29.5 30.5 60 4 34.5 33.500z"/>',
+  // 판정 확장: 가운데 획에서 양옆으로 넓어지는 범위
+  n_iai_width: '<path class="f" d="M20 8h24v48H20z"/><path class="t" stroke-dasharray="4 4" d="M20 6v52M44 6v52"/><path class="s" d="M32 3l3.5 29L32 61l-3.5-29z"/><path d="M15 32H4M9.5 25 3 32l6.5 7M49 32h11M54.5 25l6.5 7-6.5 7"/>',
+  // 다중 절단: 나란한 칼날 셋
+  n_multicut: '<g transform="rotate(38 32 32)"><path class="f" d="M32 1l5 9v30H27V10z"/><path d="M32 1l5 9v30H27V10zM25 40h14M32 40v14"/><path d="M15 12l4 8v22h-8V20zM9.5 42h11M15 42v11M49 12l4 8v22h-8V20zM43.5 42h11M49 42v11"/></g>',
+  // 약점 탐지: 레이더에 잡힌 표적
+  e_weak_unlock: '<circle cx="32" cy="32" r="26"/><circle class="t" cx="32" cy="32" r="16"/><path class="f" d="M32 32 32 6a26 26 0 0 1 22.5 13z"/><path d="M32 32 54.5 19"/><path class="t" d="M32 6v52M6 32h52"/><path class="s" d="M42 34l7 7-7 7-7-7z"/>',
+  // 급소 조준: 저격 조준경
+  e_crit_chance: '<circle class="f" cx="32" cy="32" r="20"/><circle cx="32" cy="32" r="20"/><path d="M32 3v18M32 43v18M3 32h18M43 32h18"/><path class="t" d="M27 15h10M27 49h10M15 27v10M49 27v10"/><circle class="s" cx="32" cy="32" r="4.5"/>',
+  // 약점 증폭: 송곳에 깨진 방패
+  e_weak_mult: '<path class="f" d="M32 5l22 8v17c0 14-9 23-22 29C19 53 10 44 10 30V13z"/><path d="M32 5l22 8v17c0 14-9 23-22 29C19 53 10 44 10 30V13z"/><path class="s" d="M32 12l6 17-6 9-6-9z"/><path d="M32 38l-5 6 6 5-3 8M26 29l-9-3-3 4M38 29l9-4 4 4"/>',
+  // 치명 증폭: 칼날 별
+  e_crit_mult: '<path class="f" d="M32 2l7 18 18-13-9 20 15 5-15 5 9 20-18-13-7 18-7-18L7 57l9-20-15-5 15-5L7 7l18 13z"/><path d="M32 2l7 18 18-13-9 20 15 5-15 5 9 20-18-13-7 18-7-18L7 57l9-20-15-5 15-5L7 7l18 13z"/><path stroke-width="4" d="M26.5 26.500l11 11M37.5 26.500l-11 11"/>',
+  // 치명 파동: 폭심과 퍼지는 충격파
+  e_crit_burst: '<path class="s" d="M32 17l4 11 11 4-11 4-4 11-4-11-11-4 11-4z"/><path d="M18.5 18.500a19 19 0 0 1 27 0M18.5 45.500a19 19 0 0 0 27 0"/><path d="M10 10a31 31 0 0 1 44 0M10 54a31 31 0 0 0 44 0"/><path class="t" d="M12 24a22 22 0 0 0 0 16M52 24a22 22 0 0 1 0 16"/>',
+  // 약점 공명: 이어진 표적
+  e_weak_chain: '<path class="f" d="M17 33l14 14-14 14L3 47zM47 3l14 14-14 14-14-14z"/><path d="M17 33l14 14-14 14L3 47zM47 3l14 14-14 14-14-14z"/><circle class="s" cx="17" cy="47" r="4"/><circle class="s" cx="47" cy="17" r="4"/><path d="M27.5 36.500l9-9"/><path d="M8 24C9 14 15 8 25 7M20 2l6 5-5 6M56 40c-1 10-7 16-17 17M44 62l-6-5 5-6"/>',
+  // 초과 피해 전이: 블록을 뚫고 다음 블록으로
+  w_overkill_ratio: '<path class="t" d="M5 12h18v12l-5 8 5 8v12H5z"/><path class="f" d="M41 12h18v40H41z"/><path d="M41 22V12h18v40H41V42"/><path class="s" d="M8 28h27v-9l15 13-15 13v-9H8z"/>',
+  // 스킬 시너지: 번개 충전지
+  w_synergy: '<path class="f" d="M14 13h36v44H14z"/><path d="M14 13h36v44H14zM25 13V6h14v7"/><path class="s" d="M36 18 22 37h8l-3 15 15-20h-8z"/>',
+  // 연쇄 감쇠: 작아지지 않고 이어지는 고리
+  w_overkill_decay: '<rect class="f" x="3" y="22" width="24" height="20" rx="10"/><rect x="3" y="22" width="24" height="20" rx="10"/><rect x="20" y="22" width="24" height="20" rx="10"/><rect x="37" y="22" width="24" height="20" rx="10"/><path class="t" d="M5 11h52M5 53h52"/><path d="M52 6l7 5-7 5M52 48l7 5-7 5"/>',
+  // 패턴 공명: 문양에서 퍼지는 파동
+  w_rune_amp: '<circle class="f" cx="32" cy="32" r="18"/><circle cx="32" cy="32" r="18"/><path stroke-width="4" d="M23.5 25 32 41l8.5-16"/><path d="M9 14a29 29 0 0 0 0 36M55 14a29 29 0 0 1 0 36"/><path class="t" d="M22 5a29 29 0 0 1 20 0M22 59a29 29 0 0 0 20 0"/>',
+  // 리듬 가속: 쌓이는 판
+  w_stack_amp: '<path class="s" d="M32 3l10 11h-6v9h-8v-9h-6z"/><path class="f" d="M32 23l26 11-26 11L6 34z"/><path d="M22 27.2 6 34l26 11 26-11-16-6.8"/><path d="M6 42.5 32 53.500l26-11"/><path d="M6 50.5 32 61.500l26-11"/>',
+  // 궤도 드론: 톱날과 궤도
+  w_auto_cutter: '<path class="f" d="M32 15l5 5 7-1 1 7 5 6-5 6-1 7-7-1-5 5-5-5-7 1-1-7-5-6 5-6 1-7 7 1z"/><path d="M32 15l5 5 7-1 1 7 5 6-5 6-1 7-7-1-5 5-5-5-7 1-1-7-5-6 5-6 1-7 7 1z"/><circle class="s" cx="32" cy="32" r="5"/><path class="t" d="M7 43A27 27 0 0 1 43 7M57 21a27 27 0 0 1-36 36"/><circle class="s" cx="50" cy="11" r="4.5"/><circle class="s" cx="14" cy="53" r="4.5"/>',
+  // 자금 회수: 동전 더미
+  s_greed: '<ellipse class="f" cx="24" cy="18" rx="18" ry="7"/><ellipse cx="24" cy="18" rx="18" ry="7"/><path d="M6 18v10c0 4 8 7 18 7 3 0 6 0 8.5-1M6 28v10c0 4 8 7 18 7M6 38v10c0 4 8 7 18 7 2 0 3 0 5-.3M42 18v6"/><circle class="f" cx="45" cy="42" r="15"/><circle cx="45" cy="42" r="15"/><path stroke-width="3.4" d="M50 37.500a7 7 0 1 0 0 9"/>',
+  // 시간 연장: 초시계 +
+  s_time: '<circle class="f" cx="32" cy="36" r="23"/><circle cx="32" cy="36" r="23"/><path d="M26 4h12M32 4v9M49 15l4 4"/><path stroke-width="4" d="M32 26v20M22 36h20"/><path class="t" d="M32 16v3M32 53v3M12 36h3M49 36h3"/>',
+  // 선제 일격: 먼저 꽂히는 창끝
+  s_first_strike: '<path class="f" d="M2 25h26V14l19 18-19 18V39H2z"/><path d="M2 25h26V14l19 18-19 18V39H2z"/><path d="M51 32h11M48 20l8-8M48 44l8 8"/><path stroke-width="4" d="M17 28.500v7"/>',
+  // 시간 환원: 되감기는 시계
+  s_kill_time: '<path class="f" d="M32 8a24 24 0 1 1-24 24h24z"/><path d="M14 16a24 24 0 1 1-6 16"/><path d="M14 4v13h13"/><path stroke-width="3.6" d="M32 19v14l9 6"/>',
+  // 현상금 회수: 격벽과 동전
+  s_boss_bounty: '<path class="f" d="M22 3l14 8v45H8V11z"/><path d="M36 25V11L22 3 8 11v45h20"/><path class="t" d="M22 12v34M15 22h14M15 34h9"/><circle class="f" cx="44" cy="44" r="16"/><circle cx="44" cy="44" r="16"/><path class="s" d="M44 33l3.3 7.2 7.7.9-5.7 5.3 1.5 7.6-6.8-3.8-6.8 3.8 1.5-7.6-5.7-5.3 7.7-.9z"/>',
 };
 
-export const ART_V = '20261207v45';
-const pad2 = (n) => String(n).padStart(2, '0');
-
-/** 노드 내부 네온 아이콘 이미지 (순수 검은 배경은 CSS screen 블렌드로 소거) */
 export function nodeArtHtml(nodeId) {
-  const v = NODE_VISUAL[nodeId];
-  if (!v) return '';
-  return `<img class="tg-img" src="./assets/ui/nodes/hi/icon_${pad2(v.art)}.png?v=${ART_V}" alt="" draggable="false" aria-hidden="true" />`;
+  const body = NODE_ART[nodeId];
+  return body ? `<svg class="node-art" viewBox="0 0 64 64" aria-hidden="true">${body}</svg>` : '';
 }
 
-/** 인스펙터 설계도 — 같은 art PNG를 청사진 프레임 안에 그대로 올린다(아이콘 1:1). */
-export function blueprintPlateHtml(nodeId) {
-  const v = NODE_VISUAL[nodeId] || { art: 3, tag: 'CORE', kind: 'MOD' };
-  const uid = 'bpp' + (++bpUid);
-  const tone = v.kind === 'SPEC' ? '#ffb066' : '#7fe9ff';
-  return `<svg class="bp-plate" viewBox="0 0 520 300" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <pattern id="${uid}g" width="10" height="10" patternUnits="userSpaceOnUse">
-          <path d="M10 0H0V10" fill="none" stroke="rgba(120,220,255,0.075)" stroke-width="0.5"/>
-        </pattern>
-        <pattern id="${uid}G" width="52" height="52" patternUnits="userSpaceOnUse">
-          <path d="M52 0H0V52" fill="none" stroke="rgba(120,220,255,0.13)" stroke-width="0.7"/>
-        </pattern>
-      </defs>
-      <rect width="520" height="300" fill="url(#${uid}g)"/>
-      <rect width="520" height="300" fill="url(#${uid}G)"/>
-      <g stroke="${tone}" stroke-opacity="0.2" stroke-width="0.8" fill="none">
-        <line x1="18" y1="150" x2="502" y2="150" stroke-dasharray="18 8 2 8"/>
-        <line x1="260" y1="14" x2="260" y2="286" stroke-dasharray="18 8 2 8"/>
-        <path d="M42 24h-14v14M478 24h14v14M42 276h-14v-14M478 276h14v-14"/>
-        <path d="M28 262h12M34 256v12M492 38h-12M486 32v12" stroke-opacity="0.35"/>
+/** 오른쪽 설계도: 트리와 같은 그림을 크게 올리고 지시선으로 분류·효과를 단다 */
+export function blueprintPlateHtml(nodeId, kindLabel, valueLabel) {
+  return `<svg class="bp-plate" viewBox="0 0 400 210" aria-hidden="true">
+      <g fill="none" stroke="currentColor">
+        <path opacity=".28" stroke-dasharray="14 5 2 5" d="M8 105h384M200 8v194"/>
+        <circle opacity=".22" cx="200" cy="105" r="88" stroke-dasharray="3 6"/>
+        <path opacity=".5" d="M112 190v10M288 190v10M112 195h176M117 192l-5 3 5 3M283 192l5 3-5 3"/>
+        <path opacity=".75" d="M249 62l34-30h105M151 148l-34 30H12"/>
       </g>
-      <g stroke="${tone}" stroke-opacity="0.3" stroke-width="0.8" fill="none">
-        <path d="M60 40h400M60 36v8M160 38v4M260 36v8M360 38v4M460 36v8"/>
-        <path d="M60 260h400M60 256v8M160 258v4M260 256v8M360 258v4M460 256v8"/>
-        <path d="M40 60v180M36 60h8M38 160h4M36 240h8"/>
-        <path d="M480 60v180M476 60h8M478 160h4M476 240h8"/>
-      </g>
-      <g stroke="${tone}" stroke-opacity="0.42" stroke-width="0.9" fill="none">
-        <path d="M260 150m-96 0a96 96 0 1 0 192 0a96 96 0 1 0 -192 0" stroke-dasharray="5 5"/>
-        <path d="M260 150m-74 0a74 74 0 1 0 148 0a74 74 0 1 0 -148 0"/>
-        <path d="M260 54v-10M260 246v10M164 150h-10M356 150h10"/>
-        <path d="M232 46h56M232 46v-6M288 46v-6" stroke-opacity="0.5"/>
-      </g>
-      <g fill="${tone}" fill-opacity="0.62" font-family="Chakra Petch, monospace" font-size="7" letter-spacing="0.8">
-        <text x="60" y="32">TOP VIEW</text>
-        <text x="260" y="292" text-anchor="middle">Ø 192.00 // 1:1</text>
-        <text x="460" y="32" text-anchor="end">${v.kind}-${v.tag}</text>
-      </g>
-    </svg>
-    <img class="bp-art" src="./assets/ui/nodes/hi/icon_${pad2(v.art)}.png?v=${ART_V}" alt="" draggable="false" aria-hidden="true" />
-    <span class="bp-stamp">${v.kind} · POWER</span>
-    <span class="bp-txt scale">SCALE 1:1</span>
-    <span class="bp-txt unit">UNIT // ${String(v.tag).toUpperCase()}</span>
-    <span class="bp-txt tol">TOL ±0.02</span>`;
+      <g fill="currentColor"><circle cx="249" cy="62" r="3"/><circle cx="151" cy="148" r="3"/></g>
+      <g class="bp-lbl" fill="currentColor"><text x="388" y="26" text-anchor="end">${kindLabel}</text><text x="12" y="172">${valueLabel}</text></g>
+      <svg class="node-art" x="134" y="39" width="132" height="132" viewBox="0 0 64 64">${NODE_ART[nodeId] || NODE_ART.power}</svg>
+    </svg>`;
 }
 
 /** 1획 직선 각진 검기 4종 전용 클린룸 엠블럼 */
@@ -284,7 +160,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v45" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v46" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;
