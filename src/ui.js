@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v30';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v30';
-import { recognizeGesture } from './recognizer.js?v=20261207v30';
+} from './config.js?v=20261207v31';
+import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v31';
+import { recognizeGesture } from './recognizer.js?v=20261207v31';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -896,7 +896,7 @@ export class UI {
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v30" alt="${sk.kr}" draggable="false" />
+          <img class="sk-img" src="${sk.icon}?v=20261207v31" alt="${sk.kr}" draggable="false" />
           <div class="sk-cd-mask"></div>
           <div class="sk-meta"><span class="sk-cost">스택 ${sk.cost}</span></div>
           <div class="sk-lock-tag">${svgIcon('lock', 15)}<span></span></div>
@@ -1485,7 +1485,7 @@ export class UI {
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
       return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v30" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v31" alt="${sk.kr}" draggable="false" /></span>
         <div>
           <h4>${sk.key}. ${sk.kr}</h4>
           <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
@@ -1829,8 +1829,31 @@ export class UI {
     const gaugePct = Math.round(rpInfo.progressFrac * 100);
 
     this.dom.labHint.textContent = `프로토콜 초기화 ${g.save.rebirths || 0}회 · 보유 ${fmt(g.save.prestige)} RP · 이번 사이클 최고 S-${padSec(cyclePeak)}`;
+    const totalRp = g.save.totalPrestige || g.save.prestige || 0;
     this.dom.labBody.innerHTML = `
       <div class="rebirth-wrap">${lockBanner}
+        <div class="rb-overview" aria-label="프로토콜 누적 계기">
+          <div class="rbo-cell">
+            <em>PROTOCOL CYCLES</em>
+            <b>${g.save.rebirths || 0}</b>
+            <span>누적 초기화</span>
+          </div>
+          <div class="rbo-cell">
+            <em>CYCLE PEAK</em>
+            <b>S-${padSec(cyclePeak)}</b>
+            <span>이번 사이클 최고 섹터</span>
+          </div>
+          <div class="rbo-cell">
+            <em>TOTAL PRESTIGE</em>
+            <b>${fmt(totalRp)}</b>
+            <span>누적 환생 포인트</span>
+          </div>
+          <div class="rbo-cell">
+            <em>NEXT RP SECTOR</em>
+            <b>S-${padSec(rpInfo.nextSector)}</b>
+            <span>도달 시 +${fmt(rpInfo.nextRp)} RP</span>
+          </div>
+        </div>
         <div class="rp-console-head">
           <div class="rp-readout">
             <span>현재 획득 예정 RP (사이클 최고 S-${padSec(cyclePeak)})</span>
