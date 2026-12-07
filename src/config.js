@@ -15,7 +15,7 @@ export {
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, runTimeMax, computeEffectiveDps, scarResonanceMul,
   fmt, fmtTime, mulberry32,
-} from './data/balance.js?v=20261207v35';
+} from './data/balance.js?v=20261207v36';
 
 export {
   CIRCUIT_AXES, STARS, STAR_BY_ID, LEGACY_STAR_MAP, starUnlocked, starReqText, starCost, starBulkPlan,
@@ -24,14 +24,14 @@ export {
   RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   RELICS, RELIC_BY_ID, relicDrawCost, relicSlots, relicSlotExpandCost,
   TRIALS, TRIAL_BY_ID, trialCanChallenge, maxUnlockedRound, nextPendingTrial,
-} from './data/upgrades.js?v=20261207v35';
+} from './data/upgrades.js?v=20261207v36';
 
 import {
   SAVE_KEY, BALANCE, safeNum, clamp, prestigeGain,
-} from './data/balance.js?v=20261207v35';
+} from './data/balance.js?v=20261207v36';
 import {
   STARS, LEGACY_STAR_MAP, PATTERN_SPECS, PRESTIGE_TRAITS, LEGACY_PRESTIGE_MAP, RELIC_BY_ID, RELIC_LEVEL_COPIES, TRIALS, TRIAL_BY_ID, relicSlots,
-} from './data/upgrades.js?v=20261207v35';
+} from './data/upgrades.js?v=20261207v36';
 
 export const rebirthCores = prestigeGain;
 
@@ -227,8 +227,6 @@ export const ASSETS = {
     // 시안 대응 고휘도(흰-시안 코어) 노드 아이콘 16종 — PIL 선 두께/발광 보정본 (실제 트리에서 사용)
     nodeIconsHi: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
       .map((i) => `./assets/ui/nodes/hi/icon_${String(i).padStart(2, '0')}.png`),
-    blueprints: [1, 2, 3, 4, 5, 6]
-      .map((i) => `./assets/ui/blueprints/bp_${String(i).padStart(2, '0')}.png`),
   },
   vfx: {
     impactFlash: './assets/vfx/vfx_impact_flash.png',

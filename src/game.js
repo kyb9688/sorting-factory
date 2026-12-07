@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
-} from './config.js?v=20261207v35';
-import { recognizeGesture } from './recognizer.js?v=20261207v35';
+} from './config.js?v=20261207v36';
+import { recognizeGesture } from './recognizer.js?v=20261207v36';
 
 export { recognizeGesture };
 
@@ -1946,6 +1946,25 @@ export class MonolithBreaker {
     this.resetStats();
     this.saveGame();
     return true;
+  }
+
+  /** 지정한 장착 포트로 장착(교체) — 격납고 인스펙터 '교체' 경로 */
+  equipRelicAt(id, slotIdx) {
+    if (this.relicCopies(id) <= 0) return false;
+    if (!RELIC_BY_ID[id]) return false;
+    const slots = relicSlots(this.save);
+    const target = Math.max(0, Math.min(slots - 1, Math.floor(Number(slotIdx) || 0)));
+    const eq = Array.isArray(this.save.equipped) ? this.save.equipped.slice() : [];
+    const cur = eq.indexOf(id);
+    if (cur >= 0) eq.splice(cur, 1);
+    let dest = target;
+    if (cur >= 0 && cur < target) dest = target - 1;
+    if (dest < eq.length) eq[dest] = id;
+    else eq.push(id);
+    this.save.equipped = eq.filter((x) => !!x).slice(0, slots);
+    this.resetStats();
+    this.saveGame();
+    return this.save.equipped.includes(id);
   }
 
   expandRelicSlot() {

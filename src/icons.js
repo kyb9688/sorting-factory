@@ -163,54 +163,91 @@ export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
   </svg>`;
 }
 
-/* ── 해체 기술 연구 개방: 실제 PNG 아트 에셋 매핑 (시트 → PIL 분할) ─────────────────
-   노드 24종 → 아이콘 16종 중 의미가 맞는 것. qual(특성) 노드는 오렌지 글로우 아이콘,
-   stat(수치) 노드는 시안 글로우 아이콘을 쓴다. */
-const NODE_ART = {
-  power: 3,             // 육각 코어
-  n_power1: 1,          // 전술 단검
-  n_power2: 6,          // 초월 번개 코어
-  n_haste: 8,           // 시계/가속 기어
-  n_iai: 4,             // 정밀 조준경
-  n_iai_width: 13,      // 에너지 파형 (오렌지)
-  n_multicut: 16,       // 폭발 탄두 (오렌지)
-  e_weak_unlock: 15,    // 표적 크리티컬 (오렌지)
-  e_crit_chance: 12,    // 정밀 그리드
-  e_weak_mult: 9,       // 방패
-  e_crit_mult: 10,      // 회로 칩
-  e_crit_burst: 16,     // 폭발 탄두 (오렌지)
-  e_weak_chain: 13,     // 에너지 파형 (오렌지)
-  w_overkill_ratio: 2,  // 쌍검
-  w_synergy: 13,        // 에너지 파형 (오렌지)
-  w_overkill_decay: 11, // 자물쇠 문서
-  w_rune_amp: 5,        // 충격파 파동
-  w_stack_amp: 8,       // 시계/가속 기어
-  w_auto_cutter: 14,    // 궤도 드론 (오렌지)
-  s_greed: 7,           // 자금 코인/금고
-  s_time: 8,            // 시계/가속 기어
-  s_first_strike: 15,   // 표적 크리티컬 (오렌지)
-  s_kill_time: 14,      // 궤도 드론 (오렌지)
-  s_boss_bounty: 7,     // 자금 코인/금고
+/* ── 해체 기술 연구 개방: 노드 24종 → 아이콘 16종 단일 1:1 매핑 테이블 ─────────────
+   이 표 하나가 좌측 트리 노드 아이콘과 우측 설계도(Blueprint) 아트의 유일한 출처다.
+   두 곳이 같은 art 인덱스(=같은 PNG)를 쓰므로 아이콘 ↔ 설계도가 언제나 100% 일치한다. */
+const NODE_VISUAL = {
+  power:           { art: 3,  tag: 'CORE',  kind: 'MOD' },  // 육각 코어
+  n_power1:        { art: 1,  tag: 'BLADE', kind: 'MOD' },  // 전술 단검
+  n_power2:        { art: 6,  tag: 'CORE',  kind: 'MOD' },  // 초월 번개 코어
+  n_haste:         { art: 8,  tag: 'DRIVE', kind: 'MOD' },  // 시계/가속 기어
+  n_iai:           { art: 4,  tag: 'OPTIC', kind: 'MOD' },  // 정밀 조준경
+  n_iai_width:     { art: 13, tag: 'WAVE',  kind: 'SPEC' }, // 에너지 파형 (오렌지)
+  n_multicut:      { art: 16, tag: 'WARHEAD', kind: 'SPEC' }, // 폭발 탄두 (오렌지)
+  e_weak_unlock:   { art: 15, tag: 'TARGET', kind: 'SPEC' }, // 표적 크리티컬 (오렌지)
+  e_crit_chance:   { art: 12, tag: 'GRID',  kind: 'MOD' },  // 정밀 그리드
+  e_weak_mult:     { art: 9,  tag: 'AEGIS', kind: 'MOD' },  // 방패
+  e_crit_mult:     { art: 10, tag: 'CHIP',  kind: 'MOD' },  // 회로 칩
+  e_crit_burst:    { art: 16, tag: 'WARHEAD', kind: 'SPEC' }, // 폭발 탄두 (오렌지)
+  e_weak_chain:    { art: 13, tag: 'WAVE',  kind: 'SPEC' }, // 에너지 파형 (오렌지)
+  w_overkill_ratio:{ art: 2,  tag: 'BLADE', kind: 'MOD' },  // 쌍검
+  w_synergy:       { art: 13, tag: 'WAVE',  kind: 'MOD' },  // 에너지 파형
+  w_overkill_decay:{ art: 11, tag: 'DOC',   kind: 'MOD' },  // 자물쇠 문서
+  w_rune_amp:      { art: 5,  tag: 'SHOCK', kind: 'MOD' },  // 충격파 파동
+  w_stack_amp:     { art: 8,  tag: 'DRIVE', kind: 'MOD' },  // 시계/가속 기어
+  w_auto_cutter:   { art: 14, tag: 'DRONE', kind: 'SPEC' }, // 궤도 드론 (오렌지)
+  s_greed:         { art: 7,  tag: 'VAULT', kind: 'MOD' },  // 자금 코인/금고
+  s_time:          { art: 8,  tag: 'DRIVE', kind: 'MOD' },  // 시계/가속 기어
+  s_first_strike:  { art: 15, tag: 'TARGET', kind: 'SPEC' }, // 표적 크리티컬 (오렌지)
+  s_kill_time:     { art: 14, tag: 'DRONE', kind: 'SPEC' }, // 궤도 드론 (오렌지)
+  s_boss_bounty:   { art: 7,  tag: 'VAULT', kind: 'MOD' },  // 자금 코인/금고
 };
 
-/** 아이콘 인덱스 → 청사진 인덱스 (칼날/코어/광학/코일/드론/기구) */
-const BP_FOR_ART = { 1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 6: 1, 7: 6, 8: 6, 9: 2, 10: 2, 11: 6, 12: 3, 13: 4, 14: 5, 15: 3, 16: 1 };
-
-const ART_V = '20261207v35';
+export const ART_V = '20261207v36';
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /** 노드 내부 네온 아이콘 이미지 (순수 검은 배경은 CSS screen 블렌드로 소거) */
 export function nodeArtHtml(nodeId) {
-  const art = NODE_ART[nodeId];
-  if (!art) return '';
-  return `<img class="tg-img" src="./assets/ui/nodes/hi/icon_${pad2(art)}.png?v=${ART_V}" alt="" draggable="false" aria-hidden="true" />`;
+  const v = NODE_VISUAL[nodeId];
+  if (!v) return '';
+  return `<img class="tg-img" src="./assets/ui/nodes/hi/icon_${pad2(v.art)}.png?v=${ART_V}" alt="" draggable="false" aria-hidden="true" />`;
 }
 
-/** 인스펙터 청사진 이미지 */
-export function blueprintArtHtml(nodeId) {
-  const art = NODE_ART[nodeId];
-  const bp = BP_FOR_ART[art] || 2;
-  return `<img class="bp-img" src="./assets/ui/blueprints/bp_${pad2(bp)}.png?v=${ART_V}" alt="" draggable="false" aria-hidden="true" />`;
+/** 인스펙터 설계도 — 같은 art PNG를 청사진 프레임 안에 그대로 올린다(아이콘 1:1). */
+export function blueprintPlateHtml(nodeId) {
+  const v = NODE_VISUAL[nodeId] || { art: 3, tag: 'CORE', kind: 'MOD' };
+  const uid = 'bpp' + (++bpUid);
+  const tone = v.kind === 'SPEC' ? '#ffb066' : '#7fe9ff';
+  return `<svg class="bp-plate" viewBox="0 0 520 300" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <pattern id="${uid}g" width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M10 0H0V10" fill="none" stroke="rgba(120,220,255,0.075)" stroke-width="0.5"/>
+        </pattern>
+        <pattern id="${uid}G" width="52" height="52" patternUnits="userSpaceOnUse">
+          <path d="M52 0H0V52" fill="none" stroke="rgba(120,220,255,0.13)" stroke-width="0.7"/>
+        </pattern>
+      </defs>
+      <rect width="520" height="300" fill="url(#${uid}g)"/>
+      <rect width="520" height="300" fill="url(#${uid}G)"/>
+      <g stroke="${tone}" stroke-opacity="0.2" stroke-width="0.8" fill="none">
+        <line x1="18" y1="150" x2="502" y2="150" stroke-dasharray="18 8 2 8"/>
+        <line x1="260" y1="14" x2="260" y2="286" stroke-dasharray="18 8 2 8"/>
+        <path d="M42 24h-14v14M478 24h14v14M42 276h-14v-14M478 276h14v-14"/>
+        <path d="M28 262h12M34 256v12M492 38h-12M486 32v12" stroke-opacity="0.35"/>
+      </g>
+      <g stroke="${tone}" stroke-opacity="0.3" stroke-width="0.8" fill="none">
+        <path d="M60 40h400M60 36v8M160 38v4M260 36v8M360 38v4M460 36v8"/>
+        <path d="M60 260h400M60 256v8M160 258v4M260 256v8M360 258v4M460 256v8"/>
+        <path d="M40 60v180M36 60h8M38 160h4M36 240h8"/>
+        <path d="M480 60v180M476 60h8M478 160h4M476 240h8"/>
+      </g>
+      <g stroke="${tone}" stroke-opacity="0.42" stroke-width="0.9" fill="none">
+        <path d="M260 150m-96 0a96 96 0 1 0 192 0a96 96 0 1 0 -192 0" stroke-dasharray="5 5"/>
+        <path d="M260 150m-74 0a74 74 0 1 0 148 0a74 74 0 1 0 -148 0"/>
+        <path d="M260 54v-10M260 246v10M164 150h-10M356 150h10"/>
+        <path d="M232 46h56M232 46v-6M288 46v-6" stroke-opacity="0.5"/>
+      </g>
+      <g fill="${tone}" fill-opacity="0.62" font-family="Chakra Petch, monospace" font-size="7" letter-spacing="0.8">
+        <text x="60" y="32">TOP VIEW</text>
+        <text x="260" y="292" text-anchor="middle">Ø 192.00 // 1:1</text>
+        <text x="460" y="32" text-anchor="end">${v.kind}-${v.tag}</text>
+      </g>
+    </svg>
+    <img class="bp-art" src="./assets/ui/nodes/hi/icon_${pad2(v.art)}.png?v=${ART_V}" alt="" draggable="false" aria-hidden="true" />
+    <span class="bp-stamp">${v.kind} · POWER</span>
+    <span class="bp-txt scale">SCALE 1:1</span>
+    <span class="bp-txt unit">UNIT // ${String(v.tag).toUpperCase()}</span>
+    <span class="bp-txt tol">TOL ±0.02</span>`;
 }
 
 /** 1획 직선 각진 검기 4종 전용 클린룸 엠블럼 */
@@ -247,7 +284,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v35" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v36" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

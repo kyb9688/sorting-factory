@@ -10,10 +10,10 @@ import {
   RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
-  nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS,
-} from './config.js?v=20261207v35';
-import { svgIcon, patternEmblemSvg, relicArtHtml, blueprintSvg, nodeArtHtml, blueprintArtHtml } from './icons.js?v=20261207v35';
-import { recognizeGesture } from './recognizer.js?v=20261207v35';
+  nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS, CACHE,
+} from './config.js?v=20261207v36';
+import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v36';
+import { recognizeGesture } from './recognizer.js?v=20261207v36';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -189,6 +189,22 @@ const PATTERN_DEMO_PTS = {
   timecross: buildPatternDemoPoints('timecross'),
 };
 
+// ── 오파츠 효과 계열 4대 색상 그룹 (격납고 와이어프레임·테두리·추출 발광 자동 매핑)
+const RELIC_GROUP_META = {
+  fire: { kr: '화력', en: 'FIREPOWER', color: '#FF4D2E' },
+  tact: { kr: '전술', en: 'TACTICAL', color: '#00E5FF' },
+  econ: { kr: '재화', en: 'ECONOMY', color: '#FFB800' },
+  spec: { kr: '특수', en: 'SPECIAL', color: '#A855F7' },
+};
+const RELIC_GROUP = {
+  abyss_eye: 'fire', void_crown: 'fire', cracked_scabbard: 'fire', prism_capacitor: 'fire',
+  hourglass: 'tact', zero_point_lens: 'tact', chrono_resonator: 'tact', obsidian_heart: 'tact',
+  golden_gear: 'econ', chain_mint: 'econ',
+  aegis_breaker: 'spec', overdrive_coil: 'spec',
+};
+const relicGroupOf = (r) => RELIC_GROUP[(r && r.id) || ''] || 'tact';
+const relicGroupMeta = (r) => RELIC_GROUP_META[relicGroupOf(r)] || RELIC_GROUP_META.tact;
+
 export class UI {
   constructor(game, audio) {
     this.game = game;
@@ -217,6 +233,11 @@ export class UI {
     this._padDrawing = false;
     this._padPts = [];
     this._padFlash = { type: '', t: 0 };
+    this._padStats = { tries: 0, wins: 0, last: 0, best: 0, sum: 0 };
+
+    // 유물 격납고 상태 (선택 유물 / 선택 장착 포트)
+    this.selectedRelicId = null;
+    this.selectedBayIdx = null;
 
     this.dom = {
       app: $('app'),
@@ -268,7 +289,19 @@ export class UI {
 
     this.buildSkillBar();
     this.buildTabs();
+    this.preloadRelicArt();
     this.bind();
+  }
+
+  /** 오파츠 12종 풀컬러 아트 프리로드 — 추출 오버레이에서 검은 빈칸 깜빡임 0 */
+  preloadRelicArt() {
+    if (typeof Image === 'undefined') return;
+    for (const r of RELICS) {
+      if (!r.icon) continue;
+      const im = new Image();
+      im.src = `${r.icon}?v=${CACHE}`;
+      im.decoding = 'async';
+    }
   }
 
   bind() {
@@ -409,6 +442,32 @@ export class UI {
       this.selectTab(b.dataset.tab);
     });
 
+    // 오파츠 추출 오버레이는 labBody 바깥(#lab 직속)이므로 별도 위임 리스너
+    this.dom.lab.addEventListener('click', (e) => {
+      if (this.tab !== 'relics') return;
+      const pick = e.target.closest('.rx-pick');
+      if (pick) {
+        const id = pick.dataset.id;
+        const r = this.game.pickRelicDraft(id);
+        if (r.ok) {
+          this.audio.buy();
+          this.selectedRelicId = id;
+          this.selectedBayIdx = null;
+          this.renderLab();
+          this.toast(r.leveledUp
+            ? `장비 승급 · ${r.relic.kr} Lv.${r.afterLv}`
+            : `신규 장비 · ${r.relic.kr} Lv.${r.afterLv}`, 1700);
+        } else this.audio.error();
+        return;
+      }
+      const card = e.target.closest('.rx-card');
+      if (card) {
+        for (const c of this.dom.lab.querySelectorAll('.rx-card')) c.classList.toggle('selected', c === card);
+        this.audio.ui();
+        card.focus({ preventScroll: true });
+      }
+    });
+
     this.dom.labBody.addEventListener('click', (e) => {
       // ── 회로 탭: 구매 모드 / 줌 / 노드 클릭 / 우측 인스펙터 구매 버튼
       const bm = e.target.closest('.buy-mode-btn');
@@ -430,18 +489,12 @@ export class UI {
       }
       const tNode = e.target.closest('.tree-node');
       if (tNode && this.tab === 'stars') {
+        // 단일 클릭 = 선택 + 우측 상세 조회 전용 (즉시 구매 금지)
         const id = tNode.dataset.id;
-        this.selectedNodeId = id;
-        const mode = this.game.getBuyMode();
-        if (this.game.buyStar(id, mode)) {
-          this.audio.buy();
-          this.renderLab();
-          this.syncHud();
-        } else {
+        if (id && id !== this.selectedNodeId) {
+          this.selectedNodeId = id;
+          this.audio.ui();
           this.updateCircuitInspector(id);
-          this.audio.error();
-          this.bump(tNode);
-          if (!this.game.starUnlocked(id)) this.toast(starReqText(STAR_BY_ID[id]) || '선행 노드 필요', 1500);
         }
         return;
       }
@@ -461,7 +514,7 @@ export class UI {
       }
 
       // ── 패턴 탭: 좌측 패턴 선택 + 우측 3종 특화 코어 강화
-      const patItem = e.target.closest('.pat-item');
+      const patItem = e.target.closest('.pw-skill');
       if (patItem && this.tab === 'skills') {
         this.selectedPatternId = patItem.dataset.skill;
         this._padDemoT = 0;
@@ -488,7 +541,7 @@ export class UI {
         return;
       }
 
-      // ── 오파츠 장비 탭
+      // ── 오파츠 격납고: 추출 / 3택 오버레이 / 슬롯 확장 / 장착·해제·교체
       const draw = e.target.closest('#btnDraw');
       if (draw && this.tab === 'relics') {
         const r = this.game.startRelicDraft();
@@ -496,11 +549,13 @@ export class UI {
         else { this.audio.error(); this.toast(r.reason === '모두 최대' ? '모든 장비가 최대 레벨입니다' : '에너지 코어가 부족합니다', 1500); }
         return;
       }
-      const pick = e.target.closest('.draft-card');
+      const pick = e.target.closest('.rx-pick');
       if (pick && this.tab === 'relics') {
         const r = this.game.pickRelicDraft(pick.dataset.id);
         if (r.ok) {
           this.audio.buy();
+          this.selectedRelicId = pick.dataset.id;
+          this.selectedBayIdx = null;
           this.renderLab();
           this.toast(r.leveledUp
             ? `장비 승급 · ${r.relic.kr} Lv.${r.afterLv}`
@@ -508,22 +563,61 @@ export class UI {
         } else this.audio.error();
         return;
       }
-      const expand = e.target.closest('#btnSlotExpand');
+      const rxCard = e.target.closest('.rx-card');
+      if (rxCard && this.tab === 'relics') {
+        for (const c of this.dom.lab.querySelectorAll('.rx-card')) c.classList.toggle('selected', c === rxCard);
+        this.audio.ui();
+        rxCard.focus({ preventScroll: true });
+        return;
+      }
+      const expand = e.target.closest('#btnSlotExpand, .rv-bay.locked');
       if (expand && this.tab === 'relics') {
         const r = this.game.expandRelicSlot();
-        if (r.ok) { this.audio.buy(); this.renderLab(); this.toast(`장비 슬롯 확장 (${r.slots}칸)`, 1500); }
-        else { this.audio.error(); this.toast(r.reason === '최대 슬롯' ? '최대 슬롯입니다' : '에너지 코어가 부족합니다', 1400); }
+        if (r.ok) { this.audio.buy(); this.renderLab(); this.toast(`오파츠 장착 포트 확장 (${r.slots}칸)`, 1500); }
+        else { this.audio.error(); this.toast(r.reason === '최대 슬롯' ? '최대 포트입니다' : '에너지 코어가 부족합니다', 1600); }
         return;
       }
-      const eqSlot = e.target.closest('.eq-slot.filled');
-      if (eqSlot && this.tab === 'relics') {
-        if (this.game.toggleRelic(eqSlot.dataset.id)) { this.audio.ui(); this.renderLab(); }
+      const bay = e.target.closest('.rv-bay');
+      if (bay && this.tab === 'relics') {
+        const idx = Number(bay.dataset.slot);
+        const rid = this.game.save.equipped[idx];
+        this.selectedBayIdx = Number.isFinite(idx) ? idx : null;
+        if (rid) this.selectedRelicId = rid;
+        this.audio.ui();
+        this.renderLab();
         return;
       }
-      const relic = e.target.closest('.relic-art-card');
-      if (relic && this.tab === 'relics') {
-        if (this.game.toggleRelic(relic.dataset.id)) { this.audio.ui(); this.renderLab(); }
-        else { this.audio.error(); this.bump(relic); this.toast('장착 슬롯이 가득 찼습니다', 1500); }
+      const rack = e.target.closest('.rv-card');
+      if (rack && this.tab === 'relics') {
+        const id = rack.dataset.id;
+        if (!id || this.game.relicCopies(id) <= 0) { this.audio.error(); this.toast('미보유 오파츠 — 오파츠 추출로 획득할 수 있습니다', 1600); return; }
+        this.selectedRelicId = id;
+        if (!this.game.save.equipped.includes(id)) this.selectedBayIdx = null;
+        else this.selectedBayIdx = this.game.save.equipped.indexOf(id);
+        this.audio.ui();
+        this.renderLab();
+        return;
+      }
+      const act = e.target.closest('.rv-act');
+      if (act && this.tab === 'relics') {
+        const id = act.dataset.id;
+        const mode = act.dataset.act;
+        if (!id) return;
+        if (mode === 'equip' || mode === 'unequip') {
+          if (this.game.toggleRelic(id)) { this.audio.ui(); this.renderLab(); }
+          else { this.audio.error(); this.toast('오파츠 장착 포트가 가득 찼습니다', 1500); }
+        } else if (mode === 'swap') {
+          const eq = this.game.save.equipped;
+          let target = Number.isInteger(this.selectedBayIdx) && this.selectedBayIdx < eq.length && eq[this.selectedBayIdx] !== id
+            ? this.selectedBayIdx : 0;
+          const prev = RELIC_BY_ID[eq[target]];
+          if (this.game.equipRelicAt(id, target)) {
+            this.audio.buy();
+            this.selectedBayIdx = target;
+            this.renderLab();
+            this.toast(`${prev ? prev.kr : '빈 포트'} → ${RELIC_BY_ID[id].kr} 교체 장착`, 1700);
+          } else { this.audio.error(); this.toast('교체 장착에 실패했습니다', 1400); }
+        }
         return;
       }
 
@@ -560,14 +654,10 @@ export class UI {
       }
     });
 
-    // 회로 노드 hover 시 우측 인스펙터 실시간 갱신 (툴팁 중복 차단!)
+    // 회로 노드 hover — 선택은 클릭으로만 바뀐다 (호버는 CSS 하이라이트뿐)
     this.dom.labBody.addEventListener('mouseover', (e) => {
       if (this.tab !== 'stars') return;
-      const tNode = e.target.closest('.tree-node');
-      if (tNode && tNode.dataset.id && tNode.dataset.id !== this.selectedNodeId) {
-        this.selectedNodeId = tNode.dataset.id;
-        this.updateCircuitInspector(tNode.dataset.id);
-      }
+      this.hideTip();
     });
 
     this.dom.labBody.addEventListener('mousemove', (e) => {
@@ -654,9 +744,11 @@ export class UI {
       this.applyTreeTransform();
     }, { passive: false });
 
-    // 화면 크기 변경 시 회로 캔버스 재맞춤
+    // 화면 크기 변경 시 회로 캔버스·패턴 패드 재맞춤
     window.addEventListener('resize', () => {
-      if (this.labOpen && this.tab === 'stars') this.fitTreeCanvas();
+      if (!this.labOpen) return;
+      if (this.tab === 'stars') this.fitTreeCanvas();
+      else if (this.tab === 'skills') { this.resizePatternPad(); this.drawPatternPad(); }
     });
   }
 
@@ -898,7 +990,7 @@ export class UI {
       btn.title = `${sk.key}번 · ${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v35" alt="${sk.kr}" draggable="false" />
+          <img class="sk-img" src="${sk.icon}?v=20261207v36" alt="${sk.kr}" draggable="false" />
           <span class="sk-key">${sk.key}</span>
           <div class="sk-cd-sweep"></div>
           <span class="sk-cd-num"></span>
@@ -1312,6 +1404,7 @@ export class UI {
 
   closeLab() {
     this.labOpen = false;
+    this.renderDraftOverlay(null);
     this.dom.lab.classList.add('hidden');
     this.hideTip();
     if ((this.game.mode === 'run' || this.game.mode === 'break') && this.labFrom === 'run') {
@@ -1335,6 +1428,7 @@ export class UI {
   renderLab() {
     this.hideTip();
     this.syncLabWallet();
+    if (this.tab !== 'relics') this.renderDraftOverlay(null);
 
     // 헤더 타이틀은 현재 탭에 맞춰 갱신 (시안: 해체 기술 연구 개방)
     const head = LAB_HEAD[this.tab] || LAB_HEAD.stars;
@@ -1406,9 +1500,9 @@ export class UI {
     const reqTxt = starReqText(n);
     const locked = !prev.unlocked;
     const isMax = prev.isMax;
-
+    const nextLv = Math.min(n.max, prev.nextLevel || lv + 1);
     const curTxt = n.effect(lv);
-    const nextTxt = n.effect(Math.min(n.max, prev.nextLevel || lv + 1));
+    const nextTxt = n.effect(nextLv);
     const curVal = locked ? 'LOCK' : statToken(curTxt);
     const nextVal = isMax ? 'MAX' : locked ? '—' : statToken(nextTxt);
     const deltaNote = locked
@@ -1419,6 +1513,8 @@ export class UI {
     const btnMain = isMax ? '최대 강화 완료' : locked ? '잠김 — 선행 조건' : prev.canBuy ? '연구 및 강화' : '자금 부족';
     const btnSub = isMax ? '(MAX LEVEL)' : locked ? `(${reqTxt})` : `(UPGRADE) - ${fmt(prev.cost)} Credits`;
     const tone = isQual ? '#ffb066' : '#7fe9ff';
+    const lvPct = Math.round((lv / Math.max(1, n.max)) * 100);
+    const nextPct = Math.round((nextLv / Math.max(1, n.max)) * 100);
 
     return `
       <div class="ci-hazard top" aria-hidden="true"></div>
@@ -1428,15 +1524,11 @@ export class UI {
           <div class="ci-en">${ui.en || 'Dismantling Tech Module'}</div>
         </div>
         <div class="ci-blueprint">
-          ${blueprintArtHtml(n.id) || blueprintSvg(n.icon, tone)}
-          <span class="bp-frame tl" aria-hidden="true"></span>
-          <span class="bp-frame tr" aria-hidden="true"></span>
-          <span class="bp-frame bl" aria-hidden="true"></span>
-          <span class="bp-frame br" aria-hidden="true"></span>
-          <span class="bp-stamp">${isQual ? 'SPEC' : 'MOD'} · POWER</span>
-          <span class="bp-txt scale">SCALE 1:1</span>
-          <span class="bp-txt unit">UNIT // ${String(n.icon || 'core').toUpperCase()}</span>
-          <span class="bp-txt tol">TOL ±0.02</span>
+          ${blueprintPlateHtml(n.id)}
+        </div>
+        <div class="ci-level">
+          <span>Lv.<b>${lv}</b> / ${n.max} <i>${isMax ? 'MAX' : `→ ${nextLv}`}</i></span>
+          <div class="ci-level-bar"><b style="width:${isMax ? lvPct : nextPct}%"></b></div>
         </div>
         <div class="ci-compare">
           <div class="cc-head"><span>현재 사양</span><i aria-hidden="true">→</i><span>NEXT</span></div>
@@ -1451,6 +1543,30 @@ export class UI {
         <i class="cb-sub">${btnSub}</i>
       </button>
       <div class="ci-hazard bot" aria-hidden="true"></div>`;
+  }
+
+  /** 선택 노드 강화 — Enter/Space 보조 단축키 (구매는 이 경로·UPGRADE 버튼으로만) */
+  buySelectedNode() {
+    if (!this.labOpen || this.tab !== 'stars') return false;
+    const id = this.selectedNodeId;
+    if (!id) return false;
+    const g = this.game;
+    const prev = g.starBuyPreview(id, g.getBuyMode());
+    if (!prev.unlocked) {
+      this.audio.error();
+      this.toast(starReqText(STAR_BY_ID[id]) || '선행 노드가 필요합니다', 1500);
+      return false;
+    }
+    if (prev.isMax) { this.audio.error(); this.toast('최대 레벨입니다', 1200); return false; }
+    if (!prev.canBuy) { this.audio.error(); this.toast(`가공 자금 부족 — ${fmt(prev.cost)} Credits 필요`, 1500); this.bump(this.dom.labBody.querySelector('.ci-buy-btn')); return false; }
+    if (g.buyStar(id, g.getBuyMode())) {
+      this.audio.buy();
+      this.renderLab();
+      this.syncHud();
+      return true;
+    }
+    this.audio.error();
+    return false;
   }
 
   updateCircuitInspector(nodeId) {
@@ -1474,7 +1590,12 @@ export class UI {
       const bought = g.starLevel(n.id) > 0;
       const cls = bought ? 'tline bought' : unlocked ? 'tline open' : 'tline lock';
       const special = n.kind === 'qual' ? ' special' : '';
-      return `<path class="${cls}${special}" d="${elbowPath(p[0], p[1], c[0], c[1])}" />`;
+      const d = `${elbowPath(p[0], p[1], c[0], c[1])}`;
+      // 45°/직각 PCB 배선 + 해금된 경로에만 흐르는 에너지 펄스
+      const pulse = (bought || unlocked)
+        ? `<path class="tpulse${special}" d="${d}" style="animation-delay:${(((n.id.length * 37) % 260) / 100).toFixed(2)}s" />`
+        : '';
+      return `<path class="${cls}${special}" d="${d}" />${pulse}`;
     }).join('');
 
     const nodes = STARS.map((n) => {
@@ -1490,21 +1611,27 @@ export class UI {
       const lit = prev.unlocked || lv > 0;
       const glyph = lit ? n.icon : 'lock';
       const art = lit ? nodeArtHtml(n.id) : '';
-      const lvTxt = prev.isMax ? `Lv.${n.max} MAX` : prev.unlocked ? `Lv.${lv}` : 'LOCKED';
+      // 노드 하단: 레벨 + 다음 강화 비용 동시 표기 (예: Lv.1/5 · 300G)
+      const lvTxt = prev.isMax
+        ? `Lv.${n.max} MAX`
+        : !prev.unlocked
+          ? 'LOCKED'
+          : `Lv.${lv}/${n.max} · ${fmt(prev.cost)} G`;
 
-      return `<button class="tree-node ${state} ${sel}${isQual ? ' qual-node' : ''}${isRoot ? ' core-root' : ''}" data-id="${n.id}" style="left:${x}px;top:${y}px" aria-label="${n.kr}">
+      return `<button class="tree-node ${state} ${sel}${isQual ? ' qual-node' : ''}${isRoot ? ' core-root' : ''}" data-id="${n.id}" style="left:${x}px;top:${y}px" aria-label="${n.kr} — ${lvTxt}" title="${n.kr}">
         <span class="tn-aura" aria-hidden="true"></span>
         <span class="tn-ring" aria-hidden="true"></span>
         <span class="tn-ring2" aria-hidden="true"></span>
-        <span class="tn-glyph${art ? ' has-art' : ''}">${art ? `<i class="tg-halo">${art}</i>${art}` : `<i class="tg-halo">${svgIcon(glyph, 26)}</i>${svgIcon(glyph, 26)}`}</span>
-        ${prev.canBuy ? '<span class="tn-dot" aria-hidden="true"></span>' : ''}
-        <span class="tn-label"><b>${meta.short || n.kr}</b><em>${lvTxt}</em></span>
+        ${lit ? '<span class="tn-orbit" aria-hidden="true"></span>' : ''}
+        <span class="tn-glyph${art ? ' has-art' : ''}">${art ? `<i class="tg-halo">${art}</i>${art}` : `<i class="tg-halo">${svgIcon(glyph, 30)}</i>${svgIcon(glyph, 30)}`}</span>
+        ${prev.canBuy ? '<span class="tn-badge" aria-hidden="true">▲</span>' : ''}
+        <span class="tn-label"><b>${meta.short || n.kr}</b><em class="${state}">${lvTxt}</em></span>
       </button>`;
     }).join('');
 
     const dps = g.effectiveDps();
     const wPct = Math.round(g.effectiveWeakChance() * 100);
-    this.dom.labHint.textContent = `DPS ${fmt(dps.dps)} · 연타 ${dps.hitRate.toFixed(0)}/초 · 치명 ${Math.round(Math.min(1, g.stats.crit) * 100)}% · 약점 ${wPct}% · 구매 가능 ${buyable}개`;
+    this.dom.labHint.textContent = `DPS ${fmt(dps.dps)} · 연타 ${dps.hitRate.toFixed(0)}/초 · 치명 ${Math.round(Math.min(1, g.stats.crit) * 100)}% · 약점 ${wPct}% · 구매 가능 ${buyable}개 · 클릭=선택 / Enter·Space=강화`;
     this.dom.labBody.innerHTML = `
       <div class="circuit-layout">
         <div class="circuit-main">
@@ -1561,7 +1688,7 @@ export class UI {
     this.applyTreeTransform();
   }
 
-  // ── 2) 패턴 알고리즘 탭: 좌측 4종 선택 + 우측 실시간 시연/연습 패드(Try It) + 특화 강화 3종 (#7)
+  // ── 2) 패턴 탭: 화면 85~90% 2단 전술 워크스테이션 (좌 30% 4스킬 · 우 70% 대형 패드 + 특화 3종)
   renderRuneSkillsTab() {
     const g = this.game;
     const selSk = RUNE_SKILL_BY_ID[this.selectedPatternId] || RUNE_SKILLS[0];
@@ -1572,18 +1699,27 @@ export class UI {
     const selCd = g.effectiveRuneCd(selId);
     const powLv = g.patternSpecLevel(selId, 'power');
     const dmgPct = Math.round(selSk.dmgMul * (1 + powLv * (selId === 'star' ? 0.30 : 0.25)) * (selSk.hits || 1) * 100);
+    const st = this._padStats;
+    const rate = st.tries ? Math.round((st.wins / st.tries) * 100) : 0;
+    const lastTxt = st.tries ? `${Math.round(st.last * 100)}%` : '--%';
+    const judge = !st.tries ? '대기' : st.last >= 0.7 ? '성공' : st.last >= 0.45 ? '근접' : '실패';
+    const judgeCls = !st.tries ? '' : st.last >= 0.7 ? 'ok' : st.last >= 0.45 ? 'near' : 'fail';
 
-    const listHtml = RUNE_SKILLS.map((sk) => {
+    const listHtml = RUNE_SKILLS.map((sk, i) => {
       const open = runeSkillUnlocked(sk.id, g.save);
       const specs = PATTERN_SPECS[sk.id] || [];
       const sumLv = specs.reduce((acc, s) => acc + g.patternSpecLevel(sk.id, s.key), 0);
-      return `<button class="pat-item ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}">
-        <span class="pi-ico"><img class="sk-img" src="${sk.icon}?v=20261207v35" alt="${sk.kr}" draggable="false" /></span>
-        <div>
-          <h4>${sk.key}. ${sk.kr}</h4>
-          <p>${sk.shapeKr} · 스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초</p>
-          <small>${open ? `특화 합계 Lv.${sumLv}` : `섹터 ${sk.needTrial.replace('trial', '')} 시련 해금`}</small>
-        </div>
+      return `<button class="pw-skill ${sk.id === selId ? 'on' : ''} ${open ? '' : 'locked'}" data-skill="${sk.id}" aria-pressed="${sk.id === selId}">
+        <span class="pw-sk-bar" aria-hidden="true"></span>
+        <span class="pw-sk-idx">0${i + 1}</span>
+        <span class="pw-sk-ico"><img class="sk-img" src="${sk.icon}?v=${ART_V}" alt="${sk.kr}" draggable="false" /></span>
+        <span class="pw-sk-body">
+          <em>${sk.tierLabel}</em>
+          <b>${sk.key}. ${sk.kr}</b>
+          <span>${sk.shapeKr}</span>
+          <i>스택 ${g.skillStackCost(sk.id)} · ${g.effectiveRuneCd(sk.id).toFixed(1)}초 · 특화 Lv.${sumLv}</i>
+        </span>
+        ${open ? '' : `<span class="pw-sk-lock">${svgIcon('lock', 13)} S-${sk.needTrial.replace('trial', '')}</span>`}
       </button>`;
     }).join('');
 
@@ -1593,45 +1729,94 @@ export class UI {
       const isMax = lv >= sp.max;
       const cost = g.patternSpecNextCost(selId, sp.key);
       const canUp = g.canUpgradePatternSpec(selId, sp.key);
-      const diff = isMax
-        ? `${sp.desc(lv)} (MAX)`
-        : `${sp.desc(lv)} → ${sp.desc(lv + 1)}`;
-      return `<div class="pat-spec-card">
-        <div class="ps-top"><b>${sp.kr}</b><span>Lv.${lv}/${sp.max}</span></div>
-        <div class="ps-diff">${diff}</div>
-        <button class="pat-up-btn ${canUp ? 'ready' : ''}" data-skill="${selId}" data-spec="${sp.key}" ${(!selUnlocked || isMax || !canUp) ? 'disabled' : ''}>
-          ${!selUnlocked ? '시련 해금 필요' : isMax ? 'MAX' : `${fmt(cost)} 코어 강화`}
-        </button>
+      return `<div class="pw-spec ${isMax ? 'max' : ''} ${canUp ? 'ready' : ''}">
+        <i class="pw-spec-slant" aria-hidden="true"></i>
+        <div class="pw-spec-head"><b>${sp.kr}</b><span>Lv.${lv}<em>/${sp.max}</em></span></div>
+        <div class="pw-spec-diff">
+          <div><em>현재</em><b>${sp.desc(lv)}</b></div>
+          <div><em>NEXT</em><b>${isMax ? '—' : sp.desc(lv + 1)}</b></div>
+        </div>
+        <div class="pw-spec-level"><span>강화도</span><b><i style="width:${Math.round((lv / Math.max(1, sp.max)) * 100)}%"></i></b></div>
+        <div class="pw-spec-max">MAX Lv.${sp.max} · ${sp.desc(sp.max)}</div>
+        <div class="pw-spec-foot">
+          <span class="pw-cost">${isMax ? 'MAX' : `코어 ${fmt(cost)}`}</span>
+          <button class="pat-up-btn ${canUp && !isMax ? 'ready' : ''}" data-skill="${selId}" data-spec="${sp.key}" ${(!selUnlocked || isMax || !canUp) ? 'disabled' : ''}>
+            ${!selUnlocked ? '시련 해금 필요' : isMax ? 'MAX' : '강화'}
+          </button>
+        </div>
       </div>`;
     }).join('');
 
-    this.dom.labHint.textContent = '에너지 코어 전용 · 우측 패드에서 좌클릭 드래그로 1획 패턴을 즉시 연습할 수 있습니다';
+    this.dom.labHint.textContent = '에너지 코어 전용 · 우측 대형 패드에서 좌클릭 드래그로 1획 패턴을 직접 그려 판정을 테스트할 수 있습니다';
     this.dom.labBody.innerHTML = `
-      <div class="pattern-lab-layout">
-        <div class="pat-list">${listHtml}</div>
-        <div class="pat-right">
-          <div class="pattern-pad-box">
-            <div class="pad-canvas-wrap">
-              <canvas id="patPadCanvas" class="pad-canvas" width="280" height="210"></canvas>
-              <div id="patPadStatus" class="pad-status">좌클릭 드래그로 직접 그려보기</div>
+      <div class="pattern-workstation">
+        <div class="pw-left">
+          <div class="pw-left-head">
+            <span class="pw-k">PATTERN GLYPHS</span>
+            <b>패턴 스킬 4단계</b>
+          </div>
+          <div class="pw-list">${listHtml}</div>
+        </div>
+        <div class="pw-right">
+          <div class="pw-pad">
+            <div class="pw-pad-top">
+              <span class="pw-k">DRAWING TEST PAD</span>
+              <b>${selSk.kr} <em>${selSk.shapeKr}</em></b>
+              <span class="pw-pad-eff">${selSk.effectShort}</span>
+              <span class="pw-pad-hint">좌클릭 드래그로 한 붓 테스트</span>
             </div>
-            <div class="pad-info">
-              <h3>${selSk.kr} (${selSk.shapeKr})</h3>
-              <div class="pi-stat">${selSk.effectShort} · 현재 총배율 ${dmgPct}%</div>
-              <div class="pi-meta">
-                <span>소모 <b>참격 ${selCost}스택</b></span>
-                <span>쿨타임 <b>${selCd.toFixed(1)}초</b></span>
-                <span>상태 <b>${selUnlocked ? '활성화' : `S-${selSk.needTrial.replace('trial', '')} 시련 필요`}</b></span>
+            <div class="pw-pad-body">
+              <div class="pad-canvas-wrap">
+                <canvas id="patPadCanvas" class="pad-canvas"></canvas>
+                <div id="patPadStatus" class="pad-status">좌클릭 드래그로 직접 그려보기</div>
+                <span class="pad-corner tl" aria-hidden="true"></span>
+                <span class="pad-corner tr" aria-hidden="true"></span>
+                <span class="pad-corner bl" aria-hidden="true"></span>
+                <span class="pad-corner br" aria-hidden="true"></span>
               </div>
-              <div class="pi-hint">왼쪽 패드에서 한 붓으로 따라 그려 판정을 테스트해 보세요.</div>
+              <aside class="pw-tel">
+                <div class="pt-hero ${judgeCls}">
+                  <em>정확도 텔레메트리</em>
+                  <b id="patAccNow">${lastTxt}</b>
+                  <span id="patAccJudge">${judge}</span>
+                </div>
+                <div class="pt-rows">
+                  <div><span>판정 성공률</span><b id="patRate">${st.tries ? `${rate}%` : '--'}</b></div>
+                  <div><span>시도 / 성공</span><b id="patTry">${st.tries} / ${st.wins}</b></div>
+                  <div><span>최고 정확도</span><b id="patBest">${st.best ? `${Math.round(st.best * 100)}%` : '--'}</b></div>
+                </div>
+                <div class="pt-spec">
+                  <em>SKILL SPEC</em>
+                  <div><span>총 배율</span><b>${fmt(dmgPct)}%</b></div>
+                  <div><span>참격 스택</span><b>${selCost}</b></div>
+                  <div><span>개별 쿨타임</span><b>${selCd.toFixed(1)}초</b></div>
+                  <div><span>판정 상태</span><b class="${selUnlocked ? 'on' : 'off'}">${selUnlocked ? '활성화' : `S-${selSk.needTrial.replace('trial', '')} 시련 필요`}</b></div>
+                </div>
+              </aside>
             </div>
           </div>
-          <div class="pattern-specs-grid">${specsHtml}</div>
+          <div class="pw-specs-grid">${specsHtml}</div>
         </div>
       </div>`;
 
+    this.resizePatternPad();
     this.drawPatternPad();
   }
+
+  /** 패드 캔버스를 CSS 픽셀 × DPR 로 재조정 (대형 워크스테이션 대응) */
+  resizePatternPad() {
+    const cv = $('patPadCanvas');
+    if (!cv) return;
+    const rect = cv.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+  }
+
 
   evaluatePatternPad() {
     const st = $('patPadStatus');
@@ -1642,6 +1827,13 @@ export class UI {
     }
     const res = recognizeGesture(pts, this.selectedPatternId);
     const pct = Math.round(Math.max(0, Math.min(1, res.score || 0)) * 100);
+    const stats = this._padStats;
+    stats.tries += 1;
+    stats.last = Math.max(0, Math.min(1, res.score || 0));
+    stats.sum += stats.last;
+    stats.best = Math.max(stats.best, stats.last);
+    if (res.matched) stats.wins += 1;
+    this.updatePadTelemetry();
     if (res.matched) {
       this.audio.buy();
       this._padFlash = { type: 'ok', t: 1.2 };
@@ -1653,11 +1845,30 @@ export class UI {
       this.audio.error();
       this._padFlash = { type: 'fail', t: 1.0 };
       if (st) {
-        st.textContent = '조금 더 크게 한 붓으로 그려보세요';
+        st.textContent = `판정 실패 — 정확도 ${pct}% · 조금 더 크게 한 붓으로 그려보세요`;
         st.className = 'pad-status fail';
       }
     }
     this.drawPatternPad();
+  }
+
+  updatePadTelemetry() {
+    const s = this._padStats;
+    const acc = document.getElementById('patAccNow');
+    const judge = document.getElementById('patAccJudge');
+    const rate = document.getElementById('patRate');
+    const tryEl = document.getElementById('patTry');
+    const best = document.getElementById('patBest');
+    const pct = Math.round(s.last * 100);
+    if (acc) acc.textContent = s.tries ? `${pct}%` : '--%';
+    if (judge) {
+      judge.textContent = !s.tries ? '대기' : s.last >= 0.7 ? '성공' : s.last >= 0.45 ? '근접' : '실패';
+      const hero = judge.closest('.pt-hero');
+      if (hero) hero.className = `pt-hero ${!s.tries ? '' : s.last >= 0.7 ? 'ok' : s.last >= 0.45 ? 'near' : 'fail'}`;
+    }
+    if (rate) rate.textContent = s.tries ? `${Math.round((s.wins / s.tries) * 100)}%` : '--';
+    if (tryEl) tryEl.textContent = `${s.tries} / ${s.wins}`;
+    if (best) best.textContent = s.best ? `${Math.round(s.best * 100)}%` : '--';
   }
 
   drawPatternPad() {
@@ -1665,24 +1876,38 @@ export class UI {
     if (!cv) return;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
-    const w = cv.width, h = cv.height;
-    const cx = w * 0.5, cy = h * 0.46;
-    const R = Math.min(w, h) * 0.34;
+    const rect = cv.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cx = w * 0.5, cy = h * 0.47;
     const sk = RUNE_SKILL_BY_ID[this.selectedPatternId] || RUNE_SKILLS[0];
     const demo = PATTERN_DEMO_PTS[sk.id] || PATTERN_DEMO_PTS.circle;
+    const R = Math.min(w * 0.44, h * 0.46);
 
     ctx.clearRect(0, 0, w, h);
 
-    // 배경 격자
-    ctx.strokeStyle = 'rgba(0, 229, 255, 0.08)';
+    // 배경 격자 (소격자 + 대격자 + 중앙 레티클)
     ctx.lineWidth = 1;
-    for (let x = 20; x < w; x += 20) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-    for (let y = 20; y < h; y += 20) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.06)';
+    for (let x = 24; x < w; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 24; y < h; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.11)';
+    for (let x = 120; x < w; x += 120) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 120; y < h; y += 120) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.16)';
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, R * 1.12, 0, TAU); ctx.stroke();
 
     // 1) 반투명 가이드 실루엣
     ctx.save();
-    ctx.setLineDash([5, 5]);
-    ctx.strokeStyle = 'rgba(143, 166, 188, 0.36)';
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = 'rgba(143, 166, 188, 0.34)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     demo.forEach((p, i) => {
@@ -1694,12 +1919,15 @@ export class UI {
 
     // 2) 실시간 빛나는 1획 시연 궤적 (유저가 직접 그리지 않을 때 반복 시연)
     if (!this._padDrawing) {
-      const prog = Math.min(1, (this._padDemoT % 2.4) / 1.85);
+      const prog = Math.min(1, (this._padDemoT % 2.6) / 1.9);
       const endIdx = Math.max(1, Math.floor(prog * (demo.length - 1)));
-      ctx.strokeStyle = sk.color || '#00e5ff';
+      const grd = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+      grd.addColorStop(0, sk.color || '#00e5ff');
+      grd.addColorStop(1, '#ff6a00');
+      ctx.strokeStyle = grd;
       ctx.shadowColor = sk.color || '#00e5ff';
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 3.2;
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = Math.max(3, w * 0.0042);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -1709,46 +1937,45 @@ export class UI {
       }
       ctx.stroke();
 
-      // 시작점 링 & 이동 헤드
       const p0 = demo[0], head = demo[endIdx];
       ctx.shadowBlur = 0;
       ctx.fillStyle = '#ff6b00';
-      ctx.beginPath(); ctx.arc(cx + p0.x * R, cy + p0.y * R, 4.5, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + p0.x * R, cy + p0.y * R, 5, 0, TAU); ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.shadowColor = sk.color || '#00e5ff';
-      ctx.shadowBlur = 10;
-      ctx.beginPath(); ctx.arc(cx + head.x * R, cy + head.y * R, 5.2, 0, TAU); ctx.fill();
+      ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.arc(cx + head.x * R, cy + head.y * R, 6, 0, TAU); ctx.fill();
     }
 
-    // 3) 유저가 직접 그린 궤적 (Try It)
+    // 3) 유저가 직접 그린 궤적 (Try It) — 좌표는 CSS 픽셀 그대로
     if (this._padPts.length >= 2) {
       const strokeCol = this._padFlash.type === 'ok' ? '#00e5ff'
         : this._padFlash.type === 'fail' ? '#ff2a4b' : '#ffb020';
       ctx.strokeStyle = strokeCol;
       ctx.shadowColor = strokeCol;
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 4;
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = Math.max(4, w * 0.0052);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      // CSS 스케일 보정
-      const rect = cv.getBoundingClientRect();
-      const sx = rect.width > 0 ? w / rect.width : 1;
-      const sy = rect.height > 0 ? h / rect.height : 1;
       this._padPts.forEach((p, i) => {
-        if (i === 0) ctx.moveTo(p.x * sx, p.y * sy);
-        else ctx.lineTo(p.x * sx, p.y * sy);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
       });
       ctx.stroke();
+      const last = this._padPts[this._padPts.length - 1];
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(last.x, last.y, 4.5, 0, TAU); ctx.fill();
     }
     ctx.restore();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.shadowBlur = 0;
   }
 
-  // ── 3) 오파츠 장비 탭 (할인 취소선 · 추출 배지 · 초과 피해 전이 툴팁 · #6, #8)
+  // ── 3) 오파츠 격납고 & 추출 — 시안 1:1 (활동 장착 포트 · 6×2 랙 · 우측 인스펙터 · 추출 오버레이)
   renderRelics() {
     const g = this.game;
     const slots = relicSlots(g.save);
-    const ownedIds = g.ownedRelicIds();
     const cost = g.relicNextCost();
     const baseCost = relicDrawCost(g.save, 0);
     const hasDiscount = baseCost > cost;
@@ -1758,91 +1985,211 @@ export class UI {
     const maxCopies = RELIC_LEVEL_COPIES[RELIC_LEVEL_COPIES.length - 1];
     const allMax = RELICS.every((r) => g.relicCopies(r.id) >= maxCopies);
     const drawable = !draft && !allMax && g.save.cores >= cost;
+    const owned = g.ownedRelicIds();
 
-    const eqSlots = Array.from({ length: slots }, (_, idx) => {
-      const rid = g.save.equipped[idx];
-      const r = rid ? RELIC_BY_ID[rid] : null;
-      if (r) {
-        const lv = g.relicLevel(rid);
-        const tip = this.relicTipHtml(r, g.relicCopies(rid), true);
-        return `<button class="eq-slot filled" data-id="${r.id}" data-tip="${escapeAttr(tip)}">
-          ${relicArtHtml(r, 'eq-thumb')}
-          <span class="eq-name">${r.kr} <b>Lv.${lv}</b></span>
-          <span class="eq-x">해제</span>
-        </button>`;
-      }
-      return `<div class="eq-slot empty"><span>빈 슬롯 ${idx + 1}</span></div>`;
-    }).join('');
-
-    let draftHtml = '';
-    if (draft) {
-      const choices = draft.map((id) => RELIC_BY_ID[id]).filter(Boolean).map((r) => {
-        const curC = g.relicCopies(r.id);
-        const curLv = relicLevelFromCopies(curC);
-        const nextLv = relicLevelFromCopies(curC + 1);
-        const isLevelUp = curLv >= 1 && nextLv > curLv;
-        const tag = curC === 0 ? '신규 장비' : isLevelUp ? `승급 Lv.${curLv} → Lv.${nextLv}` : `중복 +1 (${curC + 1}장)`;
-        const showLv = Math.max(1, nextLv);
-        return `<button class="draft-card" data-id="${r.id}">
-          <span class="dc-k ${isLevelUp ? 'up' : ''}">${tag}</span>
-          ${relicArtHtml(r, 'dc-art')}
-          <b class="dc-name">${r.kr}</b>
-          <span class="dc-desc">${r.effect(showLv)}</span>
-          <span class="dc-demerit">${svgIcon('warn', 12)} ${r.demerit(showLv)}</span>
-          <span class="dc-btn">선택</span>
-        </button>`;
-      }).join('');
-      draftHtml = `<div class="draft-panel">
-        <div class="draft-head">오파츠 장비 3택 — 1종 선택</div>
-        <div class="draft-row">${choices}</div>
-      </div>`;
+    // 선택 유지 — 없거나 미보유면 장착 1번 → 보유 1번
+    if (!this.selectedRelicId || g.relicCopies(this.selectedRelicId) <= 0) {
+      this.selectedRelicId = g.save.equipped[0] || owned[0] || null;
+    }
+    if (this.selectedRelicId && g.save.equipped.includes(this.selectedRelicId)) {
+      this.selectedBayIdx = g.save.equipped.indexOf(this.selectedRelicId);
     }
 
-    const ownedCards = ownedIds.length
-      ? ownedIds.map((id) => {
-        const r = RELIC_BY_ID[id];
-        const copies = g.relicCopies(id);
-        const lv = relicLevelFromCopies(copies);
-        const nextNeed = relicNextThreshold(copies);
-        const on = g.save.equipped.includes(id);
-        const tip = this.relicTipHtml(r, copies, on);
-        return `<button class="relic-art-card ${on ? 'equipped' : ''}" data-id="${id}" data-tip="${escapeAttr(tip)}">
-          ${on ? '<span class="ra-eq">장착</span>' : ''}
-          <span class="ra-lv">Lv.${lv}</span>
-          ${relicArtHtml(r, 'ra-img')}
-          <div class="ra-foot">
-            <b>${r.kr}</b>
-            <span>${nextNeed ? `${copies}/${nextNeed}` : 'MAX'}</span>
-          </div>
+    // ── 좌측 상단: 활동 장착 포트 (팔각) — 3개 가로 배치, 확장분은 다음 행
+    // 3개 활동 포트 + 확장 가능할 때 잠긴 다음 포트 1개를 함께 보여준다
+    const bayCount = Math.min(6, Math.max(3, slots + (Number.isFinite(slotCost) ? 1 : 0)));
+    const bays = Array.from({ length: bayCount }, (_, idx) => {
+      if (idx >= slots) {
+        return `<button class="rv-bay locked" data-slot="${idx}" aria-label="잠긴 장착 포트 ${idx + 1} — 슬롯 확장">
+          <span class="bay-oct"><span class="bay-inner">
+            <span class="bay-lock">${svgIcon('lock', 30)}</span>
+            <span class="bay-lock-txt">확장 ${Number.isFinite(slotCost) ? fmt(slotCost) : '—'} 코어</span>
+          </span></span>
         </button>`;
-      }).join('')
-      : '<div class="owned-empty">보유 중인 장비가 없습니다. 상단 추출 버튼으로 첫 장비를 획득하세요.</div>';
+      }
+      const rid = g.save.equipped[idx];
+      const r = rid ? RELIC_BY_ID[rid] : null;
+      const sel = this.selectedBayIdx === idx ? 'sel' : '';
+      if (r) {
+        const meta = relicGroupMeta(r);
+        return `<button class="rv-bay filled ${sel}" data-slot="${idx}" style="--grp:${meta.color}" aria-label="${r.kr} 장착 포트">
+          <span class="bay-oct"><span class="bay-inner">
+            <img class="bay-art" src="${r.icon}?v=${ART_V}" alt="${r.kr}" draggable="false" />
+          </span></span>
+          <span class="bay-name">${r.kr}</span>
+          <span class="bay-lv">Lv.${Math.max(1, relicLevelFromCopies(g.relicCopies(r.id)))}</span>
+        </button>`;
+      }
+      return `<button class="rv-bay empty ${sel}" data-slot="${idx}" aria-label="빈 장착 포트 ${idx + 1}">
+        <span class="bay-oct"><span class="bay-inner">
+          <span class="bay-empty-ico">${svgIcon('relic', 30)}</span>
+          <span class="bay-lock-txt">PORT ${idx + 1} — 비어 있음</span>
+        </span></span>
+        <span class="bay-name">빈 포트 ${idx + 1}</span>
+      </button>`;
+    }).join('');
 
+    // ── 좌측 하단: 오파츠 격납고 6×2 = 12칸 상시 표시
+    const rackCards = RELICS.map((r) => {
+      const copies = g.relicCopies(r.id);
+      const meta = relicGroupMeta(r);
+      const grp = relicGroupOf(r);
+      if (copies <= 0) {
+        return `<button class="rv-card g-${grp} locked" data-id="${r.id}" style="--grp:${meta.color}" aria-label="미보유 오파츠 칸">
+          <span class="rc-wire">${svgIcon(r.glyph, 44)}</span>
+          <span class="rc-lock">${svgIcon('lock', 18)}</span>
+          <span class="rc-name">미획득</span>
+        </button>`;
+      }
+      const lv = relicLevelFromCopies(copies);
+      const nextNeed = relicNextThreshold(copies);
+      const progPct = nextNeed ? Math.min(100, Math.round((copies / nextNeed) * 100)) : 100;
+      const on = g.save.equipped.includes(r.id);
+      const sel = this.selectedRelicId === r.id ? 'sel' : '';
+      const stars = Array.from({ length: 5 }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+      return `<button class="rv-card g-${grp} ${sel} ${on ? 'equipped' : ''}" data-id="${r.id}" style="--grp:${meta.color}" aria-label="${r.kr} Lv.${lv}">
+        <span class="rc-lv">Lv.${lv}</span>
+        ${on ? '<span class="rc-on">장착</span>' : ''}
+        <span class="rc-wire">${svgIcon(r.glyph, 44)}</span>
+        <span class="rc-name">${r.kr}</span>
+        <span class="rc-meta" aria-hidden="true"><span class="rc-stars">${stars}</span><span class="rc-prog"><i style="width:${progPct}%"></i></span></span>
+      </button>`;
+    }).join('');
+
+    // ── 우측: 인스펙터 & 추출 콘솔
+    const sel = this.selectedRelicId ? RELIC_BY_ID[this.selectedRelicId] : null;
+    const copies = sel ? g.relicCopies(sel.id) : 0;
+    const lv = sel ? Math.max(1, relicLevelFromCopies(copies)) : 1;
+    const nextNeed = sel ? relicNextThreshold(copies) : null;
+    const equipped = sel ? g.save.equipped.includes(sel.id) : false;
+    const slotsFull = g.save.equipped.length >= slots;
+    const actMode = equipped ? 'unequip' : slotsFull ? 'swap' : 'equip';
+    const meta = sel ? relicGroupMeta(sel) : RELIC_GROUP_META.tact;
+    const copyPct = nextNeed ? Math.min(100, Math.round((copies / nextNeed) * 100)) : 100;
+    const actLabel = actMode === 'unequip' ? '장착 중' : actMode === 'swap' ? '교체' : '장착';
+    const actHover = actMode === 'unequip' ? '장착 해제' : actMode === 'swap' ? '교체 장착' : '장착';
     const costMarkup = hasDiscount
       ? `<s class="strike-cost">${fmt(baseCost)}</s>${fmt(cost)} 코어`
       : `${fmt(cost)} 코어`;
 
-    this.dom.labHint.textContent = `보유 ${ownedIds.length}종 · 장착 ${g.save.equipped.length}/${slots}칸`;
+    const inspector = sel
+      ? `<div class="rv-insp-body" style="--grp:${meta.color}">
+          <div class="rv-preview">
+            <img src="${sel.icon}?v=${ART_V}" alt="${sel.kr}" draggable="false" />
+            <span class="rv-glow" aria-hidden="true"></span>
+          </div>
+          <div class="rv-name-wrap">
+            <span class="rv-group">${meta.kr} 계열 · ${meta.en}</span>
+            <h3>${sel.kr} <em>Lv.${lv}</em></h3>
+            <span class="rv-copies">${copies}장 보유${nextNeed ? ` · 다음 Lv.${lv + 1}까지 ${nextNeed}장` : ' · MAX'}</span>
+            <span class="rv-prog" aria-hidden="true"><i style="width:${copyPct}%"></i></span>
+          </div>
+          <div class="rv-stats">
+            <div class="rv-stat"><span>핵심 효과</span><b>${sel.effect(lv)}</b></div>
+            <div class="rv-stat demerit"><span>제약</span><b>${sel.demerit(lv)}</b></div>
+            <div class="rv-stat"><span>장착 상태</span><b class="${equipped ? 'on' : ''}">${equipped ? `장착 중 · 포트 ${g.save.equipped.indexOf(sel.id) + 1}` : '미장착'}</b></div>
+          </div>
+          <button class="rv-act ${actMode}" data-act="${actMode}" data-id="${sel.id}">
+            <span class="act-a">${actLabel}</span>
+            <span class="act-b">${actHover}</span>
+          </button>
+        </div>`
+      : `<div class="rv-insp-empty">
+          <span class="rv-empty-ico">${svgIcon('relic', 42)}</span>
+          <b>오파츠를 선택하세요</b>
+          <span>미보유 오파츠는 오파츠 추출로 획득할 수 있습니다.</span>
+        </div>`;
+
+    this.dom.labHint.textContent = `보유 ${owned.length}종 / 12종 · 장착 ${g.save.equipped.length}/${slots}포트 · 추출 #${g.save.relicDraws || 0}`;
     this.dom.labBody.innerHTML = `
-      <div class="relics-wrap">
-        <div class="eq-bar-wrap">
-          <div class="eq-bar-head">
-            <span>장착 슬롯 <b>${g.save.equipped.length} / ${slots}</b></span>
-            <button id="btnSlotExpand" class="slot-expand-btn" ${canExpand ? '' : 'disabled'}>
-              ${Number.isFinite(slotCost) ? `+ 슬롯 확장 · ${fmt(slotCost)} 코어` : '슬롯 MAX'}
+      <div class="relics-vault">
+        <div class="rv-main">
+          <section class="rv-bays">
+            <header class="rv-sec-head">
+              <h3>활동 장착 장치 <em>ACTIVE EQUIPPED BAY</em></h3>
+              <button id="btnSlotExpand" class="slot-expand-btn" ${canExpand ? '' : 'disabled'}>
+                ${Number.isFinite(slotCost) ? `+ 슬롯 확장 · ${fmt(slotCost)} 코어` : '포트 MAX'}
+              </button>
+            </header>
+            <div class="rv-bay-row" style="--bays:${bayCount}">${bays}</div>
+          </section>
+          <section class="rv-rack">
+            <header class="rv-sec-head"><h3>오파츠 격납고</h3></header>
+            <div class="rv-rack-grid">${rackCards}</div>
+          </section>
+        </div>
+        <aside class="rv-inspector">
+          <div class="rv-hazard top" aria-hidden="true"></div>
+          ${inspector}
+          <div class="rv-extract">
+            <button id="btnDraw" class="rv-draw-btn" ${drawable ? '' : 'disabled'}>
+              <span class="rx-main">${draft ? '추출 결과 선택 대기 중' : allMax ? '모든 오파츠 MAX' : '오파츠 추출'}</span>
+              <span class="rx-sub">${draft ? '아래 3장 중 1장을 선택하세요' : `${costMarkup} · 추출 #${g.save.relicDraws || 0}`}</span>
             </button>
           </div>
-          <div class="eq-slots">${eqSlots}</div>
+          <div class="rv-hazard bot" aria-hidden="true"></div>
+        </aside>
+      </div>`;
+
+    this.renderDraftOverlay(draft);
+  }
+
+  /** 오파츠 3택 추출 오버레이 — 챔퍼 다크 스틸 카드 순차 등장 (0 / 220 / 440ms) */
+  renderDraftOverlay(draft) {
+    const host = this.dom.lab;
+    if (!host) return;
+    let ov = host.querySelector('#relicDraftOverlay');
+    if (!draft || !draft.length) {
+      if (ov) ov.remove();
+      return;
+    }
+    const html = this.draftOverlayHtml(draft);
+    if (!ov) {
+      ov = el('div', 'rx-overlay');
+      ov.id = 'relicDraftOverlay';
+      host.appendChild(ov);
+    }
+    ov.innerHTML = html;
+  }
+
+  isDraftOpen() {
+    return !!(this.dom.lab && this.dom.lab.querySelector('#relicDraftOverlay'));
+  }
+
+  draftOverlayHtml(draft) {
+    const g = this.game;
+    const cards = draft.map((id, i) => {
+      const r = RELIC_BY_ID[id];
+      if (!r) return '';
+      const meta = relicGroupMeta(r);
+      const curC = g.relicCopies(id);
+      const curLv = relicLevelFromCopies(curC);
+      const nextLv = relicLevelFromCopies(curC + 1);
+      const isLevelUp = curLv >= 1 && nextLv > curLv;
+      const tag = curC === 0 ? '신규 오파츠' : isLevelUp ? `승급 Lv.${curLv} → Lv.${nextLv}` : `중복 +1 · ${curC + 1}장`;
+      const showLv = Math.max(1, nextLv);
+      return `<article class="rx-card" data-id="${r.id}" tabindex="0" style="--grp:${meta.color};--i:${i}">
+        <span class="rx-chamfer" aria-hidden="true"></span>
+        <div class="rx-art"><img src="${r.icon}?v=${ART_V}" alt="${r.kr}" draggable="false" /></div>
+        <div class="rx-head">
+          <span class="rx-tag ${isLevelUp || curC === 0 ? 'up' : ''}">${tag}</span>
+          <h3>${r.kr}</h3>
+          <span class="rx-lv">Lv.${showLv} · ${meta.kr} 계열</span>
         </div>
-        ${draftHtml}
-        <div class="relic-draw">
-          <button id="btnDraw" ${drawable ? '' : 'disabled'}>
-            <img src="${ASSETS.currency.core}" alt="" />
-            ${draft ? '위 3장 중 1장 선택' : allMax ? '모든 장비 MAX' : `오파츠 3택 추출 · ${costMarkup}`}
-          </button>
-          <span class="draw-badge" data-tip="${escapeAttr('추출 횟수가 늘수록 코어 비용이 점진 상승합니다.')}">추출 #${g.save.relicDraws || 0}</span>
-        </div>
-        <div class="owned-relic-grid">${ownedCards}</div>
+        <p class="rx-desc">${r.effect(showLv)}</p>
+        <p class="rx-demerit">${svgIcon('warn', 12)} ${r.demerit(showLv)}</p>
+        <button class="rx-pick" data-id="${r.id}">선택</button>
+      </article>`;
+    }).join('');
+    return `<div class="rx-dim" aria-hidden="true"></div>
+      <div class="rx-panel">
+        <header class="rx-top">
+          <span class="rx-k">ARTIFACT EXTRACTION</span>
+          <h2>오파츠 추출 결과 <em>3종 중 1종 선택</em></h2>
+          <p>선택한 오파츠는 격납고에 즉시 등록됩니다 · 중복 획득 시 레벨이 상승합니다</p>
+        </header>
+        <div class="rx-cards">${cards}</div>
+        <footer class="rx-foot">추출 #${g.save.relicDraws || 0} · 이미 소모된 코어는 선택과 무관하게 반환되지 않습니다</footer>
       </div>`;
   }
 
