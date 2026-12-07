@@ -4,7 +4,7 @@
 // UI 툴팁 · 전투 연산 · 다중 구매 · 헤드리스 시뮬레이터가 모두 이 순수 함수를 공유한다.
 
 export const SAVE_KEY = 'ssmonolith.steam.v2';
-export const CACHE = '20261207v44';
+export const CACHE = '20261207v45';
 export const VERSION = '9.2.1';
 
 // ───────────────────────────────────────────────────────────── 핵심 밸런스 파라미터 테이블
@@ -13,6 +13,8 @@ export const BALANCE = {
   hpBase: 310,
   gHp: 1.40,                 // 권장 상한 1.40 (초·중반 2~3판당 섹터 돌파 + 첫 환생 10~15분 페이싱)
   bossMul5: 2.5,             // 5의 배수 소격벽 (2.0 ~ 3.0)
+  bossMulFirst: 1.7,         // 첫 격벽(섹터 5)은 벽을 낮춰 두세 판 안에 넘게 한다
+  barrierMinTime: 3.0,       // 격벽 진입 시 보장하는 최소 잔여 시간 (초)
   bossMul10: 3.0,            // 10의 배수 대격벽 (2.0 ~ 3.0)
 
   // 2) 섹터 보상 곡선: Reward(r) = R_base * g_r^(r-1) * M_bossReward(r)
@@ -255,6 +257,7 @@ export function isAnyBarrier(sector) {
 
 export function bossMultiplier(sector) {
   const r = Math.max(1, Math.floor(safeNum(sector, 1)));
+  if (r === 5) return BALANCE.bossMulFirst;
   if (r % 10 === 0) return BALANCE.bossMul10;
   if (r % 5 === 0) return BALANCE.bossMul5;
   return 1.0;

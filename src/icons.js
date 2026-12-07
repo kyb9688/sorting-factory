@@ -163,37 +163,37 @@ export function blueprintSvg(name = 'core', tone = '#7fe9ff') {
   </svg>`;
 }
 
-/* ── 해체 기술 연구 개방: 노드 24종 → 아이콘 16종 단일 1:1 매핑 테이블 ─────────────
+/* ── 해체 기술 연구 개방: 노드 24종 → 아이콘 24종 1:1 매핑 테이블 ─────────────
    이 표 하나가 좌측 트리 노드 아이콘과 우측 설계도(Blueprint) 아트의 유일한 출처다.
    두 곳이 같은 art 인덱스(=같은 PNG)를 쓰므로 아이콘 ↔ 설계도가 언제나 100% 일치한다. */
 const NODE_VISUAL = {
   power:           { art: 3,  tag: 'CORE',  kind: 'MOD' },  // 육각 코어
   n_power1:        { art: 1,  tag: 'BLADE', kind: 'MOD' },  // 전술 단검
   n_power2:        { art: 6,  tag: 'CORE',  kind: 'MOD' },  // 초월 번개 코어
-  n_haste:         { art: 8,  tag: 'DRIVE', kind: 'MOD' },  // 시계/가속 기어
+  n_haste:         { art: 17,  tag: 'DRIVE', kind: 'MOD' },  // 연속 베기
   n_iai:           { art: 4,  tag: 'OPTIC', kind: 'MOD' },  // 정밀 조준경
-  n_iai_width:     { art: 13, tag: 'WAVE',  kind: 'SPEC' }, // 에너지 파형 (오렌지)
-  n_multicut:      { art: 16, tag: 'WARHEAD', kind: 'SPEC' }, // 폭발 탄두 (오렌지)
+  n_iai_width:     { art: 19, tag: 'WAVE',  kind: 'SPEC' },  // 벌어지는 판정선
+  n_multicut:      { art: 21, tag: 'WARHEAD', kind: 'SPEC' },  // 겹친 칼날 세 줄
   e_weak_unlock:   { art: 15, tag: 'TARGET', kind: 'SPEC' }, // 표적 크리티컬 (오렌지)
   e_crit_chance:   { art: 12, tag: 'GRID',  kind: 'MOD' },  // 정밀 그리드
   e_weak_mult:     { art: 9,  tag: 'AEGIS', kind: 'MOD' },  // 방패
   e_crit_mult:     { art: 10, tag: 'CHIP',  kind: 'MOD' },  // 회로 칩
   e_crit_burst:    { art: 16, tag: 'WARHEAD', kind: 'SPEC' }, // 폭발 탄두 (오렌지)
-  e_weak_chain:    { art: 13, tag: 'WAVE',  kind: 'SPEC' }, // 에너지 파형 (오렌지)
+  e_weak_chain:    { art: 20, tag: 'WAVE',  kind: 'SPEC' },  // 이어진 표적
   w_overkill_ratio:{ art: 2,  tag: 'BLADE', kind: 'MOD' },  // 쌍검
   w_synergy:       { art: 13, tag: 'WAVE',  kind: 'MOD' },  // 에너지 파형
   w_overkill_decay:{ art: 11, tag: 'DOC',   kind: 'MOD' },  // 자물쇠 문서
   w_rune_amp:      { art: 5,  tag: 'SHOCK', kind: 'MOD' },  // 충격파 파동
-  w_stack_amp:     { art: 8,  tag: 'DRIVE', kind: 'MOD' },  // 시계/가속 기어
+  w_stack_amp:     { art: 18,  tag: 'DRIVE', kind: 'MOD' },  // 리듬 파형
   w_auto_cutter:   { art: 14, tag: 'DRONE', kind: 'SPEC' }, // 궤도 드론 (오렌지)
   s_greed:         { art: 7,  tag: 'VAULT', kind: 'MOD' },  // 자금 코인/금고
   s_time:          { art: 8,  tag: 'DRIVE', kind: 'MOD' },  // 시계/가속 기어
-  s_first_strike:  { art: 15, tag: 'TARGET', kind: 'SPEC' }, // 표적 크리티컬 (오렌지)
-  s_kill_time:     { art: 14, tag: 'DRONE', kind: 'SPEC' }, // 궤도 드론 (오렌지)
-  s_boss_bounty:   { art: 7,  tag: 'VAULT', kind: 'MOD' },  // 자금 코인/금고
+  s_first_strike:  { art: 22, tag: 'TARGET', kind: 'SPEC' },  // 첫 일격
+  s_kill_time:     { art: 23, tag: 'DRONE', kind: 'SPEC' },  // 되감는 화살표
+  s_boss_bounty:   { art: 24,  tag: 'VAULT', kind: 'MOD' },  // 격벽 현상금
 };
 
-export const ART_V = '20261207v44';
+export const ART_V = '20261207v45';
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /** 노드 내부 네온 아이콘 이미지 (순수 검은 배경은 CSS screen 블렌드로 소거) */
@@ -284,7 +284,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v44" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261207v45" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

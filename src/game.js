@@ -19,8 +19,8 @@ import {
   asymptoticCooldown, effectivePatternCooldown, effectivePatternGcd,
   effectiveCritSpec, effectiveStackMul, overkillCarryDamage,
   effectiveKillTimeBonus, computeEffectiveDps, scarResonanceMul,
-} from './config.js?v=20261207v44';
-import { recognizeGesture } from './recognizer.js?v=20261207v44';
+} from './config.js?v=20261207v45';
+import { recognizeGesture } from './recognizer.js?v=20261207v45';
 
 export { recognizeGesture };
 
@@ -695,6 +695,12 @@ export class MonolithBreaker {
     }
     this.guideLine = null;
     this.guideLineCd = (round % 5 === 0) ? 1.4 : 99;
+    // 회로를 사기 전에도 약점을 겪어 보도록 3·6·9섹터에서 하나씩 반드시 드러난다
+    if (round <= 9 && round % 3 === 0) {
+      this.spawnSeal(true);
+      this.seals[0].life = 8;
+      this.events.push({ type: 'weakIntro' });
+    }
     // #14: 기본 약점 노출 확률 0%, 해금(6%+) 후 확률에 따라 노출
     if (this.effectiveWeakChance() > 0 && this.rng() < this.effectiveWeakChance()) this.spawnSeal();
   }
@@ -1481,7 +1487,8 @@ export class MonolithBreaker {
       this.overkillChainActive = true;
       // 2회 이상 연속 처치 시에만 타이머 일시 정지(Freeze) 발동 (현재 잔여 시간 그대로 유지, 원점 복귀 절대 없음!)
       this.overkillTimerFreeze = this.overkillChainKills >= BALANCE.overkillFreezeMinKills;
-      this.overkillTimer = clamp(BALANCE.overkillStepInterval / (this.stats.overkillSpeed || 1), 0.08, 0.12);
+      // 첫 처치는 두 동강 나는 순간이 보일 만큼 쉰다 (다음 보스까지 한 번에 부수면 바로 몰아친다)
+      this.overkillTimer = !opts.overkill && carried < nextMaxHp ? 0.24 : clamp(BALANCE.overkillStepInterval / (this.stats.overkillSpeed || 1), 0.08, 0.12);
       if (chain > this.runMaxOverkill) this.runMaxOverkill = chain;
       if (chain > (this.save.best.overkill || 0)) this.save.best.overkill = chain;
       if (!opts.overkill) this.hitstop = Math.max(this.hitstop, 0.075);
@@ -1516,6 +1523,7 @@ export class MonolithBreaker {
     this.recordRoundPeak(this.round);
     this.spawnTarget(this.round);
     if (this.target) this.target.overkillSlideIn = 1.0;
+    this.grantBarrierTime();
     this.mode = 'run';
     this.refreshTabs();
     this.notifyTrialReadyIfNeeded(this.round);
@@ -1527,7 +1535,7 @@ export class MonolithBreaker {
     this.events.push({
       type: 'cut', kind: 'iai',
       x1: ok.x1, y1: ok.y1, x2: ok.x2, y2: ok.y2,
-      mx: this.cx, my: this.cy, frac: 1.0, dmg: ok.rem,
+      mx: this.cx, my: this.cy, frac: 1.0, dmg: ok.rem, carry: true,
     });
 
     this.applyDamage(ok.rem, {
@@ -1545,10 +1553,19 @@ export class MonolithBreaker {
     }
   }
 
+  /** 격벽에 0.4초 남기고 도착해 바로 끝나는 일을 막는다 */
+  grantBarrierTime() {
+    if (this.activeTrial || !isAnyBarrier(this.round) || this.timeLeft >= BALANCE.barrierMinTime) return;
+    const add = BALANCE.barrierMinTime - this.timeLeft;
+    this.timeLeft = BALANCE.barrierMinTime;
+    this.events.push({ type: 'barrierTime', add });
+  }
+
   advanceToNextRound() {
     this.round += 1;
     this.recordRoundPeak(this.round);
     this.spawnTarget(this.round);
+    this.grantBarrierTime();
     this.mode = 'run';
     this.overkillChainActive = false;
     this.overkillTimerFreeze = false;
@@ -1770,6 +1787,7 @@ export class MonolithBreaker {
 
   abandon() {
     if (this.mode !== 'run' && this.mode !== 'break') return;
+    this.quitRun = true;
     this.paused = false;
     this.endRun();
   }
@@ -1799,7 +1817,12 @@ export class MonolithBreaker {
       if (nextTr) trialReadyId = nextTr.id;
     }
 
+    const left = this.target && !this.target.broken ? this.target.hp + this.target.shield : 0;
     this.lastResult = {
+      quit: !!this.quitRun,
+      bossName: this.target && this.target.model ? this.target.model.kr : '',
+      leftFrac: left / Math.max(1, this.target ? this.target.maxHp + this.target.maxShield : 1),
+      shortSec: this.damage > 0 && this.runTime > 0 ? left / (this.damage / this.runTime) : 0,
       round: this.round,
       bestRound: this.save.best.round || this.round,
       isNewBest: !trialInfo && this.round > (this._bestAtRunStart || 0),
@@ -1818,6 +1841,7 @@ export class MonolithBreaker {
       trialCleared: trialClearedNow,
       trialReadyId,
     };
+    this.quitRun = false;
     this.activeTrial = null;
     this.pendingTrialReadyId = null;
     this.saveGame();

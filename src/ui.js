@@ -10,10 +10,10 @@ import {
   RELICS, RELIC_BY_ID, RELIC_LEVEL_COPIES, relicLevelFromCopies, relicNextThreshold,
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
-  nextRpSectorInfo, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS, CACHE,
-} from './config.js?v=20261207v44';
-import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v44';
-import { recognizeGesture } from './recognizer.js?v=20261207v44';
+  nextRpSectorInfo, effectiveStackMul, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS, CACHE,
+} from './config.js?v=20261207v45';
+import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v45';
+import { recognizeGesture } from './recognizer.js?v=20261207v45';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -59,10 +59,10 @@ const STAR_UI = {
 };
 
 const TREE_CANVAS_W = 1120;
-const TREE_CANVAS_H = 640;
-// 시안의 격자 뼈대: 8열 × 5행 (열 간격 138px · 행 간격 118px) — 캔버스 중앙(560) 기준 대칭
+const TREE_CANVAS_H = 690;
+// 시안의 격자 뼈대: 8열 × 5행 (열 간격 138px · 행 간격 134px) — 캔버스 중앙(560) 기준 대칭
 const TREE_COL = (c) => 560 + 138 * (c - 4);
-const TREE_ROW = (r) => 70 + 118 * r;
+const TREE_ROW = (r) => 60 + 134 * r;
 const TREE_LAYOUT = {
   // 중심 (4열 · 2행)
   power:            [TREE_COL(4), TREE_ROW(2)],
@@ -249,7 +249,7 @@ export class UI {
       goldText: $('goldText'), coreText: $('coreText'), prestigeText: $('prestigeText'),
       hudGainGold: $('hudGainGold'), hudGainCore: $('hudGainCore'),
       hudGainGoldRow: $('hudGainGoldRow'), hudGainCoreRow: $('hudGainCoreRow'),
-      stackCard: $('stackCard'), stackNum: $('stackNum'), synergyText: $('synergyText'), slashCdText: $('slashCdText'),
+      stackCard: $('stackCard'), stackNum: $('stackNum'), stackKey: $('stackKey'), stackHint: $('stackHint'), synergyText: $('synergyText'), slashCdText: $('slashCdText'),
       skillArcs: $('skillDialArcs'),
       skillBarL: $('skillBarL'), skillBarR: $('skillBarR'),
       title: $('title'), titleWallet: $('titleWallet'), titleRecord: $('titleRecord'),
@@ -490,15 +490,21 @@ export class UI {
         this.audio.ui();
         return;
       }
+      if (e.target.closest('.ln-go')) {
+        const back = this.labFrom === 'run';
+        this.closeLab();
+        if (!back) $(this.game.mode === 'results' ? 'btnRetry' : 'btnStart').click();
+        return;
+      }
       const tNode = e.target.closest('.tree-node');
       if (tNode && this.tab === 'stars') {
-        // 단일 클릭 = 선택 + 우측 상세 조회 전용 (즉시 구매 금지)
+        // 첫 클릭 = 선택, 선택된 노드를 다시 클릭 = 강화 (오른쪽 버튼까지 오가지 않아도 된다)
         const id = tNode.dataset.id;
         if (id && id !== this.selectedNodeId) {
           this.selectedNodeId = id;
           this.audio.ui();
           this.updateCircuitInspector(id);
-        }
+        } else if (id) this.buySelectedNode();
         return;
       }
       const ciBuy = e.target.closest('.ci-buy-btn');
@@ -995,7 +1001,7 @@ export class UI {
       btn.title = `${sk.key}번 · ${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v44" alt="${sk.kr}" draggable="false" />
+          <img class="sk-img" src="${sk.icon}?v=20261207v45" alt="${sk.kr}" draggable="false" />
           <span class="sk-key">${sk.key}</span>
           <div class="sk-cd-sweep"></div>
           <span class="sk-cd-num"></span>
@@ -1178,8 +1184,13 @@ export class UI {
     if (this._hudCache.hpW !== hpW) {
       this._hudCache.hpW = hpW;
       this.dom.bossHpFill.style.width = hpW;
-      // 0.35초 늦게 따라 줄어드는 지연 잔상 바 (CSS transition delay)
-      if (this.dom.bossHpTrail) this.dom.bossHpTrail.style.width = hpW;
+    }
+    // 잔상 바: 연타 중에도 계속 뒤따라 줄어든다. 보스가 바뀌면 바로 맞춘다
+    if (this.dom.bossHpTrail) {
+      const fresh = this._trailFor !== t;
+      this._trailFor = t;
+      this._trail = fresh ? g.hpFrac : Math.max(g.hpFrac, this._trail + (g.hpFrac - this._trail) * 0.11 - 0.001);
+      this.dom.bossHpTrail.style.width = `${(this._trail * 100).toFixed(1)}%`;
     }
     const shW = `${(g.shieldFrac * 100).toFixed(1)}%`;
     if (this._hudCache.shW !== shW) { this._hudCache.shW = shW; this.dom.bossShieldFill.style.width = shW; }
@@ -1273,6 +1284,11 @@ export class UI {
       }
     }
     this.setTxt('stk', this.dom.stackNum, String(g.slashStacks));
+    const stackPct = Math.round((effectiveStackMul(g.slashStacks, g.stats.stackK) - 1) * 100);
+    this.setTxt('stkK', this.dom.stackKey, g.slashStacks >= g.maxSlashStacks() ? '스택 최대' : '참격 스택');
+    const usable = RUNE_SKILLS.find((sk) => g.canArmSkill(sk.id));
+    this.setTxt('stkHint', this.dom.stackHint, usable ? `${usable.shapeKr.split('(')[0]} 그려 스킬 발동` : `베기 피해 +${stackPct}%`);
+    this.dom.stackHint.classList.toggle('go', !!usable);
     this.dom.stackCard.classList.toggle('ready', g.slashStacks >= g.skillStackCost('vcut'));
     const synPct = Math.round((g.synergyDamageMul() - 1) * 100);
     if (this.dom.synergyText) {
@@ -1291,7 +1307,16 @@ export class UI {
     this.hideAll(false);
     this.dom.results.classList.remove('hidden');
 
+    this.dom.app.classList.remove('sector-instability');
     const isTrial = !!res.trial;
+    const win = isTrial && res.trialCleared;
+    const stamp = $('resStamp');
+    stamp.textContent = win ? '해체 완료' : res.quit ? '작전 중단' : res.isNewBest ? '기록 갱신' : '시간 초과';
+    stamp.classList.toggle('good', win || (!res.quit && res.isNewBest));
+    const leftPct = Math.max(1, Math.ceil((res.leftFrac || 0) * 100));
+    $('resReason').textContent = win ? '' : !(res.leftFrac > 0)
+      ? (res.quit ? '중단' : '시간 초과 · 다음 보스 등장 직전 종료')
+      : `${res.quit ? '중단' : '시간 초과'} · ${res.bossName} 내구도 ${leftPct}% 남음${!res.quit && res.shortSec > 0 && res.shortSec < 60 ? ` (약 ${res.shortSec.toFixed(1)}초 부족)` : ''}`;
     this.dom.resHeaderK.textContent = isTrial ? (res.trialCleared ? '격벽 시련 돌파' : '격벽 시련 실패') : '해체 작업 보고서';
     this.dom.resRoundLabel.textContent = isTrial ? '도전 시련' : '도달 섹터';
     this.dom.resRound.textContent = isTrial ? `시련 S-${padSec(res.trial.round)}` : `S-${padSec(res.round)}`;
@@ -1483,6 +1508,8 @@ export class UI {
           <div class="ln-icon">${svgIcon('lock', 32)}</div>
           <div class="ln-title">${(TABS.find((t) => t.id === this.tab) || {}).kr} — 잠금 상태</div>
           <div class="ln-need">${cur.need}</div>
+          <div class="ln-now">현재 최고 기록 S-${padSec(this.game.save.best.round || 0)}</div>
+          <button type="button" class="big-btn ln-go" data-go="run"><span>${this.labFrom === 'run' ? '전투로 돌아가기' : '바로 투입'}</span></button>
         </div>`;
       return;
     }
@@ -1637,7 +1664,7 @@ export class UI {
 
     const dps = g.effectiveDps();
     const wPct = Math.round(g.effectiveWeakChance() * 100);
-    this.dom.labHint.textContent = `DPS ${fmt(dps.dps)} · 연타 ${dps.hitRate.toFixed(0)}/초 · 치명 ${Math.round(Math.min(1, g.stats.crit) * 100)}% · 약점 ${wPct}% · 구매 가능 ${buyable}개 · 클릭=선택 / Enter·Space=강화`;
+    this.dom.labHint.textContent = `DPS ${fmt(dps.dps)} · 연타 ${dps.hitRate.toFixed(0)}/초 · 치명 ${Math.round(Math.min(1, g.stats.crit) * 100)}% · 약점 ${wPct}% · 구매 가능 ${buyable}개 · 클릭=선택 / 한 번 더 클릭=강화`;
     this.dom.labBody.innerHTML = `
       <div class="circuit-layout">
         <div class="circuit-main">
@@ -2108,8 +2135,8 @@ export class UI {
         </div>`
       : `<div class="rv-insp-empty">
           <span class="rv-empty-ico">${svgIcon('relic', 42)}</span>
-          <b>오파츠를 선택하세요</b>
-          <span>미보유 오파츠는 오파츠 추출로 획득할 수 있습니다.</span>
+          <b>${owned.length ? '왼쪽에서 오파츠를 고르세요' : '아직 오파츠가 없습니다'}</b>
+          <span>${owned.length ? '효과를 확인하고 장착할 수 있습니다.' : g.save.cores >= cost ? `코어 ${fmt(cost)}개로 아래에서 첫 오파츠를 추출하세요.` : `첫 추출까지 코어 ${fmt(cost - g.save.cores)}개 더 필요합니다. 보스를 부수면 모입니다.`}</span>
         </div>`;
 
     this.dom.labHint.textContent = `보유 ${owned.length}종 / 12종 · 장착 ${g.save.equipped.length}/${slots}포트 · 추출 #${g.save.relicDraws || 0}`;
@@ -2536,6 +2563,10 @@ export class UI {
         if (!events.some((e) => e.type === 'tutorialUnfreeze')) {
           this.toast('참격 스택 충전 완료 — 좌클릭 한 붓으로 V자(∨) 패턴을 그려보세요', 2400);
         }
+      } else if (ev.type === 'barrierTime') {
+        this.toast(`격벽 도달 · 시간 +${ev.add.toFixed(1)}초`, 1300);
+      } else if (ev.type === 'weakIntro') {
+        if ((this.game.save.runs || 0) < 4) this.toast('빛나는 약점을 베면 피해 1.85배', 1800);
       } else if (ev.type === 'bossSkill') {
         this.toast(`경고 · 모노리스 패턴 발동: ${ev.name}`, 1400);
       } else if (ev.type === 'trialReady') {

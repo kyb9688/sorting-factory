@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v44';
-import { buildBoss3D } from './solid.js?v=20261207v44';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v45';
+import { buildBoss3D } from './solid.js?v=20261207v45';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -140,40 +140,145 @@ const VolumetricConeShader = {
   `,
 };
 
-// ─────────────────────────────────────────────── 일섬 절단면 속살 발광 캡 셰이더 (시안-골드 오파츠 코어)
-const CutCapShader = {
-  uniforms: {
-    uHot: { value: 1.0 },
-    uColorA: { value: new THREE.Color('#fff9e2') },
-    uColorB: { value: new THREE.Color('#22f3ff') },
-    uColorC: { value: new THREE.Color('#ffd166') },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+// ─────────────────────────────────────────────── 보스 표면 손상 (검흔 · 패임 · 균열 · 절단 속살)
+const HOT_SPARKS = ['#ffe0b0', '#ffab52', '#ff7a1e'];
+const hotSpark = () => HOT_SPARKS[(Math.random() * 3) | 0];
+
+const MAX_SCARS = 14;
+const MAX_DENTS = 5;
+
+/** 타일링 손상 텍스처: R = 각진 균열까지의 거리, G = 부드러운 노이즈 */
+function createDamageTexture(N = 256, cells = 6) {
+  const rng = mulberry32(90210);
+  const pts = Array.from({ length: cells * cells }, () => [rng(), rng()]);
+  const grids = [4, 9, 21].map((n) => ({ n, v: Float32Array.from({ length: n * n }, () => rng()) }));
+  const data = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = (x / N) * cells, v = (y / N) * cells;
+      const cu = Math.floor(u), cv = Math.floor(v);
+      let f1 = 9, f2 = 9;
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++) {
+          const p = pts[((cv + j + cells) % cells) * cells + ((cu + i + cells) % cells)];
+          const d = Math.hypot(cu + i + p[0] - u, cv + j + p[1] - v);
+          if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+        }
+      }
+      let noise = 0;
+      grids.forEach(({ n, v: g }, o) => {
+        const gx = (x / N) * n, gy = (y / N) * n;
+        const x0 = Math.floor(gx), y0 = Math.floor(gy);
+        const tx = gx - x0, ty = gy - y0;
+        const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+        const at = (a, b) => g[(b % n) * n + (a % n)];
+        noise += lerp(lerp(at(x0, y0), at(x0 + 1, y0), sx), lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), sx), sy) * [0.5, 0.3, 0.2][o];
+      });
+      const k = (y * N + x) * 4;
+      data[k] = Math.min(255, (f2 - f1) * 420);
+      data[k + 1] = noise * 255;
+      data[k + 3] = 255;
     }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform float uHot;
-    uniform vec3 uColorA;
-    uniform vec3 uColorB;
-    uniform vec3 uColorC;
-    varying vec2 vUv;
-    void main() {
-      vec2 p = (vUv - 0.5) * 2.0;
-      float d = length(p);
-      if (d > 1.0) discard;
-      float core = smoothstep(1.0, 0.04, d);
-      float rim = smoothstep(1.0, 0.72, d) * smoothstep(0.42, 0.88, d);
-      vec3 col = mix(uColorB, uColorA, pow(core, 1.25)) * (1.25 + uHot * 1.35);
-      col += uColorC * rim * 1.15;
-      float alpha = smoothstep(1.0, 0.76, d) * (0.62 + uHot * 0.38);
-      gl_FragColor = vec4(col, alpha);
+  }
+  const tex = new THREE.DataTexture(data, N, N);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const DAMAGE_PARS = /* glsl */ `
+varying vec3 vBossPos; varying vec3 vBossNrm;
+uniform sampler2D uDmgTex;
+uniform float uCrack; uniform float uRim; uniform float uCutHot; uniform float uDissolve;
+uniform int uScarCount; uniform vec4 uScarPlane[${MAX_SCARS}]; uniform vec4 uScarMid[${MAX_SCARS}]; uniform float uScarHeat[${MAX_SCARS}];
+uniform int uDentCount; uniform vec4 uDent[${MAX_DENTS}];
+vec2 dmgTri(vec3 p, vec3 n) {
+  vec3 w = pow(abs(n), vec3(8.0)); w /= (w.x + w.y + w.z + 1e-5);
+  return texture2D(uDmgTex, p.yz).rg * w.x + texture2D(uDmgTex, p.zx).rg * w.y + texture2D(uDmgTex, p.xy).rg * w.z;
+}`;
+
+// 조명 계산 직전에 들어가므로 색·거칠기·법선을 함께 바꿔 실제로 파인 홈처럼 빛을 받는다
+const DAMAGE_MAIN = /* glsl */ `
+#include <emissivemap_fragment>
+{
+  vec3 bn = normalize(vBossNrm);
+  float grit = dmgTri(vBossPos * 2.7, bn).g;
+  vec2 dmg = dmgTri(vBossPos * 0.62 + grit * 0.07, bn);
+  if (uDissolve > 0.001 && dmg.g < uDissolve) discard;
+  float height = 0.0, dark = 0.0, chip = 0.0;
+  vec3 hotGlow = vec3(0.0);
+
+  // 균열: 체력이 줄수록 넓은 영역으로 번지는 가느다란 어두운 금. 깊은 곳만 검붉게 달아오른다
+  if (uCrack > 0.001) {
+    float spread = 1.0 - smoothstep(0.26 + uCrack * 0.20, 0.34 + uCrack * 0.20, dmg.g);
+    float crk = (1.0 - smoothstep(0.01, 0.04 + uCrack * 0.04 * grit, dmg.r)) * spread;
+    dark = max(dark, crk * 0.9);
+    height -= crk * 0.010;
+    hotGlow += vec3(1.0, 0.13, 0.015) * crk * smoothstep(0.45, 1.0, uCrack) * 0.8;
+  }
+  // 검흔: 실제로 벤 평면 그대로 파인 홈. 막 벤 자국은 백열, 식으면 검은 홈만 남는다
+  for (int i = 0; i < ${MAX_SCARS}; i++) {
+    if (i >= uScarCount) break;
+    float along = length(vBossPos - uScarMid[i].xyz) / max(0.05, uScarMid[i].w);
+    float taper = 1.0 - smoothstep(0.45, 1.0, along);
+    if (taper <= 0.0) continue;
+    float w = (0.006 + 0.050 * grit * grit) * (0.15 + 0.85 * taper);
+    float d = abs(dot(vBossPos, uScarPlane[i].xyz) - uScarPlane[i].w + (dmg.g - 0.5) * 0.012);
+    float groove = 1.0 - smoothstep(w * 0.55, w, d);
+    float core = 1.0 - smoothstep(0.0, w * 0.55, d);
+    float heat = uScarHeat[i];
+    // 파인 홈 둘레의 깨진 돌 테두리: 식은 뒤에도 어두운 몸통 위에서 자국이 보인다
+    float lip = smoothstep(w * 0.8, w * 1.1, d) * (1.0 - smoothstep(w * 1.1, w * 2.1, d)) * taper;
+    chip = max(chip, lip);
+    dark = max(dark, groove);
+    height -= (1.0 - smoothstep(0.0, w * 1.6, d)) * 0.05 * taper;
+    hotGlow += mix(vec3(0.9, 0.10, 0.012), vec3(1.0, 0.46, 0.12), heat) * groove * (0.03 + heat * heat * 1.5);
+    hotGlow += vec3(1.0, 0.80, 0.50) * core * heat * heat * 1.6;
+    hotGlow += vec3(0.95, 0.12, 0.012) * core * 0.16;
+  }
+  // 패임: 깨져 나간 자리. 가장자리가 들쭉날쭉한 얕은 그릇 모양
+  for (int i = 0; i < ${MAX_DENTS}; i++) {
+    if (i >= uDentCount) break;
+    float r = uDent[i].w;
+    float d = length(vBossPos - uDent[i].xyz) / r + (grit - 0.5) * 0.75;
+    float bowl = 1.0 - smoothstep(0.35, 1.0, d);
+    height -= bowl * r * 0.42 + bowl * (dmg.r - 0.5) * 0.02;
+    dark = max(dark, bowl * 0.45);
+  }
+  if (height < -0.0005) {
+    vec3 sp = -vViewPosition;
+    vec3 sx = dFdx(sp), sy = dFdy(sp);
+    vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+    float det = dot(sx, r1);
+    vec3 g = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
+    normal = normalize(max(abs(det), 1e-7) * normal - g);
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.08, 0.08), chip * 0.7) * (1.0 - dark * 0.86);
+  roughnessFactor = mix(roughnessFactor, 0.95, max(dark, chip));
+  metalnessFactor *= 1.0 - max(dark, chip);
+  totalEmissiveRadiance = totalEmissiveRadiance * (1.0 - dark) + hotGlow;
+
+  float ndv = abs(dot(normalize(normal), normalize(vViewPosition)));
+  totalEmissiveRadiance += vec3(1.0, 0.36, 0.03) * pow(1.0 - clamp(ndv, 0.0, 1.0), 2.6) * uRim * 0.85;
+
+  // 두 동강: 잘린 속(뒷면)은 달아오른 단면으로, 잘린 테두리는 가늘게 백열
+  #if NUM_CLIPPING_PLANES > 0
+  if (uCutHot > 0.001) {
+    float cd = clippingPlanes[0].w - dot(vClipPosition, clippingPlanes[0].xyz);
+    float lip = 1.0 - smoothstep(0.0, 0.05 + 0.05 * grit, cd);
+    if (!gl_FrontFacing) {
+      diffuseColor.rgb = vec3(0.02); metalnessFactor = 0.0; roughnessFactor = 1.0;
+      float depthFade = exp(-cd * 1.5);
+      totalEmissiveRadiance = mix(vec3(0.22, 0.004, 0.0), vec3(1.0, 0.13, 0.002), smoothstep(0.32, 0.70, grit)) * (0.10 + 0.62 * depthFade) * uCutHot;
     }
-  `,
-};
+    totalEmissiveRadiance += vec3(1.0, 0.50, 0.16) * lip * 1.5 * uCutHot;
+  }
+  #endif
+  if (uDissolve > 0.001) totalEmissiveRadiance += vec3(1.0, 0.30, 0.04) * (1.0 - smoothstep(0.0, 0.05, dmg.g - uDissolve)) * 2.4;
+}`;
 
 // ─────────────────────────────────────────────── 바닥 원근 시안 좌표 그리드 셰이더
 const CoordGridShader = {
@@ -376,10 +481,8 @@ export class Renderer {
     this.rings = [];
     this.slashes = [];
     this.seams = [];
-    this.lightning = [];
     this.smokes = [];
     this.cracks3D = [];
-    this.craters3D = [];
     this.splits = [];
 
     // 임시 연산 벡터/행렬 (GC 제로)
@@ -474,18 +577,6 @@ export class Renderer {
     this.scene.add(this.splitGroup);
     this.splitState = null;
 
-    // 파괴 잔광(고스트)
-    const ghostGeo = new THREE.SphereGeometry(1.15, 20, 16);
-    this.ghostMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#bfe9ff'),
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.ghostMesh = new THREE.Mesh(ghostGeo, this.ghostMat);
-    this.ghostMesh.visible = false;
-    this.scene.add(this.ghostMesh);
   }
 
   buildLights() {
@@ -638,7 +729,6 @@ export class Renderer {
     this.bgCurUrl = '';
     this.bgPrevUrl = '';
     this.bgFade = 1;
-    this.runeFx = [];
     this.skillCine = null;
     this.skillSplit = 0;
     this.vfxTexCache = new Map();
@@ -652,13 +742,22 @@ export class Renderer {
     this.rimUniform = { value: 0 };
     this.rimT = 0;
     this.recoilKick = { x: 0, y: 0, vx: 0, vy: 0 };
-    this.MAX_SHADER_SCARS = 20;
-    this.scarVecs = Array.from({ length: 20 }, () => new THREE.Vector4(1, 0, 0, 0));
-    this.scarTimes = new Float32Array(20);
+    const vec4s = (n) => Array.from({ length: n }, () => new THREE.Vector4());
     this.scarCountUni = { value: 0 };
-    this.scarVecsUni = { value: this.scarVecs };
     this.scarWriteIdx = 0;
-    this.hitCrackBoost = 0;
+    this.dmgUni = {
+      uDmgTex: { value: createDamageTexture() },
+      uCrack: this.crackUniform,
+      uRim: this.rimUniform,
+      uScarCount: this.scarCountUni,
+      uScarPlane: { value: vec4s(MAX_SCARS) },
+      uScarMid: { value: vec4s(MAX_SCARS) },
+      uScarHeat: { value: new Array(MAX_SCARS).fill(0) },
+      uDentCount: { value: 0 },
+      uDent: { value: vec4s(MAX_DENTS) },
+    };
+    this.warmQueue = [];
+    this.retired = [];
     this.preloadVfxTextures();
 
     // 4) 티어별 3D 배경 무대 프롭 (2D 배경 아레나를 가리지 않도록 숨김 유지)
@@ -904,34 +1003,35 @@ export class Renderer {
   }
 
   buildDynamicPools() {
-    // 1) #7 A-2: 3D 날카로운 에너지 샤드 (InstancedMesh — 둥근 돌멩이 대신 가산 발광 칼날 샤드)
+    // 1) 파편: 크고 작은 돌조각이 한 재질을 쓴다. 보스와 같은 조명을 받고, 인스턴스 색은 남은 열기다
+    const chipGeo = new THREE.IcosahedronGeometry(1, 0);
+    const cp = chipGeo.attributes.position;
+    for (let i = 0; i < cp.count; i++) {
+      const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i);
+      const k = 0.72 + 0.55 * Math.abs(Math.sin(x * 12.7 + y * 31.1 + z * 7.3));
+      cp.setXYZ(i, x * k, y * k * 0.8, z * k);
+    }
+    chipGeo.computeVertexNormals();
+    this.chipMat = new THREE.MeshStandardMaterial({ color: '#23272d', roughness: 0.85, metalness: 0.1, envMapIntensity: 0.6, flatShading: true });
+    this.chipMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <color_fragment>', '')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb;');
+    };
+    const chipPool = (max) => {
+      const m = new THREE.InstancedMesh(chipGeo, this.chipMat, max);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.setColorAt(0, new THREE.Color(0));
+      m.frustumCulled = false;
+      m.count = 0;
+      this.scene.add(m);
+      return m;
+    };
     this.MAX_SHARDS = 96;
-    const shardGeo = new THREE.TetrahedronGeometry(1, 0);
-    const shardMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#ffffff'),
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.shardMesh = new THREE.InstancedMesh(shardGeo, shardMat, this.MAX_SHARDS);
-    this.shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.shardMesh.count = 0;
-    this.scene.add(this.shardMesh);
-
-    // 1.5) v9.2.0: 묵직한 암석 파편 (라이트 받는 저폴리 록 — 가산 합성 샤드와 달리 실제 부피감)
+    this.shardMesh = chipPool(this.MAX_SHARDS);
     this.MAX_ROCKS = 44;
     this.rocks = [];
-    const rockGeo = new THREE.IcosahedronGeometry(1, 0);
-    this.rockMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#2b333d'),
-    });
-    this.rockMesh = new THREE.InstancedMesh(rockGeo, this.rockMat, this.MAX_ROCKS);
-    this.rockMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.rockMesh.frustumCulled = false;
-    this.rockMesh.count = 0;
-    this.scene.add(this.rockMesh);
+    this.rockMesh = chipPool(this.MAX_ROCKS);
 
     // 2) 3D 발광 스파크(InstancedMesh — 속도 방향 스트레치 + Bloom)
     this.MAX_SPARKS = 320;
@@ -1220,6 +1320,7 @@ export class Renderer {
       const maxDim = Math.max(0.1, size.x, size.y, size.z);
       const tmpl = { scene: root, center, size, maxDim };
       this.glbTemplates.set(url, tmpl);
+      this.queueWarmTextures(root);
       this.glbLoading.delete(url);
       return tmpl;
     }).catch(() => {
@@ -1233,6 +1334,41 @@ export class Renderer {
   preloadGlb(url) {
     if (!url || this.glbTemplates.has(url) || this.glbLoading.has(url)) return;
     this.loadGlbTemplate(url);
+  }
+
+  /** 보스 본체 · 바닥 반사 · 두 동강 조각이 같은 손상 셰이더를 쓴다 (처치 순간 새로 컴파일하지 않도록) */
+  installDamageShader(mat, obj, split = null) {
+    const uToBoss = { value: mat.userData.toBoss || new THREE.Matrix4() };
+    mat.userData = { toBoss: uToBoss.value };
+    const own = {
+      uToBoss,
+      uCutHot: split ? split.hot : { value: 0 },
+      uDissolve: split ? split.dissolve : { value: 0 },
+    };
+    const shared = split ? split.uni : this.dmgUni;
+    mat.customProgramCacheKey = () => 'monolith_damage_v3';
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, shared, own);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform mat4 uToBoss;\nvarying vec3 vBossPos; varying vec3 vBossNrm;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBossPos = (uToBoss * vec4(position, 1.0)).xyz;\nvBossNrm = mat3(uToBoss) * normal;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${DAMAGE_PARS}`)
+        .replace('#include <emissivemap_fragment>', DAMAGE_MAIN);
+    };
+    return mat;
+  }
+
+  /** 다음 보스의 텍스처를 전투 중 한 프레임에 하나씩 미리 올린다 (등장 순간 끊김 방지) */
+  queueWarmTextures(root) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+          if (m && m[k] && !this.warmQueue.includes(m[k])) this.warmQueue.push(m[k]);
+        }
+      }
+    });
   }
 
   createBoss3DFromGlb(tmpl, tier, spec) {
@@ -1262,60 +1398,7 @@ export class Renderer {
             if (!nm.emissive) nm.emissive = new THREE.Color(0x000000);
             nm._baseEmissive = nm.emissive.clone();
             nm._baseEmissiveIntensity = nm.emissiveIntensity || 0;
-            const crackUni = this.crackUniform;
-            const rimUni = this.rimUniform;
-            const scarCountUni = this.scarCountUni;
-            const scarVecsUni = this.scarVecsUni;
-            nm.customProgramCacheKey = () => 'monolith_crack_v2';
-            nm.onBeforeCompile = (shader) => {
-              shader.uniforms.uCrack = crackUni;
-              shader.uniforms.uRim = rimUni;
-              shader.uniforms.uScarCount = scarCountUni;
-              shader.uniforms.uScar = scarVecsUni;
-              shader.vertexShader = shader.vertexShader
-                .replace('#include <common>', '#include <common>\nvarying vec3 vLocalPos;\nvarying vec3 vViewNrm;')
-                .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocalPos = position;\nvViewNrm = normalize(normalMatrix * normal);');
-              shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', `#include <common>
-varying vec3 vLocalPos; varying vec3 vViewNrm;
-uniform float uCrack; uniform float uRim; uniform int uScarCount; uniform vec4 uScar[20];
-float crackPattern(vec3 p){
-  vec3 q = p * 4.2;
-  float a = abs(sin(q.x*2.1 + q.y*1.7 + sin(q.z*3.0)));
-  float b = abs(sin(q.y*2.6 - q.z*2.2 + cos(q.x*2.5)));
-  float c = abs(sin(q.z*1.9 + q.x*2.8));
-  return smoothstep(0.045*uCrack, 0.0, min(a, min(b, c)));
-}`)
-                .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-float frontMask = smoothstep(0.0, 0.25, max(dot(normalize(vViewNrm), vec3(0.0, 0.0, 1.0)), 0.0));
-if (uCrack > 0.001) {
-  float cr = crackPattern(vLocalPos);
-  // v9.2.0: 균열 발광을 밝기 클램프 + 열색(오렌지→백열) 그레이딩으로 강화 (과노출 방지)
-  float heat = clamp(uCrack, 0.0, 2.0);
-  vec3 glow = mix(vec3(1.0, 0.22, 0.01), vec3(1.0, 0.48, 0.14), smoothstep(0.35, 1.75, heat));
-  float edge = 0.55 + 0.45 * frontMask;
-  totalEmissiveRadiance += glow * cr * edge * min(2.05, 0.7 + heat * 0.92);
-}
-if (uRim > 0.001) {
-  // 피격 미세 림라이트: 실루엣 외곽만 용암 주황으로 살짝 점등
-  float rimF = pow(1.0 - clamp(dot(normalize(vViewNrm), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 2.6);
-  totalEmissiveRadiance += vec3(1.0, 0.36, 0.03) * rimF * uRim * 0.85;
-}
-if (uScarCount > 0 && frontMask > 0.01) {
-  float wob = sin(vLocalPos.x * 16.0 + vLocalPos.y * 13.0) * 0.006;
-  for (int i = 0; i < 20; i++) {
-    if (i >= uScarCount) break;
-    vec4 sc = uScar[i];
-    vec2 nrm = normalize(sc.xy + vec2(1e-5, 0.0));
-    float band = abs(dot(vLocalPos.xy, nrm) - sc.z + wob);
-    float aa = max(0.0024, fwidth(band) * 1.1);
-    float line = 1.0 - smoothstep(0.0036, 0.0036 + aa, band);
-    float hot = clamp((sc.w - 0.45) / 0.65, 0.0, 1.0);
-    vec3 col = mix(vec3(1.0, 0.30, 0.0), vec3(1.0, 0.70, 0.42), hot);
-    totalEmissiveRadiance += col * line * frontMask * min(2.4, 0.55 + sc.w * 0.75 + uCrack * 0.3);
-  }
-}`);
-            };
+            this.installDamageShader(nm, obj);
           }
           bodyMats.push(nm);
           return nm;
@@ -1326,6 +1409,14 @@ if (uScarCount > 0 && frontMask > 0.01) {
         const vCount = obj.geometry && obj.geometry.attributes && obj.geometry.attributes.position
           ? obj.geometry.attributes.position.count : 0;
         if (vCount > bestVerts) { bestVerts = vCount; hitMesh = obj; }
+      }
+    });
+    // 메시 좌표 → 보스 좌표 변환 (모델이 180° 돌아가 있어 이 변환 없이는 검흔이 벤 자리와 어긋난다)
+    group.updateMatrixWorld(true);
+    cloned.traverse((obj) => {
+      if (!obj.isMesh) return;
+      for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+        if (m && m.userData.toBoss) m.userData.toBoss.copy(obj.matrixWorld);
       }
     });
 
@@ -1369,16 +1460,11 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const genId = ++this._bossGenId;
 
     // 이전 보스 & 절단 상태 정리
-    this.clearSplit();
     this.clearCracksAndCraters();
-    this.clearVfxMeshes();
-    this.popups = [];
-    this.sparks = [];
-    this.shards = [];
-    this.fallingPlates = [];
+    this.skillCine = null;
     if (this.boss3D) {
       this.bossContainer.remove(this.boss3D.group);
-      this.boss3D.dispose();
+      this.retired.push(this.boss3D);
       this.boss3D = null;
     }
 
@@ -1396,7 +1482,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
           old.group.remove(this.craterGroup);
           old.group.remove(this.crackGroup);
           this.bossContainer.remove(old.group);
-          old.dispose();
+          this.retired.push(old);
         }
         this.boss3D = this.createBoss3DFromGlb(tmpl, t.tier, spec);
         this.bossContainer.add(this.boss3D.group);
@@ -1420,6 +1506,15 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.syncStageDamage(t, game);
   }
 
+  cloneDamageMat(m, split = null) {
+    const c = m.clone();
+    if (m.userData && m.userData.toBoss) {
+      c.userData = { toBoss: m.userData.toBoss.clone() };
+      this.installDamageShader(c, null, split);
+    }
+    return c;
+  }
+
   rebuildBossReflection() {
     if (!this.bossReflectionGroup) return;
     while (this.bossReflectionGroup.children.length) {
@@ -1435,8 +1530,9 @@ if (uScarCount > 0 && frontMask > 0.01) {
       if (obj.isMesh && obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         const cloned = mats.map((m) => {
-          const rm = m.clone();
+          const rm = this.cloneDamageMat(m);
           rm.transparent = true;
+          rm.forceSinglePass = true;
           rm.opacity = 0.12;
           rm.depthWrite = false;
           rm.clippingPlanes = [this.bossReflectionPlane];
@@ -1486,6 +1582,10 @@ if (uScarCount > 0 && frontMask > 0.01) {
       ]) c.set(l.accent);
       for (const c of [this.rimWarm.color, this.spotLight.color, this.hemiLight.color]) c.set(l.soft);
       this.shieldMat.uniforms.uColor.value.set(l.shield);
+      // 흰빛에 가까운 밝은 챕터는 아래쪽 조명을 줄여 밑동이 하얗게 번지지 않게 한다
+      const pale = ch.tone === 'bright' || ch.tone === 'frost';
+      this.underLight.intensity = pale ? 4 : 13;
+      this.floorGlowMat.opacity = pale ? 0.05 : 0.14;
     }
     if (!this.chapterEnv[ch.id]) this.chapterEnv[ch.id] = this.bakeChapterEnv(l);
     this.scene.environment = this.chapterEnv[ch.id];
@@ -1516,12 +1616,12 @@ if (uScarCount > 0 && frontMask > 0.01) {
 
     // 1) 깊이감 있는 3D 분화구 (구멍)
     const targetCraters = [0, 1, 2, 3, 4][stage] || 0;
-    while (this.craters3D.length < targetCraters) {
-      const idx = this.craters3D.length;
+    while (this.dmgUni.uDentCount.value < targetCraters) {
+      const idx = this.dmgUni.uDentCount.value;
       const th = (idx * 1.9 + rng() * 0.9) - 1.2;
       const ph = (rng() - 0.5) * 1.1;
       const dir = new THREE.Vector3(Math.sin(th) * Math.cos(ph), Math.sin(ph), Math.cos(th) * Math.cos(ph)).normalize();
-      this.spawnCrater3D(dir, 0.14 + rng() * 0.08, t.tier);
+      this.addDent(dir, 0.24 + rng() * 0.12);
     }
 
     // 2) 2티어(증기 금고) 장갑판 물리 탈락
@@ -1537,106 +1637,20 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }
   }
 
-  spawnCrater3D(localDir, radius, tier) {
-    if (!this.boss3D || !this.boss3D.hitMesh) return;
-    // 본체 표면까지의 정확한 로컬 반경 구하기
-    this.boss3D.group.updateMatrixWorld(true);
-    const invMat = new THREE.Matrix4().copy(this.boss3D.group.matrixWorld).invert();
-    const originLocal = localDir.clone().multiplyScalar(2.4);
-    const dirLocal = localDir.clone().negate();
-
-    // 로컬 공간에서 직접 광선 발사
-    const worldOrigin = originLocal.clone().applyMatrix4(this.boss3D.group.matrixWorld);
-    const worldTarget = new THREE.Vector3(0, 0, 0).applyMatrix4(this.boss3D.group.matrixWorld);
-    const worldDir = worldTarget.sub(worldOrigin).normalize();
-    this._raycaster.set(worldOrigin, worldDir);
-    const hits = this._raycaster.intersectObject(this.boss3D.hitMesh, false);
-
-    let pos = localDir.clone().multiplyScalar(0.86);
-    let normal = localDir.clone().normalize();
-    if (hits.length > 0) {
-      pos = hits[0].point.clone().applyMatrix4(invMat);
-      if (hits[0].face) normal = hits[0].face.normal.clone().normalize();
+  /** 체력 단계마다 표면 한 곳이 깨져 나간다 (셰이더 패임 — 별도 판을 붙이지 않는다) */
+  addDent(localDir, radius) {
+    const u = this.dmgUni;
+    if (u.uDentCount.value >= MAX_DENTS) return;
+    const pos = localDir.clone().multiplyScalar(0.8);
+    if (this.boss3D && this.boss3D.hitMesh) {
+      const grp = this.boss3D.group;
+      grp.updateWorldMatrix(true, true);
+      const from = grp.localToWorld(localDir.clone().multiplyScalar(2.4));
+      this._raycaster.set(from, grp.localToWorld(new THREE.Vector3()).sub(from).normalize());
+      const hit = this._raycaster.intersectObject(this.boss3D.hitMesh, false)[0];
+      if (hit) grp.worldToLocal(pos.copy(hit.point));
     }
-
-    const cGrp = new THREE.Group();
-    cGrp.position.copy(pos);
-    cGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
-
-    // 오목 음영 + 내부 균열 발광 프로시저럴 텍스처 (볼록한 원판 대신 깊게 패인 동굴/균열감)
-    const cCan = document.createElement('canvas');
-    cCan.width = 128; cCan.height = 128;
-    const cc = cCan.getContext('2d');
-    const cx = 64, cy = 64;
-    // 외곽 오목 그림자 (표면으로 부드럽게 녹아듦)
-    const ao = cc.createRadialGradient(cx, cy, 18, cx, cy, 62);
-    ao.addColorStop(0, 'rgba(2,2,4,0.98)');
-    ao.addColorStop(0.55, 'rgba(6,4,6,0.92)');
-    ao.addColorStop(0.82, 'rgba(14,10,12,0.45)');
-    ao.addColorStop(1, 'rgba(0,0,0,0)');
-    cc.fillStyle = ao;
-    cc.beginPath();
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TAU;
-      const rr = 52 + Math.sin(i * 3.7 + pos.x * 9) * 9;
-      if (i === 0) cc.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-      else cc.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-    }
-    cc.closePath();
-    cc.fill();
-
-    // 깊은 구멍 안쪽의 어두운 틈
-    const pit = cc.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, 38);
-    pit.addColorStop(0, '#010102');
-    pit.addColorStop(0.75, '#070508');
-    pit.addColorStop(1, 'rgba(0,0,0,0)');
-    cc.fillStyle = pit;
-    cc.beginPath(); cc.arc(cx, cy, 38, 0, TAU); cc.fill();
-
-    const craterTex = new THREE.CanvasTexture(cCan);
-    craterTex.colorSpace = THREE.SRGBColorSpace;
-
-    // 1) 표면에 밀착된 오목 음영 데칼 (polygonOffset으로 Z-fighting 방지)
-    const cavityGeo = new THREE.PlaneGeometry(radius * 2.5, radius * 2.5);
-    const cavityMat = new THREE.MeshBasicMaterial({
-      map: craterTex,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    });
-    const cavity = new THREE.Mesh(cavityGeo, cavityMat);
-    cavity.position.z = 0.004;
-
-    // 2) 안쪽으로 패인 원뿔형 깊은 어둠 + 바닥 용융 불씨 (BackSide로 오목한 3D 깊이감 형성)
-    const pitGeo = new THREE.ConeGeometry(radius * 0.68, radius * 0.62, 10, 1, true);
-    pitGeo.rotateX(Math.PI / 2);
-    const pitMat = new THREE.MeshBasicMaterial({
-      color: '#030205',
-      side: THREE.BackSide,
-    });
-    const pitMesh = new THREE.Mesh(pitGeo, pitMat);
-    pitMesh.position.z = -radius * 0.26;
-
-    // 3) 구멍 심부에서 은은하게 새어 나오는 내부 발광 (볼록하지 않고 중심부만 어둡게 타오름)
-    const lavaGeo = new THREE.CircleGeometry(radius * 0.36, 10);
-    const lavaMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(tier.shape === 'sphere' ? '#3ac8e8' : tier.shape === 'monolith' ? '#8c72e8' : '#e05818'),
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-    });
-    const lava = new THREE.Mesh(lavaGeo, lavaMat);
-    lava.position.z = 0.006;
-
-    cGrp.add(pitMesh, cavity, lava);
-    this.craterGroup.add(cGrp);
-    this.craters3D.push({ grp: cGrp, lavaMat, geos: [cavityGeo, pitGeo, lavaGeo], mats: [cavityMat, pitMat, lavaMat, craterTex] });
+    u.uDent.value[u.uDentCount.value++].set(pos.x, pos.y, pos.z, radius);
   }
 
   detachArmorPlate(plateInfo, game) {
@@ -1674,9 +1688,13 @@ if (uScarCount > 0 && frontMask > 0.01) {
   // ─────────────────────────────────────────────── #7 A-3: 처치(막타) 전용 실시간 3D 메시 절단 (재합체 금지, 갈라진 채 소멸)
   triggerSplit3D(ev, game) {
     if (!this.boss3D) return;
-    if (this.splitState) return;
     this.clearSplit();
 
+    if (this.skillCine && this.skillCine.t < 0.2) {
+      const len = (q) => Math.hypot(q[2] - q[0], q[3] - q[1]);
+      const q = this.skillCine.segs.reduce((m, v) => (len(v) > len(m) ? v : m));
+      ev = { ...ev, x1: q[0], y1: q[1], x2: q[2], y2: q[3] };
+    }
     const x1 = ev && ev.x1 != null ? ev.x1 : this.cx - this.baseR * 1.6;
     const y1 = ev && ev.y1 != null ? ev.y1 : this.cy + this.baseR * 0.35;
     const x2 = ev && ev.x2 != null ? ev.x2 : this.cx + this.baseR * 1.6;
@@ -1690,85 +1708,70 @@ if (uScarCount > 0 && frontMask > 0.01) {
     dir.normalize();
     const normal = new THREE.Vector3(-dir.y, dir.x, 0).normalize();
 
-    const planeA = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, mid);
-    const planeB = new THREE.Plane().setFromNormalAndCoplanarPoint(normal.clone().negate(), mid);
+    // 스치듯 벤 막타도 몸통이 확실히 갈라지도록 절단선을 보스 중심 쪽으로 당긴다
+    const off = normal.dot(this._vecA.copy(this.bossContainer.position).sub(mid));
+    mid.copy(this.bossContainer.position).addScaledVector(normal, -clamp(off, -0.35, 0.35) * 0.6);
+    mid.z = 0;
 
+    // 손상 상태를 그대로 복사해 다음 보스가 나와도 조각의 흉터가 바뀌지 않게 한다
+    const u = this.dmgUni;
+    const split = {
+      hot: { value: 1 },
+      dissolve: { value: 0 },
+      uni: {
+        uDmgTex: u.uDmgTex,
+        uCrack: { value: Math.max(0.8, u.uCrack.value) },
+        uRim: { value: 0 },
+        uScarCount: { value: u.uScarCount.value },
+        uScarPlane: { value: u.uScarPlane.value.map((v) => v.clone()) },
+        uScarMid: { value: u.uScarMid.value.map((v) => v.clone()) },
+        uScarHeat: { value: u.uScarHeat.value.slice() },
+        uDentCount: { value: u.uDentCount.value },
+        uDent: { value: u.uDent.value.map((v) => v.clone()) },
+      },
+    };
     const clonedMats = [];
-    const cloneHalf = (plane) => {
+    this.bossContainer.updateMatrixWorld(true);
+    const makeHalf = (sign) => {
+      const n = normal.clone().multiplyScalar(sign);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, mid);
       const clone = this.boss3D.group.clone(true);
       clone.traverse((obj) => {
-        if (obj.isMesh && obj.material) {
-          const m = obj.material.clone();
+        if (!obj.isMesh || !obj.material) return;
+        const one = (src) => {
+          const m = this.cloneDamageMat(src, split);
           m.clippingPlanes = [plane];
-          m.clipShadows = true;
+          m.side = THREE.DoubleSide;
           m.transparent = true;
-          m._baseOpacity = m.opacity != null ? m.opacity : 1.0;
-          m.needsUpdate = true;
-          obj.material = m;
+          m.forceSinglePass = true;
           clonedMats.push(m);
-        }
+          return m;
+        };
+        obj.material = Array.isArray(obj.material) ? obj.material.map(one) : one(obj.material);
+        obj.castShadow = false;
       });
-      return clone;
+      // 절단선 위의 한 점을 축으로 벌어지고, 잘린 면이 카메라 쪽으로 젖혀진다
+      const body = new THREE.Group();
+      body.position.copy(this.bossContainer.position).sub(mid);
+      body.quaternion.copy(this.bossContainer.quaternion);
+      body.scale.copy(this.bossContainer.scale);
+      body.add(clone);
+      const pivot = new THREE.Group();
+      pivot.position.copy(mid);
+      pivot.add(body);
+      this.splitGroup.add(pivot);
+      return { pivot, plane, n };
     };
 
-    const halfA = new THREE.Group();
-    const halfB = new THREE.Group();
-    halfA.position.copy(this.bossContainer.position);
-    halfA.rotation.copy(this.bossContainer.rotation);
-    halfA.scale.copy(this.bossContainer.scale);
-    halfB.position.copy(this.bossContainer.position);
-    halfB.rotation.copy(this.bossContainer.rotation);
-    halfB.scale.copy(this.bossContainer.scale);
-
-    halfA.add(cloneHalf(planeA));
-    halfB.add(cloneHalf(planeB));
-
-    const tier = game.target ? game.target.tier : tierForRound(game.round);
-    const capR = Math.max(0.7, Math.min(this.shape.rx, this.shape.ry) * this.pxToWorld(0) * 0.84);
-    const capGeo = new THREE.PlaneGeometry(capR * 2.0, capR * 2.0);
-    const capMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uHot: { value: 1.0 },
-        uColorA: { value: new THREE.Color('#fff9e4') },
-        uColorB: { value: new THREE.Color(tier.shape === 'crystal' ? '#ff9442' : '#4fd8ff') },
-        uColorC: { value: new THREE.Color('#ffd166') },
-      },
-      vertexShader: CutCapShader.vertexShader,
-      fragmentShader: CutCapShader.fragmentShader,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const capA = new THREE.Mesh(capGeo, capMat);
-    capA.position.copy(mid);
-    capA.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
-    const capB = new THREE.Mesh(capGeo, capMat);
-    capB.position.copy(mid);
-    capB.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal.clone().negate());
-
-    this.splitGroup.add(halfA, halfB, capA, capB);
+    const dur = 0.62;
+    this.splitState = { halves: [makeHalf(1), makeHalf(-1)], split, clonedMats, mid, life: dur, max: dur, size: this.bossContainer.scale.x };
     this.bossContainer.visible = false;
-
-    const isOk = !!(ev && ev.overkill);
-    const dur = isOk ? 0.13 : 0.78;
-    this.splitState = {
-      halfA, halfB, capA, capB, capGeo, capMat, clonedMats,
-      planeA, planeB, mid, normal,
-      basePos: this.bossContainer.position.clone(),
-      baseRotZ: this.bossContainer.rotation.z,
-      life: dur,
-      max: dur,
-      gap: isOk ? 1.25 : 1.65,
-    };
   }
 
   clearSplit() {
     if (!this.splitState) return;
     const s = this.splitState;
-    this.splitGroup.remove(s.halfA, s.halfB, s.capA, s.capB);
-    s.capGeo.dispose();
-    s.capMat.dispose();
+    for (const h of s.halves) this.splitGroup.remove(h.pivot);
     for (const m of s.clonedMats) m.dispose();
     this.splitState = null;
   }
@@ -1778,13 +1781,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.crackUniform) this.crackUniform.value = 0;
     if (this.scarCountUni) this.scarCountUni.value = 0;
     this.scarWriteIdx = 0;
-    if (this.scarTimes) this.scarTimes.fill(0);
-    for (const c of this.craters3D) {
-      this.craterGroup.remove(c.grp);
-      c.geos.forEach((g) => g.dispose());
-      c.mats.forEach((m) => m.dispose());
-    }
-    this.craters3D = [];
+    this.dmgUni.uDentCount.value = 0;
     for (const cr of this.cracks3D) {
       this.crackGroup.remove(cr.line);
       cr.geo.dispose();
@@ -1804,9 +1801,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.rings = [];
     for (const s of this.slashes) { this.vfxGroup.remove(s.mesh); s.geo.dispose(); s.mat.dispose(); }
     this.slashes = [];
-    for (const l of this.lightning) { this.vfxGroup.remove(l.line); l.geo.dispose(); l.mat.dispose(); }
-    this.lightning = [];
-    for (const sm of this.smokes) { this.vfxGroup.remove(sm.mesh); sm.geo.dispose(); sm.mat.dispose(); }
+    for (const sm of this.smokes) { this.vfxGroup.remove(sm.mesh); sm.mat.dispose(); }
     this.smokes = [];
     for (const fp of this.fallingPlates) this.scene.remove(fp.mesh);
     this.fallingPlates = [];
@@ -1823,7 +1818,19 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (this.vfxTexCache.has(cacheKey)) return this.vfxTexCache.get(cacheKey);
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
-    const t = this.bgTexLoader.load(`${url}?v=20261207v44`);
+    // 불꽃·충격파 원본에 섞인 청록 테두리가 주황과 겹치면 초록으로 보여, 밝기만 남기고 색은 코드에서 입힌다
+    const t = this.bgTexLoader.load(`${url}?v=20261207v45`, (tex) => {
+      this.warmQueue.push(tex);
+      if (!['sparks', 'shockwave', 'impactFlash'].includes(key)) return;
+      const im = tex.image;
+      const cv = document.createElement('canvas');
+      cv.width = im.width; cv.height = im.height;
+      const x = cv.getContext('2d');
+      x.filter = 'grayscale(1)';
+      x.drawImage(im, 0, 0);
+      tex.image = cv;
+      tex.needsUpdate = true;
+    });
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
@@ -1920,34 +1927,28 @@ if (uScarCount > 0 && frontMask > 0.01) {
 
   /** #8 Part C: 실제 참격 각도·오프셋을 보스 로컬 좌표계 검흔 유니폼 배열에 기록 */
   pushSurfaceScar(x1, y1, x2, y2, heavy = false) {
-    if (!this.boss3D || !this.boss3D.group || !this.scarVecs) return;
-    this.boss3D.group.updateMatrixWorld(true);
-    const w1 = this.screenToWorld(x1, y1, 0);
-    const w2 = this.screenToWorld(x2, y2, 0);
-    const l1 = this.boss3D.group.worldToLocal(w1.clone());
-    const l2 = this.boss3D.group.worldToLocal(w2.clone());
-    const dx = l2.x - l1.x;
-    const dy = l2.y - l1.y;
-    const len = Math.hypot(dx, dy);
-    if (len < 0.01) return;
-    const nx = -dy / len;
-    const ny = dx / len;
-    const mx = (l1.x + l2.x) * 0.5;
-    const my = (l1.y + l2.y) * 0.5;
-    const offset = mx * nx + my * ny;
+    if (!this.boss3D || !this.boss3D.group) return;
+    // 화면에 그은 선 + 카메라가 만드는 평면 = 실제 칼날이 지나간 평면
+    const grp = this.boss3D.group;
+    grp.updateWorldMatrix(true, false);
+    const front = Math.max(0.2, this.bossContainer.scale.x * 0.45);
+    const a = grp.worldToLocal(this.screenToWorld(x1, y1, front).clone());
+    const b = grp.worldToLocal(this.screenToWorld(x2, y2, front).clone());
+    const eye = grp.worldToLocal(this.camera.position.clone());
+    const n = b.clone().sub(a).cross(eye.sub(a)).normalize();
+    if (!(n.lengthSq() > 0.5)) return;
 
-    const cap = Math.min(this.MAX_SHADER_SCARS, BALANCE.scarMaxVisible || 8);
-    const idx = this.scarWriteIdx % cap;
-    this.scarWriteIdx = (this.scarWriteIdx + 1) % cap;
-    this.scarVecs[idx].set(nx, ny, offset, heavy ? 1.1 : 0.9);
-    this.scarTimes[idx] = 0.55;
-    if (this.scarCountUni.value < cap) {
-      this.scarCountUni.value += 1;
-    }
+    const u = this.dmgUni;
+    const idx = this.scarWriteIdx;
+    this.scarWriteIdx = (idx + 1) % MAX_SCARS;
+    u.uScarPlane.value[idx].set(n.x, n.y, n.z, n.dot(a));
+    u.uScarMid.value[idx].set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, clamp(a.distanceTo(b) * 0.62, 0.5, heavy ? 1.7 : 1.35));
+    u.uScarHeat.value[idx] = heavy ? 1.15 : 1;
+    if (this.scarCountUni.value < MAX_SCARS) this.scarCountUni.value += 1;
   }
 
   /** 타격 순간 십자 성광 플래시 (vfx_impact_flash: 90~120ms) */
-  spawnImpactFlash3D(sx, sy, scale = 1, color = '#ffffff') {
+  spawnImpactFlash3D(sx, sy, scale = 1, color = '#ffe0bc') {
     const wp = this.screenToWorld(sx, sy, 1.16);
     const base = 1.65 * scale;
     this.spawnVfxQuad('impactFlash', {
@@ -1962,7 +1963,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   }
 
   /** 방사형 스파크 버스트 (vfx_sparks_additive: 220~320ms) */
-  spawnSparksBurst3D(sx, sy, scale = 1, color = '#ffffff') {
+  spawnSparksBurst3D(sx, sy, scale = 1, color = '#ffb070') {
     const wp = this.screenToWorld(sx, sy, 1.02);
     const base = 1.9 * scale;
     this.spawnVfxQuad('sparks', {
@@ -2005,25 +2006,49 @@ if (uScarCount > 0 && frontMask > 0.01) {
 
   addOverkill(ev, game) {
     this.shake = Math.min(2.6, this.shake + 0.78);
-    this.flash = Math.min(0.45, this.flash + 0.16);
+    this.flash = Math.min(0.2, this.flash + 0.08);
     this.zoom = Math.min(0.11, this.zoom + 0.055);
-    this.chroma = Math.min(0.011, this.chroma + 0.0065);
+    this.chroma = Math.min(0.006, this.chroma + 0.003);
     const tier = game.target ? game.target.tier : tierForRound(game.round);
     const c = this.bossContainer.position;
     // #21: 연쇄 대상 관통 절단선 + 임팩트 + 충격파 + 파편 폭발 + OVERKILL xN 팝업
     if (ev.x1 != null && ev.x2 != null) {
-      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 1.5, life: 0.13, bodyColor: '#ff9442', edgeColor: '#ffd166' });
+      this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 0.7, life: 0.13, bodyColor: '#ff9442', edgeColor: '#ffd166' });
     }
-    this.spawnImpactFlash3D(this.cx, this.cy, 1.35);
-    this.spawnSparksBurst3D(this.cx, this.cy, 1.3);
-    this.spawnSparksBurst3D(this.cx, this.cy, 1.05, '#ffd166');
+    this.spawnImpactFlash3D(this.cx, this.cy, 0.7);
     this.spawnRing3D(this.cx, this.cy, 0.35, 3.0, 0.36, '#ff9c54', 0.055);
     for (let i = 0; i < 6; i++) this.spawnShard3D(c.x, c.y, c.z + 0.3, tier, 1.35);
-    this.popups.push({
-      x: this.cx, y: this.cy - this.baseR * 0.56,
-      vx: 0, vy: -200, g: 380, life: 0.92, max: 0.92,
-      text: `OVERKILL ×${ev.chain}`, kind: 'skill', scale: 0.72,
-    });
+    this.pushStatus(`연쇄 파괴 ×${ev.chain}`, '#ffb05c', 34);
+  }
+
+  /** 플레이어가 실제로 그린 선을 꺾은선으로 정리한다 (RDP). 양 끝은 보스를 가르도록 늘인다 */
+  drawnSegments(pts) {
+    if (!pts || pts.length < 3) return null;
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    if (!(size > 30)) return null;
+    const simplify = (a, b) => {
+      const A = pts[a], B = pts[b];
+      const dx = B.x - A.x, dy = B.y - A.y, l = Math.hypot(dx, dy);
+      let far = -1, best = size * 0.14;
+      for (let i = a + 1; i < b; i++) {
+        const P = pts[i];
+        const d = l < 1 ? Math.hypot(P.x - A.x, P.y - A.y) : Math.abs((P.x - A.x) * dy - (P.y - A.y) * dx) / l;
+        if (d > best) { best = d; far = i; }
+      }
+      return far < 0 ? [B] : [...simplify(a, far), ...simplify(far, b)];
+    };
+    const path = [pts[0], ...simplify(0, pts.length - 1)];
+    const segs = [];
+    for (let i = 1; i < path.length; i++) segs.push([path[i - 1].x, path[i - 1].y, path[i].x, path[i].y]);
+    const ext = this.baseR * 0.45;
+    const push = (s, i, j) => {
+      const dx = s[i] - s[j], dy = s[i + 1] - s[j + 1], l = Math.hypot(dx, dy) || 1;
+      s[i] += (dx / l) * ext; s[i + 1] += (dy / l) * ext;
+    };
+    push(segs[0], 0, 2);
+    push(segs[segs.length - 1], 2, 0);
+    return segs;
   }
 
   /** 스킬 도형 궤적 세그먼트 (2단 플라즈마 빔 · 4단 작열 잔상 공용) */
@@ -2054,14 +2079,15 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const sk = RUNE_SKILL_BY_ID[id] || { color: '#00e5ff', color2: '#ff6a00', kr: '패턴 알고리즘', tierIdx: 0 };
     const tierIdx = typeof sk.tierIdx === 'number' ? sk.tierIdx : 0;
     const grade = tierIdx + 1;
-    const r = this.baseR * 1.65;
-    const segs = this.skillSegments(id, this.cx, this.cy, r);
+    const segs = this.drawnSegments(ev.pts) || this.skillSegments(id, this.cx, this.cy, this.baseR * 1.35);
+    const mid = segs.reduce((m, s) => [m[0] + (s[0] + s[2]) / 2 / segs.length, m[1] + (s[1] + s[3]) / 2 / segs.length], [0, 0]);
+    const r = this.baseR * 1.2;
 
     // 1단계 예비 암전 + 미세 카메라 줌 펀치 (히트스톱은 game.castRuneSkill이 걸어 준다)
     this.skillCine = {
-      id, t: 0, dur: 1.45, grade,
+      id, t: 0, dur: 0.6, grade,
       color: sk.color || '#00e5ff', color2: sk.color2 || '#ff6a00',
-      segs, cx: this.cx, cy: this.cy, r,
+      segs, cx: mid[0], cy: mid[1], r,
     };
     this.skillSplit = 1;
     this.shake = Math.min(3.4, this.shake + 0.95 + tierIdx * 0.42);
@@ -2072,8 +2098,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }
     // 1단계는 밝은 플래시가 아니라 암전이므로 전면 화이트 플래시는 넣지 않는다
     this.zoom = Math.min(0.15, this.zoom + 0.045 + tierIdx * 0.014);
-    this.chroma = Math.min(0.02, this.chroma + 0.008 + tierIdx * 0.002);
-    this.runeFx.push({ skillId: id, color: sk.color, life: 0.78, max: 0.78, pts: ev.pts || [] });
+    this.chroma = Math.min(0.012, this.chroma + 0.005 + tierIdx * 0.0015);
 
     // 3단계 충격파 링 — 등급 비례 (1~4중)
     for (let k = 0; k < grade; k++) {
@@ -2082,11 +2107,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }
 
     if (ev.synergyStacks > 0) {
-      this.popups.push({
-        x: this.cx, y: this.cy - this.baseR * 0.82,
-        vx: 0, vy: -140, g: 240, life: 0.95, max: 0.95,
-        text: `스킬 충전 ×${ev.synergyMul.toFixed(2)} 증폭!`, core: true, scale: 1.08,
-      });
+        this.pushStatus(`스킬 충전 ×${ev.synergyMul.toFixed(2)}`, '#ffb05c', 26);
     }
 
     const c = this.bossContainer.position;
@@ -2094,21 +2115,15 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const sparkN = 24 + grade * 24;
     for (let i = 0; i < sparkN; i++) {
       const a = Math.random() * TAU, sp = 2.6 + Math.random() * (7 + grade * 2.4);
-      this.spawnSpark3D(c.x, c.y, c.z + 0.4, Math.cos(a) * sp, Math.sin(a) * sp, 1.5 + Math.random() * (3.2 + grade), i % 2 ? sk.color : '#ff6b00', 0.58);
+      this.spawnSpark3D(c.x, c.y, c.z + 0.4, Math.cos(a) * sp, Math.sin(a) * sp, 1.5 + Math.random() * (3.2 + grade), hotSpark(), 0.58);
     }
     for (let i = 0; i < 4 + grade * 2; i++) this.spawnShard3D(c.x, c.y, c.z + 0.35, tier, 1.35 + grade * 0.1);
     this.spawnImpactFlash3D(this.cx, this.cy, 1.2 + grade * 0.16);
     this.spawnSparksBurst3D(this.cx, this.cy, 1.0 + grade * 0.16);
-    this.spawnSparksBurst3D(this.cx, this.cy, 0.9 + grade * 0.12, sk.color);
+    this.spawnSparksBurst3D(this.cx, this.cy, 0.9 + grade * 0.12);
 
     // 2단계 3D 플라즈마 빔 (두께·수명 등급 비례) + 표면 작열 검흔 기록
-    segs.forEach((s, i) => {
-      this.spawnBeam3D(s[0], s[1], s[2], s[3], {
-        thick: 1.1 + grade * 0.24, life: 0.13 + grade * 0.012,
-        bodyColor: i % 2 ? (sk.color2 || '#ff6a00') : (sk.color || '#00e5ff'),
-      });
-      this.pushSurfaceScar(s[0], s[1], s[2], s[3], true);
-    });
+    for (const s of segs) this.pushSurfaceScar(s[0], s[1], s[2], s[3], true);
     if (id === 'zslash' || id === 'triangle') {
       for (let k = 0; k < grade; k++) this.addChain(game);
     }
@@ -2118,10 +2133,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
   }
 
   addScarResonance(ev, game) {
-    // #9 Part 1.4: 공명 폭파 시 3D 셰이더 검흔(uScar) 즉시 소거
-    if (this.scarCountUni) this.scarCountUni.value = 0;
-    this.scarWriteIdx = 0;
-    if (this.scarTimes) this.scarTimes.fill(0);
+    // 공명 폭파: 쌓인 검흔이 한꺼번에 다시 달아오른다
+    this.dmgUni.uScarHeat.value.fill(1);
 
     const scars = ev.scars || [];
     if (!scars.length) return;
@@ -2140,22 +2153,14 @@ if (uScarCount > 0 && frontMask > 0.01) {
       });
     });
     if (ev.mul > 1.05) {
-      this.popups.push({
-        x: this.cx, y: this.cy - this.baseR * 0.72,
-        vx: 0, vy: -170, g: 340, life: 0.85, max: 0.85,
-        text: `균열 공명 ×${ev.mul.toFixed(2)}`, crit: true, scale: 1.18,
-      });
+        this.pushStatus(`균열 공명 ×${ev.mul.toFixed(2)}`, '#ffe2b8', 22);
     }
   }
 
   addShieldBreak(ev) {
     this.spawnRing3D(ev.x || this.cx, ev.y || this.cy, 0.3, 2.8, 0.5, '#7ef3ff', 0.06);
     this.shake = Math.min(2.2, this.shake + 0.7);
-    this.popups.push({
-      x: this.cx, y: this.cy - this.baseR * 0.35,
-      vx: 0, vy: -180, g: 360, life: 0.9, max: 0.9,
-      text: '보호막 붕괴!', core: true, scale: 1.25,
-    });
+    this.pushStatus('보호막 붕괴', '#8fe9ff', 28);
   }
 
   addBossSkill(ev) {
@@ -2175,7 +2180,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   addSlash() {}
 
   addCut(ev, game) {
-    const iai = ev.kind === 'iai';
+    const iai = ev.kind === 'iai' && !ev.carry;
     if (ev.combo >= 5) this.comboPop = 1;
     this.pushSurfaceScar(ev.x1, ev.y1, ev.x2, ev.y2, iai || ev.seal);
     const didHit = ev.dmg > 0;
@@ -2183,7 +2188,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 0.95, life: 0.14 });
       this.spawnImpactFlash3D(ev.mx, ev.my, 1.15);
       this.spawnSparksBurst3D(ev.mx, ev.my, 1.05);
-      this.spawnRing3D(ev.mx, ev.my, 0.2, 2.0, 0.3, '#fff2cf', 0.05);
     } else {
       this.spawnBeam3D(ev.x1, ev.y1, ev.x2, ev.y2, { thick: 0.62, life: 0.11 });
       if (didHit) {
@@ -2204,20 +2208,17 @@ if (uScarCount > 0 && frontMask > 0.01) {
     if (iai) {
       this.haloFlash = 1.0;
       this.shake = Math.min(2.2, this.shake + 0.58);
-      this.flash = Math.min(0.45, this.flash + 0.14);
-      this.zoom = Math.min(0.095, this.zoom + 0.055);
-      this.chroma = Math.min(0.0085, this.chroma + 0.0055);
+      this.zoom = Math.min(0.06, this.zoom + 0.03);
       // #7 A-1: 일반 타격(비치명)에서는 절대 메시를 두 동강 내지 않고 칼자국·스파크·에너지 샤드만 누적
       const p1 = this.screenToWorld(ev.x1, ev.y1, 0.4);
       const p2 = this.screenToWorld(ev.x2, ev.y2, 0.4);
       const tier = game.target ? game.target.tier : tierForRound(game.round);
-      for (let i = 0; i < 32; i++) {
+      for (let i = 0; i < 16; i++) {
         const f = Math.random();
         const px = lerp(p1.x, p2.x, f), py = lerp(p1.y, p2.y, f);
-        this.spawnSpark3D(px, py, 0.45, (Math.random() - 0.5) * 7.5, (Math.random() - 0.5) * 7.5, 1.5 + Math.random() * 3.5, i % 2 ? '#22f3ff' : '#ffd166', 0.48);
+        this.spawnSpark3D(px, py, 0.45, (Math.random() - 0.5) * 7.5, (Math.random() - 0.5) * 7.5, 1.5 + Math.random() * 3.5, hotSpark(), 0.48);
       }
-      this.spawnSparksBurst3D(ev.mx, ev.my, 1.0, '#ffd166');
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 4; i++) {
         const f = 0.15 + Math.random() * 0.7;
         this.spawnShard3D(lerp(p1.x, p2.x, f), lerp(p1.y, p2.y, f), 0.35, tier, 1.35);
       }
@@ -2239,7 +2240,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const p = this.screenToWorld(ev.x, ev.y, 0.55);
       for (let i = 0; i < 20; i++) {
         const a = Math.random() * TAU, sp = 2.5 + Math.random() * 6.5;
-        this.spawnSpark3D(p.x, p.y, p.z, Math.cos(a) * sp, Math.sin(a) * sp + 1.1, 1.5 + Math.random() * 3.5, i % 2 ? '#22f3ff' : '#ffd166', 0.4);
+        this.spawnSpark3D(p.x, p.y, p.z, Math.cos(a) * sp, Math.sin(a) * sp + 1.1, 1.5 + Math.random() * 3.5, hotSpark(), 0.4);
       }
     }
   }
@@ -2274,9 +2275,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
     // 3D 표면에 부착되는 균열 데칼 + 셰이더 균열 누적 (vfx_weakpoint_crack · 보스 회전 추종)
     this.haloFlash = Math.min(1.0, (this.haloFlash || 0) + (ev.crit || ev.heavy ? 0.85 : 0.5));
     this.hitCrackBoost = Math.min(2.0, (this.hitCrackBoost || 0) + (ev.crit || ev.heavy ? 0.12 : 0.06));
-    if (ev.source !== 'beam' || Math.random() < 0.38) {
-      this.addCrack3D(x, y, !!ev.crit || !!ev.heavy, tier, !!ev.seal, game);
-    }
 
     // 2D VFX 텍스처 타격 연출 (v9.2.0: 모든 타격에 성광 · 스파크 버스트 — 맞는 감이 즉각 오게)
     const heavy = ev.heavy || ev.crit;
@@ -2290,7 +2288,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
 
     // 동적 임팩트 라이트 번쩍임
     this.impactLight.position.set(wp.x, wp.y, wp.z + 1.1);
-    this.impactLight.color.set(ev.crit ? '#ffe8b8' : tier.accent || '#ffcf8a');
+    this.impactLight.color.set(ev.crit ? '#ffe8b8' : '#ffb060');
     this.impactLight.intensity = ev.crit || ev.heavy ? 18 : 10;
 
     const count = ev.proc ? 5 : ev.source === 'beam' ? 4 : ev.source === 'orbital' ? 5 : ev.kind === 'iai' ? 8 : 7;
@@ -2300,7 +2298,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this.spawnSpark3D(
         wp.x, wp.y, wp.z,
         Math.cos(a) * sp, Math.sin(a) * sp + 0.8, 1.2 + Math.random() * 3.6,
-        Math.random() > 0.5 ? tier.ember : tier.accent,
+        hotSpark(),
         0.28 + Math.random() * 0.35,
       );
     }
@@ -2311,7 +2309,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       for (let i = 0; i < n; i++) {
         this.spawnShard3D(wp.x, wp.y, wp.z, tier, (ev.kind === 'iai' || heavy) ? 1.35 : 0.95);
       }
-      if (heavy) this.spawnSparksBurst3D(x, y, 1.05, tier.accent);
+      if (heavy) this.spawnSparksBurst3D(x, y, 1.05);
     }
     // v9.2.0: 묵직한 암석 파편 — 맞은 지점에서 실제 부피가 있는 돌덩이가 튄다
     {
@@ -2324,8 +2322,14 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this.spawnRing3D(x, y, 0.16, 1.35, 0.34, '#ffd898', 0.042);
     }
 
+    this.hitSumN = this.hitSum > 0 ? this.hitSumN + 1 : 1;
+    this.hitSum = (this.hitSum || 0) + ev.dmg;
+    this.hitSumT = 0.9;
+    this.hitSumPop = 1;
+
     // 피해 숫자 (설정 showDmgNums 반영 + 동시 표시 상한 48개)
     const showNums = !(game.save && game.save.settings && game.save.settings.showDmgNums === false);
+    this.showNums = showNums;
     const maxHp = t.maxHp || 1000;
     const minPop = maxHp * BASE.popupMinFrac;
     if (showNums && this.popups.length < 48 && (ev.dmg >= minPop || ev.crit || ev.heavy || ev.seal || ev.edge || ev.overkill)) {
@@ -2377,7 +2381,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
 
     if (ev.crit) {
       this.shake = Math.min(1.6, this.shake + 0.25);
-      this.chroma = Math.min(0.008, this.chroma + 0.0032);
       this.zoom = Math.min(0.075, this.zoom + 0.018);
     }
     this.shakeDirX = clamp((x - this.cx) / Math.max(1, this.shape.rx), -1, 1);
@@ -2450,15 +2453,13 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const tier = t ? t.tier : tierForRound(game.round);
     this.spawnRing3D(this.cx, this.cy, 0.35, 2.35, 0.52, '#ffbe78', 0.07);
     this.shake = Math.min(2.3, this.shake + 1.05);
-    this.flash = Math.min(0.7, this.flash + 0.25);
-    this.chroma = Math.min(0.022, this.chroma + 0.009);
     const c = this.bossContainer.position;
     for (let i = 0; i < 12; i++) this.spawnShard3D(c.x, c.y, c.z + 0.3, tier, 1.4);
     for (let i = 0; i < 36; i++) {
       const a = Math.random() * TAU, sp = 2.5 + Math.random() * 6.5;
-      this.spawnSpark3D(c.x, c.y, c.z + 0.4, Math.cos(a) * sp, Math.sin(a) * sp + 1.2, 1.5 + Math.random() * 3.5, tier.accent, 0.55);
+      this.spawnSpark3D(c.x, c.y, c.z + 0.4, Math.cos(a) * sp, Math.sin(a) * sp + 1.2, 1.5 + Math.random() * 3.5, hotSpark(), 0.55);
     }
-    this.spawnSparksBurst3D(this.cx, this.cy, 1.35, tier.accent);
+    this.spawnSparksBurst3D(this.cx, this.cy, 1.35);
   }
 
   // 벽 보스 60%/20% 격노 페이즈!
@@ -2477,7 +2478,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       const a = Math.random() * TAU, sp = 3 + Math.random() * 8;
       this.spawnSpark3D(c.x, c.y, c.z + 0.5, Math.cos(a) * sp, Math.sin(a) * sp + 1.5, 2 + Math.random() * 4, '#ff9d66', 0.65);
     }
-    this.spawnSparksBurst3D(this.cx, this.cy, 1.45, '#ff9d66');
+    this.spawnSparksBurst3D(this.cx, this.cy, 1.45);
     // 금고 벽 보스면 페이즈 전환 시 추가 장갑 탈락
     if (this.boss3D && this.boss3D.armorPlates.length) {
       let n = 0;
@@ -2490,18 +2491,17 @@ if (uScarCount > 0 && frontMask > 0.01) {
   addBreak(ev, game) {
     const tier = ev.tier || tierForRound(game.round);
     // #7 A-3: 처치(막타)에서만 마지막 일격 각도 그대로 두 동강 + 절단면 발광 + 재합체 없이 소멸
-    if (this.boss3D && !this.splitState) {
+    if (this.boss3D) {
       this.triggerSplit3D(ev, game);
     }
     this.bossContainer.visible = false;
-    this.flash = 0.65;
+    this.flash = 0.2;
     this.shake = 2.4;
     this.zoom = Math.min(0.12, this.zoom + 0.07);
-    this.chroma = Math.min(0.009, this.chroma + 0.008);
-    this.spawnImpactFlash3D(ev.x, ev.y, 1.85);
-    this.spawnSparksBurst3D(ev.x, ev.y, 1.9);
-    this.spawnSparksBurst3D(ev.x, ev.y, 1.55, '#4fd8ff');
-    this.spawnRing3D(ev.x, ev.y, 0.4, 3.6, 0.38, '#ffffff', 0.075);
+    this.chroma = Math.min(0.006, this.chroma + 0.005);
+    this.spawnImpactFlash3D(ev.x, ev.y, 0.5);
+    this.spawnSparksBurst3D(ev.x, ev.y, 0.9);
+    this.spawnRing3D(ev.x, ev.y, 0.4, 3.6, 0.38, '#ffb878', 0.075);
     this.spawnRing3D(ev.x, ev.y, 0.25, 2.5, 0.30, '#ffb066', 0.045);
 
     const p1 = this.screenToWorld(ev.x1 != null ? ev.x1 : this.cx - this.baseR * 1.4, ev.y1 != null ? ev.y1 : this.cy + this.baseR * 0.3, 0.3);
@@ -2537,37 +2537,22 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }
     for (let i = 0; i < 95; i++) {
       const a = Math.random() * TAU, sp = 2.5 + Math.random() * 10.5;
-      this.spawnSpark3D(c.x, c.y, c.z, Math.cos(a) * sp, Math.sin(a) * sp + 1.8, (Math.random() - 0.3) * 7, Math.random() > 0.4 ? tier.ember : tier.accent, 0.65 + Math.random() * 0.6);
+      this.spawnSpark3D(c.x, c.y, c.z, Math.cos(a) * sp, Math.sin(a) * sp + 1.8, (Math.random() - 0.3) * 7, hotSpark(), 0.65 + Math.random() * 0.6);
     }
-    // 연기/파괴 플룸
-    for (let i = 0; i < 12; i++) {
-      const geo = new THREE.SphereGeometry(0.28 + Math.random() * 0.25, 10, 8);
-      const mat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(tier.accent),
-        transparent: true,
-        opacity: 0.26,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(c.x + (Math.random() - 0.5) * 1.4, c.y - 0.6 + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 1.2);
+    // 먼지: 부드러운 어두운 연무가 조각 뒤로 퍼진다
+    for (let i = 0; i < 7; i++) {
+      const mat = new THREE.SpriteMaterial({ map: this.bossHaloMat.map, color: '#2c2723', transparent: true, opacity: 0, depthWrite: false });
+      const mesh = new THREE.Sprite(mat);
+      mesh.scale.setScalar(1.1 + Math.random() * 0.9);
+      mesh.position.set(c.x + (Math.random() - 0.5) * 2.2, c.y - 0.5 + (Math.random() - 0.5) * 1.2, -0.7);
       this.vfxGroup.add(mesh);
-      this.smokes.push({ mesh, geo, mat, vx: (Math.random() - 0.5) * 2.2, vy: 0.6 + Math.random() * 1.1, life: 1.0 + Math.random() * 0.6, max: 1.6 });
+      const life = 0.7 + Math.random() * 0.4;
+      this.smokes.push({ mesh, mat, vx: (Math.random() - 0.5) * 1.8, vy: 0.3 + Math.random() * 0.6, life, max: life });
     }
-    // 잔광 활성화
-    this.ghostMat.color.set(tier.accent);
-    this.ghostMat.opacity = 0.45;
-    this.ghostMesh.position.copy(this.bossContainer.position);
-    this.ghostMesh.scale.setScalar(this.baseR * this.pxToWorld(0) * 0.9);
-    this.ghostMesh.visible = true;
   }
 
   addCore(ev) {
-    this.popups.push({
-      x: this.cx, y: this.cy - this.baseR * 0.3,
-      vx: 0, vy: -420, g: 700, life: 1.15, max: 1.15,
-      text: `+${ev.amount} 코어`, core: true, scale: 1.6,
-    });
+    this.pushStatus(`+${ev.amount} 코어`, '#7ff4ff', 24, 0.9);
     const c = this.bossContainer.position;
     for (let i = 0; i < 28; i++) {
       const a = Math.random() * TAU, sp = 1.6 + Math.random() * 4.8;
@@ -2588,15 +2573,13 @@ if (uScarCount > 0 && frontMask > 0.01) {
       opacity: 1.0,
       renderOrder: 25,
     });
-    this.spawnRing3D(ev.x, ev.y, 0.25, 2.1, 0.34, '#ffffff', 0.055);
+    this.spawnRing3D(ev.x, ev.y, 0.25, 2.1, 0.34, '#ffd0a0', 0.055);
     const tier = game && game.target ? game.target.tier : tierForRound(1);
     this.addCrack3D(ev.x, ev.y, true, tier, true, game);
     for (let i = 0; i < 24; i++) {
       const a = Math.random() * TAU, sp = 1.8 + Math.random() * 4.5;
       this.spawnSpark3D(p.x, p.y, 0.65, Math.cos(a) * sp, Math.sin(a) * sp + 1.0, 1.5 + Math.random() * 2.8, '#ffe7b0', 0.55);
     }
-    this.flash = Math.min(0.5, this.flash + 0.12);
-    this.chroma = Math.min(0.018, this.chroma + 0.006);
   }
 
   addSealMiss(ev) {
@@ -2622,30 +2605,14 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }
   }
 
-  addChain(game) {
-    const tier = game.target ? game.target.tier : tierForRound(game.round);
-    const pts = [];
-    const c = this.bossContainer.position;
-    let x = c.x + (Math.random() - 0.5) * 1.8;
-    let y = c.y + 1.8;
-    let z = 0.8 + (Math.random() - 0.5) * 0.5;
-    for (let i = 0; i < 7; i++) {
-      pts.push(x, y, z);
-      x += (Math.random() - 0.5) * 0.9;
-      y -= 0.62;
-      z += (Math.random() - 0.5) * 0.4;
+  addChain() {
+    let x = this.cx + (Math.random() - 0.5) * this.baseR * 1.2;
+    let y = this.cy - this.baseR * 0.9;
+    for (let i = 0; i < 4; i++) {
+      const nx = x + (Math.random() - 0.5) * this.baseR * 0.8, ny = y + this.baseR * 0.42;
+      this.spawnBeam3D(x, y, nx, ny, { thick: 0.35, life: 0.14, bodyColor: '#4fd8ff', edgeColor: '#1f8fb0' });
+      x = nx; y = ny;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const mat = new THREE.LineBasicMaterial({
-      color: new THREE.Color(tier.accent || '#ffe4a8'),
-      transparent: true,
-      opacity: 1,
-      blending: THREE.AdditiveBlending,
-    });
-    const line = new THREE.Line(geo, mat);
-    this.vfxGroup.add(line);
-    this.lightning.push({ line, geo, mat, life: 0.24, max: 0.24 });
   }
 
   addProc(ev) {
@@ -2670,10 +2637,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
 
   spawnShard3D(x, y, z, tier, power = 1) {
     if (this.shards.length >= this.MAX_SHARDS) this.shards.shift();
-    const isCyan = (this._shardAlt = !this._shardAlt);
-    const bladeScale = 0.26 * power;
-    // v9.2.0: 얇은 칼날 조각 + 작은 암석 덩이를 섞어 파편이 더 묵직하게 보이게
-    const chunk = Math.random() < 0.22;
+    const b = 0.075 * power;
     const life = 0.5 + Math.random() * 0.45;
     this.shards.push({
       x: x + (Math.random() - 0.5) * 0.36,
@@ -2683,15 +2647,12 @@ if (uScarCount > 0 && frontMask > 0.01) {
       vy: 1.6 + Math.random() * 4.4 * power,
       vz: 0.4 + (Math.random() - 0.3) * (4.0 + 4.5 * power),
       rx: Math.random() * TAU, ry: Math.random() * TAU, rz: Math.random() * TAU,
-      vrx: (Math.random() - 0.5) * 44, vry: (Math.random() - 0.5) * 44, vrz: (Math.random() - 0.5) * 44,
-      sx: (chunk ? 0.46 + Math.random() * 0.18 : 0.55 + Math.random() * 0.30) * bladeScale,
-      sy: (chunk ? 0.24 + Math.random() * 0.14 : 0.06 + Math.random() * 0.04) * bladeScale,
-      sz: (chunk ? 0.30 + Math.random() * 0.14 : 0.16 + Math.random() * 0.08) * bladeScale,
-      life,
-      maxLife: life,
-      hot: 1.0,
-      bodyCol: new THREE.Color(isCyan ? '#ff5500' : '#11161d'),
-      hotCol: new THREE.Color('#ff8a3d'),
+      vrx: (Math.random() - 0.5) * 26, vry: (Math.random() - 0.5) * 26, vrz: (Math.random() - 0.5) * 26,
+      sx: b * (0.5 + Math.random() * 0.7),
+      sy: b * (0.18 + Math.random() * 0.22),
+      sz: b * (0.3 + Math.random() * 0.4),
+      life, maxLife: life,
+      hot: 0.6 + Math.random() * 0.4,
     });
   }
 
@@ -2711,7 +2672,9 @@ if (uScarCount > 0 && frontMask > 0.01) {
       vz: 0.8 + Math.random() * 2.8,
       rx: Math.random() * TAU, ry: Math.random() * TAU, rz: Math.random() * TAU,
       vrx: (Math.random() - 0.5) * 16, vry: (Math.random() - 0.5) * 16, vrz: (Math.random() - 0.5) * 16,
-      s: (0.06 + Math.random() * 0.07) * power,
+      s: (0.05 + Math.random() * 0.07) * power,
+      sq: 0.35 + Math.random() * 0.4,
+      hot: Math.random() * 0.7,
       life, maxLife: life,
     });
   }
@@ -2807,9 +2770,20 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.updatePopups(simDt);
     this.updateCameraAndPostFX(game, tier, title, dt);
 
+    if (this.warmQueue.length) this.gl.initTexture(this.warmQueue.shift());
+    // 첫 타격에서 멈추지 않도록 파편·섬광 셰이더를 전투 전에 준비한다
+    if (!this.warmed && this.boss3D && this.boss3D.isGlb) {
+      this.warmed = true;
+      this.gl.setRenderTarget(this.composer.readBuffer);
+      this.gl.compile(this.scene, this.camera);
+      this.gl.setRenderTarget(null);
+    }
+
     // 1) WebGL2 3D + Post-Processing 렌더링
     this.gl.info.reset();
     this.composer.render();
+    // 새 보스가 한 번 그려진 뒤에 버려야 같은 셰이더를 다시 컴파일하지 않는다
+    while (this.retired.length) this.retired.pop().dispose();
     if (this.gl.info && this.gl.info.render) {
       this.drawCalls = this.gl.info.render.calls;
       this.triangles = this.gl.info.render.triangles;
@@ -2843,7 +2817,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
       if (this.bossShadow) this.bossShadow.visible = false;
       if (this.bossHalo) this.bossHalo.visible = false;
       if (this.bossReflectionGroup) this.bossReflectionGroup.visible = false;
-      this.ghostMesh.visible = false;
       return;
     }
 
@@ -2852,18 +2825,12 @@ if (uScarCount > 0 && frontMask > 0.01) {
       if (this.bossShadow) this.bossShadow.visible = false;
       if (this.bossHalo) this.bossHalo.visible = false;
       if (this.bossReflectionGroup) this.bossReflectionGroup.visible = false;
-      if (this.ghostMesh.visible) {
-        this.ghostMat.opacity = Math.max(0, this.ghostMat.opacity - dt * 1.15);
-        this.ghostMesh.scale.multiplyScalar(1 + dt * 0.65);
-        if (this.ghostMat.opacity <= 0.005) this.ghostMesh.visible = false;
-      }
       return;
     }
 
     if (this.vfxGroup) this.vfxGroup.visible = !results;
-    if (!this.splitState) this.bossContainer.visible = true;
+    this.bossContainer.visible = true;
     if (this.bossShadow) this.bossShadow.visible = true;
-    this.ghostMesh.visible = false;
 
     const spawnS = easeOutBack(results ? 1 : clamp(t.spawnT, 0, 1));
     const bob = Math.sin(this.t * (tier.shape === 'monolith' ? 1.35 : 0.85)) * (tier.shape === 'monolith' ? 0.075 : 0.032);
@@ -2932,7 +2899,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const bobNorm = clamp((bob + 0.075) / 0.15, 0, 1);
     const fy = this.floorWorldY();
     if (this.bossShadow) {
-      this.bossShadow.visible = !this.splitState;
+      this.bossShadow.visible = true;
       const shBase = Math.max(rx, ry) * 0.95 * titleScaleBoost;
       const shBob = lerp(0.94, 1.06, bobNorm);
       this.bossShadow.scale.set(shBase * shBob, shBase * shBob, 1);
@@ -2941,7 +2908,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }
     this.haloFlash = Math.max(0, (this.haloFlash || 0) - dt * 5.0);
     if (this.bossHalo) {
-      this.bossHalo.visible = !this.splitState;
+      this.bossHalo.visible = true;
       const haloSize = Math.max(rx, ry) * 1.62 * titleScaleBoost;
       this.bossHalo.position.set(this.bossContainer.position.x, this.bossContainer.position.y, this.bossContainer.position.z - 0.6);
       this.bossHalo.scale.set(haloSize, haloSize, 1);
@@ -2952,7 +2919,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       }
     }
     if (this.bossReflectionGroup) {
-      this.bossReflectionGroup.visible = !this.splitState && this.bossContainer.visible;
+      this.bossReflectionGroup.visible = this.bossContainer.visible;
       if (this.bossReflectionPlane) this.bossReflectionPlane.constant = fy + 0.02;
       this.bossReflectionGroup.position.set(
         this.bossContainer.position.x,
@@ -2978,20 +2945,10 @@ if (uScarCount > 0 && frontMask > 0.01) {
       if (this.crackUniform) {
         // v9.2.0: 타격마다 균열이 즉각 밝아지고 서서히 식는다 (누적 · 상한 클램프)
         this.hitCrackBoost = Math.max(0, (this.hitCrackBoost || 0) - dt * 0.55);
-        const maxByHp = 0.55 + 2.0 * dmgHeat;
-        this.crackUniform.value = dmgHeat <= 0.001 ? 0 : Math.min(maxByHp, Math.max(this.hitCrackBoost || 0, dmgHeat * 1.45));
+        this.crackUniform.value = dmgHeat <= 0.001 ? 0 : clamp(dmgHeat + this.hitCrackBoost * 0.06, 0, 1);
       }
-      if (this.scarCountUni && this.scarCountUni.value > 0) {
-        for (let i = 0; i < this.scarCountUni.value; i++) {
-          if (this.scarTimes[i] > 0) {
-            this.scarTimes[i] = Math.max(0, this.scarTimes[i] - dt);
-            const cool = this.scarTimes[i] / 0.55;
-            this.scarVecs[i].w = lerp(0.45, 1.1, cool);
-          } else {
-            this.scarVecs[i].w = Math.max(0.45, this.scarVecs[i].w - dt * 0.9);
-          }
-        }
-      }
+      const heat = this.dmgUni.uScarHeat.value;
+      for (let i = 0; i < MAX_SCARS; i++) heat[i] = Math.max(0, heat[i] - dt * (heat[i] > 0.5 ? 1.5 : 0.55));
 
       // 자이로 링 / 금고 휠 회전
       if (this.boss3D.gyroRings.length) {
@@ -3058,10 +3015,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
         if ('emissiveIntensity' in m) {
           m.emissiveIntensity = baseEm * 0.9 + (this.rimUniform ? this.rimUniform.value : 0) * 0.1;
         }
-      }
-      // 분화구 용암 코어 박동
-      for (const cr of this.craters3D) {
-        cr.lavaMat.opacity = 0.68 + 0.32 * Math.sin(this.t * 4.5 + dmgHeat * 3);
       }
     }
   }
@@ -3237,34 +3190,25 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this.clearSplit();
       return;
     }
-    const k = clamp(s.life / s.max, 0, 1);
+    const prog = 1 - clamp(s.life / s.max, 0, 1);
+    const ease = 1 - Math.pow(1 - prog, 2.4);
+    const open = (0.05 + ease * 0.62) * s.size;
+    for (const h of s.halves) {
+      this._vecB.copy(h.n).negate();
+      this._vecC.copy(this._vecB);
+      this._vecC.z += 0.12 + ease * 0.75;
+      h.pivot.quaternion.setFromUnitVectors(this._vecB, this._vecC.normalize());
+      h.pivot.position.copy(s.mid).addScaledVector(h.n, open);
+      h.pivot.position.y -= prog * prog * 0.7 * s.size;
+      h.plane.setFromNormalAndCoplanarPoint(this._vecB.copy(h.n).applyQuaternion(h.pivot.quaternion), h.pivot.position);
+    }
+    s.split.hot.value = 1 - prog * 0.45;
+    s.split.dissolve.value = prog < 0.45 ? 0 : ((prog - 0.45) / 0.55) * 0.85;
+  }
 
-    // #7 A-3: 처치 시 두 조각이 절대로 다시 붙지 않고, 단조 증가로 멀어지며 회전 + 마지막 0.15초에 절단면과 함께 소멸
-    const prog = 1 - k;
-    const open = (0.14 + Math.pow(prog, 0.72) * 1.15) * s.gap;
-    const drop = prog * prog * 0.55;
-
-    s.halfA.position.copy(s.basePos).addScaledVector(s.normal, open);
-    s.halfB.position.copy(s.basePos).addScaledVector(s.normal, -open);
-    s.halfA.position.y -= drop;
-    s.halfB.position.y -= drop;
-    s.halfA.rotation.z = s.baseRotZ + open * 0.38;
-    s.halfB.rotation.z = s.baseRotZ - open * 0.38;
-
-    const ptA = s.mid.clone().addScaledVector(s.normal, open);
-    const ptB = s.mid.clone().addScaledVector(s.normal, -open);
-    ptA.y -= drop;
-    ptB.y -= drop;
-    s.planeA.setFromNormalAndCoplanarPoint(s.normal, ptA);
-    s.planeB.setFromNormalAndCoplanarPoint(s.normal.clone().negate(), ptB);
-
-    s.capA.position.copy(ptA);
-    s.capB.position.copy(ptB);
-    const endFade = s.life < 0.15 ? clamp(s.life / 0.15, 0, 1) : 1.0;
-    s.capMat.uniforms.uHot.value = endFade;
-
-    const fade = s.life < 0.22 ? clamp(s.life / 0.22, 0, 1) : 1.0;
-    for (const m of s.clonedMats) m.opacity = (m._baseOpacity || 1) * fade;
+  /** 열기 0~1 → 검붉은색~주황 발광 */
+  heatColor(h) {
+    return this._color.setRGB(1.4 * h * h, 0.5 * h * h * h, 0.05 * h * h * h);
   }
 
   updateParticles3D(dt) {
@@ -3324,7 +3268,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       p.rx += p.vrx * dt;
       p.ry += p.vry * dt;
       p.rz += p.vrz * dt;
-      p.hot = Math.max(0, p.hot - dt * 2.6);
+      p.hot = Math.max(0, p.hot - dt * 1.5);
 
       const fade = clamp(p.life / 0.22, 0, 1);
       this._dummy.position.set(p.x, p.y, p.z);
@@ -3332,7 +3276,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
       this._dummy.scale.set(p.sx * fade, p.sy * fade, p.sz * fade);
       this._dummy.updateMatrix();
       this.shardMesh.setMatrixAt(shCount, this._dummy.matrix);
-      this._color.copy(p.bodyCol).lerp(p.hotCol, p.hot * 0.65);
+      this.heatColor(p.hot);
       this.shardMesh.setColorAt(shCount, this._color);
       shCount++;
     }
@@ -3359,13 +3303,16 @@ if (uScarCount > 0 && frontMask > 0.01) {
         const fade = clamp(p.life / 0.3, 0, 1);
         this._dummy.position.set(p.x, p.y, p.z);
         this._dummy.rotation.set(p.rx, p.ry, p.rz);
-        this._dummy.scale.setScalar(Math.max(0.001, p.s * fade));
+        this._dummy.scale.set(p.s * fade + 0.001, p.s * fade * p.sq + 0.001, p.s * fade * 0.75 + 0.001);
         this._dummy.updateMatrix();
+        p.hot = Math.max(0, p.hot - dt * 1.3);
         this.rockMesh.setMatrixAt(rCount, this._dummy.matrix);
+        this.rockMesh.setColorAt(rCount, this.heatColor(p.hot));
         rCount++;
       }
       this.rockMesh.count = rCount;
       this.rockMesh.instanceMatrix.needsUpdate = true;
+      this.rockMesh.instanceColor.needsUpdate = true;
     }
 
     // 3) 2티어 탈락 장갑판 물리 낙하
@@ -3412,23 +3359,15 @@ if (uScarCount > 0 && frontMask > 0.01) {
       s.mat.opacity = (s.faint ? 0.3 : 0.95) * a;
     }
 
-    // 6) 번개
-    for (let i = this.lightning.length - 1; i >= 0; i--) {
-      const l = this.lightning[i];
-      l.life -= dt;
-      if (l.life <= 0) { this.vfxGroup.remove(l.line); l.geo.dispose(); l.mat.dispose(); this.lightning.splice(i, 1); continue; }
-      l.mat.opacity = clamp(l.life / l.max, 0, 1);
-    }
-
     // 7) 연기 플룸
     for (let i = this.smokes.length - 1; i >= 0; i--) {
       const sm = this.smokes[i];
       sm.life -= dt;
-      if (sm.life <= 0) { this.vfxGroup.remove(sm.mesh); sm.geo.dispose(); sm.mat.dispose(); this.smokes.splice(i, 1); continue; }
+      if (sm.life <= 0) { this.vfxGroup.remove(sm.mesh); sm.mat.dispose(); this.smokes.splice(i, 1); continue; }
       sm.mesh.position.x += sm.vx * dt;
       sm.mesh.position.y += sm.vy * dt;
       sm.mesh.scale.multiplyScalar(1 + dt * 1.15);
-      sm.mat.opacity = clamp(sm.life / sm.max, 0, 1) * 0.24;
+      sm.mat.opacity = clamp(sm.life / sm.max, 0, 1) * 0.42;
     }
 
     // 7.5) #7 Module A: 절단 흔적 공명 순차 발광 & 법선 파편 폭발
@@ -3447,7 +3386,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
         for (let k = 0; k < spCount; k++) {
           const sign = k % 2 ? 1 : -1;
           const sp = 2.5 + Math.random() * 5.2;
-          this.spawnSpark3D(wp.x, wp.y, wp.z, nx * sign * sp + (Math.random() - 0.5) * 2.0, -ny * sign * sp + (Math.random() - 0.5) * 2.0, 1.2 + Math.random() * 2.4, k % 2 ? '#4fd8ff' : '#fff4d6', 0.36);
+          this.spawnSpark3D(wp.x, wp.y, wp.z, nx * sign * sp + (Math.random() - 0.5) * 2.0, -ny * sign * sp + (Math.random() - 0.5) * 2.0, 1.2 + Math.random() * 2.4, hotSpark(), 0.36);
         }
         if (!sb.lowFx) this.spawnShard3D(wp.x, wp.y, wp.z, sb.tier, 0.85);
       }
@@ -3530,7 +3469,19 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.impactLight.intensity = Math.max(0, this.impactLight.intensity - dt * 140);
   }
 
+  /** 전투 안내 문구: 보스 위쪽 줄에 한 칸씩 쌓아 겹치지 않게 한다 */
+  pushStatus(text, color = '#ffe2b8', size = 24, life = 1.0) {
+    const live = this.popups.filter((p) => p.lane != null);
+    const same = live.find((p) => p.color === color);
+    if (same) { same.text = text; same.life = same.max = life; return; }
+    let lane = 0;
+    while (live.some((p) => p.lane === lane)) lane++;
+    this.popups.push({ lane, x: 0, y: 0, vx: 0, vy: 0, text, color, size, life, max: life });
+  }
+
   updatePopups(dt) {
+    if (this.hitSumT > 0) { this.hitSumT -= dt; if (this.hitSumT <= 0) this.hitSum = 0; }
+    this.hitSumPop = Math.max(0, (this.hitSumPop || 0) - dt * 6);
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const p = this.popups[i];
       p.life -= dt;
@@ -3598,17 +3549,12 @@ if (uScarCount > 0 && frontMask > 0.01) {
     this.bloomPass.threshold = isBright ? 1.08 : 0.92;
     this.bloomPass.strength = lowFx ? 0.04 : (isBright ? 0.16 : 0.28);
 
-    this.fxPass.uniforms.uChroma.value = this.chroma * calm + this.skillSplit * 0.010 * calm;
+    this.fxPass.uniforms.uChroma.value = this.chroma * calm + this.skillSplit * 0.006 * calm;
     this.fxPass.uniforms.uFlash.value = this.flash * calm;
     this.fxPass.uniforms.uFever.value = game.freezeT > 0 ? 0 : 0;
     this.fxPass.uniforms.uVignette.value = isBright ? 0.28 : 0.52;
     this.fxPass.uniforms.uTime.value = this.t;
 
-    // 2D 문양 폭발 잔상 수명 감소
-    for (let i = this.runeFx.length - 1; i >= 0; i--) {
-      this.runeFx[i].life -= dt;
-      if (this.runeFx[i].life <= 0) this.runeFx.splice(i, 1);
-    }
     // 스킬 4단 시네마틱 타임라인 + 80ms RGB 스플릿
     if (this.skillCine) {
       this.skillCine.t += dt;
@@ -3620,7 +3566,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v44`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261207v45`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }
@@ -3692,7 +3638,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
     }
 
     if (game.freezeT > 0 || game.overkillTimerFreeze) this.drawFreezeOverlay(c, game);
-    this.drawRuneExplosions(c);
     this.drawSkillCine(c);
     // #22: 섹터 전환(break)·오버킬 연쇄 중에도 드로잉 궤적과 커서를 끊김 없이 유지!
     if (game.mode === 'run' || game.mode === 'break') {
@@ -3793,33 +3738,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
     c.restore();
   }
 
-  drawRuneExplosions(c) {
-    for (const fx of this.runeFx) {
-      const a = clamp(fx.life / fx.max, 0, 1);
-      const R = this.baseR * (1.2 + (1 - a) * 0.9);
-      c.save();
-      c.globalAlpha = a * 0.9;
-      c.strokeStyle = fx.color || '#00e5ff';
-      c.shadowColor = fx.color || '#00e5ff';
-      c.shadowBlur = 24;
-      c.lineWidth = 4 + a * 4;
-      if (fx.skillId === 'vcut' || fx.skillId === 'circle') {
-        this.traceVcut(c, this.cx, this.cy, R * 0.88);
-        c.stroke();
-      } else if (fx.skillId === 'zslash' || fx.skillId === 'triangle') {
-        this.traceZslash(c, this.cx, this.cy, R * 0.88);
-        c.stroke();
-      } else if (fx.skillId === 'tristrike' || fx.skillId === 'hourglass') {
-        this.traceTriangle(c, this.cx, this.cy, R * 0.92);
-        c.stroke();
-      } else if (fx.skillId === 'timecross' || fx.skillId === 'star') {
-        this.traceHourglass(c, this.cx, this.cy, R * 0.86);
-        c.stroke();
-      }
-      c.restore();
-    }
-  }
-
   // 스킬 발동 4단 시네마틱 시퀀스 (2D 가산 레이어 · 등급 비례 스케일링)
   drawSkillCine(c) {
     const fx = this.skillCine;
@@ -3880,8 +3798,8 @@ if (uScarCount > 0 && frontMask > 0.01) {
       c.globalCompositeOperation = 'lighter';
       const rad = R * (0.5 + p * 1.65);
       const gr = c.createRadialGradient(cx, cy, 0, cx, cy, rad);
-      gr.addColorStop(0, `rgba(255,250,235,${(0.72 * a).toFixed(3)})`);
-      gr.addColorStop(0.35, `rgba(255,150,40,${(0.40 * a).toFixed(3)})`);
+      gr.addColorStop(0, `rgba(255,236,205,${(0.34 * a).toFixed(3)})`);
+      gr.addColorStop(0.35, `rgba(255,140,40,${(0.20 * a).toFixed(3)})`);
       gr.addColorStop(1, 'rgba(255,80,0,0)');
       c.fillStyle = gr;
       c.beginPath(); c.arc(cx, cy, rad, 0, TAU); c.fill();
@@ -3898,40 +3816,6 @@ if (uScarCount > 0 && frontMask > 0.01) {
       c.restore();
     }
 
-    // 4단계 — 작열 절단 잔상 + 불티 파편 (0.4~1.45s, 서서히 식으며 소멸)
-    if (t >= 0.36) {
-      const p = clamp((t - 0.40) / Math.max(0.2, fx.dur - 0.40), 0, 1);
-      const a = Math.pow(1 - p, 2.1);
-      c.save();
-      c.globalCompositeOperation = 'lighter';
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      for (let i = 0; i < fx.segs.length; i++) {
-        const s = fx.segs[i];
-        c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(s[2], s[3]);
-        c.globalAlpha = 0.78 * a;
-        c.strokeStyle = i % 2 ? '#ffb347' : '#ff5a12';
-        c.shadowColor = '#ff4d00';
-        c.shadowBlur = 22 * a;
-        c.lineWidth = (5 + g * 2.2) * (0.5 + 0.5 * a);
-        c.stroke();
-        c.globalAlpha = 0.9 * a;
-        c.strokeStyle = 'rgba(255, 232, 190, 0.85)';
-        c.lineWidth = 1.5 + a * 1.2;
-        c.stroke();
-        const n = 6 + g * 5;
-        for (let k = 0; k < n; k++) {
-          const seed = ((i * 37 + k * 17) % 100) / 100;
-          const tt = (this.t * 0.85 + seed) % 1;
-          const ex = s[0] + (s[2] - s[0]) * seed + Math.sin(this.t * 3 + k * 1.7) * 10 * tt;
-          const ey = s[1] + (s[3] - s[1]) * seed + tt * (46 + g * 8) - (k % 3) * 7;
-          c.globalAlpha = a * (1 - tt) * 0.95;
-          c.fillStyle = k % 3 ? '#ffb020' : '#fff2c8';
-          c.beginPath(); c.arc(ex, ey, 1.2 + (k % 2) * 1.0, 0, TAU); c.fill();
-        }
-      }
-      c.restore();
-    }
   }
 
   drawCoreExposure2D(c, game) {
@@ -3947,30 +3831,19 @@ if (uScarCount > 0 && frontMask > 0.01) {
     const pulseHz = stage === 3 ? 14.0 : stage === 2 ? 6.0 : 3.2;
     const pulse = 0.72 + 0.28 * Math.sin(this.t * pulseHz);
     const radius = this.baseR * (stage === 3 ? 0.62 : stage === 2 ? 0.44 : 0.28) * pulse;
-    const alpha = (stage === 3 ? 0.56 : stage === 2 ? 0.36 : 0.20) * pulse;
+    const alpha = (stage === 3 ? 0.26 : stage === 2 ? 0.13 : 0.06) * pulse;
 
     c.save();
     c.globalCompositeOperation = 'source-over';
     const g = c.createRadialGradient(ox, oy, 0, ox, oy, radius);
-    g.addColorStop(0, `rgba(255, 240, 214, ${alpha})`);
-    g.addColorStop(0.45, `rgba(255, 85, 0, ${alpha * 0.78})`);
+    g.addColorStop(0, `rgba(255, 120, 40, ${alpha})`);
+    g.addColorStop(0.45, `rgba(255, 60, 0, ${alpha * 0.6})`);
     g.addColorStop(1, 'rgba(255, 85, 0, 0)');
     c.fillStyle = g;
     c.beginPath();
     c.arc(ox, oy, radius, 0, TAU);
     c.fill();
 
-    const rays = stage === 3 ? 7 : stage === 2 ? 5 : 3;
-    c.strokeStyle = `rgba(255, 122, 0, ${alpha * 0.9})`;
-    c.lineWidth = stage === 3 ? 2.2 : 1.5;
-    for (let i = 0; i < rays; i++) {
-      const a = (i / rays) * TAU + (t.seed % 7) * 0.4;
-      const len = radius * (0.75 + (i % 2) * 0.35);
-      c.beginPath();
-      c.moveTo(ox, oy);
-      c.lineTo(ox + Math.cos(a) * len, oy + Math.sin(a) * len);
-      c.stroke();
-    }
     c.restore();
   }
 
@@ -4314,9 +4187,42 @@ if (uScarCount > 0 && frontMask > 0.01) {
     c.textBaseline = 'middle';
     c.lineJoin = 'miter';
     c.miterLimit = 2;
+    // 이어 베기 합계: 손을 멈추지 않으면 계속 커지는 큰 숫자
+    if (this.hitSum > 0 && this.hitSumN >= 3 && this.showNums) {
+      const grow = clamp((this.hitSumN - 3) / 22, 0, 1);
+      const size = (34 + grow * 26) * (1 + this.hitSumPop * 0.22);
+      const sx = this.cx + this.baseR * 1.42, sy = this.cy - this.baseR * 0.42;
+      c.globalAlpha = clamp(this.hitSumT / 0.25, 0, 1);
+      c.textAlign = 'left';
+      c.lineWidth = 5;
+      c.strokeStyle = 'rgba(3, 6, 12, 0.9)';
+      c.font = `800 ${size.toFixed(1)}px "Oxanium", "Paperlogy", sans-serif`;
+      c.strokeText(fmt(this.hitSum), sx, sy);
+      c.fillStyle = grow > 0.6 ? '#ff9a3c' : grow > 0.25 ? '#ffc27a' : '#ffe9cf';
+      c.fillText(fmt(this.hitSum), sx, sy);
+      c.font = '700 14px "Paperlogy", "Pretendard", sans-serif';
+      c.lineWidth = 3.5;
+      c.strokeText(`${this.hitSumN}연속 피해`, sx + 2, sy + size * 0.5 + 13);
+      c.fillStyle = '#c9d6e2';
+      c.fillText(`${this.hitSumN}연속 피해`, sx + 2, sy + size * 0.5 + 13);
+      c.textAlign = 'center';
+    }
     for (const p of this.popups) {
       const a = clamp(p.life / p.max, 0, 1);
       const born = 1 - a;
+      if (p.lane != null) {
+        const pop = 1 + 0.25 * Math.pow(1 - clamp(born / 0.14, 0, 1), 2);
+        const ly = Math.max(176, this.cy - this.baseR * 1.02) - 4 + p.lane * 40;
+        c.globalAlpha = Math.min(1, a * 4);
+        c.font = `800 ${(p.size * pop).toFixed(1)}px "Oxanium", "Paperlogy", "Pretendard", sans-serif`;
+        c.lineWidth = 5;
+        c.strokeStyle = 'rgba(3, 6, 12, 0.92)';
+        c.shadowBlur = 0;
+        c.strokeText(p.text, this.cx, ly);
+        c.fillStyle = p.color;
+        c.fillText(p.text, this.cx, ly);
+        continue;
+      }
       // ── 오버슈트 팝인: 치명 1.4배 / 약점 1.65배 / 스킬 1.7배 ──
       const kind = p.kind || (p.core ? 'core' : p.gold ? 'gold' : p.seal ? 'weak' : p.crit ? 'crit' : p.edge ? 'edge' : 'normal');
       const popMax = kind === 'skill' ? 1.72 : kind === 'weak' ? 1.65 : kind === 'crit' ? 1.4 : 1.14;
@@ -4337,7 +4243,7 @@ if (uScarCount > 0 && frontMask > 0.01) {
         c.fillText(p.text, p.x, p.y);
         continue;
       }
-      const base = kind === 'skill' ? 48 : kind === 'weak' ? 41 : kind === 'crit' ? 34 : p.big ? 28 : p.core ? 32 : kind === 'edge' ? 18 : 23;
+      const base = kind === 'skill' ? 48 : kind === 'weak' ? 46 : kind === 'crit' ? 44 : p.big ? 30 : kind === 'edge' ? 18 : 25;
       const size = base * (p.scale || 1) * punch * wobble;
       c.globalAlpha = Math.min(1, a * 1.9) * (a < 0.26 ? a / 0.26 : 1);
       c.font = `800 ${size.toFixed(1)}px "Oxanium", "Chakra Petch", sans-serif`;
