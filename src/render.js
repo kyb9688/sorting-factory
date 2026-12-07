@@ -489,12 +489,12 @@ export class Renderer {
   }
 
   buildLights() {
-    // 화이트 클린룸 스튜디오 반구광
-    this.hemiLight = new THREE.HemisphereLight('#ffffff', '#cfd6e2', 0.95);
+    // 다크 인더스트리얼 격리실 저조도 반구광 (3D 모노리스 묵직한 암부·균열 발광 대비 강화)
+    this.hemiLight = new THREE.HemisphereLight('#3b5575', '#060a10', 0.34);
     this.scene.add(this.hemiLight);
 
-    // 위에서 내리쬐는 메인 스포트라이트 (그림자 투사)
-    this.spotLight = new THREE.SpotLight('#ffffff', 42, 24, Math.PI * 0.24, 0.65, 1.5);
+    // 위에서 내리쬐는 차가운 격리실 스포트라이트 (그림자 투사)
+    this.spotLight = new THREE.SpotLight('#d8ebff', 22, 22, Math.PI * 0.24, 0.72, 1.5);
     this.spotLight.position.set(0, 6.2, 2.2);
     this.spotLight.castShadow = true;
     this.spotLight.shadow.mapSize.set(1024, 1024);
@@ -503,23 +503,23 @@ export class Renderer {
     this.scene.add(this.spotLight);
     this.scene.add(this.spotLight.target);
 
-    // 전면 좌상단 키 라이트 (옵시디언 다면체 엣지 대비)
-    this.keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
+    // 전면 좌상단 키 라이트 (옵시디언 다면체 엣지 대비만 살리고 과노출 방지)
+    this.keyLight = new THREE.DirectionalLight('#b4d2f0', 0.68);
     this.keyLight.position.set(-4.2, 4.6, 5.5);
     this.scene.add(this.keyLight);
 
-    // 티어별 배후 림 라이트
-    this.rimLight = new THREE.PointLight('#8ab8e8', 16, 14, 1.5);
+    // 티어별 배후 네온 시안 림 라이트
+    this.rimLight = new THREE.PointLight('#00e5ff', 24, 14, 1.4);
     this.rimLight.position.set(2.4, 1.2, -3.2);
     this.scene.add(this.rimLight);
 
-    // 바닥 반사 언더 라이트
-    this.underLight = new THREE.PointLight('#6aa4d8', 9, 9, 1.6);
+    // 바닥 반사 용암 오렌지 언더 라이트
+    this.underLight = new THREE.PointLight('#ff6a00', 18, 10, 1.5);
     this.underLight.position.set(0, -2.2, 1.1);
     this.scene.add(this.underLight);
 
     // 타격 시 즉각 번쩍이는 동적 임팩트 라이트
-    this.impactLight = new THREE.PointLight('#ffcf8a', 0, 8, 1.8);
+    this.impactLight = new THREE.PointLight('#ff9a3c', 0, 8, 1.8);
     this.scene.add(this.impactLight);
   }
 
@@ -921,9 +921,9 @@ export class Renderer {
       g.setIndex(idx);
       return g;
     };
-    const coreGeo = mkNeedleGeo(0.16);
-    const bodyGeo = mkNeedleGeo(0.42);
-    const edgeGeo = mkNeedleGeo(0.68);
+    const coreGeo = mkNeedleGeo(0.055);
+    const bodyGeo = mkNeedleGeo(0.14);
+    const edgeGeo = mkNeedleGeo(0.24);
     this.beamPool = [];
     for (let i = 0; i < 12; i++) {
       const grp = new THREE.Group();
@@ -3864,44 +3864,34 @@ if (uScarCount > 0 && frontMask > 0.01) {
         this._circleGuideDone = true;
         return;
       }
-      const rGuide = R * 0.86;
-      const p = (this.t % 2.4) / 2.4;
-      const headA = -Math.PI / 2 + p * TAU;
+      // 1단계 V자(∨) 패턴 안내 — 모노리스 실루엣을 가리지 않도록 하단에 콤팩트 배치
+      const p = (this.t % 1.8) / 1.8;
+      const capY2 = Math.min(this.h - 118, this.cy + R * 0.94 + 28);
+      const capTxt2 = '1단계 V 꺾기 충전됨 · 좌클릭 한 붓으로 V자(∨) 드래그';
       c.save();
-      c.setLineDash([8, 8]);
-      c.strokeStyle = 'rgba(0, 229, 255, 0.46)';
-      c.lineWidth = 2.6;
-      c.beginPath();
-      c.arc(this.cx, this.cy, rGuide, 0, TAU);
-      c.stroke();
-      c.setLineDash([]);
-
-      // 진행 호 + 이동 점
-      c.strokeStyle = 'rgba(134, 245, 255, 0.85)';
-      c.lineWidth = 3.2;
-      c.beginPath();
-      c.arc(this.cx, this.cy, rGuide, -Math.PI / 2, headA);
-      c.stroke();
-      const hx = this.cx + Math.cos(headA) * rGuide;
-      const hy = this.cy + Math.sin(headA) * rGuide;
-      c.fillStyle = '#ffffff';
-      c.shadowColor = '#00e5ff';
-      c.shadowBlur = 12;
-      c.beginPath(); c.arc(hx, hy, 5.5, 0, TAU); c.fill();
-      c.shadowBlur = 0;
-
-      const capTxt2 = '좌클릭 한 붓으로 원(○) 그리기';
-      c.font = '800 16px "IBM Plex Sans KR", sans-serif';
-      const tw2 = c.measureText(capTxt2).width + 28;
-      const capY2 = this.cy + rGuide + 30;
-      c.fillStyle = 'rgba(11, 14, 20, 0.86)';
+      c.font = '700 13.5px "IBM Plex Sans KR", sans-serif';
+      const tw2 = c.measureText(capTxt2).width + 52;
+      const bx = this.cx - tw2 / 2;
+      const by = capY2 - 18;
+      c.fillStyle = 'rgba(7, 11, 16, 0.88)';
       c.strokeStyle = 'rgba(0, 229, 255, 0.65)';
       c.lineWidth = 1.4;
-      c.fillRect(this.cx - tw2 / 2, capY2 - 20, tw2, 28);
-      c.strokeRect(this.cx - tw2 / 2, capY2 - 20, tw2, 28);
+      c.fillRect(bx, by, tw2, 28);
+      c.strokeRect(bx, by, tw2, 28);
+      // 미니 V자 진행 궤적
+      const vx0 = bx + 14, vy0 = by + 8;
+      const vx1 = bx + 22, vy1 = by + 21;
+      const vx2 = bx + 30, vy2 = by + 8;
+      c.strokeStyle = '#ff8a3d';
+      c.lineWidth = 2.2;
+      c.beginPath(); c.moveTo(vx0, vy0); c.lineTo(vx1, vy1); c.lineTo(vx2, vy2); c.stroke();
+      const hx = p < 0.5 ? lerp(vx0, vx1, p * 2) : lerp(vx1, vx2, (p - 0.5) * 2);
+      const hy = p < 0.5 ? lerp(vy0, vy1, p * 2) : lerp(vy1, vy2, (p - 0.5) * 2);
+      c.fillStyle = '#ffffff';
+      c.beginPath(); c.arc(hx, hy, 2.8, 0, TAU); c.fill();
       c.fillStyle = '#8ef5ff';
-      c.textAlign = 'center';
-      c.fillText(capTxt2, this.cx, capY2);
+      c.textAlign = 'left';
+      c.fillText(capTxt2, bx + 40, by + 19);
       c.restore();
     }
   }

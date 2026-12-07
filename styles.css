@@ -115,8 +115,8 @@ html, body {
 }
 
 .hud-top-center {
-  position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
-  width: min(740px, 58vw);
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+  width: min(580px, 52vw);
   display: flex; flex-direction: column; align-items: center;
 }
 
@@ -167,26 +167,51 @@ html, body {
 }
 .time-freeze-fx svg { width: 100%; height: 100%; display: block; }
 
-/* 상단 텔레메트리 헤더 */
+/* 상단 텔레메트리 헤더 (02_combat.jpg 중앙 타겟명 + 바 하단 대형 내구도/타이머 숫자) */
 .hud-boss-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
   z-index: 3; white-space: nowrap;
 }
 .bh-left { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .hud-boss-head .bh-round {
-  font-family: var(--display); font-size: var(--fs-body); font-weight: 700;
-  color: var(--orange); letter-spacing: 0.1em;
+  font-family: var(--display); font-size: 14px; font-weight: 700;
+  color: var(--orange-hi); letter-spacing: 0.12em;
 }
 .hud-boss-head .bh-sep { color: var(--dim); font-family: var(--display); font-size: var(--fs-meta); font-weight: 700; }
-.hud-boss-head em { font-style: normal; font-size: var(--fs-title); font-weight: 800; color: var(--ink); letter-spacing: 0.02em; }
+.hud-boss-head em { font-style: normal; font-size: 17px; font-weight: 800; color: var(--ink); letter-spacing: 0.03em; }
 .hud-boss-head .next-wall {
   font-size: var(--fs-meta); font-weight: 700; color: var(--dim);
   padding: 1px 6px; border-bottom: 1px solid var(--line); background: transparent;
 }
-.hud-boss-head .next-wall.wall { color: var(--orange); border-color: var(--orange-line); background: rgba(255, 85, 0, 0.08); }
-.hud-boss-head .bh-hp-num {
-  font-family: var(--display); font-size: var(--fs-body); font-weight: 700;
-  color: var(--ink); letter-spacing: 0.03em; font-variant-numeric: tabular-nums;
+.hud-boss-head .next-wall.wall { color: var(--orange); border-color: var(--orange-line); background: rgba(255, 106, 0, 0.12); }
+
+.boss-bar-line {
+  width: 100%; display: flex; align-items: center; gap: 10px; z-index: 3;
+}
+.boss-warn-ring {
+  width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--display); font-size: 17px; font-weight: 800; color: #ff8a3d;
+  border: 2px solid #ff6a00;
+  background: radial-gradient(circle, rgba(255, 106, 0, 0.22), rgba(7, 11, 16, 0.85));
+  box-shadow: 0 0 14px rgba(255, 106, 0, 0.48);
+}
+
+.boss-readout-row {
+  width: 100%; display: flex; align-items: flex-end; justify-content: space-between;
+  padding: 2px 38px 0 2px; z-index: 3;
+}
+.br-col { display: flex; flex-direction: column; gap: 1px; }
+.br-col.hp { align-items: flex-start; }
+.br-col.time { align-items: flex-end; }
+.br-lbl {
+  font-family: var(--display), var(--sans); font-size: 10.5px; font-weight: 700;
+  color: var(--dim); letter-spacing: 0.08em; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+}
+.bh-hp-num {
+  font-family: var(--display); font-size: clamp(22px, 2.3vw, 29px); font-weight: 700; line-height: 1.04;
+  color: #f8fafc; letter-spacing: 0.03em; font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95), 0 0 14px rgba(0, 229, 255, 0.18);
 }
 
 /* 중앙 세로 분할형 용암 오렌지 내구도 게이지 (02_combat.jpg 매칭) */
@@ -209,6 +234,10 @@ html, body {
   box-shadow: 0 0 14px rgba(255, 106, 0, 0.55);
   transition: width 0.07s linear;
 }
+.boss-hp-fill::after {
+  content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 3px;
+  background: #ffffff; box-shadow: 0 0 8px #ffffff, 0 0 14px #00e5ff;
+}
 .boss-hp-fill.rage {
   background: linear-gradient(90deg, #991b1b 0%, #ff5500 100%);
 }
@@ -222,12 +251,12 @@ html, body {
   background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), rgba(8, 11, 16, 0.62) calc(10% - 1px), rgba(8, 11, 16, 0.62) 10%);
 }
 
-/* 하단 타이머 계측 바 */
+/* 하단 슬림 타이머 진행 바 (02_combat.jpg 상단 숫자 집중 방해 최소화) */
 .boss-time-row {
   display: flex; align-items: center; gap: 10px;
-  z-index: 3;
+  padding-right: 40px; z-index: 3;
 }
-.boss-time-track { flex: 1; height: 5px; background: rgba(198, 214, 228, 0.12); overflow: hidden; }
+.boss-time-track { flex: 1; height: 3px; background: rgba(198, 214, 228, 0.14); overflow: hidden; opacity: 0.78; }
 .boss-time-track s {
   display: block; height: 100%; width: 100%;
   background: linear-gradient(90deg, var(--orange), var(--orange-hi));
@@ -236,11 +265,37 @@ html, body {
 .boss-time-track s.low { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
 .boss-time-track s.frozen { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
 .bs-timer {
-  font-family: var(--display); font-size: 12.5px; font-weight: 700; color: var(--orange-hi);
-  min-width: 46px; text-align: right; letter-spacing: 0.04em;
+  font-family: var(--display); font-size: clamp(22px, 2.3vw, 29px); font-weight: 700; line-height: 1.04;
+  color: #ff7a1a; min-width: 72px; text-align: right; letter-spacing: 0.03em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95), 0 0 16px rgba(255, 106, 0, 0.45);
 }
-.bs-timer.low { color: var(--danger); animation: pulse 0.55s infinite; }
-.bs-timer.frozen { color: var(--cyan-soft); }
+.bs-timer.low { color: #ff3b1f; animation: pulse 0.55s infinite; }
+.bs-timer.frozen { color: #7ff4ff; text-shadow: 0 0 16px rgba(0, 229, 255, 0.65); }
+
+/* 우측 중앙 세션 자원 획득 피드백 (02_combat.jpg 구도) */
+.hud-gain-feed {
+  position: absolute; right: 26px; top: 44%; transform: translateY(-50%);
+  display: flex; flex-direction: column; gap: 12px; align-items: flex-end; pointer-events: none;
+}
+.hgf-row {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 6px 10px 6px 14px;
+  background: linear-gradient(90deg, rgba(7, 11, 16, 0.18), rgba(7, 11, 16, 0.72));
+  border-right: 2px solid var(--line-strong);
+  transition: transform 0.18s ease;
+}
+.hgf-row.gold { border-right-color: #ffaa33; }
+.hgf-row.core { border-right-color: #00e5ff; }
+.hgf-row img { width: 28px; height: 28px; object-fit: cover; border-radius: 2px; filter: drop-shadow(0 0 8px rgba(0, 0, 0, 0.85)); }
+.hgf-txt { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.hgf-txt b {
+  font-family: var(--display); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+}
+.hgf-row.gold b { color: #ffd166; }
+.hgf-row.core b { color: #7ff4ff; }
+.hgf-txt span { font-size: 10.5px; font-weight: 700; color: var(--dim); letter-spacing: 0.04em; text-shadow: 0 1px 6px #000; }
+.hgf-row.pop { animation: walletPop 0.26s cubic-bezier(0.22, 1.4, 0.36, 1); }
 
 .hud-sub-badges { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 5px; z-index: 3; }
 .ch-fx-badge, .boss-gimmick-badge {
@@ -323,30 +378,40 @@ html, body {
   padding: 3px 12px; background: rgba(11, 14, 20, 0.90); border: 1px solid var(--line);
   letter-spacing: 0.02em;
 }
-.skill-bar { display: flex; gap: 10px; align-items: center; padding-bottom: 0; }
+.skill-bar { display: flex; gap: 10px; align-items: flex-start; padding-bottom: 0; }
 .skill-slot {
-  position: relative; width: 72px; height: 72px;
-  padding: 0; border: 1.5px solid var(--line-strong);
-  background: rgba(8, 13, 21, 0.88);
-  cursor: pointer; pointer-events: auto; overflow: hidden;
-  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  position: relative; width: 62px;
+  padding: 0; border: none; background: transparent;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  cursor: pointer; pointer-events: auto;
+  transition: transform 0.14s ease;
 }
-.skill-slot .sk-img, .skill-slot .sk-emblem { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.95; }
+.skill-slot .sk-tile {
+  position: relative; width: 62px; height: 62px;
+  border: 1.5px solid var(--line-strong);
+  background: rgba(8, 13, 21, 0.90);
+  overflow: hidden;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.skill-slot .sk-img, .skill-slot .sk-emblem { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.96; }
 .pat-item .pi-ico .sk-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ri-img-wrap .sk-emblem { width: 100%; height: 100%; display: block; }
 .skill-slot .sk-shape {
-  position: absolute; top: 4px; left: 4px; z-index: 3;
-  display: inline-flex; align-items: center; gap: 3px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 44px; padding: 2px 6px;
   font-family: var(--display); font-size: 11px; font-weight: 700; line-height: 1;
-  padding: 2px 5px; background: rgba(11, 14, 20, 0.90); border: 1px solid var(--line); color: var(--cyan-soft);
+  background: rgba(8, 13, 21, 0.90); border: 1px solid var(--line-strong); color: var(--cyan-soft);
 }
+.skill-slot .sk-shape b { color: #edf4fc; font-weight: 800; }
 .skill-slot .sk-meta {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
-  display: flex; flex-direction: column; align-items: center;
-  padding: 6px 4px 4px; background: linear-gradient(180deg, transparent, rgba(11, 14, 20, 0.96) 42%);
+  display: flex; justify-content: center;
+  padding: 4px 2px 2px; background: linear-gradient(180deg, transparent, rgba(7, 11, 16, 0.90) 65%);
 }
-.skill-slot .sk-meta b { font-size: 11px; color: var(--ink); white-space: nowrap; }
-.skill-slot .sk-meta .sk-cost { font-family: var(--display); font-size: 10.5px; font-weight: 700; color: var(--dim); }
+.skill-slot .sk-meta .sk-cost { font-family: var(--display); font-size: 9.5px; font-weight: 700; color: var(--dim); letter-spacing: 0.02em; }
+.skill-slot.ready .sk-tile { border-color: var(--cyan); box-shadow: 0 0 16px rgba(0, 229, 255, 0.48); }
+.skill-slot.armed .sk-tile { border-color: var(--orange); box-shadow: 0 0 22px rgba(255, 106, 0, 0.68); }
+.skill-slot.armed { transform: translateY(-3px); }
 .skill-slot .sk-cd-mask {
   position: absolute; left: 0; right: 0; bottom: 0; height: 0%; z-index: 4;
   background: rgba(11, 14, 20, 0.84);
@@ -1238,11 +1303,12 @@ html, body {
 .tip .t-max { margin-top: 7px; color: #ff9a3c; font-weight: 800; }
 
 .banner {
-  position: absolute; left: 50%; top: 132px; transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 8;
+  position: absolute; left: 50%; top: 158px; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; z-index: 8;
+  opacity: 0.88;
 }
-.banner b { font-family: var(--display); font-size: clamp(24px, 3vw, 38px); font-weight: 800; color: #f8fafc; text-shadow: 0 4px 20px rgba(5, 8, 14, 0.95); letter-spacing: 0.06em; }
-.banner span { font-size: 13.5px; color: #7ff4ff; font-weight: 700; text-shadow: 0 2px 10px rgba(5, 8, 14, 0.95); }
+.banner b { font-family: var(--display); font-size: clamp(16px, 1.8vw, 22px); font-weight: 800; color: #f8fafc; text-shadow: 0 3px 14px rgba(5, 8, 14, 0.95); letter-spacing: 0.12em; }
+.banner span { font-size: 11.5px; color: #7ff4ff; font-weight: 700; text-shadow: 0 2px 10px rgba(5, 8, 14, 0.95); }
 
 .toast {
   position: absolute; left: 50%; bottom: 146px; transform: translateX(-50%);

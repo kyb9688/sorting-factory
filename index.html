@@ -32,7 +32,7 @@
           <span class="bsf-bot"></span>
           <span class="bsf-spark"></span>
         </div>
-        <!-- 상단 텔레메트리 헤더 베이 (x 12.2~87.8%, y 14~43%) -->
+        <!-- 상단 텔레메트리 헤더 (02_combat.jpg 1:1 중앙 타겟 헤더) -->
         <div class="hud-boss-head">
           <div class="bh-left">
             <span class="bh-round" id="roundLabel">SECTOR 01</span>
@@ -40,20 +40,32 @@
             <em id="tierTag">잔해 덩어리</em>
             <span class="next-wall" id="nextWall"></span>
           </div>
-          <span class="bh-hp-num" id="bossHpText">내구도 240 / 240</span>
         </div>
-        <!-- 중앙 파인 내구도 슬롯 (x 11.7~88.3%, y 46.2~68.4%) -->
-        <div class="boss-slot">
-          <div class="boss-hp-row">
-            <div class="boss-hp-fill" id="bossHpFill"></div>
-            <div class="boss-shield-fill" id="bossShieldFill"></div>
-            <div class="boss-hp-ticks" aria-hidden="true"></div>
+        <!-- 중앙 세로 분할형 오렌지 내구도 바 + 우측 경고 엠블럼 -->
+        <div class="boss-bar-line">
+          <div class="boss-slot">
+            <div class="boss-hp-row">
+              <div class="boss-hp-fill" id="bossHpFill"></div>
+              <div class="boss-shield-fill" id="bossShieldFill"></div>
+              <div class="boss-hp-ticks" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="boss-warn-ring" aria-hidden="true">!</div>
+        </div>
+        <!-- 바 하단 좌측: 대형 내구도 숫자 / 우측: 대형 제한 시간 숫자 (02_combat.jpg 구도) -->
+        <div class="boss-readout-row">
+          <div class="br-col hp">
+            <span class="br-lbl">내구도 (DURABILITY)</span>
+            <span class="bh-hp-num" id="bossHpText">310 / 310</span>
+          </div>
+          <div class="br-col time">
+            <span class="br-lbl">제한 시간 (LIMIT)</span>
+            <span class="bs-timer" id="timeText">8.0s</span>
           </div>
         </div>
-        <!-- 하단 타이머 계측 베이 (x 11.9~88.1%, y 70.5~86.5%) -->
+        <!-- 하단 슬림 타이머 진행 바 + 동결 이펙트 -->
         <div class="boss-time-row">
           <div class="boss-time-track"><s id="timeBar"></s></div>
-          <span class="bs-timer" id="timeText">8.0초</span>
           <div class="time-freeze-fx hidden" id="timeFreezeFx" aria-hidden="true">
             <svg viewBox="0 0 400 24" preserveAspectRatio="none">
               <path d="M18,2 L44,12 L38,22 M92,2 L114,14 L132,6 L146,22 M210,1 L198,11 L226,18 L240,23 M315,2 L302,13 L334,21 M365,3 L382,14" fill="none" stroke="rgba(160,248,255,0.82)" stroke-width="1.5"/>
@@ -67,7 +79,7 @@
       </div>
     </div>
 
-    <!-- 좌측 상단: 3중 재화 계측 -->
+    <!-- 좌측 상단: 3중 보유 재화 계측 -->
     <aside class="hud-left">
       <div class="hud-curr-list">
         <div class="curr-pill gold" title="가공 자금 (Credit)"><img src="./assets/icons/currency/icon_gold.png?v=20261207v24" alt="가공 자금" /><b id="goldText">0</b></div>
@@ -80,6 +92,18 @@
     <aside class="hud-right">
       <button id="btnHudLab" class="hud-mini-btn"><b>Tab</b> 회로</button>
       <button id="btnHudPause" class="hud-mini-btn"><b>Esc</b> 설정</button>
+    </aside>
+
+    <!-- 우측 중앙: 이번 세션 자원 획득 피드백 (02_combat.jpg 구도) -->
+    <aside class="hud-gain-feed" aria-label="세션 자원 획득">
+      <div class="hgf-row gold" id="hudGainGoldRow">
+        <div class="hgf-txt"><b id="hudGainGold">+0</b><span>가공 자금</span></div>
+        <img src="./assets/icons/currency/icon_gold.png?v=20261207v24" alt="가공 자금" />
+      </div>
+      <div class="hgf-row core" id="hudGainCoreRow">
+        <div class="hgf-txt"><b id="hudGainCore">+0</b><span>에너지 코어</span></div>
+        <img src="./assets/icons/currency/icon_core.png?v=20261207v24" alt="에너지 코어" />
+      </div>
     </aside>
 
     <!-- 하단 중앙: 원형 참격 스택 다이얼 (02_combat.jpg 구도) -->

@@ -226,6 +226,8 @@ export class UI {
       bossSliceFx: $('bossSliceFx'), timeFreezeFx: $('timeFreezeFx'),
       chapterFxBadge: $('chapterFxBadge'), bossGimmickBadge: $('bossGimmickBadge'),
       goldText: $('goldText'), coreText: $('coreText'), prestigeText: $('prestigeText'),
+      hudGainGold: $('hudGainGold'), hudGainCore: $('hudGainCore'),
+      hudGainGoldRow: $('hudGainGoldRow'), hudGainCoreRow: $('hudGainCoreRow'),
       stackCard: $('stackCard'), stackNum: $('stackNum'), synergyText: $('synergyText'), slashCdText: $('slashCdText'),
       skillBar: $('skillBar'),
       title: $('title'), titleWallet: $('titleWallet'), titleRecord: $('titleRecord'),
@@ -845,14 +847,13 @@ export class UI {
       btn.dataset.skill = sk.id;
       btn.title = `${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
-        <span class="sk-shape">${sk.key} ${svgIcon(sk.iconId, 11)}</span>
-        <img class="sk-img" src="${sk.icon}?v=20261207v24" alt="${sk.kr}" draggable="false" />
-        <div class="sk-cd-mask"></div>
-        <div class="sk-meta">
-          <b>${sk.kr}</b>
-          <span class="sk-cost">스택 ${sk.cost}</span>
+        <div class="sk-tile">
+          <img class="sk-img" src="${sk.icon}?v=20261207v24" alt="${sk.kr}" draggable="false" />
+          <div class="sk-cd-mask"></div>
+          <div class="sk-meta"><span class="sk-cost">스택 ${sk.cost}</span></div>
+          <div class="sk-lock-tag">${svgIcon('lock', 15)}<span></span></div>
         </div>
-        <div class="sk-lock-tag">${svgIcon('lock', 16)}<span></span></div>`;
+        <span class="sk-shape"><b>${sk.key}</b> ${svgIcon(sk.iconId, 11)}</span>`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (!this.game.isCombatActive()) return;
@@ -943,8 +944,8 @@ export class UI {
     this.dom.nextWall.classList.toggle('wall', !!wall || g.round % 5 === 0 || !!g.activeTrial);
 
     if (t) {
-      const shTxt = t.shield > 0 ? ` (+막 ${fmt(t.shield)})` : '';
-      this.setTxt('hp', this.dom.bossHpText, `내구도 ${fmt(t.hp)} / ${fmt(t.maxHp)}${shTxt}`);
+      const shTxt = t.shield > 0 ? ` (+${fmt(t.shield)})` : '';
+      this.setTxt('hp', this.dom.bossHpText, `${fmt(t.hp)} / ${fmt(t.maxHp)}${shTxt}`);
     }
     const hpW = `${(g.hpFrac * 100).toFixed(1)}%`;
     if (this._hudCache.hpW !== hpW) { this._hudCache.hpW = hpW; this.dom.bossHpFill.style.width = hpW; }
@@ -955,7 +956,7 @@ export class UI {
     const frozen = g.freezeT > 0 || g.overkillTimerFreeze;
     const tTxt = g.overkillTimerFreeze
       ? `연쇄 정지 ${g.timeLeft.toFixed(1)}초`
-      : g.freezeT > 0 ? `동결 ${g.timeLeft.toFixed(1)}초` : `${g.timeLeft.toFixed(1)}초`;
+      : g.freezeT > 0 ? `동결 ${g.timeLeft.toFixed(1)}s` : `${g.timeLeft.toFixed(1)}s`;
     this.setTxt('time', this.dom.timeText, tTxt);
     const tW = `${(g.timeFrac * 100).toFixed(1)}%`;
     if (this._hudCache.tW !== tW) { this._hudCache.tW = tW; this.dom.timeBar.style.width = tW; }
@@ -1008,6 +1009,30 @@ export class UI {
     this.setTxt('gold', this.dom.goldText, fmt(g.gold));
     this.setTxt('core', this.dom.coreText, fmt(g.save.cores));
     this.setTxt('pres', this.dom.prestigeText, fmt(g.save.prestige));
+    if (this.dom.hudGainGold) {
+      const gg = Math.max(0, Math.floor(g.goldBank || 0));
+      if (this._hudCache.gainG !== gg) {
+        this._hudCache.gainG = gg;
+        this.dom.hudGainGold.textContent = `+${fmt(gg)}`;
+        if (gg > 0 && this.dom.hudGainGoldRow) {
+          this.dom.hudGainGoldRow.classList.remove('pop');
+          void this.dom.hudGainGoldRow.offsetWidth;
+          this.dom.hudGainGoldRow.classList.add('pop');
+        }
+      }
+    }
+    if (this.dom.hudGainCore) {
+      const gc = Math.max(0, Math.floor(g.coresBank || 0));
+      if (this._hudCache.gainC !== gc) {
+        this._hudCache.gainC = gc;
+        this.dom.hudGainCore.textContent = `+${fmt(gc)}`;
+        if (gc > 0 && this.dom.hudGainCoreRow) {
+          this.dom.hudGainCoreRow.classList.remove('pop');
+          void this.dom.hudGainCoreRow.offsetWidth;
+          this.dom.hudGainCoreRow.classList.add('pop');
+        }
+      }
+    }
     this.setTxt('stk', this.dom.stackNum, String(g.slashStacks));
     this.dom.stackCard.classList.toggle('ready', g.slashStacks >= g.skillStackCost('vcut'));
     const synPct = Math.round((g.synergyDamageMul() - 1) * 100);
@@ -1863,11 +1888,11 @@ export class UI {
     this.dom.valBgm.textContent = `${st.bgmVol}%`;
   }
 
-  showBanner(main, sub = '', ms = 1100) {
+  showBanner(main, sub = '', ms = 420) {
     this.dom.bannerMain.textContent = main;
     this.dom.bannerSub.textContent = sub;
     this.dom.banner.classList.remove('hidden');
-    this.bannerT = ms / 1000;
+    this.bannerT = Math.min(ms, 450) / 1000;
   }
   showTrialToast(msg, ms = 1500) {
     if (!this.dom.trialToast) return;
