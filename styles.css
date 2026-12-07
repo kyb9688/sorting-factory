@@ -3155,3 +3155,5 @@ p, li, small, .ri-desc, .dc-desc, .ci-role, .rp-card-diff, .tr-rewards, .cc-note
 #lab .pw-tel { overflow: hidden; }
 #lab .rv-bay .bay-art { width: 106%; height: 106%; }
 #lab .rv-bay-row { grid-template-columns: repeat(var(--bays, 3), minmax(0, 1fr)); }
+#lab .rv-bay .bay-oct { width: clamp(112px, 9vw, 168px); }
+#lab .rv-bay .bay-name { font-size: clamp(11.5px, 1vw, 13.5px); }
