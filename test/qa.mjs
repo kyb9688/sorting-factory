@@ -18,10 +18,10 @@ import {
   softCap, bulkCost, maxAffordableCount,
   effectiveCritSpec, overkillCarryDamage, safeNum,
   createSave, normalizeSave, loadSaveFrom, fmt, mulberry32,
-} from '../src/config.js?v=20261207v46';
-import { buildMesh } from '../src/solid.js?v=20261207v46';
-import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261207v46';
-import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261207v46';
+} from '../src/config.js?v=20261210v47';
+import { buildMesh } from '../src/solid.js?v=20261210v47';
+import { MonolithBreaker, recognizeGesture } from '../src/game.js?v=20261210v47';
+import { svgIcon, patternEmblemSvg, relicArtHtml } from '../src/icons.js?v=20261210v47';
 
 let pass = 0;
 const fails = [];
@@ -48,7 +48,7 @@ function centerSlash(g) {
 
 // ══════════════════════════════════ 1. 버전 · 수학 공식 · 1:1 재화 분리 · 20종 보스 GLB 매핑
 {
-  eq(CACHE, '20261207v46', 'version: 캐시버스터 20261207v46');
+  eq(CACHE, '20261210v47', 'version: 캐시버스터 20261210v47');
   eq(VERSION, '9.2.1', 'version: 버전 9.2.1');
   const vfxKeys = Object.keys(ASSETS.vfx || {});
   const vfxAlphaKeys = Object.keys(ASSETS.vfxAlpha || {});

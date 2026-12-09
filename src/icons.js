@@ -21,6 +21,7 @@ const PATHS = {
   cross:     '<path d="M5 5l14 14M19 5L5 19"/>',
   circle:    '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>',
   lock:      '<rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  lockSolid: '<path fill="currentColor" fill-rule="evenodd" stroke="none" d="M7.5 10V8a4.5 4.5 0 0 1 9 0v2h1A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10zm2.2 0h4.6V8a2.3 2.3 0 0 0-4.6 0zM12 13.2a1.6 1.6 0 0 0-.8 3v2.1h1.6v-2.1a1.6 1.6 0 0 0-.8-3z"/>',
   warn:      '<polygon points="12,3 22,20 2,20"/><path d="M12 9.5v4.5M12 17v.5"/>',
   shield:    '<path d="M12 3l8 3v6c0 4.5-3.4 7.8-8 9-4.6-1.2-8-4.5-8-9V6l8-3z"/>',
   settings:  '<path d="M4 7h16M4 12h16M4 17h16"/><rect x="7" y="5" width="3" height="4" fill="currentColor"/><rect x="14" y="10" width="3" height="4" fill="currentColor"/><rect x="9" y="15" width="3" height="4" fill="currentColor"/>',
@@ -50,7 +51,7 @@ export function svgIcon(name, size = 16, cls = '') {
   return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
 }
 
-export const ART_V = '20261207v46';
+export const ART_V = '20261210v47';
 
 /* ── 해체 회로 아이콘 24종 ─────────────────────────────────────────────
    64×64, 중심(32,32) 대칭. 트리 노드와 오른쪽 설계도가 같은 그림을 쓴다.
@@ -112,17 +113,23 @@ export function nodeArtHtml(nodeId) {
 }
 
 /** 오른쪽 설계도: 트리와 같은 그림을 크게 올리고 지시선으로 분류·효과를 단다 */
-export function blueprintPlateHtml(nodeId, kindLabel, valueLabel) {
-  return `<svg class="bp-plate" viewBox="0 0 400 210" aria-hidden="true">
-      <g fill="none" stroke="currentColor">
-        <path opacity=".28" stroke-dasharray="14 5 2 5" d="M8 105h384M200 8v194"/>
-        <circle opacity=".22" cx="200" cy="105" r="88" stroke-dasharray="3 6"/>
-        <path opacity=".5" d="M112 190v10M288 190v10M112 195h176M117 192l-5 3 5 3M283 192l5 3-5 3"/>
-        <path opacity=".75" d="M249 62l34-30h105M151 148l-34 30H12"/>
+export function blueprintPlateHtml(nodeId, kindLabel, valueLabel, enLabel = '') {
+  const code = String(nodeId).toUpperCase().replace(/_/g, '-');
+  return `<svg class="bp-plate" viewBox="0 0 400 190" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="2" opacity=".75">
+        <path d="M6 22V6h16M378 6h16v16M394 168v16h-16M22 184H6v-16"/>
       </g>
-      <g fill="currentColor"><circle cx="249" cy="62" r="3"/><circle cx="151" cy="148" r="3"/></g>
-      <g class="bp-lbl" fill="currentColor"><text x="388" y="26" text-anchor="end">${kindLabel}</text><text x="12" y="172">${valueLabel}</text></g>
-      <svg class="node-art" x="134" y="39" width="132" height="132" viewBox="0 0 64 64">${NODE_ART[nodeId] || NODE_ART.power}</svg>
+      <g class="bp-tiny" fill="currentColor" opacity=".55">
+        <text x="16" y="24">SCHEMATIC · ${code}</text><text x="16" y="34">${enLabel.toUpperCase()}</text>
+        <text x="16" y="44">REV 9.2 · CUT-PATH VERIFIED</text><text x="16" y="54">CLASS ${kindLabel}</text>
+        <text x="384" y="160" text-anchor="end">LAB-07 · DISMANTLING DIV.</text><text x="384" y="170" text-anchor="end">SERIAL ${code}-0${String(valueLabel).length}</text>
+      </g>
+      <g fill="none" stroke="currentColor" stroke-width="1.3" opacity=".8">
+        <path d="M262 64l22-22h70M138 132l-22 22H52"/>
+      </g>
+      <g fill="currentColor"><circle cx="262" cy="64" r="2.6"/><circle cx="138" cy="132" r="2.6"/></g>
+      <g class="bp-lbl" fill="currentColor"><text x="354" y="37" text-anchor="end">${kindLabel}</text><text x="52" y="168">${valueLabel}</text></g>
+      <svg class="node-art" x="128" y="23" width="144" height="144" viewBox="0 0 64 64">${NODE_ART[nodeId] || NODE_ART.power}</svg>
     </svg>`;
 }
 
@@ -160,7 +167,7 @@ export function patternEmblemSvg(id, color = '#ff5500', color2 = '#ff8a3d') {
 /** 오파츠 장비 12종 공용 아트워크 렌더 (PNG 12종 전체 매핑 + SVG 폴백) */
 export function relicArtHtml(relic, cls = 'ra-img') {
   if (relic && relic.icon) {
-    return `<img class="${cls}" src="${relic.icon}?v=20261207v46" alt="${relic.kr}" draggable="false" />`;
+    return `<img class="${cls}" src="${relic.icon}?v=20261210v47" alt="${relic.kr}" draggable="false" />`;
   }
   const g = (relic && relic.glyph) || 'relic';
   const body = PATHS[g] || PATHS.relic;

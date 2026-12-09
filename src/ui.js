@@ -11,9 +11,9 @@ import {
   relicDrawCost, relicSlotExpandCost, relicSlots,
   PRESTIGE_BRANCHES, PRESTIGE_TRAITS, PRESTIGE_TRAIT_BY_ID, prestigeTraitCost, prestigeTraitUnlocked,
   nextRpSectorInfo, effectiveStackMul, TABS, tabState, tierForRound, bossModelSpec, MILESTONES, fmt, ASSETS, CACHE,
-} from './config.js?v=20261207v46';
-import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261207v46';
-import { recognizeGesture } from './recognizer.js?v=20261207v46';
+} from './config.js?v=20261210v47';
+import { svgIcon, patternEmblemSvg, relicArtHtml, nodeArtHtml, blueprintPlateHtml, ART_V } from './icons.js?v=20261210v47';
+import { recognizeGesture } from './recognizer.js?v=20261210v47';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -66,15 +66,15 @@ const TERMS = {
   wall:   ['격벽', '5섹터마다 나오는 유난히 단단한 보스'],
 };
 
-const TREE_CANVAS_H = 700;
-const TREE_COLS = 9;
-// [열 0~8, 행 0~4] — 가로 간격은 화면 비율에 맞춰 fitTreeCanvas가 정한다
+// 시안 회로: 왼쪽 가운데 루트에서 오른쪽으로 퍼지는 7열 × 5행 격자 [열, 행]
+const TREE_COLS = 7;
+const TREE_ROWS = 5;
 const TREE_LAYOUT = {
-  power: [4, 2],
-  n_power1: [4, 1], n_power2: [4, 0], n_haste: [3, 1], n_multicut: [2, 0], n_iai: [5, 1], n_iai_width: [6, 0],
-  e_weak_unlock: [6, 2], e_crit_chance: [7, 1], e_crit_mult: [8, 0], e_crit_burst: [8, 1], e_weak_mult: [7, 3], e_weak_chain: [8, 3],
-  w_overkill_ratio: [2, 2], w_synergy: [1, 1], w_rune_amp: [0, 0], w_stack_amp: [0, 1], w_auto_cutter: [1, 3], w_overkill_decay: [2, 3],
-  s_greed: [4, 3], s_time: [3, 3], s_kill_time: [2, 4], s_first_strike: [5, 3], s_boss_bounty: [6, 4],
+  power: [0, 2],
+  n_power1: [1, 1], n_power2: [1, 0], n_haste: [2, 0], n_multicut: [3, 0], n_iai: [2, 1], n_iai_width: [3, 1],
+  w_overkill_ratio: [1, 3], w_overkill_decay: [1, 4], w_synergy: [2, 3], w_auto_cutter: [2, 4], w_rune_amp: [3, 3], w_stack_amp: [3, 4],
+  e_weak_unlock: [4, 1], e_crit_chance: [5, 1], e_crit_burst: [5, 0], e_crit_mult: [6, 1], e_weak_mult: [5, 2], e_weak_chain: [6, 2],
+  s_greed: [4, 3], s_time: [5, 3], s_kill_time: [6, 3], s_first_strike: [5, 4], s_boss_bounty: [6, 4],
 };
 
 const LAB_HEAD = {
@@ -631,16 +631,11 @@ export class UI {
     });
 
     // 회로 노드 hover — 선택은 클릭으로만 바뀐다 (호버는 CSS 하이라이트뿐)
-    this.dom.labBody.addEventListener('mouseover', (e) => {
-      if (this.tab !== 'stars') return;
-      this.hideTip();
-    });
-
     this.dom.labBody.addEventListener('mousemove', (e) => {
-      if (this.tab === 'stars') { this.hideTip(); return; }
-      const target = e.target.closest('[data-tip]');
-      if (!target) { this.hideTip(); return; }
-      const html = target.dataset.tip;
+      const tn = this.tab === 'stars' ? e.target.closest('.tree-node') : null;
+      const target = tn || e.target.closest('[data-tip]');
+      if (!target || (this.tab === 'stars' && !tn) || this._treeDrag) { this.hideTip(); return; }
+      const html = tn ? this.nodeTipHtml(tn.dataset.id) : target.dataset.tip;
       if (!html) { this.hideTip(); return; }
       if (this.dom.tip.dataset.owner !== html) {
         this.dom.tip.innerHTML = html;
@@ -967,7 +962,7 @@ export class UI {
       btn.title = `${sk.key}번 · ${sk.kr} (${sk.shapeKr}) — ${sk.effectShort}`;
       btn.innerHTML = `
         <div class="sk-tile">
-          <img class="sk-img" src="${sk.icon}?v=20261207v46" alt="${sk.kr}" draggable="false" />
+          <img class="sk-img" src="${sk.icon}?v=20261210v47" alt="${sk.kr}" draggable="false" />
           <span class="sk-key">${sk.key}</span>
           <div class="sk-cd-sweep"></div>
           <span class="sk-cd-num"></span>
@@ -1516,61 +1511,53 @@ export class UI {
     const nextLv = Math.min(n.max, prev.nextLevel || lv + 1);
     const curTxt = n.effect(lv);
     const nextTxt = n.effect(nextLv);
-    const short = Math.max(0, prev.cost - Math.floor(g.gold || 0));
-    const btn = isMax ? ['최대 강화 완료', 'MAX LEVEL']
-      : locked ? ['잠김', starReqText(n)]
-        : prev.canBuy ? ['연구 및 강화', `${fmt(prev.cost)} 자금`]
-          : ['자금 부족', `${fmt(short)} 더 필요`];
-    const pips = Array.from({ length: n.max }, (_, i) => `<i class="${i < lv ? 'on' : !locked && i < nextLv ? 'next' : ''}"></i>`).join('');
+    const nextTok = statToken(nextTxt);
+    const descTxt = isMax ? curTxt : nextTxt;
+    const tokIdx = descTxt.indexOf(nextTok.replace(/^[×+]/, ''));
+    const descHtml = isMax || tokIdx < 0 ? descTxt
+      : `${descTxt.slice(0, Math.max(0, tokIdx - (/[×+]/.test(descTxt[tokIdx - 1] || '') ? 1 : 0)))}<b>${descTxt.slice(Math.max(0, tokIdx - (/[×+]/.test(descTxt[tokIdx - 1] || '') ? 1 : 0)))}</b>`;
+    const credits = (v) => `${Math.floor(v).toLocaleString('en-US')} Credits`;
+    const btn = isMax ? ['최대 강화 완료', '(MAX LEVEL)', '']
+      : locked ? ['잠김', '(LOCKED) - ', starReqText(n)]
+        : prev.canBuy ? ['연구 및 강화', '(UPGRADE) - ', credits(prev.cost)]
+          : ['자금 부족', '(UPGRADE) - ', credits(prev.cost)];
 
     return `
-      <div class="ci-hazard" aria-hidden="true"></div>
-      <div class="ci-scroll${n.kind === 'qual' ? ' special' : ''}">
+      <div class="ci-box${n.kind === 'qual' ? ' special' : ''}">
+        <div class="ci-hazard" aria-hidden="true"></div>
         <div class="ci-head">
           <h3 class="ci-name">${ui.short || n.kr}</h3>
-          <div class="ci-en">${ui.en || ''}</div>
+          <div class="ci-en">(${ui.en || ''})</div>
         </div>
-        <div class="ci-blueprint">${blueprintPlateHtml(n.id, ui.kind || '', `Lv.${lv} / ${n.max}`)}</div>
-        <p class="ci-desc">${ui.desc || n.role}</p>
-        <div class="ci-pips" aria-hidden="true">${pips}</div>
+        <div class="ci-blueprint">${blueprintPlateHtml(n.id, ui.kind || '', lv > 0 ? `LEVEL ${lv} / ${n.max}` : `LEVEL 0 / ${n.max}`, ui.en || '')}</div>
         <div class="ci-compare">
-          <div class="cc-col"><span>현재</span><b>${statToken(curTxt)}</b></div>
-          <i aria-hidden="true">➜</i>
-          <div class="cc-col next"><span>${isMax ? '최대' : `강화 후 Lv.${nextLv}`}</span><b>${isMax ? 'MAX' : statToken(nextTxt)}</b></div>
-          <p>${isMax ? curTxt : nextTxt}</p>
+          <span class="cc-tag">현재 수치</span><i aria-hidden="true"></i><span class="cc-tag">NEXT</span>
+          <b class="cc-cur">${statToken(curTxt)}</b><span></span><b class="cc-next">${isMax ? 'MAX' : nextTok}</b>
         </div>
-        ${(ui.terms || []).length ? `<dl class="ci-terms">${ui.terms.map((k) => `<div><dt>${TERMS[k][0]}</dt><dd>${TERMS[k][1]}</dd></div>`).join('')}</dl>` : ''}
-      </div>
-      <div class="ci-hazard" aria-hidden="true"></div>
-      <button class="ci-buy-btn" data-id="${n.id}" ${prev.canBuy ? '' : 'disabled'}>
-        <span class="cb-main">${btn[0]}</span>
-        <i class="cb-sub">${btn[1]}</i>
-      </button>
-      <div class="ci-hazard" aria-hidden="true"></div>`;
+        <p class="ci-line">${descHtml}</p>
+        <div class="ci-fill"></div>
+        <div class="ci-hazard" aria-hidden="true"></div>
+        <button class="ci-buy-btn" data-id="${n.id}" ${prev.canBuy ? '' : 'disabled'}>
+          <span class="cb-main">${btn[0]}</span>
+          <i class="cb-sub">${btn[1]}<em>${btn[2]}</em></i>
+        </button>
+        <div class="ci-hazard" aria-hidden="true"></div>
+      </div>`;
   }
 
-  /** 선택 노드 강화 — Enter/Space 보조 단축키 (구매는 이 경로·UPGRADE 버튼으로만) */
-  buySelectedNode() {
-    if (!this.labOpen || this.tab !== 'stars') return false;
-    const id = this.selectedNodeId;
-    if (!id) return false;
+  /** 회로 노드에 마우스를 올리면: 쉬운 설명 · 용어 풀이 · 가격 */
+  nodeTipHtml(nodeId) {
     const g = this.game;
-    const prev = g.starBuyPreview(id, g.getBuyMode());
-    if (!prev.unlocked) {
-      this.audio.error();
-      this.toast(starReqText(STAR_BY_ID[id]) || '선행 노드가 필요합니다', 1500);
-      return false;
-    }
-    if (prev.isMax) { this.audio.error(); this.toast('최대 레벨입니다', 1200); return false; }
-    if (!prev.canBuy) { this.audio.error(); this.toast(`가공 자금 부족 — ${fmt(prev.cost)} 필요`, 1500); this.bump(this.dom.labBody.querySelector('.ci-buy-btn')); return false; }
-    if (g.buyStar(id, g.getBuyMode())) {
-      this.audio.buy();
-      this.renderLab();
-      this.syncHud();
-      return true;
-    }
-    this.audio.error();
-    return false;
+    const n = STAR_BY_ID[nodeId];
+    if (!n) return '';
+    const ui = STAR_UI[n.id] || {};
+    const lv = g.starLevel(n.id);
+    const prev = g.starBuyPreview(n.id, g.getBuyMode());
+    const state = prev.isMax ? '최대 강화 완료' : !prev.unlocked ? `잠김 · ${starReqText(n)}`
+      : prev.canBuy ? `지금 강화 가능 · ${fmt(prev.cost)} 자금` : `${fmt(prev.cost)} 자금 필요 (${fmt(Math.max(0, prev.cost - Math.floor(g.gold || 0)))} 부족)`;
+    const terms = (ui.terms || []).map((k) => `<div class="nt-term"><b>${TERMS[k][0]}</b> ${TERMS[k][1]}</div>`).join('');
+    return `<div class="node-tip${n.kind === 'qual' ? ' special' : ''}"><div class="nt-head"><b>${ui.short || n.kr}</b><em>Lv.${lv} / ${n.max}</em></div>
+      <p>${ui.desc || n.role}</p>${terms}<div class="nt-state${prev.canBuy ? ' go' : ''}">${state}</div></div>`;
   }
 
   updateCircuitInspector(nodeId) {
@@ -1583,73 +1570,74 @@ export class UI {
 
   renderSkillTree() {
     const g = this.game;
-    const mode = g.getBuyMode();
-    let buyable = 0;
+    if (g.getBuyMode() !== 'x1') g.setBuyMode('x1');
 
     const nodes = STARS.map((n) => {
       const lv = g.starLevel(n.id);
-      const prev = g.starBuyPreview(n.id, mode);
+      const prev = g.starBuyPreview(n.id, 'x1');
       const meta = STAR_UI[n.id] || {};
-      if (prev.canBuy) buyable++;
-      const state = prev.isMax ? 'max' : !prev.unlocked ? 'locked' : prev.canBuy ? 'can-buy' : 'poor';
-      const cls = [state, lv > 0 ? 'owned' : '', this.selectedNodeId === n.id ? 'selected' : '', n.kind === 'qual' ? 'qual-node' : '', n.id === 'power' ? 'core-root' : ''].join(' ');
-      const lvTxt = prev.isMax ? 'MAX' : `Lv.${lv}/${n.max}`;
-      return `<button class="tree-node ${cls}" data-id="${n.id}" aria-label="${n.kr} — ${lvTxt}">
-        <span class="tn-face">${nodeArtHtml(n.id)}</span>${prev.unlocked ? '' : `<span class="tn-lock">${svgIcon('lock', 17)}</span>`}
-        <span class="tn-label"><b>${meta.short || n.kr}</b>${prev.unlocked ? `<em>${lvTxt}</em>` : ''}</span>
-        ${prev.unlocked && !prev.isMax ? `<span class="tn-price">${prev.canBuy ? '강화 ' : ''}${fmt(prev.cost)}</span>` : ''}
+      const state = !prev.unlocked ? 'locked' : lv > 0 ? 'owned' : 'avail';
+      const cls = [state, prev.isMax ? 'max' : '', prev.canBuy ? 'can-buy' : '', this.selectedNodeId === n.id ? 'selected' : '',
+        n.kind === 'qual' ? 'qual-node' : '', n.id === 'power' ? 'core-root' : ''].join(' ');
+      const lvTxt = prev.isMax ? 'MAX' : `Level ${lv}`;
+      return `<button class="tree-node ${cls}" data-id="${n.id}" aria-label="${n.kr} — Lv.${lv}/${n.max}">
+        <span class="tn-face">${prev.unlocked ? nodeArtHtml(n.id) : svgIcon('lockSolid', 30)}</span>
+        <span class="tn-label"><b>${meta.short || n.kr}</b>${lv > 0 ? `<em>${lvTxt}</em>` : ''}</span>
       </button>`;
     }).join('');
 
-    const dps = g.effectiveDps();
-    this.dom.labHint.textContent = `초당 피해 ${fmt(dps.dps)} · 치명타 ${Math.round(Math.min(1, g.stats.crit) * 100)}% · 약점 ${Math.round(g.effectiveWeakChance() * 100)}%`;
+    this.dom.labHint.textContent = '';
     this.dom.labBody.innerHTML = `
       <div class="circuit-layout">
-        <div class="tree-stage radial-stage">
+        <div class="tree-stage">
           <div class="tree-canvas"><svg class="tree-svg" aria-hidden="true"></svg>${nodes}</div>
-          <div class="tree-note${buyable ? ' go' : ''}">${buyable ? `<b>${buyable}</b>개 강화 가능 <span>밝게 채워진 노드를 두 번 클릭하세요</span>` : '<span>자금을 더 모으면 강화할 수 있습니다</span>'}</div>
-          <div class="tree-mini" role="group" aria-label="회로 보기 · 구매 수량">
-            <button class="tree-zoom-btn" data-zoom="out" title="축소">−</button>
-            <button class="tree-zoom-btn tree-zoom-val" data-zoom="reset" title="시점 초기화">${Math.round(this.treeView.scale * 100)}%</button>
-            <button class="tree-zoom-btn" data-zoom="in" title="확대">+</button>
-            <span class="tm-sep" aria-hidden="true"></span>
-            <button class="buy-mode-btn ${mode === 'x1' ? 'on' : ''}" data-mode="x1">x1</button>
-            <button class="buy-mode-btn ${mode === 'x10' ? 'on' : ''}" data-mode="x10">x10</button>
-            <button class="buy-mode-btn ${mode === 'max' ? 'on' : ''}" data-mode="max">MAX</button>
-          </div>
+          <div class="tel tel-tl" aria-hidden="true"><b>DIGITAL TELEMETRY</b><span>CIRCUIT NODES ${STARS.length} · BUS 03 ONLINE</span><span>DISMANTLING CORE LINK · STABLE</span><span>SEQ 0x7F-A2 / OUTPUT NOMINAL</span></div>
+          <div class="tel tel-tr" aria-hidden="true">SCANNING</div>
+          <div class="tel tel-bl" aria-hidden="true"><span>DATA TELEMETRY</span><span>DEVICE CHECK · PASS</span><span>NODE INTEGRITY 100%</span><span>DEVICE DIAGNOSTIC SEQ</span><span>GRID SYNC · OK</span><span>CORE BUS VOLTAGE 0.98</span></div>
+          <div class="tel tel-br" aria-hidden="true"><span>RESONANCE · 100</span><span>SIGNAL DIAGNOSTIC SEQUENCE</span></div>
         </div>
         <aside class="circuit-inspector" id="circuitInspector">${this.inspectorHtml(this.selectedNodeId)}</aside>
       </div>`;
     this.fitTreeCanvas();
   }
 
-  /** 노드 격자를 무대 비율에 맞게 펼치고, 노드 중심끼리 배선을 잇는다 */
+  /** 노드를 무대 크기에 맞춰 격자에 놓고, 시안처럼 직선 · 45도 · 꺾인 배선으로 잇는다 */
   fitTreeCanvas() {
     const stage = this.dom.labBody.querySelector('.tree-stage');
     const cv = this.dom.labBody.querySelector('.tree-canvas');
     if (!stage || !cv) return;
-    const sw = Math.max(320, stage.clientWidth), sh = Math.max(260, stage.clientHeight);
-    const H = TREE_CANVAS_H;
-    const W = Math.max(1060, Math.min(1640, H * sw / sh));
-    this.treeFit = Math.min(sw / W, sh / H);
-    const at = (id) => [W * 0.5 + (TREE_LAYOUT[id][0] - 4) * ((W - 130) / (TREE_COLS - 1)), 54 + TREE_LAYOUT[id][1] * 137];
+    const W = Math.max(480, stage.clientWidth), H = Math.max(300, stage.clientHeight);
+    const x0 = W * 0.08, x1 = W * 0.92, y0 = H * 0.095, y1 = H * 0.82;
+    const cs = (x1 - x0) / (TREE_COLS - 1), rs = (y1 - y0) / (TREE_ROWS - 1);
+    const nd = Math.round(Math.max(48, Math.min(cs * 0.48, rs * 0.54, 104)));
+    this.treeFit = 1;
+    stage.style.setProperty('--nd', `${nd}px`);
+    stage.style.setProperty('--fs', `${Math.round(Math.max(13, Math.min(24, nd * 0.25)))}px`);
+    const px = ([c, r]) => [x0 + c * cs, y0 + r * rs];
     cv.style.width = `${W}px`;
     cv.style.height = `${H}px`;
     cv.style.margin = `${-H / 2}px 0 0 ${-W / 2}px`;
     for (const b of cv.querySelectorAll('.tree-node')) {
-      const [x, y] = at(b.dataset.id);
+      const [x, y] = px(TREE_LAYOUT[b.dataset.id]);
       b.style.left = `${x}px`;
       b.style.top = `${y}px`;
     }
     const g = this.game;
     const svg = cv.querySelector('.tree-svg');
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const route = (p, c) => {
+      const [pc, pr] = TREE_LAYOUT[p], [cc, cr] = TREE_LAYOUT[c];
+      const [ax, ay] = px([pc, pr]), [bx, by] = px([cc, cr]);
+      if (p !== 'power' && (pc === cc || pr === cr || Math.abs(cc - pc) === Math.abs(cr - pr))) return `M${ax} ${ay}L${bx} ${by}`;
+      if (pr === cr) return `M${ax} ${ay}L${bx} ${by}`;
+      const mx = bx - cs * 0.5; // 루트에서 나가는 선은 공용 버스를 타고 꺾여 들어간다
+      return `M${ax} ${ay}H${mx}V${by}H${bx}`;
+    };
     svg.innerHTML = STARS.filter((n) => n.req).map((n) => {
-      const [x1, y1] = at(n.req.id), [x2, y2] = at(n.id);
-      const d = `M${x1} ${y1}L${x2} ${y2}`;
+      const d = route(n.req.id, n.id);
       const cls = g.starLevel(n.id) > 0 ? 'bought' : starUnlocked(n, g.stars) ? 'open' : 'lock';
       const sp = n.kind === 'qual' ? ' special' : '';
-      return { o: cls === 'lock' ? 0 : 1, h: `<path class="tline ${cls}${sp}" d="${d}"/>${cls === 'bought' ? `<path class="tpulse${sp}" d="${d}"/>` : ''}` };
+      return { o: { lock: 0, open: 1, bought: 2 }[cls], h: `<path class="tline ${cls}${sp}" d="${d}"/>` };
     }).sort((a, b) => a.o - b.o).map((l) => l.h).join('');
     this.applyTreeTransform();
   }

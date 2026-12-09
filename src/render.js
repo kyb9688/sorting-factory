@@ -15,8 +15,8 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
-import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261207v46';
-import { buildBoss3D } from './solid.js?v=20261207v46';
+import { tierForRound, bossModelSpec, clamp, lerp, mulberry32, fmt, popupScale, BASE, BALANCE, CHAPTERS, RUNE_SKILL_BY_ID, ASSETS } from './config.js?v=20261210v47';
+import { buildBoss3D } from './solid.js?v=20261210v47';
 
 const TAU = Math.PI * 2;
 const easeOutBack = (t) => {
@@ -1820,7 +1820,7 @@ export class Renderer {
     const url = useAlpha ? (ASSETS.vfxAlpha && ASSETS.vfxAlpha[key]) : (ASSETS.vfx && ASSETS.vfx[key]);
     if (!url) return null;
     // 불꽃·충격파 원본에 섞인 청록 테두리가 주황과 겹치면 초록으로 보여, 밝기만 남기고 색은 코드에서 입힌다
-    const t = this.bgTexLoader.load(`${url}?v=20261207v46`, (tex) => {
+    const t = this.bgTexLoader.load(`${url}?v=20261210v47`, (tex) => {
       this.warmQueue.push(tex);
       if (!['sparks', 'shockwave', 'impactFlash'].includes(key)) return;
       const im = tex.image;
@@ -3565,7 +3565,7 @@ export class Renderer {
   getBgTexture(url) {
     if (!url) return null;
     if (!this.bgTextures[url]) {
-      const tex = this.bgTexLoader.load(`${url}?v=20261207v46`);
+      const tex = this.bgTexLoader.load(`${url}?v=20261210v47`);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.bgTextures[url] = tex;
     }
